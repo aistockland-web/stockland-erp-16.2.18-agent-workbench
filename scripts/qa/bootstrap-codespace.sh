@@ -8,6 +8,8 @@ test -f "$INSTALLER" || { echo "Missing uploaded installer: $INSTALLER"; exit 2;
 ACTUAL="$(sha256sum "$INSTALLER" | awk '{print $1}')"
 [[ "$ACTUAL" == "$EXPECTED" ]] || { echo "SHA-256 mismatch: expected $EXPECTED, got $ACTUAL"; exit 3; }
 unzip -tq "$INSTALLER"
+npm install --ignore-scripts --no-audit --no-fund
+npm run build:devices
 mkdir -p build/verification
 python3 - <<'PY'
 import json, hashlib, os
