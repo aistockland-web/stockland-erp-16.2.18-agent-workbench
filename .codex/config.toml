@@ -1,4 +1,36 @@
+# Project-local Codex configuration.
+# This file is loaded only after the user trusts this repository.
+
 [agents]
 enabled = true
 max_concurrent_threads_per_session = 5
-max_depth = 2
+default_subagent_reasoning_effort = "medium"
+interrupt_message = true
+
+[agents.erp-chief-architect]
+description = "Owns Stockland 16.2.18 platform boundaries, domain contracts, architecture and delivery sequencing."
+config_file = "./agents/erp-chief-architect.toml"
+
+[agents.wordpress-php-engineer]
+description = "Implements compatible WordPress/PHP changes and deterministic source overlays."
+config_file = "./agents/wordpress-php-engineer.toml"
+
+[agents.agent-integration-engineer]
+description = "Builds provider adapters, typed capabilities, workflow orchestration and task continuity."
+config_file = "./agents/agent-integration-engineer.toml"
+
+[agents.frontend-device-engineer]
+description = "Implements contextual ERP agent UI, camera, barcode, QR and device interfaces."
+config_file = "./agents/frontend-device-engineer.toml"
+
+[agents.security-reviewer]
+description = "Read-only review of security, scope, provider and workflow boundaries."
+config_file = "./agents/security-reviewer.toml"
+
+[agents.qa-concurrency-reviewer]
+description = "Read-only review of regression tests, duplicate behavior, concurrency and recovery."
+config_file = "./agents/qa-concurrency-reviewer.toml"
+
+[agents.documentation-governance-reviewer]
+description = "Read-only documentation and release-evidence alignment review."
+config_file = "./agents/documentation-governance-reviewer.toml"
