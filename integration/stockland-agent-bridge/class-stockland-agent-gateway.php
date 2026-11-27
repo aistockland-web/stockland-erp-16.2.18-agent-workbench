@@ -281,13 +281,15 @@ class Stockland_Agent_Gateway {
 			return new WP_Error( 'stockland_agent_pos_file_required', 'Select a CSV or XLSX Daily POS file.', array( 'status' => 400 ) );
 		}
 		$inner = new WP_REST_Request( 'POST', '/stockland/v16/import/daily-sales/preview' );
-		$inner->set_body_params(
-			array(
-				'business_date'      => sanitize_text_field( (string) $request->get_param( 'business_date' ) ),
-				'branch_location_id' => absint( $request->get_param( 'branch_location_id' ) ),
-				'pos_device_id'      => sanitize_text_field( (string) $request->get_param( 'pos_device_id' ) ),
-			)
+		$body_params = array(
+			'business_date' => sanitize_text_field( (string) $request->get_param( 'business_date' ) ),
+			'pos_device_id' => sanitize_text_field( (string) $request->get_param( 'pos_device_id' ) ),
 		);
+		$branch_location_id = $request->get_param( 'branch_location_id' );
+		if ( null !== $branch_location_id && '' !== (string) $branch_location_id ) {
+			$body_params['branch_location_id'] = absint( $branch_location_id );
+		}
+		$inner->set_body_params( $body_params );
 		$files = $request->get_file_params();
 		if ( is_array( $files ) && $files ) {
 			$inner->set_file_params( $files );
