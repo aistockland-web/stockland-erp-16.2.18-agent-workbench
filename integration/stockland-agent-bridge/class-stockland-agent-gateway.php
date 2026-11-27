@@ -379,7 +379,7 @@ class Stockland_Agent_Gateway {
 			array(
 				'name'        => 'stockland.pos.get_import_job',
 				'risk'        => 'A0',
-				'description' => 'Read one Daily POS import job and its preview rows, errors and reconciliation status in the current user's scope. Read-only.',
+				'description' => "Read one Daily POS import job and its preview rows, errors and reconciliation status in the current user's scope. Read-only.",
 				'parameters'  => array(
 					'type'                 => 'object',
 					'properties'           => array(
