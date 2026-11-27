@@ -48,6 +48,6 @@ All testing uses disposable local WordPress/MariaDB services. Never put producti
 
 ## First delivery scope
 
-The first vertical slice provides source verification, provider/capability configuration, a safe runtime gateway, authorized read tools, non-posting workflow briefs, Codespaces and CI packaging. Camera scanning, QR/barcode labels, voice and other adapters are added progressively with device/browser acceptance. The initial four-hour session is a delivery target, not a claim that every device and future provider can be fully production-accepted within that time.
+The first vertical slice provides source verification, provider/capability configuration, a safe runtime gateway, authorized read tools, non-posting workflow briefs, camera scanning, exact Product Master code resolution, Code 128/QR labels and browser print/PDF. Voice and other peripheral adapters remain progressive extensions with device/browser acceptance. The initial four-hour session is a delivery target, not a claim that every device and future provider can be fully production-accepted within that time.
 
 Evidence labels: PASS, FAIL, NOT RUN, BLOCKED, NOT APPLICABLE, PENDING OWNER INPUT.
