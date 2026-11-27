@@ -49,7 +49,7 @@ class Stockland_Agent_OpenAI_Responses_Provider {
 			foreach ( $calls as $call ) {
 				$name = isset( $call['name'] ) && is_string( $call['name'] ) ? $call['name'] : '';
 				$args = json_decode( (string) ( $call['arguments'] ?? '{}' ), true );
-				if ( ! preg_match( '/^stockland(?:\.[a-z0-9_]+)+$/', $name ) ) {
+				if ( ! preg_match( '/^stockland_[a-z0-9_]{1,55}$/', $name ) ) {
 					$result = array( 'ok' => false, 'error' => 'unknown_capability' );
 					$event_name = 'unknown_tool';
 				} else {

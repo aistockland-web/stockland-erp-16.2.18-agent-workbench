@@ -164,14 +164,14 @@ class Stockland_Agent_Gateway {
 			}
 		}
 		$out[] = array(
-			'name'        => 'stockland.agent.prepare_workflow_brief',
+			'name'        => 'stockland_agent_prepare_workflow_brief',
 			'description' => 'Save a non-posting workflow brief for the current user to review.',
 			'risk'        => 'A1',
 			'version'     => '1.0.0',
 		);
 		if ( Stockland_Authority::can_daily_import() ) {
 			$out[] = array(
-				'name'        => 'stockland.pos.preview_daily_sales',
+				'name'        => 'stockland_pos_preview_daily_sales',
 				'description' => 'Show the separate Daily POS file preview upload. It creates a staged preview only and cannot release or commit.',
 				'risk'        => 'A1',
 				'version'     => '1.0.0',
@@ -340,7 +340,7 @@ class Stockland_Agent_Gateway {
 	private function tool_definitions() {
 		return array(
 			array(
-				'name'        => 'stockland.product.search',
+				'name'        => 'stockland_product_search',
 				'risk'        => 'A0',
 				'description' => 'Search the active Stockland Product Master catalog by SKU, product name, brand, color, size or barcode. Read-only.',
 				'parameters'  => array(
@@ -354,7 +354,7 @@ class Stockland_Agent_Gateway {
 				),
 			),
 			array(
-				'name'        => 'stockland.inventory.get_stock',
+				'name'        => 'stockland_inventory_get_stock',
 				'risk'        => 'A0',
 				'description' => 'Read physical and available stock for one SKU. ERP enforces current user location scope.',
 				'parameters'  => array(
@@ -368,7 +368,7 @@ class Stockland_Agent_Gateway {
 				),
 			),
 			array(
-				'name'        => 'stockland.pos.list_import_jobs',
+				'name'        => 'stockland_pos_list_import_jobs',
 				'risk'        => 'A0',
 				'description' => 'Read daily POS import jobs available to the current user. Does not release or commit.',
 				'parameters'  => array(
@@ -379,7 +379,7 @@ class Stockland_Agent_Gateway {
 				),
 			),
 			array(
-				'name'        => 'stockland.pos.get_import_job',
+				'name'        => 'stockland_pos_get_import_job',
 				'risk'        => 'A0',
 				'description' => "Read one Daily POS import job and its preview rows, errors and reconciliation status in the current user's scope. Read-only.",
 				'parameters'  => array(
@@ -392,7 +392,7 @@ class Stockland_Agent_Gateway {
 				),
 			),
 			array(
-				'name'        => 'stockland.management.dashboard',
+				'name'        => 'stockland_management_dashboard',
 				'risk'        => 'A0',
 				'description' => 'Read the management dashboard when the current user has the required management and report permission.',
 				'parameters'  => array(
@@ -408,7 +408,7 @@ class Stockland_Agent_Gateway {
 	/** A1 draft tool; it never writes to a business ledger or approval state. */
 	private function workflow_brief_definition() {
 		return array(
-			'name'        => 'stockland.agent.prepare_workflow_brief',
+			'name'        => 'stockland_agent_prepare_workflow_brief',
 			'description' => 'Prepare a user-owned workflow brief for human review. This is not an ERP transaction, approval or posting.',
 			'risk'        => 'A1',
 			'parameters'  => array(
@@ -428,13 +428,13 @@ class Stockland_Agent_Gateway {
 	/** Enforce the existing Stockland user and workflow permissions. */
 	private function tool_allowed( $name ) {
 		switch ( $name ) {
-			case 'stockland.product.search':
-			case 'stockland.inventory.get_stock':
+			case 'stockland_product_search':
+			case 'stockland_inventory_get_stock':
 				return (bool) Stockland_Authority::assert_profile();
-			case 'stockland.pos.list_import_jobs':
-			case 'stockland.pos.get_import_job':
+			case 'stockland_pos_list_import_jobs':
+			case 'stockland_pos_get_import_job':
 				return Stockland_Authority::can_daily_import();
-			case 'stockland.management.dashboard':
+			case 'stockland_management_dashboard':
 				return Stockland_Authority::can_view_management_intelligence() && current_user_can( 'stockland_view_cost_and_profit' );
 			default:
 				return false;
@@ -451,7 +451,7 @@ class Stockland_Agent_Gateway {
 		if ( ! is_string( $name ) || ! is_array( $arguments ) ) {
 			return array( 'ok' => false, 'error' => 'invalid_tool_call' );
 		}
-		if ( 'stockland.agent.prepare_workflow_brief' === $name ) {
+		if ( 'stockland_agent_prepare_workflow_brief' === $name ) {
 			return $this->save_workflow_brief( $arguments );
 		}
 		$validated = $this->validate_tool_arguments( $name, $arguments );
@@ -463,12 +463,12 @@ class Stockland_Agent_Gateway {
 		}
 
 		$routes = array(
-			'stockland.product.search'       => array( 'GET', '/stockland/v16/sku-search' ),
-			'stockland.inventory.get_stock'  => array( 'GET', '/stockland/v16/stock' ),
-			'stockland.pos.list_import_jobs' => array( 'GET', '/stockland/v16/import/daily-sales/jobs' ),
-			'stockland.management.dashboard' => array( 'GET', '/stockland/v16/reports/dashboard' ),
+			'stockland_product_search'       => array( 'GET', '/stockland/v16/sku-search' ),
+			'stockland_inventory_get_stock'  => array( 'GET', '/stockland/v16/stock' ),
+			'stockland_pos_list_import_jobs' => array( 'GET', '/stockland/v16/import/daily-sales/jobs' ),
+			'stockland_management_dashboard' => array( 'GET', '/stockland/v16/reports/dashboard' ),
 		);
-		if ( 'stockland.pos.get_import_job' === $name ) {
+		if ( 'stockland_pos_get_import_job' === $name ) {
 			$route = '/stockland/v16/import/daily-sales/jobs/' . absint( $arguments['job_id'] );
 			$routes[ $name ] = array( 'GET', $route );
 		}
@@ -477,14 +477,14 @@ class Stockland_Agent_Gateway {
 		}
 
 		$request = new WP_REST_Request( $routes[ $name ][0], $routes[ $name ][1] );
-		if ( 'stockland.product.search' === $name ) {
+		if ( 'stockland_product_search' === $name ) {
 			$request->set_query_params(
 				array(
 					'q'     => sanitize_text_field( $arguments['q'] ),
 					'limit' => (int) $arguments['limit'],
 				)
 			);
-		} elseif ( 'stockland.inventory.get_stock' === $name ) {
+		} elseif ( 'stockland_inventory_get_stock' === $name ) {
 			$params = array( 'sku' => sanitize_text_field( $arguments['sku'] ) );
 			if ( null !== $arguments['location_id'] && (int) $arguments['location_id'] > 0 ) {
 				$params['location_id'] = absint( $arguments['location_id'] );
@@ -512,23 +512,23 @@ class Stockland_Agent_Gateway {
 		$keys = array_keys( $arguments );
 		sort( $keys );
 		switch ( $name ) {
-			case 'stockland.product.search':
+			case 'stockland_product_search':
 				if ( array( 'limit', 'q' ) !== $keys || ! is_string( $arguments['q'] ) || '' === trim( $arguments['q'] ) || strlen( $arguments['q'] ) > 100 || ! is_int( $arguments['limit'] ) || $arguments['limit'] < 1 || $arguments['limit'] > 30 ) {
 					return new WP_Error( 'invalid_product_search_arguments' );
 				}
 				break;
-			case 'stockland.inventory.get_stock':
+			case 'stockland_inventory_get_stock':
 				if ( array( 'location_id', 'sku' ) !== $keys || ! is_string( $arguments['sku'] ) || '' === trim( $arguments['sku'] ) || strlen( $arguments['sku'] ) > 64 || ( null !== $arguments['location_id'] && ( ! is_int( $arguments['location_id'] ) || $arguments['location_id'] < 1 ) ) ) {
 					return new WP_Error( 'invalid_inventory_arguments' );
 				}
 				break;
-			case 'stockland.pos.list_import_jobs':
-			case 'stockland.management.dashboard':
+			case 'stockland_pos_list_import_jobs':
+			case 'stockland_management_dashboard':
 				if ( ! empty( $keys ) ) {
 					return new WP_Error( 'unexpected_tool_arguments' );
 				}
 				break;
-			case 'stockland.pos.get_import_job':
+			case 'stockland_pos_get_import_job':
 				if ( array( 'job_id' ) !== $keys || ! is_int( $arguments['job_id'] ) || $arguments['job_id'] < 1 ) {
 					return new WP_Error( 'invalid_pos_job_arguments' );
 				}
