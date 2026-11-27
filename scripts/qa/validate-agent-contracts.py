@@ -57,7 +57,7 @@ expected_provider_tools = {
 }
 for name in expected_provider_tools:
     require(f"'name'        => '{name}'" in gateway or f"'name' => '{name}'" in gateway, f"runtime tool registered: {name}")
-    require(name in provider or "tool name dispatch is delegated to the gateway" in provider, f"provider routes tool name without destructive normalization: {name}")
+require("$this->gateway->invoke_capability( $name" in provider, "provider delegates tool dispatch to the fixed gateway allow-list")
 
 require("preg_match( '/^stockland_[a-z0-9_]{1,55}$/'" in provider, "provider validates exact API-safe tool-name syntax")
 require("sanitize_key( $name )" not in provider, "provider does not strip namespace characters from tool names")
