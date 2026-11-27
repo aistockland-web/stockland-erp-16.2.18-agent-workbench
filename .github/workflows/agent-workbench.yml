@@ -1,0 +1,45 @@
+name: Stockland Agent Workbench CI
+
+on:
+  push:
+    branches: ["work/agent-native-integration", "work/**"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mysqli, pdo_mysql, zip, xmlreader, intl
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Verify uploaded 16.2.18 package
+        run: |
+          test -f "STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip"
+          EXPECTED="$(python3 -c "import json;print(json.load(open('config/source-package.json'))['expected_sha256'])")"
+          ACTUAL="$(sha256sum "STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip" | awk '{print $1}')"
+          test "$EXPECTED" = "$ACTUAL"
+          unzip -tq "STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip"
+      - name: Build integrated one-pack
+        run: php scripts/build/apply-agent-bridge.php --installer="STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip" --output=build/output
+      - name: Static checks
+        run: bash scripts/qa/run-static-tests.sh
+      - name: Lint packaged PHP
+        run: find build/output/stockland-erp-agent -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Validate package
+        run: unzip -tq build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip && sha256sum build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH
+          path: build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip
+          retention-days: 7

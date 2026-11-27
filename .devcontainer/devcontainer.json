@@ -1,0 +1,39 @@
+{
+  "name": "Stockland ERP 16.2.18 Agent Workbench",
+  "dockerComposeFile": "docker-compose.yml",
+  "service": "workspace",
+  "workspaceFolder": "/workspaces/stockland-erp-16.2.18-agent-workbench",
+  "runServices": [
+    "db",
+    "wordpress",
+    "workspace"
+  ],
+  "shutdownAction": "stopCompose",
+  "forwardPorts": [
+    8080
+  ],
+  "portsAttributes": {
+    "8080": {
+      "label": "Disposable Stockland WordPress QA",
+      "onAutoForward": "openBrowser",
+      "visibility": "private"
+    }
+  },
+  "postCreateCommand": "bash scripts/qa/bootstrap-codespace.sh",
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    },
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "bmewburn.vscode-intelephense-client",
+        "GitHub.vscode-pull-request-github",
+        "GitHub.vscode-github-actions",
+        "editorconfig.editorconfig"
+      ]
+    }
+  }
+}

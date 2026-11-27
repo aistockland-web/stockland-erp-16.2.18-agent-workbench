@@ -1,0 +1,84 @@
+<?php
+/**
+ * Build integrated plugin ZIP without modifying the uploaded source package.
+ * Usage: php scripts/build/apply-agent-bridge.php --installer="..." --output=build/output
+ */
+$root = dirname( __DIR__, 2 );
+$config = json_decode( file_get_contents( $root . '/config/source-package.json' ), true );
+$options = getopt( '', array( 'installer:', 'output:' ) );
+$installer = isset( $options['installer'] ) ? $options['installer'] : $root . '/' . $config['repository_path'];
+$output_dir = isset( $options['output'] ) ? $options['output'] : $root . '/build/output';
+if ( ! is_file( $installer ) ) { fwrite( STDERR, "Installer ZIP not found.\n" ); exit( 2 ); }
+if ( ! class_exists( 'ZipArchive' ) ) { fwrite( STDERR, "PHP ZipArchive extension required.\n" ); exit( 2 ); }
+$actual_hash = hash_file( 'sha256', $installer );
+if ( ! hash_equals( strtolower( $config['expected_sha256'] ), strtolower( $actual_hash ) ) ) {
+	fwrite( STDERR, "Installer SHA-256 mismatch; refusing overlay.\n" ); exit( 3 );
+}
+$work = $root . '/build/source-extracted';
+if ( is_dir( $work ) ) { remove_tree( $work ); }
+if ( ! mkdir( $work, 0775, true ) ) { fwrite( STDERR, "Cannot create extraction folder.\n" ); exit( 2 ); }
+$zip = new ZipArchive();
+if ( true !== $zip->open( $installer ) || ! $zip->extractTo( $work ) ) { fwrite( STDERR, "ZIP extraction failed.\n" ); exit( 3 ); }
+$zip->close();
+
+$entry = find_plugin_entry( $work );
+if ( ! $entry ) { fwrite( STDERR, "Expected stockland-inventory.php not uniquely found.\n" ); exit( 4 ); }
+$source_dir = dirname( $entry );
+$header = file_get_contents( $entry );
+if ( false === strpos( $header, 'Version:           16.2.18' ) && false === strpos( $header, 'Version: 16.2.18' ) ) {
+	fwrite( STDERR, "Plugin header does not match 16.2.18.\n" ); exit( 4 );
+}
+if ( is_dir( $output_dir ) ) { remove_tree( $output_dir ); }
+if ( ! mkdir( $output_dir, 0775, true ) ) { fwrite( STDERR, "Cannot create output directory.\n" ); exit( 2 ); }
+$plugin_out = $output_dir . '/stockland-erp-agent';
+copy_tree( $source_dir, $plugin_out );
+$bridge = $root . '/integration/stockland-agent-bridge';
+copy( $bridge . '/class-stockland-agent-gateway.php', $plugin_out . '/includes/class-stockland-agent-gateway.php' );
+copy( $bridge . '/class-stockland-agent-openai-provider.php', $plugin_out . '/includes/class-stockland-agent-openai-provider.php' );
+copy( $bridge . '/assets/agent-panel.js', $plugin_out . '/assets/agent-panel.js' );
+copy( $bridge . '/assets/agent-panel.css', $plugin_out . '/assets/agent-panel.css' );
+
+$bootstrap = $plugin_out . '/stockland-inventory.php';
+$source = file_get_contents( $bootstrap );
+$anchor = "require_once STOCKLAND_PLUGIN_DIR . 'includes/rest/class-rest-sop-library.php';";
+if ( false === strpos( $source, $anchor ) ) { fwrite( STDERR, "Expected 16.2.18 include anchor not found.\n" ); exit( 4 ); }
+if ( false === strpos( $source, 'class-stockland-agent-gateway.php' ) ) {
+	$source = str_replace( $anchor, $anchor . "\nrequire_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-agent-gateway.php';", $source );
+	file_put_contents( $bootstrap, $source );
+}
+$zip_path = $output_dir . '/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip';
+$build = new ZipArchive();
+if ( true !== $build->open( $zip_path, ZipArchive::CREATE | ZipArchive::OVERWRITE ) ) { fwrite( STDERR, "Cannot create output ZIP.\n" ); exit( 5 ); }
+$iterator = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $plugin_out, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::LEAVES_ONLY );
+foreach ( $iterator as $file ) {
+	if ( $file->isFile() ) {
+		$relative = substr( $file->getPathname(), strlen( $plugin_out ) + 1 );
+		$build->addFile( $file->getPathname(), str_replace( DIRECTORY_SEPARATOR, '/', $relative ) );
+	}
+}
+$build->close();
+echo json_encode( array( 'status' => 'BUILD_CREATED', 'source_sha256' => $actual_hash, 'plugin_version' => '16.2.18', 'overlay_version' => '0.1.0', 'output_zip' => $zip_path, 'output_sha256' => hash_file( 'sha256', $zip_path ) ), JSON_PRETTY_PRINT ) . PHP_EOL;
+
+function find_plugin_entry( $directory ) {
+	$matches = array();
+	$iterator = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $directory, FilesystemIterator::SKIP_DOTS ) );
+	foreach ( $iterator as $file ) {
+		if ( $file->isFile() && 'stockland-inventory.php' === $file->getFilename() ) { $matches[] = $file->getPathname(); }
+	}
+	return 1 === count( $matches ) ? $matches[0] : false;
+}
+function copy_tree( $source, $destination ) {
+	if ( ! is_dir( $destination ) && ! mkdir( $destination, 0775, true ) ) { throw new RuntimeException( 'Cannot create output path.' ); }
+	$iterator = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $source, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::SELF_FIRST );
+	foreach ( $iterator as $item ) {
+		$target = $destination . DIRECTORY_SEPARATOR . $iterator->getSubPathName();
+		if ( $item->isDir() ) { if ( ! is_dir( $target ) ) { mkdir( $target, 0775, true ); } }
+		elseif ( ! copy( $item->getPathname(), $target ) ) { throw new RuntimeException( 'Copy failed.' ); }
+	}
+}
+function remove_tree( $directory ) {
+	if ( ! is_dir( $directory ) ) { return; }
+	$iterator = new RecursiveIteratorIterator( new RecursiveDirectoryIterator( $directory, FilesystemIterator::SKIP_DOTS ), RecursiveIteratorIterator::CHILD_FIRST );
+	foreach ( $iterator as $item ) { $item->isDir() ? rmdir( $item->getPathname() ) : unlink( $item->getPathname() ); }
+	rmdir( $directory );
+}

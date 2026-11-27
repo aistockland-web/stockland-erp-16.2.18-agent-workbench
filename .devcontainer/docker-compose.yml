@@ -1,0 +1,49 @@
+services:
+  db:
+    image: mariadb:10.11
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: stockland_qa
+      MARIADB_USER: stockland_qa
+      MARIADB_PASSWORD: stockland_qa_local_only
+      MARIADB_ROOT_PASSWORD: root_qa_local_only
+    volumes:
+      - ../runtime/db-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  wordpress:
+    image: wordpress:php8.3-apache
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8080:80"
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_NAME: stockland_qa
+      WORDPRESS_DB_USER: stockland_qa
+      WORDPRESS_DB_PASSWORD: stockland_qa_local_only
+      WORDPRESS_DEBUG: "1"
+    volumes:
+      - ../runtime/wp-root:/var/www/html
+      - ../build/output/stockland-erp-agent:/var/www/html/wp-content/plugins/stockland-erp
+
+  workspace:
+    build:
+      context: ..
+      dockerfile: .devcontainer/Dockerfile
+    volumes:
+      - ..:/workspaces/stockland-erp-16.2.18-agent-workbench
+      - ../runtime/wp-root:/var/www/html
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      db:
+        condition: service_healthy
+      wordpress:
+        condition: service_started
+    command: sleep infinity
