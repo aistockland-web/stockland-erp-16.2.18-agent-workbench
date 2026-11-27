@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "catalogue_version": "0.1.0",
+  "catalogue_version": "0.2.0",
   "default_autonomy": "A0",
   "capabilities": [
     {
@@ -9,10 +9,10 @@
       "domain_owner": "Product Master",
       "risk": "A0",
       "data_class": "business_internal",
-      "required_capability": "stockland_manage_products",
+      "required_profile": true,
       "dispatch": {
         "method": "GET",
-        "route": "/stockland/v16/products"
+        "route": "/stockland/v16/sku-search"
       },
       "input_schema": {
         "type": "object",
@@ -33,7 +33,7 @@
         ],
         "additionalProperties": false
       },
-      "status": "initial_slice"
+      "status": "implemented_read"
     },
     {
       "name": "stockland.inventory.get_stock",
@@ -66,7 +66,7 @@
         ],
         "additionalProperties": false
       },
-      "status": "initial_slice"
+      "status": "implemented_read_scope_checked"
     },
     {
       "name": "stockland.pos.list_import_jobs",
@@ -85,7 +85,33 @@
         "required": [],
         "additionalProperties": false
       },
-      "status": "initial_slice"
+      "status": "implemented_read"
+    },
+    {
+      "name": "stockland.pos.get_import_job",
+      "version": "1.0.0",
+      "domain_owner": "Retail POS",
+      "risk": "A0",
+      "data_class": "business_internal",
+      "required_helper": "Stockland_Authority::can_daily_import",
+      "dispatch": {
+        "method": "GET",
+        "route": "/stockland/v16/import/daily-sales/jobs/{id}"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      },
+      "status": "implemented_read_scope_checked"
     },
     {
       "name": "stockland.management.dashboard",
@@ -104,7 +130,7 @@
         "required": [],
         "additionalProperties": false
       },
-      "status": "permission_conditioned"
+      "status": "permission_conditioned_read"
     },
     {
       "name": "stockland.agent.prepare_workflow_brief",
@@ -160,7 +186,22 @@
         ],
         "additionalProperties": false
       },
-      "status": "non_posting_draft"
+      "status": "implemented_non_posting_draft"
+    },
+    {
+      "name": "stockland.pos.preview_daily_sales",
+      "version": "1.0.0",
+      "domain_owner": "Retail POS",
+      "risk": "A1",
+      "data_class": "business_internal",
+      "required_helper": "Stockland_Authority::can_daily_import",
+      "dispatch": {
+        "method": "POST",
+        "route": "/stockland-agent/v1/pos-preview",
+        "delegates_to": "/stockland/v16/import/daily-sales/preview"
+      },
+      "notes": "multipart CSV/XLSX upload; existing ERP validates and stages. Branch Manager alone releases later in the ERP.",
+      "status": "implemented_UI_action_preview_only"
     }
   ],
   "prohibited_capability_classes": [

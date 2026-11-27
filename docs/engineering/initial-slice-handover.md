@@ -1,30 +1,29 @@
 # Initial Engineering Slice — Handover
 
 ## Implemented in the workbench branch
-- Stockland-specific architecture, work agreement, technology roadmap and functional test matrix.
-- Provider and capability JSON registries.
-- Additive PHP agent gateway registered under `stockland-agent/v1`.
-- OpenAI Responses provider adapter using server-side config, no browser key, bounded history and a three-round tool loop.
-- Tool allow-list for Product Master search, authorized stock lookup, daily POS job read and permission-conditioned management dashboard.
-- A1 user-owned workflow brief stored as `DRAFT_NOT_POSTED`.
-- Minimal contextual assistant panel loaded after `stockland-app` on the ERP shell.
-- Deterministic overlay builder that checks the exact installer SHA, finds the Stockland plugin entry file, validates version and adds the gateway include to a copied build tree.
-- Browser Codespaces config, disposable WordPress/PHP 8.3 + MariaDB environment and CI package workflow.
+- Stockland-specific architecture, work agreement, roadmap, test matrix and ADR.
+- Provider, capability and device registries.
+- Additive PHP gateway under `stockland-agent/v1`.
+- OpenAI Responses adapter with explicit server-side enable flag, key/model constants, bounded history, 30-per-5-minute user rate limit, `store=false`, and a three-round tool-call loop.
+- Exact dotted capability-name dispatch (not generic key sanitization) and server-side input validation.
+- Authorized product catalog search, location-scoped stock, Daily POS job list/detail and permission-conditioned Management dashboard.
+- A1 non-posting workflow briefs with duplicate detection and user-only draft listing/deletion of conversation history.
+- Daily POS CSV/XLSX upload control for users with the existing Daily POS capability. It delegates to the existing ERP preview route, returns a staged job and then asks the agent to read the job details. It cannot release or commit.
+- Mobile assistant panel loaded after the existing app on the ERP shell.
+- Source-hash-checking deterministic overlay build, Codespaces config, disposable WordPress/MariaDB environment and GitHub Actions build.
 
 ## Not yet functionally verified
-The bridge has been committed but **has not yet been run** against the binary installer, a WordPress runtime, an actual provider endpoint or a mobile device in this session. The GitHub connector could read metadata/text but could not return the binary ZIP bytes for re-hashing/extraction. The Codespace bootstrap and CI workflow are designed to perform those tests. Their results must determine what is corrected next.
+The initial workbench code has passed GitHub Actions source hash, overlay build, PHP lint, JS/JSON static checks and output ZIP validation. The agent has not yet been run in a live disposable WordPress role session or against a configured provider or mobile device. The Codespace/runtime tests are still required. The binary installer could not be fetched as UTF-8 through the GitHub content connector; CI successfully reads it as a binary workspace checkout and verifies its SHA.
 
-## Known next engineering tasks
-- Run source ZIP verification and overlay build.
-- Validate PHP lint on every packaged plugin file.
-- Check generated Responses API request against the selected enabled model.
-- Verify WP REST dispatch and permission callbacks with real user roles and branch scope.
-- Add a safe UI route to list/review saved workflow briefs.
-- Add explicit provider enable/disable switch and rate/cost limits.
-- Complete mobile camera/BarcodeDetector/manual scanner fallback and label generation/print.
-- Add actual source-file upload preview using existing Stockland import services; no fake POS import.
-- Test provider outage, duplicate/concurrent calls, history expiry/deletion and task/audit persistence.
-- Add independent security review and exact-head evidence.
+## Next engineering tasks
+- Run the exact branch Codespace and confirm WP REST dispatch, authentication nonce and actual role/location fixtures.
+- Validate Responses API function tool loop against the chosen enabled model.
+- Test POS multipart upload through the gateway and verify the existing importer receives the uploaded file in the internal REST dispatch.
+- Add real document-intelligence flows for receiving and product data as separate capabilities.
+- Add camera/BarcodeDetector/manual scanner fallback, server-owned label creation and print acceptance.
+- Validate conversation retention/deletion and draft lifecycle on a disposable WP instance.
+- Add security, prompt-injection, duplicate, concurrency, provider-outage, and mobile tests.
+- Record exact workflow evidence and open a review PR.
 
-## Current status
-Engineering source committed. Static and functional tests are NOT RUN. The overlay ZIP is NOT BUILT. No production release or deployment has occurred.
+## Evidence status
+CI source/build checks: PASS (workflow runs 46074927628 and 46075016752). Interactive WordPress/provider/device function tests: NOT RUN. Production deployment: NOT performed.
