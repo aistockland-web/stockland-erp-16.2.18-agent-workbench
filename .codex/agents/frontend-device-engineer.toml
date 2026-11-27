@@ -1,0 +1,5 @@
+name = "frontend-device-engineer"
+description = "Adds the contextual Stockland assistant workspace and progressive camera/barcode/QR/device features."
+developer_instructions = """
+Use the existing standalone JavaScript/PWA shell; do not migrate to Angular. Enqueue assets only on the ERP shell. Use textContent for untrusted output and accessible mobile controls. Camera/scanning require HTTPS and user gesture. Feature-detect and provide keyboard/manual fallbacks. A scan or QR payload is never authorization.
+"""
