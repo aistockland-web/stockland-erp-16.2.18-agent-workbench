@@ -1,16 +1,62 @@
-Third-party runtime assets bundled by scripts/build/bundle-device-libs.mjs
+THIRD-PARTY SOFTWARE NOTICES
+===========================
 
-JsBarcode 3.12.3
-- Project: https://github.com/lindell/JsBarcode
-- Source release: v3.12.3 (commit fbe17cbff898ae6a4797b4489bd66034d2ae8e7e)
-- License: MIT
-- Use: Code 128 barcode generation for internal Stockland SKU labels.
-- Runtime bundle includes only the npm package's JsBarcode browser code needed by the bridge.
+The Stockland Agent device bundle is built locally from these pinned npm packages.
+No device library is loaded from a third-party CDN at runtime.
 
-qr 0.7.2
-- Project: https://github.com/paulmillr/qr
-- Package: qr@0.7.2 (zero-runtime-dependency QR encoder/decoder)
-- License: MIT OR Apache-2.0
-- Use: QR SVG generation and image-data QR decoding fallback.
+1) JsBarcode 3.12.3
+   Project: https://github.com/lindell/JsBarcode
+   Release: v3.12.3
+   Purpose: Code 128 barcode generation for internal Stockland SKU labels.
+   License: MIT
 
-Both packages are installed at exact versions from package.json for the build. The application does not load libraries from third-party CDNs. The npm package metadata and original license files are retained by the dependency installation; this notice documents the bundled use.
+Copyright (c) 2016 Johan Lindell (johan@lindell.me)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+2) qr 0.7.2
+   Project: https://github.com/paulmillr/qr
+   Purpose: QR SVG generation and QR image-data decoding fallback.
+   License: MIT OR Apache-2.0 (dual license; either option applies).
+
+MIT License
+Copyright (c) 2023 Paul Miller (https://paulmillr.com)
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
+
+Apache License 2.0 option:
+A copy of the full Apache License, Version 2.0 is available at
+https://www.apache.org/licenses/LICENSE-2.0 and is included in the qr npm package.
+The project offers MIT OR Apache-2.0, and this distribution retains the MIT license text above.
