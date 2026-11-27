@@ -6,6 +6,9 @@ echo "== PHP syntax =="
 find integration scripts/build -name '*.php' -print0 | xargs -0 -n1 php -l
 echo "== JavaScript syntax =="
 node --check integration/stockland-agent-bridge/assets/agent-panel.js
+node --check integration/stockland-agent-bridge/device-vendor-entry.js
+node --check build/stockland-device-kit.min.js
+bash -n scripts/qa/*.sh
 echo "== JSON syntax =="
 python3 - <<'PY'
 import json, pathlib
