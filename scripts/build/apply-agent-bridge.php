@@ -37,6 +37,14 @@ copy( $bridge . '/class-stockland-agent-gateway.php', $plugin_out . '/includes/c
 copy( $bridge . '/class-stockland-agent-openai-provider.php', $plugin_out . '/includes/class-stockland-agent-openai-provider.php' );
 copy( $bridge . '/assets/agent-panel.js', $plugin_out . '/assets/agent-panel.js' );
 copy( $bridge . '/assets/agent-panel.css', $plugin_out . '/assets/agent-panel.css' );
+$device_bundle = $root . '/build/stockland-device-kit.min.js';
+if ( ! is_file( $device_bundle ) ) { fwrite( STDERR, "Bundled camera/barcode/QR assets are missing. Run npm run build:devices first.\n" ); exit( 4 ); }
+copy( $device_bundle, $plugin_out . '/assets/stockland-device-kit.min.js' );
+$vendor_notices = $bridge . '/assets/vendor/THIRD-PARTY-NOTICES.txt';
+if ( is_file( $vendor_notices ) ) {
+	if ( ! is_dir( $plugin_out . '/assets/vendor' ) ) { mkdir( $plugin_out . '/assets/vendor', 0775, true ); }
+	copy( $vendor_notices, $plugin_out . '/assets/vendor/THIRD-PARTY-NOTICES.txt' );
+}
 
 $bootstrap = $plugin_out . '/stockland-inventory.php';
 $source = file_get_contents( $bootstrap );
