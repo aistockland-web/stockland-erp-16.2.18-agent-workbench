@@ -13,7 +13,9 @@ for p in pathlib.Path("config").glob("*.json"):
     json.loads(p.read_text())
     print("PASS", p)
 PY
+echo "== Agent contracts =="
+python3 scripts/qa/validate-agent-contracts.py
 echo "== Build package =="
 test -f build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip
 unzip -tq build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip
-echo "STATIC TESTS PASS"
+echo "STATIC AND CONTRACT TESTS PASS"
