@@ -1,0 +1,183 @@
+{
+  "schema_version": "1.0.0",
+  "catalogue_version": "0.1.0",
+  "default_autonomy": "A0",
+  "capabilities": [
+    {
+      "name": "stockland.product.search",
+      "version": "1.0.0",
+      "domain_owner": "Product Master",
+      "risk": "A0",
+      "data_class": "business_internal",
+      "required_capability": "stockland_manage_products",
+      "dispatch": {
+        "method": "GET",
+        "route": "/stockland/v16/products"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          }
+        },
+        "required": [
+          "q",
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "status": "initial_slice"
+    },
+    {
+      "name": "stockland.inventory.get_stock",
+      "version": "1.0.0",
+      "domain_owner": "Inventory",
+      "risk": "A0",
+      "data_class": "business_internal",
+      "required_profile": true,
+      "dispatch": {
+        "method": "GET",
+        "route": "/stockland/v16/stock"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "location_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "sku",
+          "location_id"
+        ],
+        "additionalProperties": false
+      },
+      "status": "initial_slice"
+    },
+    {
+      "name": "stockland.pos.list_import_jobs",
+      "version": "1.0.0",
+      "domain_owner": "Retail POS",
+      "risk": "A0",
+      "data_class": "business_internal",
+      "required_helper": "Stockland_Authority::can_daily_import",
+      "dispatch": {
+        "method": "GET",
+        "route": "/stockland/v16/import/daily-sales/jobs"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "status": "initial_slice"
+    },
+    {
+      "name": "stockland.management.dashboard",
+      "version": "1.0.0",
+      "domain_owner": "Management Intelligence",
+      "risk": "A0",
+      "data_class": "sensitive_business",
+      "required_helper": "Stockland_Authority::can_view_management_intelligence",
+      "dispatch": {
+        "method": "GET",
+        "route": "/stockland/v16/reports/dashboard"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "status": "permission_conditioned"
+    },
+    {
+      "name": "stockland.agent.prepare_workflow_brief",
+      "version": "1.0.0",
+      "domain_owner": "Agent Workbench",
+      "risk": "A1",
+      "data_class": "business_internal",
+      "dispatch": {
+        "method": "local_draft"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string",
+            "enum": [
+              "product_master",
+              "inventory",
+              "daily_pos",
+              "wholesale",
+              "procurement",
+              "accounting",
+              "hr",
+              "management",
+              "other"
+            ]
+          },
+          "objective": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "known_reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "missing_information": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "maxItems": 8
+          }
+        },
+        "required": [
+          "domain",
+          "objective",
+          "known_reference",
+          "missing_information"
+        ],
+        "additionalProperties": false
+      },
+      "status": "non_posting_draft"
+    }
+  ],
+  "prohibited_capability_classes": [
+    "arbitrary_sql",
+    "shell",
+    "generic_crud",
+    "arbitrary_http",
+    "filesystem",
+    "role_change",
+    "schema_migration",
+    "payment_post",
+    "journal_post",
+    "payroll_finalize",
+    "statutory_rule_activate",
+    "pos_release",
+    "pos_commit",
+    "destructive_deploy"
+  ],
+  "policy": "Discovery and execution both enforce current user permissions and location scope. Model never supplies identity, approver or branch scope."
+}

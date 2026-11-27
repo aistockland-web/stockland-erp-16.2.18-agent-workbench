@@ -1,0 +1,12 @@
+{
+  "schema_version": "1.0.0",
+  "source_name": "Stockland ERP 16.2.18 Master WordPress Installer",
+  "repository_path": "STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip",
+  "recorded_size_bytes": 2251794,
+  "expected_sha256": "de7b087906e82185de1782af1125f3194c6904785afb5338e0c828c743d38a08",
+  "note": "Digest is from the uploaded SHA sidecar and previously recorded package evidence. Codespace must recompute actual ZIP bytes and fail on mismatch.",
+  "target_plugin_version": "16.2.18",
+  "expected_main_plugin_file": "stockland-inventory.php",
+  "expected_rest_namespace": "stockland/v16",
+  "immutable_source": true
+}

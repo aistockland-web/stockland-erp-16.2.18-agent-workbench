@@ -1,0 +1,62 @@
+{
+  "schema_version": "1.0.0",
+  "adapters": [
+    {
+      "id": "camera_capture",
+      "status": "planned",
+      "browser_api": "MediaDevices.getUserMedia",
+      "security": "HTTPS, explicit user gesture and camera permission."
+    },
+    {
+      "id": "barcode_reader",
+      "status": "planned",
+      "preferred": "BarcodeDetector when supported",
+      "fallbacks": [
+        "reviewed polyfill after license check",
+        "keyboard-wedge scanner",
+        "manual SKU search"
+      ],
+      "security": "Decoded content is untrusted; server resolves SKU and scope."
+    },
+    {
+      "id": "barcode_generator",
+      "status": "planned",
+      "symbologies": [
+        "CODE128",
+        "EAN13 only for verified GTIN"
+      ],
+      "security": "Do not mint GTIN or mutate Product Master identifier."
+    },
+    {
+      "id": "qr_reader_generator",
+      "status": "planned",
+      "use_cases": [
+        "item lookup",
+        "location lookup",
+        "controlled workflow link"
+      ],
+      "security": "QR payload never grants authorization."
+    },
+    {
+      "id": "label_print",
+      "status": "planned",
+      "fallback": "browser print/PDF"
+    },
+    {
+      "id": "rfid",
+      "status": "future_adapter",
+      "notes": "Requires site economics, reader-zone and custody review."
+    },
+    {
+      "id": "payment_terminal_cash_drawer",
+      "status": "future_adapter",
+      "notes": "Needs vendor protocol and payment/security tests."
+    },
+    {
+      "id": "voice",
+      "status": "future_adapter",
+      "notes": "Short-lived server-issued credentials; explicit confirmation for material actions."
+    }
+  ],
+  "offline_policy": "Only safe drafts/scans may queue; server revalidates user, scope, expiry, idempotency and stock on replay. No offline posting."
+}
