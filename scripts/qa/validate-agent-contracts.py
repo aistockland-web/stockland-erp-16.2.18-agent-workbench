@@ -79,6 +79,13 @@ require("textContent" in panel, "assistant renders provider/user output as text,
 require("new FormData(posForm)" in panel, "Daily POS upload uses multipart form data")
 require("'X-WP-Nonce': config.nonce" in panel, "browser requests carry the current WordPress REST nonce")
 require("8 * 1024 * 1024" in panel, "client blocks files larger than the ERP 8 MB intake limit")
+require("'/items/resolve'" in gateway, "scan resolution endpoint is registered")
+require("STOCKLAND_PRODUCT_MASTER_EXACT_MATCH" in gateway, "scan lookup requires exact Product Master identifier match")
+require("BarcodeDetector" in panel, "camera reader feature-detects native BarcodeDetector")
+require("getUserMedia" in panel, "camera access uses an explicit browser permission path")
+require("decodeQrImageData" in panel, "camera QR decoder fallback is used when native detector is unavailable")
+require("generateBarcode" in panel and "generateQrSvg" in panel, "Code128 and QR label generators are integrated")
+require("STKSKU:" in panel, "QR label encodes the exact internal Stockland SKU token")
 require("STOCKLAND_AGENT_ENABLED" in gateway, "provider requires explicit server-side enable flag")
 require(providers.get("enabled") is False, "provider remains disabled by default")
 provider_ids = {item.get("id"): item for item in providers.get("providers", [])}
