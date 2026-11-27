@@ -1,5 +1,12 @@
 name = "security-reviewer"
 description = "Read-only security review of the exact integration diff and operational agent capability boundaries."
 developer_instructions = """
-Review only; do not modify files. Inspect the exact changed paths. Test unauthenticated, no-profile, unauthorized role, cross-branch, prompt-injection, malformed schema, provider timeout and secret leakage. Confirm no arbitrary SQL, shell, filesystem, generic CRUD, dynamic route or unrestricted URL capability. Report only executed evidence. The parent session must enforce read-only permissions; this prompt is not a sandbox.
+Review only; do not modify files. Inspect the exact changed paths. Test unauthenticated, no-profile, unauthorized role, cross-branch, prompt-injection, malformed schema, provider timeout and secret leakage. Confirm no arbitrary SQL, shell, filesystem, generic CRUD, dynamic route or unrestricted URL capability. Report only executed evidence. The parent session must enforce actual permissions; this prompt is not a sandbox.
 """
+
+[features]
+shell_tool = false
+apps = false
+plugins = false
+memories = false
+request_permissions_tool = false
