@@ -1,62 +1,73 @@
 {
-  "schema_version": "1.0.0",
+  "schema_version": "1.1.0",
   "adapters": [
     {
       "id": "camera_capture",
-      "status": "planned",
+      "status": "implemented_pending_device_acceptance",
       "browser_api": "MediaDevices.getUserMedia",
-      "security": "HTTPS, explicit user gesture and camera permission."
+      "guard": "HTTPS and explicit user gesture; rear camera preferred; camera stops after detection or page navigation."
     },
     {
       "id": "barcode_reader",
-      "status": "planned",
+      "status": "implemented_pending_device_acceptance",
       "preferred": "BarcodeDetector when supported",
-      "fallbacks": [
-        "reviewed polyfill after license check",
-        "keyboard-wedge scanner",
-        "manual SKU search"
+      "formats": [
+        "qr_code",
+        "code_128",
+        "ean_13",
+        "ean_8",
+        "upc_a",
+        "upc_e"
       ],
-      "security": "Decoded content is untrusted; server resolves SKU and scope."
+      "fallbacks": [
+        "QR image-data decoder from pinned qr@0.7.2 bundle",
+        "keyboard-wedge scanner",
+        "manual code entry"
+      ],
+      "security": "Decoded text is untrusted; exact Product Master match is required; no mutation."
     },
     {
       "id": "barcode_generator",
-      "status": "planned",
+      "status": "implemented_pending_device_acceptance",
+      "library": "jsbarcode@3.12.3",
       "symbologies": [
-        "CODE128",
-        "EAN13 only for verified GTIN"
+        "CODE128 for Stockland internal SKU"
       ],
-      "security": "Do not mint GTIN or mutate Product Master identifier."
+      "security": "Internal SKU labels only. EAN/UPC/GS1 GTIN is not generated or altered."
     },
     {
       "id": "qr_reader_generator",
-      "status": "planned",
-      "use_cases": [
-        "item lookup",
-        "location lookup",
-        "controlled workflow link"
-      ],
-      "security": "QR payload never grants authorization."
+      "status": "implemented_pending_device_acceptance",
+      "library": "qr@0.7.2",
+      "payload": "STKSKU:<exact Product Master SKU>",
+      "security": "QR payload is a lookup token, never an authorization credential."
     },
     {
       "id": "label_print",
-      "status": "planned",
-      "fallback": "browser print/PDF"
+      "status": "implemented_pending_device_acceptance",
+      "fallback": "Browser print/PDF with compact label template",
+      "security": "Label is generated only after exact Product Master match."
     },
     {
       "id": "rfid",
       "status": "future_adapter",
-      "notes": "Requires site economics, reader-zone and custody review."
+      "notes": "Requires site economics, reader-zone, custody, device protocol and operational tests."
     },
     {
       "id": "payment_terminal_cash_drawer",
       "status": "future_adapter",
-      "notes": "Needs vendor protocol and payment/security tests."
+      "notes": "No pairing assumed; needs vendor protocol and separate payment/security tests."
     },
     {
       "id": "voice",
       "status": "future_adapter",
-      "notes": "Short-lived server-issued credentials; explicit confirmation for material actions."
+      "notes": "HTTPS, explicit permission and short-lived server-issued credentials; explicit confirmation for material actions."
+    },
+    {
+      "id": "offline_safe_draft_queue",
+      "status": "future_adapter",
+      "notes": "Only drafts/scans may queue after encryption, expiry, revocation, reconciliation and replay tests."
     }
   ],
-  "offline_policy": "Only safe drafts/scans may queue; server revalidates user, scope, expiry, idempotency and stock on replay. No offline posting."
+  "offline_policy": "No offline stock movement, POS release, payment, payroll or journal posting. Server revalidates user, scope, item identity, expiry and idempotency on any supported replay."
 }
