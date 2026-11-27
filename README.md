@@ -42,10 +42,7 @@ Copilot/Codex/OpenAI/custom services are not interchangeable by configuration la
 
 [Create Codespace on the integration branch](https://github.com/codespaces/new?repo=1474918924&ref=work%2Fagent-native-integration). Choose `work/agent-native-integration`. Desktop VS Code is not required.
 
-After the environment starts:
-1. Run `bash scripts/qa/bootstrap-codespace.sh`.
-2. Inspect `build/verification/installer-check.json`.
-3. Run `bash scripts/qa/run-static-tests.sh`.
+After the environment starts, the post-create script verifies the exact installer hash, builds the integrated plugin, installs it in the disposable WordPress service, activates the plugin and creates the `[stockland_app]` QA page. Open port 8080 from the Codespaces **Ports** panel. The disposable WordPress administrator credentials are stored in the gitignored file `build/verification/wp-qa-login.txt`. Inspect `build/verification/installer-check.json` and run `bash scripts/qa/run-static-tests.sh` for a repeatable check.
 
 All testing uses disposable local WordPress/MariaDB services. Never put production credentials, employee/payroll data, customer records, real POS files or live database backups into this repository.
 

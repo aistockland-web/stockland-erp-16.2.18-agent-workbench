@@ -6,6 +6,7 @@
   "runServices": [
     "db",
     "wordpress",
+    "wpcli",
     "workspace"
   ],
   "shutdownAction": "stopCompose",
@@ -14,7 +15,7 @@
   ],
   "portsAttributes": {
     "8080": {
-      "label": "Disposable Stockland WordPress QA",
+      "label": "Stockland ERP disposable QA",
       "onAutoForward": "openBrowser",
       "visibility": "private"
     }

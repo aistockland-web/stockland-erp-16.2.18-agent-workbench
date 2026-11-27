@@ -31,7 +31,19 @@ services:
       WORDPRESS_DEBUG: "1"
     volumes:
       - ../runtime/wp-root:/var/www/html
-      - ../build/output/stockland-erp-agent:/var/www/html/wp-content/plugins/stockland-erp
+
+  wpcli:
+    image: wordpress:cli-php8.3
+    user: "33:33"
+    working_dir: /var/www/html
+    depends_on:
+      db:
+        condition: service_healthy
+      wordpress:
+        condition: service_started
+    volumes:
+      - ../runtime/wp-root:/var/www/html
+    command: ["sh", "-lc", "sleep infinity"]
 
   workspace:
     build:
@@ -45,5 +57,7 @@ services:
       db:
         condition: service_healthy
       wordpress:
+        condition: service_started
+      wpcli:
         condition: service_started
     command: sleep infinity
