@@ -1,0 +1,16 @@
+Third-party runtime assets bundled by scripts/build/bundle-device-libs.mjs
+
+JsBarcode 3.12.3
+- Project: https://github.com/lindell/JsBarcode
+- Source release: v3.12.3 (commit fbe17cbff898ae6a4797b4489bd66034d2ae8e7e)
+- License: MIT
+- Use: Code 128 barcode generation for internal Stockland SKU labels.
+- Runtime bundle includes only the npm package's JsBarcode browser code needed by the bridge.
+
+qr 0.7.2
+- Project: https://github.com/paulmillr/qr
+- Package: qr@0.7.2 (zero-runtime-dependency QR encoder/decoder)
+- License: MIT OR Apache-2.0
+- Use: QR SVG generation and image-data QR decoding fallback.
+
+Both packages are installed at exact versions from package.json for the build. The application does not load libraries from third-party CDNs. The npm package metadata and original license files are retained by the dependency installation; this notice documents the bundled use.
