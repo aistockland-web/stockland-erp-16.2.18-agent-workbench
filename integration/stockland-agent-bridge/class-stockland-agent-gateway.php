@@ -63,6 +63,23 @@ class Stockland_Agent_Gateway {
 		);
 		register_rest_route(
 			self::NS,
+			'/items/resolve',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'resolve_item' ),
+				'permission_callback' => array( $this, 'permission' ),
+				'args'                => array(
+					'code' => array(
+						'type'              => 'string',
+						'required'          => true,
+						'maxLength'         => 128,
+						'sanitize_callback' => 'sanitize_text_field',
+					),
+				),
+			)
+		);
+		register_rest_route(
+			self::NS,
 			'/chat',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -178,6 +195,75 @@ class Stockland_Agent_Gateway {
 			);
 		}
 		return rest_ensure_response( $out );
+	}
+
+	/**
+	 * Resolve a scanned/manual identifier to one exact active Product Master variant.
+	 * Only a fixed, existing SKU-search route is used; model or client input cannot select a route.
+	 */
+	public function resolve_item( WP_REST_Request $request ) {
+		$code = trim( (string) $request->get_param( 'code' ) );
+		$code = preg_replace( '/^(?:STKSKU|SKU):/i', '', $code );
+		if ( '' === $code || strlen( $code ) > 128 || ! preg_match( '/^[A-Za-z0-9._:\/-]+$/', $code ) ) {
+			return new WP_Error( 'stockland_agent_invalid_scan', 'Enter a valid SKU, barcode or QR item token.', array( 'status' => 400 ) );
+		}
+
+		$inner = new WP_REST_Request( 'GET', '/stockland/v16/sku-search' );
+		$inner->set_query_params(
+			array(
+				'q'     => $code,
+				'limit' => 100,
+			)
+		);
+		$response = rest_do_request( $inner );
+		if ( is_wp_error( $response ) ) {
+			return new WP_Error( 'stockland_agent_item_lookup_failed', 'Product Master lookup could not be completed.', array( 'status' => 502 ) );
+		}
+		$status = (int) $response->get_status();
+		if ( 200 !== $status ) {
+			return new WP_Error( 'stockland_agent_item_lookup_denied', 'The existing Product Master route did not authorize this lookup.', array( 'status' => $status >= 400 ? $status : 502 ) );
+		}
+
+		$rows = $response->get_data();
+		if ( ! is_array( $rows ) ) {
+			return new WP_Error( 'stockland_agent_item_lookup_invalid', 'Product Master returned an unexpected response.', array( 'status' => 502 ) );
+		}
+		$matches = array();
+		foreach ( $rows as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			foreach ( array( 'sku', 'barcode', 'gtin' ) as $field ) {
+				$value = isset( $row[ $field ] ) ? trim( (string) $row[ $field ] ) : '';
+				if ( '' !== $value && 0 === strcasecmp( $value, $code ) ) {
+					$matches[ (string) ( $row['variant_id'] ?? $row['sku'] ?? count( $matches ) ) ] = $row;
+					break;
+				}
+			}
+		}
+		if ( empty( $matches ) ) {
+			return new WP_Error( 'stockland_agent_item_not_found', 'No active Product Master item exactly matches this code.', array( 'status' => 404 ) );
+		}
+		if ( 1 !== count( $matches ) ) {
+			return new WP_Error( 'stockland_agent_item_ambiguous', 'More than one active item matches this code. Use the full Stockland SKU or ask Product Master to resolve the duplicate.', array( 'status' => 409 ) );
+		}
+
+		$row = reset( $matches );
+		return rest_ensure_response(
+			array(
+				'variant_id' => isset( $row['variant_id'] ) ? (int) $row['variant_id'] : null,
+				'sku'        => sanitize_text_field( (string) ( $row['sku'] ?? '' ) ),
+				'product_name' => sanitize_text_field( (string) ( $row['product_name'] ?? '' ) ),
+				'product_type' => sanitize_text_field( (string) ( $row['product_type'] ?? '' ) ),
+				'brand'      => sanitize_text_field( (string) ( $row['brand'] ?? '' ) ),
+				'color'      => sanitize_text_field( (string) ( $row['color'] ?? '' ) ),
+				'size'       => sanitize_text_field( (string) ( $row['size'] ?? '' ) ),
+				'unit'       => sanitize_text_field( (string) ( $row['unit'] ?? '' ) ),
+				'barcode'    => sanitize_text_field( (string) ( $row['barcode'] ?? '' ) ),
+				'gtin'       => sanitize_text_field( (string) ( $row['gtin'] ?? '' ) ),
+				'source'     => 'STOCKLAND_PRODUCT_MASTER_EXACT_MATCH',
+			)
+		);
 	}
 
 	/** Run one bounded, per-user conversation turn. */
@@ -430,7 +516,7 @@ class Stockland_Agent_Gateway {
 		switch ( $name ) {
 			case 'stockland_product_search':
 			case 'stockland_inventory_get_stock':
-				return (bool) Stockland_Authority::assert_profile();
+				return ! is_wp_error( Stockland_Authority::assert_profile() );
 			case 'stockland_pos_list_import_jobs':
 			case 'stockland_pos_get_import_job':
 				return Stockland_Authority::can_daily_import();
@@ -617,8 +703,9 @@ class Stockland_Agent_Gateway {
 			return;
 		}
 		$plugin_file = dirname( __DIR__ ) . '/stockland-inventory.php';
-		wp_enqueue_style( 'stockland-agent-panel', plugins_url( 'assets/agent-panel.css', $plugin_file ), array(), '0.2.0' );
-		wp_enqueue_script( 'stockland-agent-panel', plugins_url( 'assets/agent-panel.js', $plugin_file ), array( 'stockland-app' ), '0.2.0', true );
+		wp_enqueue_style( 'stockland-agent-panel', plugins_url( 'assets/agent-panel.css', $plugin_file ), array(), '0.3.0' );
+		wp_enqueue_script( 'stockland-agent-device-kit', plugins_url( 'assets/stockland-device-kit.min.js', $plugin_file ), array(), '0.1.0', true );
+		wp_enqueue_script( 'stockland-agent-panel', plugins_url( 'assets/agent-panel.js', $plugin_file ), array( 'stockland-app', 'stockland-agent-device-kit' ), '0.3.0', true );
 		wp_localize_script(
 			'stockland-agent-panel',
 			'StocklandAgentConfig',
@@ -626,11 +713,12 @@ class Stockland_Agent_Gateway {
 				'endpoint'      => esc_url_raw( rest_url( self::NS . '/chat' ) ),
 				'status'        => esc_url_raw( rest_url( self::NS . '/status' ) ),
 				'capabilities'  => esc_url_raw( rest_url( self::NS . '/capabilities' ) ),
+				'item_resolve'  => esc_url_raw( rest_url( self::NS . '/items/resolve' ) ),
 				'pos_preview'   => esc_url_raw( rest_url( self::NS . '/pos-preview' ) ),
 				'drafts'        => esc_url_raw( rest_url( self::NS . '/drafts' ) ),
 				'conversations' => esc_url_raw( rest_url( self::NS . '/conversations/' ) ),
 				'nonce'         => wp_create_nonce( 'wp_rest' ),
-				'version'       => '0.2.0',
+				'version'       => '0.3.0',
 			)
 		);
 	}
