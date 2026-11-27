@@ -23,6 +23,10 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+      - name: Install pinned device build dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Bundle local device libraries
+        run: npm run build:devices
       - name: Verify uploaded 16.2.18 package
         run: |
           test -f "STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip"
