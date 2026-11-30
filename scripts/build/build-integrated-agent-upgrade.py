@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import hmac
 import json
 import os
 import re
@@ -155,7 +156,7 @@ def main() -> int:
         raise BuildError("Output directory cannot contain or replace the protected source ZIP.")
 
     source_hash_before = sha256_file(source_zip)
-    if not hashlib.compare_digest(expected, source_hash_before):
+    if not hmac.compare_digest(expected, source_hash_before):
         raise BuildError(
             f"Source SHA-256 mismatch. Expected {expected}; received {source_hash_before}. Refusing build."
         )
@@ -380,7 +381,7 @@ reviewed. Back up the target installation before applying an authorized upgrade.
     write_text(output_dir / "STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json", json.dumps(receipt, indent=2, sort_keys=True) + "\n")
 
     source_hash_after = sha256_file(source_zip)
-    if not hashlib.compare_digest(source_hash_before, source_hash_after):
+    if not hmac.compare_digest(source_hash_before, source_hash_after):
         raise BuildError("Protected source installer changed during build; investigate immediately.")
 
     print(json.dumps(receipt, indent=2, sort_keys=True))
