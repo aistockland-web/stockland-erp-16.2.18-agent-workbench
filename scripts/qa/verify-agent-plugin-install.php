@@ -15,6 +15,7 @@ $required_classes = array(
 	'Stockland_Agent_Gateway',
 	'Stockland_Agent_OpenAI_Responses_Provider',
 	'Stockland_Developer_Agent_Admin',
+	'Stockland_Agent_Readonly_Bridge',
 );
 foreach ( $required_classes as $class_name ) {
 	if ( ! class_exists( $class_name ) ) {
@@ -37,13 +38,15 @@ $required_routes = array(
 	'/stockland-agent/v1/developer/tasks',
 	'/stockland-agent/v1/configuration/agents',
 	'/stockland-agent/v1/developer/callback',
+	'/stockland/v16/agent/insights',
 );
 foreach ( $required_routes as $route ) {
 	if ( ! isset( $routes[ $route ] ) ) {
 		$fail( 'Integrated route missing: ' . $route );
 	}
 }
-$pass( 'all expected ERP-native agent REST routes register' );
+$pass( 'all expected ERP-native agent routes and the signed aggregate-only insights bridge register' );
+if ( isset( $routes['/stockland/v16/agent/inventory-insights'] ) ) { $fail( 'the integrated package must not enable the unapproved inventory-summary bridge operation' ); }
 
 $gateway = new Stockland_Agent_Gateway();
 $status = $gateway->status();
