@@ -64,6 +64,22 @@ for allowed in ["stockland-erp-app/stockland-inventory.php", "includes/rest/clas
 for rejected in ["../stockland-inventory.php", "/etc/passwd", "C:/Windows/file", "stockland\\..\\escape.php", ""]:
     require(not module.safe_archive_name(rejected), f"unsafe archive path rejected: {rejected!r}")
 
+
+worker_root = ROOT / "runtime/cloudflare/stockland-agent-runtime"
+worker_security = (worker_root / "src/security.js").read_text(encoding="utf-8")
+worker_flow = (worker_root / "src/workflow.js").read_text(encoding="utf-8")
+worker_test = (worker_root / "test/security.test.js").read_text(encoding="utf-8")
+allowed = worker_security.split("const allowedOperations = new Set([", 1)[1].split("]);", 1)[0]
+require('"ERP_REPORT_READ"' in allowed, "Worker allows the approved report-read operation")
+require('"ERP_INVENTORY_SUMMARY_READ"' not in allowed, "Worker rejects the unapproved inventory-summary operation")
+require('if (operation !== "ERP_REPORT_READ")' in worker_flow, "Workflow connects only ERP_REPORT_READ")
+require("isInventoryRead" not in worker_flow, "no inventory read branch is active in the bundled Workflow")
+require('operation: "ERP_INVENTORY_SUMMARY_READ",\n  }).ok, false' in worker_test, "Worker regression test proves inventory-summary dispatch is rejected")
+require("ERP_INVENTORY_SUMMARY_READ" not in (worker_root / "migrations/0001_agent_execution.sql").read_text(encoding="utf-8"), "D1 schema excludes unapproved inventory-summary operation")
+require("document-intake.v1.json" in (worker_root / "README.md").read_text(encoding="utf-8"), "document intake remains contract-only")
+require("inactive-cloudflare-worker-workflow-companion-source" in builder_text, "integrated installer manifests the bundled inactive Worker source")
+require("shutil.copytree(runtime_source" in builder_text, "integrated installer packages the Worker companion source")
+
 if errors:
     print(f"INTEGRATED AGENT UPGRADE CONTRACT FAILED: {len(errors)}")
     for error in errors:
