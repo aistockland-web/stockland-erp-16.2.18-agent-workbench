@@ -90,6 +90,7 @@ require('"ERP_REPORT_READ"' in allowed, "Worker allows the approved report-read 
 require('"ERP_INVENTORY_SUMMARY_READ"' not in allowed, "Worker rejects the unapproved inventory-summary operation")
 require('if (operation !== "ERP_REPORT_READ")' in worker_flow, "Workflow connects only ERP_REPORT_READ")
 require("isInventoryRead" not in worker_flow, "no inventory read branch is active in the bundled Workflow")
+require("buildInventoryInsightsUrl" not in worker_test and "isSafeInventoryPayload" not in worker_test, "Worker tests do not import omitted inventory-summary helpers")
 require("buildInventoryInsightsUrl" not in worker_security and "isSafeInventoryPayload" not in worker_security, "unused inventory helpers are absent from bundled Worker security library")
 require("ERP_INVENTORY_SUMMARY_READ" not in (worker_root / "migrations/0001_agent_execution.sql").read_text(encoding="utf-8"), "D1 schema excludes unapproved inventory-summary operation")
 require("document-intake.v1.json" in (worker_root / "README.md").read_text(encoding="utf-8"), "document intake remains contract-only")
