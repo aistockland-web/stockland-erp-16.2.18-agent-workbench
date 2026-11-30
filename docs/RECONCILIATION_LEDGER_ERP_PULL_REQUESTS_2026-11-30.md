@@ -78,3 +78,10 @@ A second isolated workbench commit transports the first bounded code slice, with
 The neutral worker is an initial execution kernel only. It has no durable task-store, ERP API, authenticated connector, scheduler, event source, supervisor, telemetry backend or actual four-agent profile-to-capability map. Its adapters are interfaces to be implemented and tested. A task store must enforce atomic claim/lease/token updates and lease expiry recovery; ERP and domain APIs must independently re-check permissions and idempotency.
 
 No files from the Cloudflare provider package were imported into `runtime/core/`. No ERP PHP/JS, source repository, database migration, installer archive or production configuration was changed. No PR #164 source branch was changed or merged. CAP status is unchanged.
+
+
+### Exact workbench transport provenance
+
+The implementation transport commit is `33e3e69cfadf0a6d43d8f7650c7a5448b5137ead`. Its provider-neutral worker source blob is `9b2396331ee61487b6a666c4e2945d11fcb9f64b` and its unit-test source blob is `41f1da0244166d8632f28bd31666d65b88425981`. The workbench branch was compared with `main`: it is two commits ahead, zero commits behind, with 32 changed paths in the draft PR at the time of inspection.
+
+The exact worker and unit-test blobs were checked against the local staged copies by Git blob SHA-1 before reporting the local Node.js v22.16.0 test result (10 passed, 0 failed). This confirms the unit test ran against the same worker/test file content now committed. It does not confirm GitHub Actions execution or external integration.
