@@ -91,6 +91,8 @@ for token, message in [
     ("autonomous_without_request", "scheduler explicitly records no execution without a real request"),
     ("MEMORY_SKIP_RATIO = 0.82", "scheduler guards against running above the PHP memory budget"),
     ("LOCK_TTL = 30", "scheduler uses a short-lived lock"),
+    ("ON DUPLICATE KEY UPDATE option_value=IF", "scheduler lock acquisition is an atomic conditional MySQL upsert"),
+    ("AND option_value=%s", "scheduler releases only its own matching lock token"),
     ("MAX_EVENTS = 25", "internal event history is bounded"),
     ("stockland_server_automation_tick", "scheduler invokes only code-registered PHP tick listeners"),
     ("stockland_server_automation_event_", "business events are delivered to internal PHP listeners"),
