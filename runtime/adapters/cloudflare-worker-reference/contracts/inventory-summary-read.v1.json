@@ -1,0 +1,98 @@
+{
+  "contract_id": "stockland.inventory-summary-read",
+  "product_version": "16.2.18",
+  "operation": "ERP_INVENTORY_SUMMARY_READ",
+  "method": "GET",
+  "route": "/wp-json/stockland/v16/agent/inventory-insights/",
+  "side_effects": "NONE",
+  "approval_or_posting": false,
+  "runtime": "SOURCE_ONLY_NOT_DEPLOYED",
+  "authorization": {
+    "capability": "stockland_use_agent_bridge",
+    "profile_status": "ACTIVE",
+    "scope": "ACTIVE_BRANCH_OR_WAREHOUSE_ASSIGNMENTS_ONLY",
+    "company_wide_roles_denied": [
+      "owner",
+      "management",
+      "auditor"
+    ],
+    "primary_location_must_be_assigned": true,
+    "primary_location_must_be_active": true,
+    "minimum_active_locations": 1,
+    "allowed_query_parameters": []
+  },
+  "source": {
+    "authoritative_system": "WORDPRESS_PHP_MYSQL",
+    "datasets": [
+      "active Product Master catalog",
+      "stock transaction ledger",
+      "active reservations",
+      "in-transit transfers",
+      "active branch/warehouse locations"
+    ],
+    "aggregation": "FIXED_SERVER_SIDE_AGGREGATE_QUERY_ONLY",
+    "user_sql_allowed": false
+  },
+  "response": {
+    "mode": "READ_ONLY_AGGREGATES",
+    "maximum_locations": 50,
+    "location_fields": [
+      "location_id",
+      "location_name",
+      "location_type",
+      "active_catalog_sku_count",
+      "physical_units",
+      "reserved_units",
+      "available_units",
+      "inbound_units",
+      "over_reserved_sku_count"
+    ],
+    "total_fields": [
+      "location_count",
+      "active_catalog_sku_count",
+      "physical_units",
+      "reserved_units",
+      "available_units",
+      "inbound_units",
+      "over_reserved_sku_count"
+    ],
+    "catalog_count_total_semantics": "GLOBAL_COUNT_ONCE",
+    "no_row_level_data": true,
+    "forbidden_fields": [
+      "sku",
+      "variant_id",
+      "product",
+      "product_name",
+      "product_id",
+      "transfer",
+      "transfer_id",
+      "employee",
+      "customer",
+      "supplier",
+      "payroll",
+      "payment",
+      "journal",
+      "personal",
+      "email",
+      "phone",
+      "staff_user_id",
+      "recent_sales"
+    ]
+  },
+  "worker_dispatch": {
+    "payload_fields": [
+      "erp_job_id",
+      "operation"
+    ],
+    "maximum_response_bytes": 65536,
+    "validates_exact_keys": true,
+    "validates_unique_location_ids": true,
+    "validates_consistent_catalog_count": true,
+    "validates_aggregate_totals": true
+  },
+  "persistence": {
+    "d1": "OPAQUE_EXECUTION_METADATA_ONLY",
+    "business_records_allowed": false,
+    "pii_allowed": false
+  }
+}

@@ -1,0 +1,42 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "stockland-intelligent-layer",
+  "main": "src/index.js",
+  "compatibility_date": "2026-11-29",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1,
+      "persist": true,
+      "invocation_logs": true
+    },
+    "traces": { "enabled": false }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "stockland-agent-control-local",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "workflows": [
+    {
+      "name": "stockland-agent-workflow",
+      "binding": "AGENT_WORKFLOW",
+      "class_name": "StocklandAgentWorkflow",
+      "default_retention": {
+        "success_retention": "1 day",
+        "error_retention": "3 days"
+      }
+    }
+  ],
+  "vars": {
+    "MAX_REQUEST_BYTES": "16384",
+    "SIGNATURE_MAX_SKEW_SECONDS": "300"
+  }
+}

@@ -64,3 +64,17 @@ The PR adds real disposable WordPress E2E coverage for requisition approval and 
 ## Change status
 
 This ledger and the linked architecture spec are documentation changes in the isolated workbench branch only. No source PR was merged, no source branch was modified, no provider account/server was contacted, no installer was rebuilt and no production activation was performed.
+
+
+## Implementation transport follow-up — 30 November 2026
+
+A second isolated workbench commit transports the first bounded code slice, without merging any ERP source PR:
+
+- `runtime/core/`: a provider-neutral, adapter-injected one-task worker kernel, package manifest and 10 synthetic unit tests. The local test command `node --test` on Node.js v22.16.0 returned 10 passed, 0 failed. This is a local test result for the exact staged content before this follow-up commit; it is not a GitHub Actions run, disposable WordPress E2E, deployment test or evidence that adapters exist.
+- `runtime/contracts/`: JSON Schemas for a task envelope and worker result. Neither schema is a queue implementation.
+- `.codex/agents/`: four adapted Explorer, Implementer, QA and Reviewer profiles for this workbench. The profiles restrict source modifications, preserve the certified installer, require synthetic tests and prohibit production/provider connections.
+- `runtime/adapters/cloudflare-worker-reference/`: byte-for-byte source snapshot of the optional #164 Cloudflare Worker package, with the Wrangler file renamed to `wrangler.reference.jsonc`, plus README and blob-level provenance table. It is isolated from the neutral core and is not a required or deployed provider.
+
+The neutral worker is an initial execution kernel only. It has no durable task-store, ERP API, authenticated connector, scheduler, event source, supervisor, telemetry backend or actual four-agent profile-to-capability map. Its adapters are interfaces to be implemented and tested. A task store must enforce atomic claim/lease/token updates and lease expiry recovery; ERP and domain APIs must independently re-check permissions and idempotency.
+
+No files from the Cloudflare provider package were imported into `runtime/core/`. No ERP PHP/JS, source repository, database migration, installer archive or production configuration was changed. No PR #164 source branch was changed or merged. CAP status is unchanged.
