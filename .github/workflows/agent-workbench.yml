@@ -49,6 +49,7 @@ jobs:
       - name: Validate package
         run: unzip -tq build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip && sha256sum build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip
       - uses: actions/upload-artifact@v4
+        if: matrix.php == '8.3'
         with:
           name: STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH
           path: build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip
