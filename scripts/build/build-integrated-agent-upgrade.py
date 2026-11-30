@@ -274,8 +274,8 @@ def main() -> int:
         frontend_text = frontend_text[:position] + hook + "\n" + frontend_text[position:]
         write_text(frontend, frontend_text)
 
-    branch = os.environ.get("GITHUB_REF_NAME") or git_value(["branch", "--show-current"])
-    commit = os.environ.get("GITHUB_SHA") or git_value(["rev-parse", "HEAD"])
+    branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or git_value(["branch", "--show-current"])
+    commit = os.environ.get("STOCKLAND_OVERLAY_HEAD_SHA") or os.environ.get("GITHUB_SHA") or git_value(["rev-parse", "HEAD"])
     artifact_id = args.source_artifact_id or str(config.get("source_artifact_id", "owner-supplied-local-copy"))
     payload = {
         "schema_version": "1.0.0",
@@ -334,8 +334,8 @@ def main() -> int:
 This is an additive WordPress plugin upgrade built on the Owner-verified, immutable
 Stockland ERP 16.2.18 source installer. It includes the operational agent panel,
 Agent Configuration Room, Admin Developer Agent UI, typed gateway/provider
-adapter, JSON configuration and locally bundled device assets in the same ERP
-plugin.
+adapter, the signed aggregate-only ERP report-read bridge, JSON configuration and
+locally bundled camera/barcode/QR device assets in the same ERP plugin.
 
 The ERP's existing PHP/MySQL domain services, authorization, branch/location
 scope, audit and ledgers remain authoritative. Operational agents are limited
