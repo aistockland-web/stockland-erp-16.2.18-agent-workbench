@@ -21,7 +21,8 @@ if ! command -v wp >/dev/null 2>&1; then
   sudo mv "$WP_CLI_PHAR" /usr/local/bin/wp
 fi
 
-WP_PATH="$RUNNER_TEMP/stockland-wp-disposable"
+DB_SUFFIX="$(printf "%s" "$WP_DB_HOST-$WP_DB_NAME" | tr -c "A-Za-z0-9" "-")"
+WP_PATH="$RUNNER_TEMP/stockland-wp-$DB_SUFFIX"
 mkdir -p "$WP_PATH"
 wp core download --path="$WP_PATH" --skip-content --force
 wp config create \
