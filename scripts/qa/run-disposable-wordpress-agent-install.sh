@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${INTEGRATED_UPGRADE_ZIP:?Set INTEGRATED_UPGRADE_ZIP to the built integrated upgrade ZIP}"
-: "${WP_DB_NAME:?Set WP_DB_NAME}"
-: "${WP_DB_USER:?Set WP_DB_USER}"
-: "${WP_DB_PASSWORD:?Set WP_DB_PASSWORD}"
-: "${WP_DB_HOST:?Set WP_DB_HOST}"
+: "\${INTEGRATED_UPGRADE_ZIP:?Set INTEGRATED_UPGRADE_ZIP to the built integrated upgrade ZIP}"
+: "\${WP_DB_NAME:?Set WP_DB_NAME}"
+: "\${WP_DB_USER:?Set WP_DB_USER}"
+: "\${WP_DB_PASSWORD:?Set WP_DB_PASSWORD}"
+: "\${WP_DB_HOST:?Set WP_DB_HOST}"
 
 if [[ ! -f "$INTEGRATED_UPGRADE_ZIP" ]]; then
   echo "Integrated upgrade ZIP not found: $INTEGRATED_UPGRADE_ZIP" >&2
@@ -33,9 +33,10 @@ wp config create \
   --dbhost="$WP_DB_HOST" \
   --skip-check \
   --force
+wp config set WP_ENVIRONMENT_TYPE local --path="$WP_PATH"
 wp core install \
   --path="$WP_PATH" \
-  --url="http://stockland-disposable.test" \
+  --url="http://127.0.0.1:8080" \
   --title="Stockland ERP disposable install" \
   --admin_user="stockland_qa_owner" \
   --admin_password="Stockland-Disposable-QA-Only-16.2.18" \
@@ -43,5 +44,42 @@ wp core install \
   --skip-email
 
 wp plugin install "$INTEGRATED_UPGRADE_ZIP" --path="$WP_PATH" --activate
+
+cat > "$WP_PATH/router.php" <<'PHP'
+<?php
+$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$file = __DIR__ . $path;
+if ('/' !== $path && is_file($file)) {
+    return false;
+}
+require __DIR__ . '/index.php';
+PHP
+
+export STOCKLAND_DISPOSABLE_SITE=yes
+export STOCKLAND_AGENT_BRIDGE_SECRET="stockland-disposable-bridge-secret-32-characters"
+export STOCKLAND_QA_HTTP_BASE_URL="http://127.0.0.1:8080"
+php -S 127.0.0.1:8080 -t "$WP_PATH" "$WP_PATH/router.php" > "$WP_PATH/http-server.log" 2>&1 &
+SERVER_PID=$!
+cleanup() {
+  kill "$SERVER_PID" 2>/dev/null || true
+  wait "$SERVER_PID" 2>/dev/null || true
+  if [[ -f "$WP_PATH/http-server.log" ]]; then
+    tail -n 150 "$WP_PATH/http-server.log"
+  fi
+}
+trap cleanup EXIT
+
+for attempt in $(seq 1 30); do
+  if curl --fail --silent http://127.0.0.1:8080/wp-json/ >/dev/null; then
+    break
+  fi
+  if [[ "$attempt" -eq 30 ]]; then
+    cat "$WP_PATH/http-server.log"
+    exit 1
+  fi
+  sleep 1
+done
+
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/verify-agent-plugin-install.php" --path="$WP_PATH"
+wp eval-file "$GITHUB_WORKSPACE/scripts/qa/agent-readonly-bridge-integration.php" --path="$WP_PATH"
 wp plugin list --path="$WP_PATH" --status=active --format=table
