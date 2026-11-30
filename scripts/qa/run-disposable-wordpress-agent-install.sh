@@ -7,6 +7,10 @@ set -euo pipefail
 : "\${WP_DB_PASSWORD:?Set WP_DB_PASSWORD}"
 : "\${WP_DB_HOST:?Set WP_DB_HOST}"
 
+if [[ ! -f "$BASELINE_ERP_INSTALLER_ZIP" ]]; then
+  echo "Immutable baseline installer ZIP not found: $BASELINE_ERP_INSTALLER_ZIP" >&2
+  exit 2
+fi
 if [[ ! -f "$INTEGRATED_UPGRADE_ZIP" ]]; then
   echo "Integrated upgrade ZIP not found: $INTEGRATED_UPGRADE_ZIP" >&2
   exit 2
@@ -66,8 +70,6 @@ if ('/' !== $path && is_file($file)) {
 require __DIR__ . '/index.php';
 PHP
 
-export STOCKLAND_DISPOSABLE_SITE=yes
-export STOCKLAND_AGENT_BRIDGE_SECRET="stockland-disposable-bridge-secret-32-characters"
 export STOCKLAND_QA_HTTP_BASE_URL="http://127.0.0.1:8080"
 php -S 127.0.0.1:8080 -t "$WP_PATH" "$WP_PATH/router.php" > "$WP_PATH/http-server.log" 2>&1 &
 SERVER_PID=$!
