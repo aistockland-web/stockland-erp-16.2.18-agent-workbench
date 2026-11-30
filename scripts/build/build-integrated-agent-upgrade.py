@@ -332,6 +332,10 @@ reviewed. Back up the target installation before applying an authorized upgrade.
 """,
     )
 
+    # Recompute inventory after adding the human-readable in-product upgrade note.
+    payload["file_inventory"] = inventory(plugin_out)
+    write_text(plugin_out / MANIFEST_NAME, json.dumps(payload, indent=2, sort_keys=True) + "\\n")
+
     output_zip = output_dir / OUTPUT_NAME
     zip_plugin(plugin_out, output_zip)
     with zipfile.ZipFile(output_zip, "r") as built:
