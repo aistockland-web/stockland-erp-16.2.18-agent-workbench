@@ -52,7 +52,7 @@ require('"provider_enabled_by_default": False' in builder_text, "provider stays 
 require('"secrets_included": False' in builder_text, "no secrets are bundled")
 require('"business_posting_by_agent": False' in builder_text, "operational agents cannot post business transactions")
 require('"generic_sql_or_crud": False' in builder_text, "no generic SQL/CRUD capability is bundled")
-require('"stockland-erp-app"' not in builder_text, "output remains the existing installable plugin, not a second ERP folder")
+
 
 # Exercise the ZIP path guard directly without needing an installed WordPress site.
 spec = importlib.util.spec_from_file_location("integrated_builder", ROOT / "scripts/build/build-integrated-agent-upgrade.py")
@@ -80,6 +80,9 @@ require("ERP_INVENTORY_SUMMARY_READ" not in (worker_root / "migrations/0001_agen
 require("document-intake.v1.json" in (worker_root / "README.md").read_text(encoding="utf-8"), "document intake remains contract-only")
 require("inactive-cloudflare-worker-workflow-companion-source" in builder_text, "integrated installer manifests the bundled inactive Worker source")
 require("shutil.copytree(runtime_source" in builder_text, "integrated installer packages the Worker companion source")
+require('PLUGIN_FOLDER = "stockland-erp-app"' in builder_text, "output preserves the original WordPress plugin folder")
+require('return PLUGIN_FOLDER + "/" + relative' in builder_text, "archive entries remain under the original plugin path")
+require("unexpected_root_files" in builder_text, "archive rejects files outside the original plugin folder")
 
 
 require(re.findall(r'"([A-Z_]+)"', allowed) == ["ERP_REPORT_READ"], "Worker ingress allowlist contains only ERP_REPORT_READ")
