@@ -117,13 +117,14 @@ The read-only artifact token is a repository secret used only by the workflow so
 
 This register records source-contract CI only, not installer acceptance.
 
-- Latest recorded branch head: `720a90602a9d73280a61cbced04e5f4782d5d62a`.
-- [GitHub Actions run #46428654406](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/46428654406): both PHP 8.3 and PHP 8.4 jobs completed SUCCESS.
+- Latest exact branch head: `f77125bc7c04577e8cd121bc4d54b1698ece4e29`.
+- [GitHub Actions run #46429582842](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/46429582842) completed SUCCESS on that exact head; both PHP 8.3 and PHP 8.4 jobs completed successfully.
 - Root npm install/audit and device bundle: PASS.
-- PHP lint/Python syntax, native PHP scheduler and internal import-event contract tests, operational-agent/Developer-Agent/installer source contracts: PASS.
-- Owner immutable installer retrieval: **BLOCKED** because `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` is absent from repository Actions secrets.
-- Integrated installer build, full packaged-plugin PHP lint, MariaDB/MySQL install/upgrade tests, final ZIP CRC/inventory verification and artifact upload: **SKIPPED / NOT RUN**. No upgrade ZIP exists from this run.
-- The source code pass does not prove that the scheduler runs on a live InfinityFree host, that jobs execute at exact clock time, or that unattended backup/Gmail processing exists.
-- No live ERP, production database, Owner secret, Cloudflare account resource, Oracle VM or n8n service was provisioned. No PR merged and no live deployment performed.
+- PHP lint/Python syntax, operational-agent and Developer-Agent contracts, integrated installer source contracts, native PHP scheduler/event source contracts and the executable PHP scheduler harness: PASS. The exact logs contain `INTEGRATED AGENT UPGRADE CONTRACT PASS` and `NATIVE SERVER AUTOMATION RUNTIME HARNESS PASS`.
+- The run's Owner artifact retrieval set `ready=false` because `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` is absent from repository Actions secrets. The workflow deliberately refuses the old `de7b...` and `7164...` packages.
+- Integrated installer build, packaged-plugin PHP lint, MariaDB 10.11/MySQL 8.0 install-upgrade tests, final ZIP CRC/inventory verification and artifact upload: **SKIPPED / NOT RUN**. No integrated upgrade ZIP was produced.
+- The source harness verifies request-driven scheduler interval/lock ownership, event allow-listing, bounded metadata retention and settings-only status access. It is not a full WordPress database-concurrency test or live-host schedule test.
+- Operational conversation context remains user-scoped and bounded (up to 20 messages, nominal 24-hour expiry); it is not shared persistent business memory. Curated shared knowledge memory and durable operational task/outbox processing remain unimplemented/deferred.
+- No live ERP, production database, Owner secret, Cloudflare resource, Oracle VM or n8n service was provisioned. No PR merged and no live deployment performed.
 
-Configure the Owner-controlled read-only Actions secret for artifact `14764621822`, then rerun CI to complete the source-dependent package and disposable database gates. The outer and inner hashes must match the values in `config/source-package.json`; do not substitute `de7b...` or `7164...`.
+Configure the Owner-controlled read-only Actions secret for artifact `14764621822`, then rerun CI to complete the source-dependent build and disposable database gates. The outer and inner hashes must match `config/source-package.json`; never substitute `de7b...` or `7164...`.

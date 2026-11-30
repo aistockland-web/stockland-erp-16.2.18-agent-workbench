@@ -19,7 +19,10 @@
     "product_master_chunk_rows": 100,
     "document_intake_enabled": false,
     "persistent_agent_memory_enabled": false,
-    "agent_or_trigger_business_posting": false
+    "agent_or_trigger_business_posting": false,
+    "short_lived_conversation_context": "USER_SCOPED_PER_AGENT_MAX_20_MESSAGES_24_HOUR_EXPIRY_ON_ACCESS",
+    "curated_shared_knowledge_memory_enabled": false,
+    "durable_operational_task_queue_enabled": false
   },
   "owner_installer": {
     "repository": "aistockland-web/Erp-version-16.1.89",
@@ -100,11 +103,13 @@
     "dependency": false
   },
   "engineering_status": {
-    "native_php_scheduler": "source_implementation_added; exact_head_CI_pending",
-    "internal_import_events": "builder_injects_hooks_after_verified_16.2.18_database_commits; integration_tests_pending",
+    "native_php_scheduler": "source_contracts_and_executable_php_harness_passed_at_f77125bc7c04577e8cd121bc4d54b1698ece4e29; live_host_not_verified",
+    "internal_import_events": "source_contracts_and_executable_php_harness_passed_at_f77125bc7c04577e8cd121bc4d54b1698ece4e29; disposable_database_integration_not_run",
     "backup_loop": "not_enabled_on_shared_host",
     "gmail_n8n_trigger": "reference_only_not_enabled",
     "live_site": "not_accessed",
-    "production_deployment": "not_performed"
+    "production_deployment": "not_performed",
+    "integrated_installer_build": "blocked_owner_artifact_read_secret_missing; no_output_artifact",
+    "persistent_shared_memory": "not_implemented"
   }
 }

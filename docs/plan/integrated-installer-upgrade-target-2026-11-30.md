@@ -81,16 +81,16 @@ Rejected as canonical inputs:
 No source repository branch, certified installer, production installation, production database, Cloudflare resource or secret is changed by this branch intake.
 ## Exact-head verification — 30 November 2026
 
-**Latest branch head recorded in this update:** `720a90602a9d73280a61cbced04e5f4782d5d62a`.
+**Latest exact branch head:** `f77125bc7c04577e8cd121bc4d54b1698ece4e29`.
 
-- [GitHub Actions run #46428654406](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/46428654406): PHP 8.3 and PHP 8.4 jobs completed successfully.
-- Root device dependency install/audit and camera/barcode/QR bundle: **PASS**.
-- PHP source lint and Python builder syntax: **PASS**.
-- Native PHP request-driven scheduler/event contracts, import chunk guards, exact POSTED event guards, no-external-scheduler checks, agent contracts and installer source contracts: **PASS**.
-- The Owner installer source retrieval reports `ready=false` because `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` is not configured in this repository's Actions secrets.
-- Integrated installer build, packaged PHP lint, MariaDB 10.11 and MySQL 8.0 upgrade/install verification, output ZIP inventory/CRC and artifact upload: **SKIPPED / NOT RUN**.
-- No integrated upgrade ZIP has been produced by this run. Do not infer package acceptance from the successful source-contract jobs.
+- [GitHub Actions run #46429582842](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/46429582842) completed successfully on this exact commit for both PHP 8.3 and PHP 8.4.
+- Root npm dependency resolution/audit and camera/barcode/QR bundle: **PASS**.
+- PHP/Python syntax, operational-agent and Developer-Agent contracts, integrated installer source-contract checks, native PHP scheduler/event contracts and the executable PHP scheduler harness: **PASS**.
+- The source retrieval step reports `ready=false` because `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` is absent from this repository's Actions secrets.
+- Integrated installer build, packaged PHP lint, MariaDB 10.11/MySQL 8.0 install-upgrade verification, output ZIP inventory/CRC and artifact upload: **SKIPPED / NOT RUN**. No integrated upgrade ZIP has been produced.
+- The scheduler harness is a stubbed PHP contract harness, not a full WordPress database-concurrency E2E or live InfinityFree timing test.
+- Operational conversation context remains user-scoped and short-lived (20-message cap, 24-hour expiry on access); shared persistent business memory and durable task/outbox execution are not implemented by this upgrade slice.
 
-**Required next build input:** configure the read-only cross-repository Actions secret `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` so CI can retrieve artifact `14764621822`, then rerun the exact-head workflow. It must still verify outer SHA-256 `051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879` and inner installer SHA-256 `54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601`. Missing access must remain BLOCKED; do not substitute the old `de7b...` or `7164...` ZIPs.
+**Required next build input:** configure the read-only cross-repository Actions secret `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` so CI can retrieve artifact `14764621822`, then rerun the workflow. It must verify outer SHA-256 `051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879` and inner installer SHA-256 `54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601`. Missing access must remain BLOCKED; never substitute the old `de7b...` or `7164...` ZIPs.
 
 **Not performed:** merge, formal release, live ERP installation, production deployment, provider activation, Oracle/Docker/n8n runtime setup, Cloudflare resource provisioning, unattended backup service, Gmail polling or live-host workflow execution.
