@@ -23,6 +23,7 @@ MANIFEST_NAME = "AGENT_TECHNOLOGY_UPGRADE_MANIFEST.json"
 README_NAME = "AGENT_TECHNOLOGY_UPGRADE_README.md"
 OUTPUT_NAME = "STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip"
 EXPECTED_PLUGIN = "stockland-inventory.php"
+PLUGIN_FOLDER = "stockland-erp-app"
 
 
 class BuildError(RuntimeError):
@@ -128,7 +129,7 @@ def zip_plugin(plugin_root: Path, destination: Path) -> None:
         compresslevel=9, strict_timestamps=True,
     ) as archive:
         for source in sorted(item for item in plugin_root.rglob("*") if item.is_file()):
-            relative = source.relative_to(plugin_root).as_posix()
+            relative = PLUGIN_FOLDER + "/" + source.relative_to(plugin_root).as_posix()
             info = zipfile.ZipInfo(relative, date_time=fixed_time)
             info.compress_type = zipfile.ZIP_DEFLATED
             info.external_attr = (stat.S_IFREG | 0o644) << 16
@@ -362,34 +363,40 @@ reviewed. Back up the target installation before applying an authorized upgrade.
     with zipfile.ZipFile(output_zip, "r") as built:
         validate_archive(built)
         names = set(built.namelist())
+        def archive_path(relative: str) -> str:
+            return PLUGIN_FOLDER + "/" + relative
+
         required = {
-            EXPECTED_PLUGIN,
-            "includes/class-stockland-agent-gateway.php",
-            "includes/class-stockland-agent-openai-provider.php",
-            "includes/class-stockland-agent-readonly-bridge.php",
-            "includes/class-stockland-developer-agent-admin.php",
-            "assets/agent-panel.js",
-            "assets/admin-agent.js",
-            "assets/stockland-device-kit.min.js",
-            "includes/operational-agent.schema.json",
-            "includes/operational-agent-defaults.json",
-            MANIFEST_NAME,
-            README_NAME,
-            "agent-runtime/cloudflare/stockland-agent-runtime/src/index.js",
-            "agent-runtime/cloudflare/stockland-agent-runtime/src/security.js",
-            "agent-runtime/cloudflare/stockland-agent-runtime/src/workflow.js",
-            "agent-runtime/cloudflare/stockland-agent-runtime/migrations/0001_agent_execution.sql",
-            "agent-runtime/cloudflare/stockland-agent-runtime/migrations/0002_agent_execution_retention.sql",
-            "agent-runtime/cloudflare/stockland-agent-runtime/contracts/document-intake.v1.json",
-            "agent-runtime/cloudflare/stockland-agent-runtime/SOURCE_PROVENANCE.json",
+            archive_path(EXPECTED_PLUGIN),
+            archive_path("includes/class-stockland-agent-gateway.php"),
+            archive_path("includes/class-stockland-agent-openai-provider.php"),
+            archive_path("includes/class-stockland-agent-readonly-bridge.php"),
+            archive_path("includes/class-stockland-developer-agent-admin.php"),
+            archive_path("assets/agent-panel.js"),
+            archive_path("assets/admin-agent.js"),
+            archive_path("assets/stockland-device-kit.min.js"),
+            archive_path("includes/operational-agent.schema.json"),
+            archive_path("includes/operational-agent-defaults.json"),
+            archive_path(MANIFEST_NAME),
+            archive_path(README_NAME),
+            archive_path("agent-runtime/cloudflare/stockland-agent-runtime/src/index.js"),
+            archive_path("agent-runtime/cloudflare/stockland-agent-runtime/src/security.js"),
+            archive_path("agent-runtime/cloudflare/stockland-agent-runtime/src/workflow.js"),
+            archive_path("agent-runtime/cloudflare/stockland-agent-runtime/migrations/0001_agent_execution.sql"),
+            archive_path("agent-runtime/cloudflare/stockland-agent-runtime/migrations/0002_agent_execution_retention.sql"),
+            archive_path("agent-runtime/cloudflare/stockland-agent-runtime/contracts/document-intake.v1.json"),
+            archive_path("agent-runtime/cloudflare/stockland-agent-runtime/SOURCE_PROVENANCE.json"),
         }
         missing = sorted(required - names)
         if missing:
             raise BuildError(f"Integrated upgrade archive is missing required components: {missing}")
-        packaged_entry = built.read(EXPECTED_PLUGIN).decode("utf-8", errors="replace")
+        unexpected_root_files = sorted(name for name in names if not name.startswith(PLUGIN_FOLDER + "/"))
+        if unexpected_root_files:
+            raise BuildError(f"Integrated upgrade archive has files outside the existing plugin directory: {unexpected_root_files}")
+        packaged_entry = built.read(archive_path(EXPECTED_PLUGIN)).decode("utf-8", errors="replace")
         if gateway_include not in packaged_entry or developer_include not in packaged_entry or bridge_include not in packaged_entry:
-            raise BuildError("Packaged bootstrap does not load both embedded agent planes.")
-        packaged_frontend = built.read("includes/class-stockland-frontend.php").decode("utf-8", errors="replace")
+            raise BuildError("Packaged bootstrap does not load all embedded agent planes.")
+        packaged_frontend = built.read(archive_path("includes/class-stockland-frontend.php")).decode("utf-8", errors="replace")
         if hook not in packaged_frontend:
             raise BuildError("Packaged standalone ERP frontend does not mount the Admin workbench.")
 
