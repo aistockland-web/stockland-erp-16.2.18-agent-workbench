@@ -46,11 +46,15 @@ wp core install \
 export STOCKLAND_DISPOSABLE_SITE=yes
 export STOCKLAND_AGENT_BRIDGE_SECRET="stockland-disposable-bridge-secret-32-characters"
 
-wp plugin install "$INTEGRATED_UPGRADE_ZIP" --path="$WP_PATH" --activate
+# Install and initialize the exact Owner-verified 16.2.18 plugin before upgrading it.
+wp plugin install "$BASELINE_ERP_INSTALLER_ZIP" --path="$WP_PATH" --activate
 
-# Complete the exact 16.2.18 application schema only in this disposable database.
+# Complete the original 16.2.18 schema only in this disposable database.
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/complete-baseline-disposable.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/verify-baseline-disposable.php" --path="$WP_PATH"
+
+# Apply the additive agent/technology update over the already-installed plugin slug.
+wp plugin install "$INTEGRATED_UPGRADE_ZIP" --path="$WP_PATH" --force --activate
 
 cat > "$WP_PATH/router.php" <<'PHP'
 <?php
