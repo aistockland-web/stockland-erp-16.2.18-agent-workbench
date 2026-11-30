@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "\${INTEGRATED_UPGRADE_ZIP:?Set INTEGRATED_UPGRADE_ZIP to the built integrated upgrade ZIP}"
-: "\${WP_DB_NAME:?Set WP_DB_NAME}"
-: "\${WP_DB_USER:?Set WP_DB_USER}"
-: "\${WP_DB_PASSWORD:?Set WP_DB_PASSWORD}"
-: "\${WP_DB_HOST:?Set WP_DB_HOST}"
+: "${BASELINE_ERP_INSTALLER_ZIP:?Set BASELINE_ERP_INSTALLER_ZIP to the exact immutable 16.2.18 source installer ZIP}"
+: "${INTEGRATED_UPGRADE_ZIP:?Set INTEGRATED_UPGRADE_ZIP to the built integrated upgrade ZIP}"
+: "${WP_DB_NAME:?Set WP_DB_NAME}"
+: "${WP_DB_USER:?Set WP_DB_USER}"
+: "${WP_DB_PASSWORD:?Set WP_DB_PASSWORD}"
+: "${WP_DB_HOST:?Set WP_DB_HOST}"
 
 if [[ ! -f "$BASELINE_ERP_INSTALLER_ZIP" ]]; then
   echo "Immutable baseline installer ZIP not found: $BASELINE_ERP_INSTALLER_ZIP" >&2
