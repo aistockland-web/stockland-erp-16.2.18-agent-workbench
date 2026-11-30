@@ -137,10 +137,12 @@ test("dispatch payload rejects extra fields and unknown operations", () => {
     operation: "ERP_REPORT_READ",
   }).ok, true);
 
-  assert.equal(validateDispatchPayload({
-    erp_job_id: "job_00001",
-    operation: "ERP_INVENTORY_SUMMARY_READ",
-  }).ok, false);
+  for (const operation of ["ERP_INVENTORY_SUMMARY_READ", "INTAKE_VALIDATE", "RECONCILIATION_SCAN"]) {
+    assert.equal(validateDispatchPayload({
+      erp_job_id: "job_00001",
+      operation,
+    }).ok, false, operation + " is not enabled in this package");
+  }
 
   assert.equal(validateDispatchPayload({
     erp_job_id: "job_00001",
