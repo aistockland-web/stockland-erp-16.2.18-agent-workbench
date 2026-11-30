@@ -151,6 +151,7 @@ jobs:
       - name: Test fresh WordPress install and activation on MariaDB 10.11
         if: steps.source.outputs.ready == 'true'
         env:
+          BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
           INTEGRATED_UPGRADE_ZIP: ${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
           WP_DB_NAME: wordpress
           WP_DB_USER: root
