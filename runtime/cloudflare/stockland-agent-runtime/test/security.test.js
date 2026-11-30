@@ -214,7 +214,7 @@ test("PHP and Worker use the same signed bridge HMAC test vector", async () => {
   const secret = "stockland-cross-language-bridge-secret-32chars";
   const canonical = [
     "GET",
-    "/wp-json/stockland/v16/agent/insights",
+    "/wp-json/stockland/v16/agent/insights/",
     "location_id=42&period=7d",
     "1795910400",
     "0123456789abcdef0123456789abcdef",
