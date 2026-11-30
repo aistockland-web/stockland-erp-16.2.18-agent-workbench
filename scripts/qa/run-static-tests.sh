@@ -21,6 +21,7 @@ for p in pathlib.Path("config").glob("*.json"):
 PY
 echo "== Agent contracts =="
 python3 scripts/qa/validate-agent-contracts.py
+python3 scripts/qa/test-operational-agent-platform.py
 echo "== Build package =="
 test -f build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip
 unzip -tq build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip
