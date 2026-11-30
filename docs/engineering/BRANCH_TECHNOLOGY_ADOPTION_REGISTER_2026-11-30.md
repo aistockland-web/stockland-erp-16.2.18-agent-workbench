@@ -74,7 +74,7 @@ The approximately 510 MB available ERP-host memory figure is treated as an Owner
 
 The following are deliberately not represented as operational in this integrated slice:
 
-1. Inventory-summary Worker dispatch. The source technology branch has an inventory route/contract, but this upgrade currently omits migration 0003 and rejects ERP_INVENTORY_SUMMARY_READ. It must receive its own exact installer-side acceptance and security tests before being enabled.
+1. External Worker inventory-summary dispatch. The source technology branch's route/contract and migration are retained under `intake/reference/cloudflare-worker/`; they are not installed or enabled in the InfinityFree ERP. Existing in-product inventory reads continue to use the ERP's own permissions and domain services.
 2. Document intake execution. Gmail/Drive connectors, OAuth, destination UI, encrypted private storage, key management, recovery, audit identity/hash persistence and end-to-end parsing are not configured.
 3. Provider-neutral durable task/outbox/lease/worker supervisor, scheduler adapters, event sources, task reconciliation and dead-letter/recovery.
 4. Four engineering agents running as supervised backend services. Codex role definitions and the architecture are not four production workers.
@@ -90,7 +90,7 @@ An architecture, configuration entry, source file or static test is not treated 
 - The older 16.2.18-looking ZIP copies with de7b... and 7164ff... digests are not substitutes for artifact 14764621822.
 - The 16.2.13 local intake/QC receipt is not evidence for product 16.2.18.
 - Oracle Compose, n8n/Gmail starter workflows and mutable latest-tag containers are not required deployment dependencies.
-- The broader source-branch inventory and document-intake Worker operations are not enabled in the packaged runtime.
+- Provider-specific Worker inventory/document-intake routes are not packaged as runtime components.
 - No wholesale merge of source ERP PRs #164, #165, #167, #153, #152, #150, #149 or #145 is implied. The HR/payroll PRs #165/#167 are overlapping and divergent candidates; POS/requisition PR #153 remains a separate regression-test source. They need their own exact diff/CI review before adoption.
 
 ## Developer Agent build alignment
@@ -113,15 +113,17 @@ The read-only artifact token is a repository secret used only by the workflow so
 - No live ERP database/site, production secret, Gmail mailbox, Drive folder, Cloudflare resource, DNS entry or model provider was accessed or provisioned.
 - No PR is merged, no formal release is created and no production installation/deployment is performed by branch intake.
 
-## Verification state — exact-head evidence
+## Verification state — latest native-PHP exact-head evidence
 
-This register describes branch selection and source transport; the following run is the exact-head CI evidence, but not an installer acceptance:
+This register records source-contract CI only, not installer acceptance.
 
-- Exact branch head: `79496d6f52457888c33c10cbe1107ec5f6a8be38`.
-- [GitHub Actions run #46426602061](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/46426602061): completed SUCCESS for both PHP 8.3 and PHP 8.4 jobs.
-- Root dependency install/audit, device bundle, Worker security tests, local-only D1 migrations, Wrangler dry-run, operational agent and Developer Agent contracts, disabled intake and integrated-upgrade source contracts: PASS in both matrix jobs.
-- Owner artifact retrieval: **BLOCKED**. The step output set `ready=false` because `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` is not configured. No alternate ZIP was used.
-- Integrated installer build, packaged PHP lint, MariaDB 10.11 / MySQL 8.0 in-place upgrade tests, archive verification and artifact upload: **SKIPPED / NOT RUN**. No new installer artifact exists from this run.
-- Live provider/runtime, hardware/browser, Cloudflare resources/secrets, production deployment and PR merge: **NOT RUN**.
+- Latest recorded branch head: `720a90602a9d73280a61cbced04e5f4782d5d62a`.
+- [GitHub Actions run #46428654406](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/46428654406): both PHP 8.3 and PHP 8.4 jobs completed SUCCESS.
+- Root npm install/audit and device bundle: PASS.
+- PHP lint/Python syntax, native PHP scheduler and internal import-event contract tests, operational-agent/Developer-Agent/installer source contracts: PASS.
+- Owner immutable installer retrieval: **BLOCKED** because `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` is absent from repository Actions secrets.
+- Integrated installer build, full packaged-plugin PHP lint, MariaDB/MySQL install/upgrade tests, final ZIP CRC/inventory verification and artifact upload: **SKIPPED / NOT RUN**. No upgrade ZIP exists from this run.
+- The source code pass does not prove that the scheduler runs on a live InfinityFree host, that jobs execute at exact clock time, or that unattended backup/Gmail processing exists.
+- No live ERP, production database, Owner secret, Cloudflare account resource, Oracle VM or n8n service was provisioned. No PR merged and no live deployment performed.
 
-The workflow's overall SUCCESS represents completed source-independent tests only. It must not be described as a verified installer upgrade. Configure the Owner-controlled read-only artifact token for artifact `14764621822`, then rerun the exact-head workflow to execute the skipped package/database gates. Never use `de7b` or `7164` as substitutes.
+Configure the Owner-controlled read-only Actions secret for artifact `14764621822`, then rerun CI to complete the source-dependent package and disposable database gates. The outer and inner hashes must match the values in `config/source-package.json`; do not substitute `de7b...` or `7164...`.

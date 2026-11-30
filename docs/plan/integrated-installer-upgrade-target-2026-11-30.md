@@ -7,6 +7,8 @@
 
 ## Owner outcome
 
+The selected runtime is explicitly InfinityFree-compatible: bounded PHP code inside the existing WordPress/PHP/MySQL application. Oracle/Docker/n8n files and Cloudflare Worker source are preserved under `intake/reference/` for provenance only; neither is packaged or required by the installed ERP.
+
 Deliver one coherent, installer-compatible 16.2.18 maintenance upgrade in which the operational agent panel, Agent Configuration Room, Admin Developer Agent control surface, PHP gateway/provider adapters, device/camera/barcode/QR assets, schemas, defaults and installation/upgrade documentation are shipped inside the existing Stockland plugin package. The upgrade is an additive overlay to the exact Owner-verified installer, not a replacement ERP, a separate user-managed hub, or a new product-version line.
 
 The immutable source ZIP is read-only input. The integrated output receives a new filename, artifact ID, build receipt and SHA-256. It must never be described as the same bytes or digest as artifact `14764621822`.
@@ -77,6 +79,18 @@ Rejected as canonical inputs:
 - Any claim that the request-driven PHP scheduler is an autonomous clock-time daemon, that unattended backups/Gmail polling exist on InfinityFree free hosting, or that persistent agent memory/document intake is active.
 
 No source repository branch, certified installer, production installation, production database, Cloudflare resource or secret is changed by this branch intake.
-## Current disposition
+## Exact-head verification — 30 November 2026
 
-This plan is committed before the implementation target. Exact protected source bytes: **PASS**. Workbench current branch CI at opening head: **NOT RUN / no status entries returned**. Live provider/runtime activation and production deployment: **NOT RUN**. Any missing cross-repository artifact permission is reported as a precise CI prerequisite; unrelated overlay code, packaging, tests and documentation continue independently.
+**Latest branch head recorded in this update:** `720a90602a9d73280a61cbced04e5f4782d5d62a`.
+
+- [GitHub Actions run #46428654406](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/46428654406): PHP 8.3 and PHP 8.4 jobs completed successfully.
+- Root device dependency install/audit and camera/barcode/QR bundle: **PASS**.
+- PHP source lint and Python builder syntax: **PASS**.
+- Native PHP request-driven scheduler/event contracts, import chunk guards, exact POSTED event guards, no-external-scheduler checks, agent contracts and installer source contracts: **PASS**.
+- The Owner installer source retrieval reports `ready=false` because `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` is not configured in this repository's Actions secrets.
+- Integrated installer build, packaged PHP lint, MariaDB 10.11 and MySQL 8.0 upgrade/install verification, output ZIP inventory/CRC and artifact upload: **SKIPPED / NOT RUN**.
+- No integrated upgrade ZIP has been produced by this run. Do not infer package acceptance from the successful source-contract jobs.
+
+**Required next build input:** configure the read-only cross-repository Actions secret `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` so CI can retrieve artifact `14764621822`, then rerun the exact-head workflow. It must still verify outer SHA-256 `051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879` and inner installer SHA-256 `54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601`. Missing access must remain BLOCKED; do not substitute the old `de7b...` or `7164...` ZIPs.
+
+**Not performed:** merge, formal release, live ERP installation, production deployment, provider activation, Oracle/Docker/n8n runtime setup, Cloudflare resource provisioning, unattended backup service, Gmail polling or live-host workflow execution.
