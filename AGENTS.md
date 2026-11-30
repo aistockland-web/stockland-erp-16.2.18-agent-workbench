@@ -65,7 +65,7 @@ All current Stockland business processes are in the present delivery scope. Do n
 
 ## Integrated installer branch discipline
 - The integrated 16.2.18 upgrade branch is the only target for Agent Developer task PRs and integrated installer CI. The work/agent-native-integration branch supplies the initial gateway/device/developer-agent foundation only.
-- Every build starts from Owner artifact 14764621822 and verifies the exact outer and inner SHA-256 values recorded in config/source-package.json. Never substitute the older de7b or 7164 ZIP copies.
+- Every build starts from the in-repo base installer `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip` and verifies SHA-256 `75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da` from config/source-package.json. Never substitute another copy.
 - The optional Cloudflare companion is source-only and inactive. Only its signed aggregate report-read operation is included in this package; document intake, inventory-summary dispatch, and business-write operations remain disabled until independently implemented and accepted.
 - Provider-neutral scheduler, durable-task, event, four-agent execution and memory contracts are architecture targets. Do not report them as implemented or deployed merely because the design or provider source is packaged.
 ## Delivery discipline

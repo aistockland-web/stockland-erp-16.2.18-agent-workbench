@@ -1,3 +1,5 @@
+> **Superseded 1 Dec 2026:** the base installer is now `installer/` in this repository (SHA-256 `75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da`). Artifact 14764621822 and any cross-repository token are no longer used. The text below is kept as history.
+
 # Integrated Stockland ERP 16.2.18 agent/technology installer target
 
 **Working branch:** `upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30`  

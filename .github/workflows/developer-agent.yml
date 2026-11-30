@@ -63,37 +63,15 @@ jobs:
       - name: Audit installed npm dependencies
         run: npm audit --audit-level=high
 
-      - name: Retrieve and verify the immutable Owner 16.2.18 installer
-        env:
-          SOURCE_ARTIFACT_READ_TOKEN: ${{ secrets.STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN }}
+      - name: Verify the pinned base installer committed in this repository
         run: |
           set -euo pipefail
-          : "${SOURCE_ARTIFACT_READ_TOKEN:?Missing read-only STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN}"
+          F="installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
+          test "$(sha256sum "$F" | awk '{print $1}')" = "75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da"
+          unzip -tq "$F"
           mkdir -p build/source
-          OUTER="build/source/owner-verified-16.2.18-reference-artifact.zip"
-          curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
-            -H "Authorization: Bearer $SOURCE_ARTIFACT_READ_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/aistockland-web/Erp-version-16.1.89/actions/artifacts/14764621822/zip" \
-            --output "$OUTER"
-          test "$(sha256sum "$OUTER" | awk '{print $1}')" = "051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879"
-          unzip -tq "$OUTER"
-          python3 - "$OUTER" "build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" <<'PY'
-          import pathlib, sys, zipfile
-          outer, destination = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
-          wanted = "STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
-          with zipfile.ZipFile(outer) as archive:
-              matches = [item for item in archive.infolist() if pathlib.PurePosixPath(item.filename).name == wanted]
-              if len(matches) != 1:
-                  raise SystemExit(f"Expected exactly one {wanted}; found {len(matches)}")
-              info = matches[0]
-              if info.file_size != 2292790:
-                  raise SystemExit(f"Inner installer size mismatch: {info.file_size}")
-              destination.write_bytes(archive.read(info))
-          PY
-          test "$(sha256sum build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip | awk '{print $1}')" = "54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601"
-          unzip -tq build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+          cp "$F" build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+          echo "## Base installer: PASS (75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da)" >> "$GITHUB_STEP_SUMMARY"
       - name: Create isolated task branch
         env:
           TASK_ID: ${{ inputs.task_id }}

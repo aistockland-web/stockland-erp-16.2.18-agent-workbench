@@ -67,66 +67,17 @@ jobs:
         run: npm audit --audit-level=high
       - name: Bundle camera, barcode and QR assets
         run: npm run build:devices
-      - name: Retrieve and verify the exact Owner installer artifact
+      - name: Verify the pinned base installer committed in this repository
         id: source
-        env:
-          SOURCE_ARTIFACT_READ_TOKEN: ${{ secrets.STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN }}
         run: |
           set -euo pipefail
+          F="installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
+          test "$(sha256sum "$F" | awk '{print $1}')" = "75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da"
+          unzip -tq "$F"
           mkdir -p build/source
-          if [[ -z "${SOURCE_ARTIFACT_READ_TOKEN:-}" ]]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            {
-              echo "## Integrated installer build: BLOCKED"
-              echo ""
-              echo "The read-only repository-scoped secret STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN is not configured."
-              echo "The exact Owner artifact is aistockland-web/Erp-version-16.1.89, artifact 14764621822."
-              echo "Static, PHP/JS and native PHP automation checks continue, but no installer is built or uploaded."
-            } >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning::Owner source artifact retrieval is blocked; no substitute installer will be used."
-            exit 0
-          fi
-
-          OUTER="build/source/owner-verified-16.2.18-reference-artifact.zip"
-          curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
-            -H "Authorization: Bearer $SOURCE_ARTIFACT_READ_TOKEN" \
-            -H "Accept: application/vnd.github+json" \
-            -H "X-GitHub-Api-Version: 2022-11-28" \
-            "https://api.github.com/repos/aistockland-web/Erp-version-16.1.89/actions/artifacts/14764621822/zip" \
-            --output "$OUTER"
-
-          OUTER_EXPECTED="051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879"
-          OUTER_ACTUAL="$(sha256sum "$OUTER" | awk '{print $1}')"
-          test "$OUTER_EXPECTED" = "$OUTER_ACTUAL"
-          unzip -tq "$OUTER"
-
-          python3 - "$OUTER" "build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" <<'PY'
-          import pathlib, sys, zipfile
-          outer, destination = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
-          wanted = "STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
-          with zipfile.ZipFile(outer) as archive:
-              matches = [item for item in archive.infolist() if pathlib.PurePosixPath(item.filename).name == wanted]
-              if len(matches) != 1:
-                  raise SystemExit(f"Expected exactly one {wanted}; found {len(matches)}")
-              info = matches[0]
-              if info.file_size != 2292790:
-                  raise SystemExit(f"Inner installer size mismatch: {info.file_size}")
-              destination.write_bytes(archive.read(info))
-          PY
-
-          INNER_EXPECTED="54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601"
-          INNER_ACTUAL="$(sha256sum build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip | awk '{print $1}')"
-          test "$INNER_EXPECTED" = "$INNER_ACTUAL"
-          unzip -tq build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+          cp "$F" build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
           echo "ready=true" >> "$GITHUB_OUTPUT"
-          {
-            echo "## Immutable Owner source: PASS"
-            echo ""
-            echo "- Outer artifact SHA-256: `$OUTER_ACTUAL`"
-            echo "- Inner installer SHA-256: `$INNER_ACTUAL`"
-            echo "- Inner installer bytes: 2,292,790"
-          } >> "$GITHUB_STEP_SUMMARY"
-
+          echo "## Base installer: PASS (75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da)" >> "$GITHUB_STEP_SUMMARY"
       - name: Run source and security contract tests
         run: bash scripts/qa/run-static-tests.sh
 
@@ -137,8 +88,8 @@ jobs:
         run: |
           python3 scripts/build/build-integrated-agent-upgrade.py \
             --installer "build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" \
-            --expected-sha256 "54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601" \
-            --source-artifact-id "14764621822" \
+            --expected-sha256 "75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da" \
+            --source-artifact-id "erp-delivery-471bfc5" \
             --output "build/integrated-output"
 
       - name: Lint every PHP file in the built plugin

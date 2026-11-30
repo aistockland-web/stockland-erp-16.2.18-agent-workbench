@@ -50,10 +50,14 @@ InfinityFree free hosting cannot run an autonomous cron daemon or guarantee a cl
 - The installable package contains the native PHP server-automation component; provider-specific Cloudflare source is reference-only and excluded from the plugin ZIP.
 
 ## Integrated upgrade source
-The dedicated build branch is `upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30`. Every integrated installer build starts from Owner artifact 14764621822 and verifies the exact outer and inner SHA-256 values in config/source-package.json. The output remains ERP 16.2.18 and is a distinct additive upgrade ZIP; it never replaces or relabels the immutable source installer.
+The dedicated build branch is `upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30`. Every integrated build starts from the base installer committed at `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip` (SHA-256 `75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da`, built from ERP delivery HEAD 471bfc5), pinned in `config/source-package.json`. CI needs no cross-repository token. The output remains ERP 16.2.18 and is a distinct additive upgrade ZIP.
+
+## Independence rule
+The ERP is a self-contained shared-host (about 510 MB) WordPress plugin. It does not depend on, connect to or call any server, Oracle VM, n8n, Cloudflare service or this repository at run time. Heavy cron, trigger and agent work belongs to the separate optional execution plane (PR #3) and to the Oracle reference kit, which are examples only. Reconciliation of every related PR: `docs/engineering/PR_RECONCILIATION_LEDGER_2026-12-01.md`.
+
 ## Latest engineering verification
 
-[Actions run 46428654406](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/46428654406) passes PHP 8.3/8.4, root dependency audit/device bundling, PHP/Python syntax and native server-automation/agent/installer contracts. The exact Owner-source artifact retrieval is **BLOCKED** because the read-only repository secret `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` is not configured. Therefore installer build, packaged-plugin lint, MariaDB/MySQL upgrade tests and artifact upload were skipped. There is no newly built installable upgrade from that run.
+Earlier run: [Actions run 46428654406](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/46428654406) passes PHP 8.3/8.4, root dependency audit/device bundling, PHP/Python syntax and native server-automation/agent/installer contracts. The exact Owner-source artifact retrieval is **BLOCKED** because the read-only repository secret `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` is not configured. Therefore installer build, packaged-plugin lint, MariaDB/MySQL upgrade tests and artifact upload were skipped. There is no newly built installable upgrade from that run.
 
 ## Completion standard
 The target is the complete current ERP and both agent planes, not a read-only demo. No current business process may remain a user-visible draft or placeholder. Do not claim a workflow or device is operational until its exact tests pass. The project must retain actual PASS/FAIL/NOT RUN/BLOCKED evidence and a verified upgrade/rollback path.
