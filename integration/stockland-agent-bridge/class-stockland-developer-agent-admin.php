@@ -329,17 +329,40 @@ class Stockland_Developer_Agent_Admin {
 	}
 
 	private function agent_definitions() {
-		$agents = get_option( self::AGENT_OPTION, array() );
-		return is_array( $agents ) ? $agents : array();
+		$agents = array();
+		$defaults_path = trailingslashit( STOCKLAND_PLUGIN_DIR ) . 'includes/operational-agent-defaults.json';
+		if ( is_file( $defaults_path ) && is_readable( $defaults_path ) ) {
+			$raw = file_get_contents( $defaults_path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Bundled read-only defaults.
+			$decoded = is_string( $raw ) ? json_decode( $raw, true ) : null;
+			if ( is_array( $decoded ) && isset( $decoded['agents'] ) && is_array( $decoded['agents'] ) ) {
+				foreach ( $decoded['agents'] as $definition ) {
+					if ( ! is_array( $definition ) || empty( $definition['id'] ) ) { continue; }
+					$id = sanitize_key( $definition['id'] );
+					if ( '' !== $id ) { $agents[ $id ] = $definition; }
+				}
+			}
+		}
+		$overrides = get_option( self::AGENT_OPTION, array() );
+		if ( is_array( $overrides ) ) {
+			foreach ( $overrides as $id => $definition ) {
+				if ( ! is_array( $definition ) || empty( $definition['id'] ) || sanitize_key( $definition['id'] ) !== $id ) { continue; }
+				$agents[ $id ] = array_merge( isset( $agents[ $id ] ) ? $agents[ $id ] : array(), $definition );
+			}
+		}
+		return $agents;
 	}
 
 	private function registered_capability_names() {
 		return array(
-			'stockland_product_search', 'stockland_inventory_get_stock',
-			'stockland_pos_list_import_jobs', 'stockland_pos_get_import_job',
-			'stockland_management_dashboard', 'stockland_agent_prepare_workflow_brief',
+			'stockland_product_search',
+			'stockland_inventory_get_stock',
+			'stockland_pos_list_import_jobs',
+			'stockland_pos_get_import_job',
+			'stockland_management_dashboard',
+			'stockland_agent_prepare_workflow_brief',
 		);
 	}
+
 
 	private function secret_value( $name ) {
 		if ( defined( $name ) ) { return trim( (string) constant( $name ) ); }
