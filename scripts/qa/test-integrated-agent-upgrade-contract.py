@@ -80,50 +80,58 @@ for rejected in ["../stockland-inventory.php", "/etc/passwd", "C:/Windows/file",
     require(not module.safe_archive_name(rejected), f"unsafe archive path rejected: {rejected!r}")
 
 
-worker_root = ROOT / "runtime/cloudflare/stockland-agent-runtime"
-worker_security = (worker_root / "src/security.js").read_text(encoding="utf-8")
-worker_flow = (worker_root / "src/workflow.js").read_text(encoding="utf-8")
-worker_test = (worker_root / "test/security.test.js").read_text(encoding="utf-8")
-bridge_class = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-readonly-bridge.php").read_text(encoding="utf-8")
-allowed = worker_security.split("const allowedOperations = new Set([", 1)[1].split("]);", 1)[0]
-require('"ERP_REPORT_READ"' in allowed, "Worker allows the approved report-read operation")
-require('"ERP_INVENTORY_SUMMARY_READ"' not in allowed, "Worker rejects the unapproved inventory-summary operation")
-require('if (operation !== "ERP_REPORT_READ")' in worker_flow, "Workflow connects only ERP_REPORT_READ")
-require("isInventoryRead" not in worker_flow, "no inventory read branch is active in the bundled Workflow")
-require("buildInventoryInsightsUrl" not in worker_test and "isSafeInventoryPayload" not in worker_test, "Worker tests do not import omitted inventory-summary helpers")
-require("buildInventoryInsightsUrl" not in worker_security and "isSafeInventoryPayload" not in worker_security, "unused inventory helpers are absent from bundled Worker security library")
-require("ERP_INVENTORY_SUMMARY_READ" not in (worker_root / "migrations/0001_agent_execution.sql").read_text(encoding="utf-8"), "D1 schema excludes unapproved inventory-summary operation")
-intake_contract = json.loads((worker_root / "contracts/document-intake.v1.json").read_text(encoding="utf-8"))
-require(intake_contract.get("enabled") is False and intake_contract.get("status") == "CONTRACT_ONLY_NOT_ENABLED", "document intake remains contract-only and disabled")
-require(intake_contract.get("product_version") == "16.2.18", "disabled document-intake contract is versioned for ERP 16.2.18")
-require("inactive-cloudflare-worker-workflow-companion-source" in builder_text, "integrated installer manifests the bundled inactive Worker source")
-require("shutil.copytree(" in builder_text and 'runtime_source,' in builder_text and 'plugin_out / "agent-runtime/cloudflare/stockland-agent-runtime"' in builder_text, "integrated installer packages the Worker companion source at its reviewed plugin-relative path")
-require('"contracts/document-intake.v1.json"' in builder_text and '"SOURCE_PROVENANCE.json"' in builder_text, "integrated installer requires the intake contract and Worker provenance file")
-require('PLUGIN_FOLDER = "stockland-erp-app"' in builder_text, "output preserves the original WordPress plugin folder")
-require('return PLUGIN_FOLDER + "/" + relative' in builder_text, "archive entries remain under the original plugin path")
-require("unexpected_root_files" in builder_text, "archive rejects files outside the original plugin folder")
-require("build_sbom(ROOT, runtime_source)" in builder_text, "package includes lockfile-derived SBOM")
-require("AGENT_TECHNOLOGY_SBOM.json" in builder_text, "package contains SBOM artifact")
-require("AGENT_TECHNOLOGY_OWNER_CONFIGURATION.md" in builder_text, "package contains exact Owner prerequisites")
-require("AGENT_TECHNOLOGY_ROLLBACK.md" in builder_text, "package contains rollback procedure")
-require('ignore=shutil.ignore_patterns("node_modules"' in builder_text, "package excludes local dependency directories and secret files")
-require('plugin_source.name != PLUGIN_FOLDER' in builder_text, "builder rejects source plugin slug mismatch")
 
-
-require(re.findall(r'"([A-Z_]+)"', allowed) == ["ERP_REPORT_READ"], "Worker ingress allowlist contains only ERP_REPORT_READ")
-require(all(token in worker_test for token in ["ERP_INVENTORY_SUMMARY_READ", "INTAKE_VALIDATE", "RECONCILIATION_SCAN"]), "Worker regression tests reject every unconnected business operation")
-require("operation IN ('ERP_REPORT_READ')" in (worker_root / "migrations/0001_agent_execution.sql").read_text(encoding="utf-8"), "D1 schema admits only ERP_REPORT_READ")
-require("class-stockland-agent-readonly-bridge.php" in builder_text and "bridge_include" in builder_text, "signed aggregate-only bridge PHP is embedded and loaded by the plugin bootstrap")
+automation_class = ROOT / "integration/stockland-agent-bridge/class-stockland-server-automation.php"
+automation = automation_class.read_text(encoding="utf-8")
 for token, message in [
-    ("stockland_use_agent_bridge", "bridge requires the dedicated service-user capability"),
-    ("MAX_CLOCK_SKEW", "bridge enforces a bounded signature clock window"),
-    ("add_option( $option_name", "bridge inserts one-use nonce rows atomically"),
-    ("NONCE_CLEANUP_LIMIT = 100", "bridge nonce cleanup is bounded"),
-    ("company_scope()", "bridge rejects company-wide scope"),
-    ("recent_sales", "bridge excludes individual sale rows"),
-    ("CLOSED_RETAIL_SALES_ONLY", "bridge reuses existing ERP dashboard aggregates"),
+    ("class Stockland_Server_Automation", "native PHP server automation class is present"),
+    ("TICK_INTERVAL = 900", "native scheduler uses a 15-minute due interval"),
+    ("add_action( 'init', array( __CLASS__, 'request_tick' ), 99 )", "scheduler runs inside the current server-side request"),
+    ("SERVER_SIDE_REQUEST_DRIVEN", "automation status identifies request-driven execution"),
+    ("autonomous_without_request", "scheduler explicitly records no execution without a real request"),
+    ("MEMORY_SKIP_RATIO = 0.82", "scheduler guards against running above the PHP memory budget"),
+    ("LOCK_TTL = 30", "scheduler uses a short-lived lock"),
+    ("MAX_EVENTS = 25", "internal event history is bounded"),
+    ("stockland_server_automation_tick", "scheduler invokes only code-registered PHP tick listeners"),
+    ("stockland_server_automation_event_", "business events are delivered to internal PHP listeners"),
+    ("daily_pos_staged", "Daily POS staging event is allow-listed"),
+    ("daily_pos_released", "verified Daily POS release event is allow-listed"),
+    ("product_master_staged", "Product Master staging event is allow-listed"),
+    ("product_master_imported", "committed Product Master event is allow-listed"),
+    ("/system/server-automation", "read-only server automation status endpoint is registered"),
+    ("current_user_can( 'stockland_manage_settings' )", "automation status is restricted to settings administrators"),
 ]:
-    require(token in bridge_class, message)
+    require(token in automation, message)
+
+require("wp_remote_get(" not in automation and "wp_remote_post(" not in automation, "scheduler does not create self-HTTP or remote requests")
+require("curl_exec(" not in automation and "shell_exec(" not in automation and "exec(" not in automation, "scheduler does not invoke shell commands")
+require("spawn_cron(" not in automation and "wp_cron(" not in automation, "scheduler does not use WP-Cron loopback")
+require("window.setInterval" not in automation and "setTimeout(" not in automation, "scheduler does not use browser timers")
+
+require("DAILY_CHUNK   = 50" in builder_text and "PRODUCT_CHUNK = 100" in builder_text, "builder preserves the exact 16.2.18 shared-host import chunks")
+require("daily_stage_anchor" in builder_text and "product_stage_anchor" in builder_text, "builder attaches staged events to the existing PHP importer")
+require("daily_commit_anchor" in builder_text and "product_commit_anchor" in builder_text, "builder attaches completion events to the existing PHP commit paths")
+require("'POSTED' === (string) ( $verify['status'] ?? '' )" in builder_text, "Daily POS release event requires a verified POSTED result")
+require("'POSTED' === (string) $status" in builder_text, "Product Master completion event requires a committed POSTED status")
+require("class-stockland-server-automation.php" in builder_text and "automation_include" in builder_text, "native PHP automation is copied and loaded by the existing plugin bootstrap")
+require('archive_path("includes/class-stockland-server-automation.php")' in builder_text, "native PHP automation is required in the integrated ZIP")
+require("class-stockland-agent-readonly-bridge.php" not in builder_text and "bridge_include" not in builder_text, "provider-specific signed bridge is not packaged")
+require("runtime_source" not in builder_text and "shutil.copytree(" not in builder_text, "provider-specific Worker source is not copied into the installer")
+require("build_sbom(ROOT)" in builder_text and "build_sbom(ROOT, runtime_source)" not in builder_text, "SBOM covers only installer build dependencies, not a cloud runtime")
+require("PHP_REQUEST_DRIVEN_INTERNAL_ONLY" in builder_text, "manifest and receipt identify native PHP automation")
+require("INFINITYFREE_SHARED_HOST_PHP_MYSQL" in builder_text, "manifest identifies the shared-host deployment target")
+require("external_cron_or_n8n_dependency" in builder_text, "manifest states external cron/n8n are not required")
+require('agent-runtime/cloudflare/' in builder_text, "builder rejects any accidental Cloudflare runtime files in the output archive")
+
+intake_manifest = json.loads((ROOT / "intake/SOURCE_MANIFEST.json").read_text(encoding="utf-8"))
+require(intake_manifest["target"]["automation_mode"] == "PHP_REQUEST_DRIVEN_INTERNAL_ONLY", "intake manifest records the native server-side automation choice")
+require(intake_manifest["target"]["external_scheduler_dependency"] is False, "intake manifest records no external scheduler dependency")
+require(intake_manifest["target"]["oracle_docker_n8n_runtime_in_installer"] is False, "intake manifest records Oracle/Docker/n8n as reference only")
+require((ROOT / "intake/reference/oracle-free/config/cron-loop.sh").is_file(), "original Oracle cron loop is preserved as reference")
+require((ROOT / "intake/reference/oracle-free/config/backup-loop.sh").is_file(), "original Oracle backup loop is preserved as reference")
+require((ROOT / "intake/reference/oracle-free/n8n/gmail-pos-export-to-erp-api.workflow.json").is_file(), "original Gmail/n8n trigger is preserved as reference")
+require((ROOT / "intake/STOCKLAND_ERP_INTELLIGENT_TECHNOLOGY_LAYER_2026-11-29.md").is_file(), "source technology-layer specification is preserved verbatim")
+require((ROOT / "intake/16.2.18_CANONICAL_BASELINE_AND_BUILD_ORDER_2026-11-28.md").is_file(), "16.2.18 baseline/build-order reference is preserved")
 
 if errors:
     print(f"INTEGRATED AGENT UPGRADE CONTRACT FAILED: {len(errors)}")

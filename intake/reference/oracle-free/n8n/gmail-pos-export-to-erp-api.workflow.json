@@ -1,0 +1,19 @@
+{
+  "name": "Stockland - Gmail POS export to ERP Push API (staging only)",
+  "nodes": [
+    { "parameters": { "pollTimes": { "item": [ { "mode": "everyMinute" } ] }, "filters": { "q": "has:attachment filename:csv -label:ai-processed from:(pos-reports@example.com)" }, "options": { "downloadAttachments": true } },
+      "name": "Gmail Trigger", "type": "n8n-nodes-base.gmailTrigger", "typeVersion": 1.2, "position": [0, 0] },
+    { "parameters": { "jsCode": "// Parse the first CSV attachment (columns: receipt_no,sku,qty,unit_price,line_total,vat_amount) into the ERP Push API payload.\nconst out = [];\nfor (const item of $input.all()) {\n  const bin = item.binary && Object.values(item.binary)[0];\n  if (!bin) continue;\n  const text = Buffer.from(bin.data, 'base64').toString('utf8');\n  const [head, ...rows] = text.trim().split(/\\r?\\n/);\n  const cols = head.split(',').map(s => s.trim().toLowerCase());\n  const lines = rows.filter(Boolean).map(r => { const v = r.split(','); const o = {}; cols.forEach((c, i) => o[c] = v[i] === undefined ? '' : v[i].trim()); return { receipt_no: o.receipt_no, sku: o.sku, qty: Number(o.qty), unit_price: Number(o.unit_price), line_total: Number(o.line_total), vat_amount: Number(o.vat_amount) }; });\n  out.push({ json: { pos_device_id: 'SET_REGISTERED_DEVICE_ID', branch_location_id: 2, business_date: new Date().toISOString().slice(0, 10), lines } });\n}\nreturn out;" },
+      "name": "Build payload", "type": "n8n-nodes-base.code", "typeVersion": 2, "position": [260, 0] },
+    { "parameters": { "method": "POST", "url": "https://YOUR-ERP-HOST/wp-json/stockland/v16/import/daily-sales/api", "authentication": "genericCredentialType", "genericAuthType": "httpBasicAuth", "sendBody": true, "specifyBody": "json", "jsonBody": "={{ JSON.stringify($json) }}", "options": {} },
+      "name": "ERP Push API (stages only)", "type": "n8n-nodes-base.httpRequest", "typeVersion": 4.2, "position": [520, 0], "notes": "Basic-auth credential = a Sales Employee's WordPress Application Password, stored in n8n credentials. The ERP stages the job; a Branch Manager releases it." },
+    { "parameters": { "operation": "addLabels", "messageId": "={{ $('Gmail Trigger').item.json.id }}", "labelIds": [ "SET_LABEL_ID_ai-processed" ] },
+      "name": "Mark email processed", "type": "n8n-nodes-base.gmail", "typeVersion": 2.1, "position": [780, 0] }
+  ],
+  "connections": {
+    "Gmail Trigger": { "main": [ [ { "node": "Build payload", "type": "main", "index": 0 } ] ] },
+    "Build payload": { "main": [ [ { "node": "ERP Push API (stages only)", "type": "main", "index": 0 } ] ] },
+    "ERP Push API (stages only)": { "main": [ [ { "node": "Mark email processed", "type": "main", "index": 0 } ] ] }
+  },
+  "settings": { "executionOrder": "v1" }
+}

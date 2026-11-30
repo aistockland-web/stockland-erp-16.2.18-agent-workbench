@@ -1,0 +1,110 @@
+{
+  "schema_version": "1.0.0",
+  "intake_type": "immutable_source_and_scenario_reference",
+  "captured_on": "2026-11-30",
+  "target": {
+    "repository": "aistockland-web/stockland-erp-16.2.18-agent-workbench",
+    "branch": "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30",
+    "product": "Stockland Ethiopia ERP 16.2.18",
+    "hosting_target": "InfinityFree free shared hosting; WordPress/PHP/MySQL",
+    "automation_mode": "PHP_REQUEST_DRIVEN_INTERNAL_ONLY",
+    "autonomous_clock_execution_without_real_request": false,
+    "external_scheduler_dependency": false,
+    "external_automation_provider_dependency": false,
+    "browser_scheduler": false,
+    "wp_cron_loopback_dependency": false,
+    "cloudflare_runtime_in_installer": false,
+    "oracle_docker_n8n_runtime_in_installer": false,
+    "daily_pos_chunk_rows": 50,
+    "product_master_chunk_rows": 100,
+    "document_intake_enabled": false,
+    "persistent_agent_memory_enabled": false,
+    "agent_or_trigger_business_posting": false
+  },
+  "owner_installer": {
+    "repository": "aistockland-web/Erp-version-16.1.89",
+    "workflow_run_id": 45048006970,
+    "artifact_id": 14764621822,
+    "outer_sha256": "051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879",
+    "filename": "STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip",
+    "bytes": 2292790,
+    "sha256": "54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601"
+  },
+  "technology_source": {
+    "repository": "aistockland-web/Erp-version-16.1.89",
+    "branch": "infra/stockland-intelligent-technology-layer-2026-11-29",
+    "captured_head": "0b9303493db1e83b112de88cbfd9fc408515c99d",
+    "pull_request": 164,
+    "files": [
+      {
+        "source": "docs/engineering/STOCKLAND_ERP_INTELLIGENT_TECHNOLOGY_LAYER_2026-11-29.md",
+        "target": "intake/STOCKLAND_ERP_INTELLIGENT_TECHNOLOGY_LAYER_2026-11-29.md",
+        "blob": "c41dc6a590a3050b02f0da97a4fbe0ec900ace48"
+      },
+      {
+        "source": "docs/engineering/16.2.18_CANONICAL_BASELINE_AND_BUILD_ORDER_2026-11-28.md",
+        "target": "intake/16.2.18_CANONICAL_BASELINE_AND_BUILD_ORDER_2026-11-28.md",
+        "blob": "8f12f387d01dd09d2c8560159f843d6667b99f99"
+      }
+    ]
+  },
+  "oracle_reference": {
+    "repository": "aistockland-web/Erp-version-16.1.89",
+    "branch": "delivery/stockland-full-erp-completion-2026-11-11",
+    "files": [
+      {
+        "source": "deploy/oracle-free/README.md",
+        "target": "intake/reference/oracle-free/README.source.md",
+        "blob": "eb23fdd874f549ab66da173d92f0a2da4bb7cb48"
+      },
+      {
+        "source": "deploy/oracle-free/docker-compose.yml",
+        "target": "intake/reference/oracle-free/docker-compose.yml",
+        "blob": "593495dce01ac4a2a3654e6bc36087549a92b7e5"
+      },
+      {
+        "source": "deploy/oracle-free/config/cron-loop.sh",
+        "target": "intake/reference/oracle-free/config/cron-loop.sh",
+        "blob": "e57ad8b03a17162c16afa61d08503fa9197fae4b"
+      },
+      {
+        "source": "deploy/oracle-free/config/backup-loop.sh",
+        "target": "intake/reference/oracle-free/config/backup-loop.sh",
+        "blob": "c12d45a1440f7f245fa5cc1f7bfdff8ec2dce0aa"
+      },
+      {
+        "source": "deploy/oracle-free/n8n/gmail-pos-export-to-erp-api.workflow.json",
+        "target": "intake/reference/oracle-free/n8n/gmail-pos-export-to-erp-api.workflow.json",
+        "blob": "7c75ee6aa1706e6f265399a66b4b9b95eedacd7a"
+      },
+      {
+        "source": "deploy/oracle-free/config/stockland-php.ini",
+        "target": "intake/reference/oracle-free/config/stockland-php.ini",
+        "blob": "9bf567d42e2faf75d25cf291060b14faa87e5036"
+      },
+      {
+        "source": "deploy/oracle-free/.env.example",
+        "target": "intake/reference/oracle-free/.env.example",
+        "blob": "436b8f08a2f8095037ef6c95f22a66853376585a"
+      }
+    ],
+    "included_in_installer": false,
+    "runtime_dependency": false
+  },
+  "cloudflare_reference": {
+    "repository": "aistockland-web/stockland-erp-16.2.18-agent-workbench",
+    "pre_port_branch_head": "6f1031d400372d8bc715612a41d5b292c701a775",
+    "target_folder": "intake/reference/cloudflare-worker/",
+    "included_in_installer": false,
+    "deployed": false,
+    "dependency": false
+  },
+  "engineering_status": {
+    "native_php_scheduler": "source_implementation_added; exact_head_CI_pending",
+    "internal_import_events": "builder_injects_hooks_after_verified_16.2.18_database_commits; integration_tests_pending",
+    "backup_loop": "not_enabled_on_shared_host",
+    "gmail_n8n_trigger": "reference_only_not_enabled",
+    "live_site": "not_accessed",
+    "production_deployment": "not_performed"
+  }
+}

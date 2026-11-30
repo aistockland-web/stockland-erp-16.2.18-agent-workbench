@@ -16,7 +16,7 @@ This register records the branch-by-branch review for integrating the newest age
 | Source | Reviewed reference | Best use | Decision |
 |---|---|---|---|
 | work/agent-native-integration | 5f6fdbd386d28066dbbd3ee3f6529241d8cfa60c at initial integration review | Operational agent gateway/provider, specialist selector and conversation isolation, Owner Configuration Room, Admin Developer Agent, Codex engineering roles, device kit, schema/defaults and static contracts | Adopted as the ERP-native implementation foundation in the integrated upgrade. The original branch remains unchanged. |
-| infra/stockland-intelligent-technology-layer-2026-11-29 in aistockland-web/Erp-version-16.1.89 | Source PR #164 head 0b9303493db1e83b112de88cbfd9fc408515c99d | Signed WordPress bridge, HMAC/replay/idempotency design, document-intake contract, branch-scoped aggregate reporting and Worker security tests | Selectively adopted. The current integrated companion exposes only signed aggregate ERP_REPORT_READ. It does not enable the source branch's inventory-summary or intake operations. |
+| infra/stockland-intelligent-technology-layer-2026-11-29 in aistockland-web/Erp-version-16.1.89 | Source PR #164 head 0b9303493db1e83b112de88cbfd9fc408515c99d | Signed WordPress bridge, HMAC/replay/idempotency design, document-intake contract, branch-scoped aggregate reporting and Worker security tests | Preserved as reference intake only. Its Cloudflare Worker, D1 and signed external read bridge are not included in the InfinityFree installer. |
 | reconcile/server-side-agent-runtime-2026-11-30 | Provider-neutral design blob ac4509ff908b2edf16881a2b31e4fa9b3d3e5832; branch head bf748d80990e0304db3757445b44a1ff0a136104 at review | Provider-neutral scheduler/event/task/worker/agent/memory/security/recovery architecture and incoming-PR reconciliation | Architecture adopted into docs/architecture. The older reconcile branch's separate runtime/core transport follow-up is not represented as code in this upgrade. PR #3 remains a separate draft documentation PR. |
 | feat/server-side-agent-workbench-2026-11-30 | Head 906859b346bcdf0238d281c965a9031cf5e37608 at review | Earlier docs, Codex/devcontainer and Oracle/n8n reference material | Reviewed for useful policy context. Not selected as canonical installer source because its earlier ZIP/package lineage included a different 7164/de7 artifact identity and provider-specific deployment assumptions. |
 | upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30 | Head 1257f757d0a9b7526ef1d0a5bc8921d70454b201 at intake review | Exact Owner-source builder, in-product bridge and admin agent, companion Worker source, SBOM/manifest/rollback/owner configuration, disposable install/upgrade test harness | This remains the integration and verification branch. The branch was extended with branch intake records and Developer Agent/CI alignment in the current work session. |
@@ -39,24 +39,29 @@ These profiles are restricted to current A0/A1 read, explanation, preview or non
 
 The integration also includes the Admin Developer Agent UI, isolated Actions runner, provider schema, Codex engineering-role files and camera/barcode/QR device assets. Hardware and live model acceptance remain separate from source/package checks.
 
-### Signed WordPress read bridge
+### External Cloudflare bridge/runtime — reference only
 
-The selected PHP bridge is integration/stockland-agent-bridge/class-stockland-agent-readonly-bridge.php. Its contract is one authenticated GET report-read operation. It uses a dedicated WordPress service identity, the custom stockland_use_agent_bridge capability, active Stockland profile checks, explicit assigned location scope, HMAC request validation, timestamp window, single-use nonce/replay protection and bounded nonce cleanup. It delegates to existing ERP dashboard insights and returns aggregate-only data; individual sale rows are removed.
+The previous signed bridge and Cloudflare Worker source remain preserved under `intake/reference/cloudflare-worker/`. They are not copied into the plugin, are not provisioned and are not deployed. The current InfinityFree target has no D1, Workflow, external HMAC service identity or external report-read runtime dependency.
 
-It is not a general-purpose REST proxy, a database endpoint or an approval service.
+### Native PHP server scheduler and event triggers — selected runtime
 
-### Optional companion runtime
+The installer builder copies `class-stockland-server-automation.php` into the existing WordPress plugin and registers it in the existing bootstrap. The component:
 
-The same integrated distribution includes runtime/cloudflare/stockland-agent-runtime as an inactive provider adapter. Its current allowlist and Workflow connect only ERP_REPORT_READ. D1 stores non-authoritative execution metadata/nonce information, not Stockland business ledgers or PII. The source contains no production secrets and the package build does not provision or deploy Cloudflare resources.
+- evaluates a 15-minute due interval inside a real WordPress/ERP PHP request only;
+- uses a conditional MySQL upsert against the existing WordPress options table for the short scheduler lock, and releases only its matching token;
+- records current PHP memory measurements and skips housekeeping when peak usage reaches 82% of a finite PHP `memory_limit`;
+- maintains a small event metadata ring (maximum 25 entries) and code-registered internal PHP hooks;
+- emits Daily POS staged, Daily POS released (only on verified `POSTED`), Product Master staged and Product Master imported (only on `POSTED`) events after the existing import controller's transaction;
+- preserves 50-row Daily POS and 100-row Product Master per-request chunks; and
+- grants no approval, release, receiving, stock-movement, journal, payroll-finalization or payment authority.
 
-The copied document-intake contract remains disabled. Gmail runtime OAuth/Owner-approved labels are not configured; Drive is blocked pending a supported connector and explicit folder scope; file download, attachment bytes, model prompts containing document content, unapproved storage, and external calls to import/post routes remain prohibited. Authorized ERP users must explicitly select DAILY_SALES, PRODUCT_MASTER or RECEIVING. The workflows remain separate; Daily POS release stays with the assigned Branch Manager.
-
+This is request-driven server-side PHP, not a resident cron daemon. It cannot run while the host receives no requests. There is no browser timer, WP-Cron loopback, self-HTTP request, shell loop, WP-CLI requirement, Oracle VM, Docker, n8n, Cloudflare Worker/D1 or external scheduler dependency in the installer.
 ## Provider-neutral technology adopted as design
 
 The provider-neutral architecture is copied to docs/architecture/PROVIDER_NEUTRAL_SERVER_SIDE_EXECUTION_ARCHITECTURE_2026-11-30.md. It establishes that:
 
 - WordPress/PHP/MySQL remains the only ERP system of record, identity/permission authority, ledger and audit history.
-- The ERP web host should handle short, bounded authenticated requests; substantial scheduled/event execution belongs in a separate server-side execution plane.
+- The current InfinityFree 16.2.18 deployment intentionally keeps schedules and triggers inside bounded server-side PHP requests. The provider-neutral external execution-plane pattern remains a future hosting option, not a product dependency or installed service for this upgrade.
 - The execution plane is provider-neutral. Cloudflare, Oracle, n8n, a named VM, a particular queue or an LLM is not a required ERP dependency.
 - Four engineering-agent profiles (Explorer, Implementer, QA, Reviewer) are logically distinct from the five in-ERP operational specialist profiles.
 - Tasks/events require durable state, signed minimal envelopes, idempotent at-least-once handling, claim/lease/recovery, current permission checks and auditable receipts.
@@ -75,7 +80,7 @@ The following are deliberately not represented as operational in this integrated
 4. Four engineering agents running as supervised backend services. Codex role definitions and the architecture are not four production workers.
 5. Persistent compact memory, curated knowledge connectors, ACL-aware retrieval and deletion/retention.
 6. Full MCP tool lifecycle, live evaluation centre, model-provider credential provisioning and production observability.
-7. Authenticated live-host bridge operation, Cloudflare resource/secret provisioning and deployment.
+7. External Worker/bridge provisioning, Cloudflare resources/secrets, and deployment; all remain out of the current shared-host installer scope.
 8. Interactive provider, camera/barcode hardware, browser, performance/load, independent security, host backup/restore and production acceptance.
 
 An architecture, configuration entry, source file or static test is not treated as proof that a deferred capability works.

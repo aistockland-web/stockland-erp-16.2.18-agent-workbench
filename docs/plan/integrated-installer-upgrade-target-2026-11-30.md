@@ -16,8 +16,8 @@ The immutable source ZIP is read-only input. The integrated output receives a ne
 - WordPress/PHP/MySQL remains the one Stockland ERP identity, business system of record, user/role/location authority, transaction ledger and audit chain.
 - Operational specialists are presented inside the existing ERP experience. Their PHP/JS/CSS/configuration and reviewed device assets are included in the installable plugin.
 - The Developer Agent is presented inside Stockland Admin. Source edits and tests occur only in a bounded isolated GitHub Actions runner, never in the live plugin filesystem or production database.
-- Any long-running event/orchestration worker that cannot run safely on the shared WordPress host is shipped as a companion source component in the same integrated distribution, but is not automatically deployed. It remains inactive until the Owner provisions and verifies its own credentials/resources.
-- The external runtime is an execution adapter, never a second ERP/database. D1 or equivalent metadata must not contain business transactions, balances, payroll/payment data or PII.
+- Automation and triggers required by the current 16.2.18 shared-host target run through bounded PHP code inside the existing WordPress/ERP server request lifecycle. No resident worker, external scheduler, Oracle VM, Docker, n8n, Cloudflare Worker/D1, self-HTTP loopback or browser timer is a product dependency.
+- The PHP scheduler is request-driven, not an autonomous daemon: when the site is idle, its due work waits until the next legitimate server request. This is a hosting limitation, not hidden background execution.
 - No generic SQL/CRUD, arbitrary HTTP, shell, production file-system, permission mutation or autonomous business-posting tools are exposed to operational agents.
 - Daily POS, Product Master and Receiving stay separate. The assigned Branch Manager remains the final and sole Daily POS release approver. Existing stock, finance, procurement and HR maker-checker controls remain intact.
 - Provider API calls and Developer Agent dispatch remain disabled unless separately configured with Owner-controlled secrets; no API key, OAuth token, application password or production secret is included in the package.
@@ -31,7 +31,7 @@ The workbench currently has distinct ZIPs and sidecars with digests `7164ff1d…
 1. Preserve the protected ZIP; stage a byte-for-byte copy in disposable CI storage only after verifying its SHA-256.
 2. Harden the deterministic overlay builder: explicit installer path and expected hash, unique plugin entry, version/namespace/manifest checks, ZIP CRC, safe extraction, checked file copies, required hook/anchor checks, and deterministic output manifest/receipt. Fix the current literal backslash-newline injection in the frontend footer hook.
 3. Ensure all in-product agent components and assets are copied into the exact existing plugin structure and loaded once by the existing bootstrap.
-4. Include the companion runtime source and owner configuration guide in the same integrated distribution only when the corresponding source and license/dependency inventory are present; do not deploy or provision it.
+4. Include the native PHP scheduler/event component in the existing WordPress plugin, with no external runtime, scheduler, or deployment adapter.
 5. Add regression tests that inspect the resulting ZIP, prove all embedded agent components exist, prove the original base ZIP digest is unchanged, verify the package version remains 16.2.18, check the new manifest and checksum, and assert no secrets or production data are bundled.
 6. Run PHP 8.3/8.4 syntax and plugin tests, JS syntax, static/security and dependency checks, disposable WordPress install/upgrade checks, role/location allow/deny tests, browser tests, and existing ERP regression gates against the exact integrated package. Failures must be read and fixed; static tests alone are not full acceptance.
 7. Publish only a reviewable branch/PR and exact CI evidence. Do not merge, create a formal release, install or deploy to a live site automatically.
@@ -44,8 +44,14 @@ The integrated package may be called a **verified installer upgrade** only after
 
 - Cross-repository read access for GitHub Actions to retrieve the immutable artifact from product repo artifact `14764621822`, or an Owner-provided byte-identical copy in the approved input channel. Never use the de7/7164 look-alike packages as a substitute.
 - If an authenticated live provider or Developer Agent dispatch test is required: Owner-created secrets only, configured outside source control. No provider call or dispatch is part of the build itself.
-- Cloudflare account inventory/plan/docs and explicit Owner infrastructure control before any D1/Workflow/resource creation or deployment.
-- Hosting-path proof for server-to-server Authorization headers before enabling the Worker-to-WordPress bridge.
+- A real request must reach the InfinityFree-hosted site for request-driven due tasks to run; exact clock-time unattended execution is not available on the free plan.
+- The Owner must use the hosting provider's supported backup/export/restore facilities; the Oracle shell backup loop is not deployable on the target shared host.
+
+## Hosting and automation correction — 30 November 2026
+
+The Owner clarified that the Oracle/Docker/n8n files are examples, not a server dependency to make the ERP compatible. The installer no longer packages the Cloudflare companion or signed external report bridge. It packages `Stockland_Server_Automation`, booted from the existing WordPress plugin. The PHP request tick checks a 15-minute due interval, uses a short lock, observes the current PHP memory ceiling and only invokes code-registered internal hooks. The builder adds four allow-listed event emissions after the existing 16.2.18 importer commits: Daily POS staged, Daily POS released after a verified POSTED result, Product Master staged and Product Master committed. These events are metadata/trigger signals only, not approval or posting functions.
+
+The import chunks remain 50 Daily POS rows and 100 Product Master rows. The automation design cannot run while the site receives no requests; it never simulates an autonomous daemon. Automated unattended backups and Gmail polling are not enabled on InfinityFree free hosting.
 
 ## Branch intake and feature selection — 30 November 2026
 
@@ -53,8 +59,8 @@ The implementation review compared the integrated workbench branch with the newe
 
 Selected integration:
 - Keep the implemented ERP-native operational specialist gateway, Agent Configuration Room, Admin Developer Agent surface, device/camera/barcode/QR bundle, schema/defaults and Codex engineering roles from work/agent-native-integration.
-- Keep the dedicated signed WordPress read bridge and its aggregate-only response validation, nonce/idempotency checks and current-user/location scoping.
-- Package the optional Cloudflare Worker/Workflow companion source, pinned lockfile and D1 metadata migrations as inactive source only. The ingress and Workflow allow only ERP_REPORT_READ; inventory-summary, document-intake, reconciliation and all write/post operations remain rejected.
+- Keep the operational agent gateway and in-product Developer Agent, but exclude the provider-specific signed external report bridge from the installer. Preserve the bridge source only under `intake/reference/cloudflare-worker/`.
+- Use the native PHP scheduler and internal importer event hooks in the installer. Do not package Cloudflare Worker/Workflow source, D1 migrations, Wrangler configuration, Docker, n8n or external cron services.
 - Carry the exact disabled document-intake contract. Gmail/Drive access, download/storage/OCR, model use of document content and destination execution remain disabled until every contract gate is independently satisfied.
 - Adopt the provider-neutral scheduler/event/task/worker/memory architecture as the governing future execution design. The four engineering roles are not conflated with the five ERP operational specialist profiles, and the design is not claimed as a deployed runtime.
 
@@ -67,40 +73,10 @@ Developer Agent branch/source correction:
 Rejected as canonical inputs:
 - The legacy de7b and 7164 installer copies, and any older 16.2.13 intake/QC receipt.
 - Oracle/n8n examples as required hosting architecture; they remain historical/provider-specific examples only.
-- The source technology branch's broader inventory-summary and document-intake handlers as enabled runtime operations, because the integrated installer-side acceptance evidence is not complete for those operations.
-- Any claim that provider-neutral scheduling, durable event outbox, four-agent orchestration, persistent memory or an active Cloudflare service is already deployed.
+- The source technology branch's external Worker/Workflow/D1 architecture as a current hosting dependency; it is retained only as reference intake.
+- Any claim that the request-driven PHP scheduler is an autonomous clock-time daemon, that unattended backups/Gmail polling exist on InfinityFree free hosting, or that persistent agent memory/document intake is active.
 
 No source repository branch, certified installer, production installation, production database, Cloudflare resource or secret is changed by this branch intake.
-## Exact-head engineering verification — 30 November 2026
+## Current disposition
 
-**Integrated branch head:** `79496d6f52457888c33c10cbe1107ec5f6a8be38`  
-**Draft review:** [PR #4](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/pull/4)  
-**Actions run:** [#46426602061](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/46426602061) — completed successfully on PHP 8.3 and PHP 8.4.
-
-### What passed on the exact head
-
-- Root device-kit dependency lock resolution, install and npm audit — PASS on both PHP jobs.
-- Camera/barcode/QR bundle — PASS on both PHP jobs.
-- Inactive Cloudflare companion install, 13 Worker security/request tests, report-only HMAC test vector, local D1 migrations 0001/0002, Wrangler binding/types and dry-run bundle — PASS on both PHP jobs.
-- Source/static/engineering contract suite — PASS on both PHP jobs, including five operational specialist profiles, role/capability allowlists, Developer Agent target branch, disabled document intake, report-only Worker dispatch and integrated builder/manifest/rollback/SBOM contracts.
-- Disposable Actions service containers initialized; no ERP database migration or upgrade test was run because the immutable source was unavailable to the workflow.
-
-### Owner-source gate and skipped work
-
-The cross-repository step completed with `ready=false` and the job summary explicitly reported **BLOCKED**: repository secret `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` is not configured. The step itself is green only because it reports the missing Owner prerequisite without failing source-independent checks.
-
-Consequently, these steps were **SKIPPED**, not PASS:
-- Build `STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip`
-- Lint every PHP file in the built plugin
-- In-place disposable 16.2.18 upgrade on MariaDB 10.11
-- In-place disposable 16.2.18 upgrade on MySQL 8.0
-- Integrated archive/manifest/CRC verification
-- Canonical upgrade artifact upload
-
-No integrated installer artifact was produced in run #46426602061. The run's overall GitHub conclusion is SUCCESS for the completed source-independent checks, not an installer acceptance or release certificate.
-
-### Current disposition
-
-**Branch intake and source-independent CI: PASS. Integrated installer build: BLOCKED.** The only remaining build prerequisite identified by this run is Owner-controlled read access to artifact `14764621822` via `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN`. Do not substitute the `de7b` or `7164` ZIPs. Once the Owner secret is configured, rerun the exact branch workflow so the installer, PHP lint, MariaDB/MySQL upgrade and archive gates actually execute.
-
-Live provider/runtime activation, hardware/browser acceptance, Cloudflare provisioning, production install/deployment, formal release and PR merge: **NOT RUN**.
+This plan is committed before the implementation target. Exact protected source bytes: **PASS**. Workbench current branch CI at opening head: **NOT RUN / no status entries returned**. Live provider/runtime activation and production deployment: **NOT RUN**. Any missing cross-repository artifact permission is reported as a precise CI prerequisite; unrelated overlay code, packaging, tests and documentation continue independently.

@@ -67,15 +67,6 @@ jobs:
         run: npm audit --audit-level=high
       - name: Bundle camera, barcode and QR assets
         run: npm run build:devices
-      - name: Install and test inactive Cloudflare companion dependencies
-        working-directory: runtime/cloudflare/stockland-agent-runtime
-        run: |
-          npm ci --ignore-scripts --no-fund
-          npm audit --audit-level=high
-          npm test
-          npx wrangler d1 migrations apply DB --local
-          npx wrangler deploy --dry-run
-
       - name: Retrieve and verify the exact Owner installer artifact
         id: source
         env:
@@ -90,7 +81,7 @@ jobs:
               echo ""
               echo "The read-only repository-scoped secret `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` is not configured."
               echo "The exact Owner artifact is `aistockland-web/Erp-version-16.1.89` / artifact `14764621822`."
-              echo "Static, PHP/JS and Worker checks continue, but no installer is built or uploaded."
+              echo "Static, PHP/JS and native PHP automation checks continue, but no installer is built or uploaded."
             } >> "$GITHUB_STEP_SUMMARY"
             echo "::warning::Owner source artifact retrieval is blocked; no substitute installer will be used."
             exit 0
