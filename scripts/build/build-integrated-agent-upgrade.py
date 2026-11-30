@@ -494,7 +494,7 @@ This package is an additive replacement of files inside the existing stockland-e
 The PHP scheduler stores bounded schedule state and a short-lived request lock in the existing WordPress options table. It is safe to disable by restoring the previous plugin directory. Import event hooks are emitted after the existing ERP transaction and cannot roll back or authorize the committed transaction. No external service, remote queue, D1 table, or provider credential needs to be removed during rollback.
 
 No automated rollback or production installation is performed by the CI workflow.
-""",,
+""",
     )
     write_text(
         plugin_out / README_NAME,
