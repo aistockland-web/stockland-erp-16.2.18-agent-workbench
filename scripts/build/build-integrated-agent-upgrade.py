@@ -225,6 +225,19 @@ def main() -> int:
     if notices.is_file():
         copy_required(notices, plugin_out / "assets/vendor/THIRD-PARTY-NOTICES.txt")
 
+    # Ship the inactive remote orchestration source in the same upgrade, without provisioning it.
+    runtime_source = ROOT / "runtime/cloudflare/stockland-agent-runtime"
+    runtime_required = [
+        "src/index.js", "src/security.js", "src/retention.js", "src/workflow.js",
+        "migrations/0001_agent_execution.sql", "migrations/0002_agent_execution_retention.sql",
+        "wrangler.jsonc", "package.json", "package-lock.json", "README.md",
+        "SOURCE_PROVENANCE.json", "contracts/document-intake.v1.json",
+    ]
+    for relative in runtime_required:
+        if not (runtime_source / relative).is_file():
+            raise BuildError(f"Required inactive runtime component is missing: {relative}")
+    shutil.copytree(runtime_source, plugin_out / "agent-runtime/cloudflare/stockland-agent-runtime")
+
     # Load both agent planes from the same existing WordPress plugin.
     bootstrap = plugin_out / EXPECTED_PLUGIN
     bootstrap_text = bootstrap.read_text(encoding="utf-8")
@@ -286,6 +299,7 @@ def main() -> int:
             "openai-responses-provider-adapter-disabled-until-owner-configuration",
             "camera-barcode-qr-device-kit",
             "versioned-operational-agent-defaults-and-json-schema",
+            "inactive-cloudflare-worker-workflow-companion-source",
         ],
         "authority": {
             "business_system_of_record": "existing Stockland WordPress/PHP/MySQL ERP",
@@ -299,6 +313,7 @@ def main() -> int:
             "provider_enabled_by_default": False,
             "developer_runner_connected_by_default": False,
             "external_worker_deployed": False,
+            "cloudflare_resources_provisioned": False,
             "secrets_included": False,
         },
         "file_inventory": inventory(plugin_out),
@@ -334,7 +349,7 @@ reviewed. Back up the target installation before applying an authorized upgrade.
 
     # Recompute inventory after adding the human-readable in-product upgrade note.
     payload["file_inventory"] = inventory(plugin_out)
-    write_text(plugin_out / MANIFEST_NAME, json.dumps(payload, indent=2, sort_keys=True) + "\\n")
+    write_text(plugin_out / MANIFEST_NAME, json.dumps(payload, indent=2, sort_keys=True) + "\n")
 
     output_zip = output_dir / OUTPUT_NAME
     zip_plugin(plugin_out, output_zip)
@@ -353,6 +368,13 @@ reviewed. Back up the target installation before applying an authorized upgrade.
             "includes/operational-agent-defaults.json",
             MANIFEST_NAME,
             README_NAME,
+            "agent-runtime/cloudflare/stockland-agent-runtime/src/index.js",
+            "agent-runtime/cloudflare/stockland-agent-runtime/src/security.js",
+            "agent-runtime/cloudflare/stockland-agent-runtime/src/workflow.js",
+            "agent-runtime/cloudflare/stockland-agent-runtime/migrations/0001_agent_execution.sql",
+            "agent-runtime/cloudflare/stockland-agent-runtime/migrations/0002_agent_execution_retention.sql",
+            "agent-runtime/cloudflare/stockland-agent-runtime/contracts/document-intake.v1.json",
+            "agent-runtime/cloudflare/stockland-agent-runtime/SOURCE_PROVENANCE.json",
         }
         missing = sorted(required - names)
         if missing:
