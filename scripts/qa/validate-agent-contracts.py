@@ -130,7 +130,10 @@ require("OPENAI_API_KEY" in runner and "store" in runner and '"store":False' in 
 require("def safe_path" in runner and "def run_check" in runner, "developer runner confines file changes and QA commands")
 require("STOCKLAND_DEVELOPER_OPENAI_API_KEY" in workflow and "STOCKLAND_DEVELOPER_CALLBACK_SECRET" in workflow, "workflow uses server-side GitHub secrets")
 require("contents: write" in workflow and "pull-requests: write" in workflow, "workflow has only scoped branch and PR write permissions")
-require("work/agent-native-integration" in workflow, "workflow refuses an unrelated base branch")
+target_branch = "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"
+require(f'test "$BASE_REF" = "{target_branch}"' in workflow, "workflow accepts only the integrated 16.2.18 upgrade base")
+require(f'if BASE_REF!="{target_branch}"' in runner, "isolated runner rejects any task base outside the integrated 16.2.18 upgrade branch")
+require(f"const BASE_REF = '{target_branch}';" in admin, "Admin control plane dispatches Developer Agent tasks to the integrated 16.2.18 upgrade branch")
 
 if errors:
     print(f"ADMIN AGENT CONTRACT CHECKS FAILED: {len(errors)}")
