@@ -208,9 +208,7 @@ export function validateDispatchPayload(value) {
   ) return { ok: false, reason: "invalid_erp_job_id" };
 
   const allowedOperations = new Set([
-    "INTAKE_VALIDATE",
     "ERP_REPORT_READ",
-    "RECONCILIATION_SCAN",
   ]);
   if (!allowedOperations.has(value.operation)) {
     return { ok: false, reason: "operation_not_allowed" };
