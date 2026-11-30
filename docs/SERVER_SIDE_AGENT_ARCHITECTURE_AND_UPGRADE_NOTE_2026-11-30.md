@@ -3,6 +3,9 @@
 Date: 30 November 2026  
 Applies to: the isolated Stockland ERP 16.2.18 agent workbench and its server-side deployment design.
 
+> **Provider-neutral clarification (30 November 2026):** The canonical target architecture is now defined in docs/PROVIDER_NEUTRAL_SERVER_SIDE_EXECUTION_ARCHITECTURE_2026-11-30.md. The Oracle deployment folder is an optional reference example only, not a required provider or active deployment. The ERP host's approximately 510 MB memory constraint means the four-agent runtime and substantial scheduled/event work belong in a separate server-side execution plane. This clarification does not claim implementation or deployment.
+> PR intake and branch reconciliation are tracked in docs/RECONCILIATION_LEDGER_ERP_PULL_REQUESTS_2026-11-30.md.
+
 ## Status and scope
 
 This note defines how server-side scheduling, event triggers, durable tasks and agent memory should fit around the existing Stockland ERP. It does **not** modify the frozen 16.2.18 ERP baseline, authorize deployment, or claim that the Oracle VM or agent services are running in production.
