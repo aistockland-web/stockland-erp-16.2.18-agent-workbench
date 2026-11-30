@@ -95,6 +95,13 @@ final class Stockland_Agent_Readonly_Bridge {
 		if ( empty( $locations ) ) {
 			return new WP_Error( 'stockland_agent_bridge_location_required', 'The service profile must have an active assigned location.', array( 'status' => 403 ) );
 		}
+		if ( class_exists( 'Stockland_Roles' ) && method_exists( 'Stockland_Roles', 'get_profile' ) ) {
+			$profile_data = Stockland_Roles::get_profile( get_current_user_id() );
+			$primary_location = is_array( $profile_data ) ? absint( $profile_data['branch_location_id'] ?? 0 ) : 0;
+			if ( $primary_location > 0 && ! in_array( $primary_location, $locations, true ) ) {
+				return new WP_Error( 'stockland_agent_bridge_primary_location_mismatch', 'The profile primary location is outside the active assigned location scope.', array( 'status' => 403 ) );
+			}
+		}
 		return true;
 	}
 
