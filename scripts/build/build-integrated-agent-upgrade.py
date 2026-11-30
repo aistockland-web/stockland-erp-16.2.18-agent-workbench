@@ -201,6 +201,7 @@ def main() -> int:
     overlay = {
         "class-stockland-agent-gateway.php": plugin_out / "includes/class-stockland-agent-gateway.php",
         "class-stockland-agent-openai-provider.php": plugin_out / "includes/class-stockland-agent-openai-provider.php",
+        "class-stockland-agent-readonly-bridge.php": plugin_out / "includes/class-stockland-agent-readonly-bridge.php",
         "class-stockland-developer-agent-admin.php": plugin_out / "includes/class-stockland-developer-agent-admin.php",
         "assets/agent-panel.js": plugin_out / "assets/agent-panel.js",
         "assets/agent-panel.css": plugin_out / "assets/agent-panel.css",
@@ -243,16 +244,19 @@ def main() -> int:
     bootstrap_text = bootstrap.read_text(encoding="utf-8")
     gateway_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-agent-gateway.php';"
     developer_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-developer-agent-admin.php';"
+    bridge_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-agent-readonly-bridge.php';"
     if gateway_include not in bootstrap_text:
         bootstrap_text = bootstrap_text.replace(
             bootstrap_anchor,
-            bootstrap_anchor + "\n" + gateway_include + "\n" + developer_include,
+            bootstrap_anchor + "\n" + gateway_include + "\n" + developer_include + "\n" + bridge_include,
         )
     elif developer_include not in bootstrap_text:
         bootstrap_text = bootstrap_text.replace(
             gateway_include, gateway_include + "\n" + developer_include,
         )
-    if gateway_include not in bootstrap_text or developer_include not in bootstrap_text:
+    if bridge_include not in bootstrap_text:
+        bootstrap_text = bootstrap_text.replace(developer_include, developer_include + "\n" + bridge_include)
+    if gateway_include not in bootstrap_text or developer_include not in bootstrap_text or bridge_include not in bootstrap_text:
         raise BuildError("Could not deterministically register both embedded agent components.")
     write_text(bootstrap, bootstrap_text)
 
@@ -360,6 +364,7 @@ reviewed. Back up the target installation before applying an authorized upgrade.
             EXPECTED_PLUGIN,
             "includes/class-stockland-agent-gateway.php",
             "includes/class-stockland-agent-openai-provider.php",
+            "includes/class-stockland-agent-readonly-bridge.php",
             "includes/class-stockland-developer-agent-admin.php",
             "assets/agent-panel.js",
             "assets/admin-agent.js",
@@ -380,7 +385,7 @@ reviewed. Back up the target installation before applying an authorized upgrade.
         if missing:
             raise BuildError(f"Integrated upgrade archive is missing required components: {missing}")
         packaged_entry = built.read(EXPECTED_PLUGIN).decode("utf-8", errors="replace")
-        if gateway_include not in packaged_entry or developer_include not in packaged_entry:
+        if gateway_include not in packaged_entry or developer_include not in packaged_entry or bridge_include not in packaged_entry:
             raise BuildError("Packaged bootstrap does not load both embedded agent planes.")
         packaged_frontend = built.read("includes/class-stockland-frontend.php").decode("utf-8", errors="replace")
         if hook not in packaged_frontend:
