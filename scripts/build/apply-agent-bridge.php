@@ -62,6 +62,24 @@ if ( false === strpos( $source, 'class-stockland-agent-gateway.php' ) ) {
 	$source = str_replace( $gateway_include, $gateway_include . "\n" . $developer_include, $source );
 }
 file_put_contents( $bootstrap, $source );
+$frontend = $plugin_out . '/includes/class-stockland-frontend.php';
+if ( ! is_file( $frontend ) ) {
+	fwrite( STDERR, "Standalone Stockland frontend source is missing.\\n" );
+	exit( 4 );
+}
+$frontend_source = file_get_contents( $frontend );
+$footer_hook = "<?php do_action( 'stockland_erp_frontend_footer' ); ?>";
+if ( false === strpos( $frontend_source, $footer_hook ) ) {
+	$closing_body = '</body>';
+	$body_position = strrpos( $frontend_source, $closing_body );
+	if ( false === $body_position ) {
+		fwrite( STDERR, "Standalone ERP document closing body marker is missing.\\n" );
+		exit( 4 );
+	}
+	$frontend_source = substr_replace( $frontend_source, $footer_hook . "\\n" . $closing_body, $body_position, strlen( $closing_body ) );
+	file_put_contents( $frontend, $frontend_source );
+}
+
 $zip_path = $output_dir . '/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip';
 $build = new ZipArchive();
 if ( true !== $build->open( $zip_path, ZipArchive::CREATE | ZipArchive::OVERWRITE ) ) { fwrite( STDERR, "Cannot create output ZIP.\n" ); exit( 5 ); }
@@ -73,7 +91,7 @@ foreach ( $iterator as $file ) {
 	}
 }
 $build->close();
-echo json_encode( array( 'status' => 'BUILD_CREATED', 'source_sha256' => $actual_hash, 'plugin_version' => '16.2.18', 'overlay_version' => '0.2.0', 'output_zip' => $zip_path, 'output_sha256' => hash_file( 'sha256', $zip_path ) ), JSON_PRETTY_PRINT ) . PHP_EOL;
+echo json_encode( array( 'status' => 'BUILD_CREATED', 'source_sha256' => $actual_hash, 'plugin_version' => '16.2.18', 'overlay_version' => '0.3.0', 'output_zip' => $zip_path, 'output_sha256' => hash_file( 'sha256', $zip_path ) ), JSON_PRETTY_PRINT ) . PHP_EOL;
 
 function find_plugin_entry( $directory ) {
 	$matches = array();

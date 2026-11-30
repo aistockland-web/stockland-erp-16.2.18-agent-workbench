@@ -23,30 +23,74 @@ class Stockland_Developer_Agent_Admin {
 	const TASK_LIMIT = 50;
 
 	public function boot() {
-		add_action( 'admin_menu', array( $this, 'admin_menu' ) );
-		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin_assets' ) );
+		add_action( 'stockland_erp_frontend_footer', array( $this, 'render_frontend_workbench' ), 20 );
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
 	}
 
-	public function admin_menu() {
-		add_menu_page( 'Stockland Agent Workbench', 'Stockland Agents', 'manage_options', 'stockland-agent-workbench', array( $this, 'render_developer_page' ), 'dashicons-admin-tools', 58 );
-		add_submenu_page( 'stockland-agent-workbench', 'Developer Agent', 'Developer Agent', 'manage_options', 'stockland-agent-workbench', array( $this, 'render_developer_page' ) );
-		add_submenu_page( 'stockland-agent-workbench', 'Agent Configuration Room', 'Agent Configuration Room', 'manage_options', 'stockland-agent-configuration', array( $this, 'render_configuration_page' ) );
+	/** True only for the Stockland Owner or a WordPress platform administrator. */
+	private function can_manage_agent_workbench() {
+		return current_user_can( 'stockland_owner' ) || current_user_can( 'manage_options' );
 	}
 
-	public function enqueue_admin_assets( $hook ) {
-		if ( false === strpos( (string) $hook, 'stockland-agent-' ) ) { return; }
+	/** Render the Owner workbench in the standalone Stockland ERP frontend. */
+	public function render_frontend_workbench() {
+		if ( ! is_user_logged_in() || ! $this->can_manage_agent_workbench() ) {
+			return;
+		}
 		$plugin_file = dirname( __DIR__ ) . '/stockland-inventory.php';
-		wp_enqueue_style( 'stockland-admin-agent', plugins_url( 'assets/admin-agent.css', $plugin_file ), array(), '0.1.0' );
-		wp_enqueue_script( 'stockland-admin-agent', plugins_url( 'assets/admin-agent.js', $plugin_file ), array(), '0.1.0', true );
-		wp_localize_script( 'stockland-admin-agent', 'StocklandAdminAgentConfig', array(
-			'statusUrl' => esc_url_raw( rest_url( self::NS . '/developer/status' ) ),
-			'tasksUrl' => esc_url_raw( rest_url( self::NS . '/developer/tasks' ) ),
-			'configurationUrl' => esc_url_raw( rest_url( self::NS . '/configuration/agents' ) ),
-			'nonce' => wp_create_nonce( 'wp_rest' ),
-			'repository' => self::REPOSITORY,
-			'baseRef' => self::BASE_REF,
-		) );
+		$css_url = add_query_arg( 'ver', '0.3.0', plugins_url( 'assets/admin-agent.css', $plugin_file ) );
+		$js_url = add_query_arg( 'ver', '0.3.0', plugins_url( 'assets/admin-agent.js', $plugin_file ) );
+		$attributes = array(
+			'data-status-url' => esc_url( rest_url( self::NS . '/developer/status' ) ),
+			'data-tasks-url' => esc_url( rest_url( self::NS . '/developer/tasks' ) ),
+			'data-configuration-url' => esc_url( rest_url( self::NS . '/configuration/agents' ) ),
+			'data-nonce' => wp_create_nonce( 'wp_rest' ),
+			'data-repository' => self::REPOSITORY,
+			'data-base-ref' => self::BASE_REF,
+		);
+		echo '<link rel="stylesheet" id="stockland-admin-agent-css" href="' . esc_url( $css_url ) . '" media="all" />';
+		?>
+		<div id="slAdminAgentWorkbench" class="sl-admin-agent-overlay" hidden aria-hidden="true"
+			<?php foreach ( $attributes as $name => $value ) : ?>
+				<?php echo esc_attr( $name ); ?>="<?php echo esc_attr( $value ); ?>"
+			<?php endforeach; ?>>
+			<div class="sl-admin-agent-dialog" role="dialog" aria-modal="true" aria-labelledby="slAdminAgentTitle">
+				<header class="sl-admin-agent-header">
+					<div><span>STOCKLAND ETHIOPIA · OWNER WORKSPACE</span><h2 id="slAdminAgentTitle">ERP Developer Agent</h2></div>
+					<button type="button" class="sl-admin-agent-close" id="slAdminAgentClose" aria-label="Close Agent Workbench">×</button>
+				</header>
+				<nav class="sl-admin-agent-tabs" aria-label="Agent administration">
+					<button type="button" data-agent-tab="developer" class="active" aria-selected="true">Developer Agent</button>
+					<button type="button" data-agent-tab="configuration" aria-selected="false">Agent Configuration Room</button>
+				</nav>
+				<section class="sl-admin-agent-view" data-agent-view="developer">
+					<h3>Develop and upgrade Stockland ERP</h3>
+					<p class="description">Describe a frontend, backend, API, or business-module change. The Developer Agent inspects the existing ERP, develops in an isolated versioned branch, runs tests, and prepares one integrated upgrade for this ERP.</p>
+					<div class="sl-admin-agent-status" id="slDevStatus" role="status">Checking developer runner configuration…</div>
+					<section class="sl-admin-agent-card"><h4>New development task</h4>
+						<label for="slDevRequest"><strong>What should change in Stockland ERP?</strong></label>
+						<textarea id="slDevRequest" rows="5" maxlength="14000" placeholder="Example: Add a complete manufacturing workflow to this ERP, integrated with Product Master, Central Warehouse, costing, accounting and reports."></textarea>
+						<label for="slDevSpec"><strong>API / OpenAPI / JSON / JSON Schema / sample payload (optional)</strong></label>
+						<textarea id="slDevSpec" rows="4" maxlength="16000" placeholder="Paste an API specification or JSON configuration. Do not paste passwords, API keys or live customer/employee data."></textarea>
+						<p><button class="sl-admin-agent-primary" id="slDevSubmit" type="button">Start development</button> <span id="slDevSubmitStatus" aria-live="polite"></span></p>
+					</section>
+					<section class="sl-admin-agent-card"><h4>Development task history</h4><button type="button" class="sl-admin-agent-secondary" id="slDevRefresh">Refresh</button><div id="slDevTasks" aria-live="polite">Loading tasks…</div></section>
+					<p class="description">The build runner uses an isolated workspace and synthetic test data. Production release follows Stockland backup, authorization, health-check and rollback controls.</p>
+				</section>
+				<section class="sl-admin-agent-view" data-agent-view="configuration" hidden>
+					<h3>Configure operational specialists</h3>
+					<p class="description">Create and maintain business-agent definitions using validated JSON. Only capabilities implemented and registered in Stockland ERP can be assigned.</p>
+					<section class="sl-admin-agent-card"><h4>Agent definition</h4>
+						<textarea id="slAgentDefinition" rows="16" spellcheck="false"></textarea>
+						<p><button type="button" class="sl-admin-agent-primary" id="slAgentSave">Validate and save agent</button> <button type="button" class="sl-admin-agent-secondary" id="slAgentLoadExample">Load example</button> <span id="slAgentSaveStatus" aria-live="polite"></span></p>
+					</section>
+					<section class="sl-admin-agent-card"><h4>Registered operational agents</h4><button type="button" class="sl-admin-agent-secondary" id="slAgentRefresh">Refresh</button><div id="slAgentList">Loading agents…</div></section>
+					<p class="description">Configuration combines existing capabilities. A missing API, device driver, data model or business process is developed once through the Developer Agent, then becomes reusable here.</p>
+				</section>
+			</div>
+		</div>
+		<script id="stockland-admin-agent-js" src="<?php echo esc_url( $js_url ); ?>" defer></script>
+		<?php
 	}
 
 	public function render_developer_page() {
@@ -89,8 +133,12 @@ class Stockland_Developer_Agent_Admin {
 	}
 
 	public function admin_permission() {
-		if ( ! is_user_logged_in() ) { return new WP_Error( 'stockland_developer_login_required', 'Sign in to Stockland ERP first.', array( 'status' => 401 ) ); }
-		return current_user_can( 'manage_options' ) ? true : new WP_Error( 'stockland_developer_forbidden', 'The Developer Agent and Configuration Room are restricted to Stockland administrators.', array( 'status' => 403 ) );
+		if ( ! is_user_logged_in() ) {
+			return new WP_Error( 'stockland_developer_login_required', 'Sign in to Stockland ERP first.', array( 'status' => 401 ) );
+		}
+		return $this->can_manage_agent_workbench()
+			? true
+			: new WP_Error( 'stockland_developer_forbidden', 'The Developer Agent and Agent Configuration Room are restricted to the Stockland Owner.', array( 'status' => 403 ) );
 	}
 
 	public function developer_status() {
@@ -190,7 +238,12 @@ class Stockland_Developer_Agent_Admin {
 		if ( ! empty( $unexpected_fields ) ) {
 			return new WP_Error( 'stockland_agent_config_unknown_fields', 'The agent definition contains unsupported fields: ' . implode( ', ', array_map( 'sanitize_key', $unexpected_fields ) ), array( 'status' => 400 ) );
 		}
-				$id = isset( $agent['id'] ) ? sanitize_key( (string) $agent['id'] ) : '';
+				$allowed_fields = array( 'id', 'name', 'purpose', 'domain', 'roles', 'capabilities', 'provider', 'action_tier', 'enabled' );
+		$unexpected_fields = array_diff( array_keys( $agent ), $allowed_fields );
+		if ( ! empty( $unexpected_fields ) ) {
+			return new WP_Error( 'stockland_agent_config_unknown_fields', 'Unsupported agent fields: ' . implode( ', ', array_map( 'sanitize_key', $unexpected_fields ) ), array( 'status' => 400 ) );
+		}
+		$id = isset( $agent['id'] ) ? sanitize_key( (string) $agent['id'] ) : '';
 		$name = isset( $agent['name'] ) ? sanitize_text_field( (string) $agent['name'] ) : '';
 		$purpose = isset( $agent['purpose'] ) ? sanitize_textarea_field( (string) $agent['purpose'] ) : '';
 		$domain = isset( $agent['domain'] ) ? sanitize_key( (string) $agent['domain'] ) : '';
@@ -200,9 +253,9 @@ class Stockland_Developer_Agent_Admin {
 		$tier = isset( $agent['action_tier'] ) ? strtoupper( sanitize_text_field( (string) $agent['action_tier'] ) ) : 'A0';
 		$enabled = isset( $agent['enabled'] ) ? rest_sanitize_boolean( $agent['enabled'] ) : false;
 		if ( ! preg_match( '/^[a-z0-9][a-z0-9_-]{1,47}$/', $id ) || '' === $name || strlen( $name ) > 80 || '' === $purpose || strlen( $purpose ) > 1200 || '' === $domain || ! in_array( $tier, array( 'A0', 'A1' ), true ) ) {
-			return new WP_Error( 'stockland_agent_config_invalid_fields', 'The agent needs a valid id, name, purpose, domain and A0–A4 action tier.', array( 'status' => 400 ) );
+			return new WP_Error( 'stockland_agent_config_invalid_fields', 'The agent needs a valid id, name, purpose, domain and a currently supported A0/A1 action tier.', array( 'status' => 400 ) );
 		}
-		$allowed_roles = array( 'administrator', 'owner', 'management', 'branch_manager', 'warehouse_manager', 'sales_employee', 'accountant', 'hr_manager', 'employee' );
+		$allowed_roles = array( 'owner', 'management', 'branch_manager', 'sales_employee', 'warehouse_employee', 'warehouse_manager', 'auditor' );
 		foreach ( $roles as $role ) {
 			if ( ! in_array( $role, $allowed_roles, true ) ) { return new WP_Error( 'stockland_agent_config_invalid_role', 'One or more roles are not in the Stockland agent role allowlist.', array( 'status' => 400 ) ); }
 		}
@@ -220,10 +273,10 @@ class Stockland_Developer_Agent_Admin {
 			'roles' => $roles, 'capabilities' => $caps, 'provider' => $provider,
 			'action_tier' => $tier, 'enabled' => $enabled, 'version' => $version,
 			'updated_at' => current_time( 'mysql', true ), 'updated_by' => get_current_user_id(),
-			'status' => 'saved_not_published',
+			'status' => $enabled ? 'active' : 'paused',
 		);
 		update_option( self::AGENT_OPTION, $agents, false );
-		return rest_ensure_response( array( 'agent' => $agents[ $id ], 'message' => 'Validated and saved. This configuration is not yet connected to runtime routing.' ) );
+		return rest_ensure_response( array( 'agent' => $agents[ $id ], 'message' => $enabled ? 'Validated and saved as an active operational-agent definition.' : 'Validated and saved as a paused operational-agent definition.' ) );
 	}
 
 	public function runner_callback( WP_REST_Request $request ) {

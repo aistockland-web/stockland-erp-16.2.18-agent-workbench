@@ -1,7 +1,16 @@
 (function () {
   'use strict';
-  const cfg = window.StocklandAdminAgentConfig;
-  if (!cfg) return;
+  const workbench = document.getElementById('slAdminAgentWorkbench');
+  if (!workbench) return;
+  const cfg = {
+    statusUrl: workbench.dataset.statusUrl || '',
+    tasksUrl: workbench.dataset.tasksUrl || '',
+    configurationUrl: workbench.dataset.configurationUrl || '',
+    nonce: workbench.dataset.nonce || '',
+    repository: workbench.dataset.repository || '',
+    baseRef: workbench.dataset.baseRef || ''
+  };
+  if (!cfg.statusUrl || !cfg.tasksUrl || !cfg.configurationUrl || !cfg.nonce) return;
   async function api(url, method, body) {
     const options = { method: method || 'GET', credentials: 'same-origin', headers: { 'X-WP-Nonce': cfg.nonce, 'Accept': 'application/json' } };
     if (body !== undefined) { options.headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(body); }
@@ -131,5 +140,82 @@
     document.getElementById('slAgentRefresh').addEventListener('click', loadAgents);
     loadAgents();
   }
-  document.addEventListener('DOMContentLoaded', function () { setupDeveloper(); setupConfiguration(); window.setInterval(loadTasks, 8000); });
+  function setWorkbenchView(view) {
+    workbench.querySelectorAll('[data-agent-view]').forEach(section => {
+      section.hidden = section.getAttribute('data-agent-view') !== view;
+    });
+    workbench.querySelectorAll('[data-agent-tab]').forEach(button => {
+      const active = button.getAttribute('data-agent-tab') === view;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    const heading = document.getElementById('slAdminAgentTitle');
+    if (heading) heading.textContent = view === 'configuration' ? 'Agent Configuration Room' : 'ERP Developer Agent';
+    if (view === 'configuration') loadAgents();
+    else loadTasks();
+  }
+
+  function openWorkbench(view) {
+    workbench.hidden = false;
+    workbench.setAttribute('aria-hidden', 'false');
+    document.body.classList.add('sl-admin-agent-open');
+    setWorkbenchView(view || 'developer');
+    const close = document.getElementById('slAdminAgentClose');
+    if (close) close.focus();
+  }
+
+  function closeWorkbench() {
+    workbench.hidden = true;
+    workbench.setAttribute('aria-hidden', 'true');
+    document.body.classList.remove('sl-admin-agent-open');
+  }
+
+  function addProfileLaunchers() {
+    const menu = document.getElementById('slProfileMenu');
+    if (!menu) return;
+    const launchers = [
+      { id: 'slOpenDeveloperAgent', label: 'Developer Agent', view: 'developer' },
+      { id: 'slOpenAgentConfiguration', label: 'Agent Configuration Room', view: 'configuration' }
+    ];
+    launchers.forEach(item => {
+      if (document.getElementById(item.id)) return;
+      const button = node('button', 'sl-agent-admin-launcher', item.label);
+      button.id = item.id;
+      button.type = 'button';
+      button.setAttribute('role', 'menuitem');
+      button.addEventListener('click', function () {
+        const trigger = document.getElementById('slProfileBtn');
+        if (trigger) trigger.setAttribute('aria-expanded', 'false');
+        menu.hidden = true;
+        openWorkbench(item.view);
+      });
+      const commandButton = menu.querySelector('#slCommandBtn');
+      if (commandButton) menu.insertBefore(button, commandButton);
+      else menu.append(button);
+    });
+  }
+
+  function setupWorkbenchShell() {
+    workbench.querySelectorAll('[data-agent-tab]').forEach(button => {
+      button.addEventListener('click', () => setWorkbenchView(button.getAttribute('data-agent-tab')));
+    });
+    const close = document.getElementById('slAdminAgentClose');
+    if (close) close.addEventListener('click', closeWorkbench);
+    workbench.addEventListener('click', event => {
+      if (event.target === workbench) closeWorkbench();
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !workbench.hidden) closeWorkbench();
+    });
+    addProfileLaunchers();
+    const observer = new MutationObserver(addProfileLaunchers);
+    observer.observe(document.body, { childList: true, subtree: true });
+  }
+
+  document.addEventListener('DOMContentLoaded', function () {
+    setupDeveloper();
+    setupConfiguration();
+    setupWorkbenchShell();
+    window.setInterval(loadTasks, 8000);
+  });
 })();

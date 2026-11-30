@@ -7,6 +7,7 @@ find integration scripts/build -name '*.php' -print0 | xargs -0 -n1 php -l
 echo "== JavaScript syntax =="
 node --check integration/stockland-agent-bridge/assets/agent-panel.js
 node --check integration/stockland-agent-bridge/assets/admin-agent.js
+node --check integration/stockland-agent-bridge/assets/admin-agent.js
 node --check integration/stockland-agent-bridge/device-vendor-entry.js
 node --check build/stockland-device-kit.min.js
 bash -n scripts/qa/*.sh
@@ -24,6 +25,9 @@ echo "== Build package =="
 test -f build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip
 unzip -tq build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip
 test -f build/output/stockland-erp-agent/includes/class-stockland-developer-agent-admin.php
+test -f build/output/stockland-erp-agent/assets/admin-agent.js
+test -f build/output/stockland-erp-agent/assets/admin-agent.css
+grep -q "stockland_erp_frontend_footer" build/output/stockland-erp-agent/includes/class-stockland-frontend.php
 test -f build/output/stockland-erp-agent/assets/admin-agent.js
 test -f build/output/stockland-erp-agent/includes/operational-agent.schema.json
 grep -q "class-stockland-developer-agent-admin.php" build/output/stockland-erp-agent/stockland-inventory.php
