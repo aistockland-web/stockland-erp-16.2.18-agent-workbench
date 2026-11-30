@@ -1,0 +1,224 @@
+{
+  "schema_version": "1.0.0",
+  "catalogue_version": "0.2.0",
+  "default_autonomy": "A0",
+  "capabilities": [
+    {
+      "name": "stockland_product_search",
+      "version": "1.0.0",
+      "domain_owner": "Product Master",
+      "risk": "A0",
+      "data_class": "business_internal",
+      "required_profile": true,
+      "dispatch": {
+        "method": "GET",
+        "route": "/stockland/v16/sku-search"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 30
+          }
+        },
+        "required": [
+          "q",
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "status": "implemented_read"
+    },
+    {
+      "name": "stockland_inventory_get_stock",
+      "version": "1.0.0",
+      "domain_owner": "Inventory",
+      "risk": "A0",
+      "data_class": "business_internal",
+      "required_profile": true,
+      "dispatch": {
+        "method": "GET",
+        "route": "/stockland/v16/stock"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "sku": {
+            "type": "string",
+            "maxLength": 64
+          },
+          "location_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "sku",
+          "location_id"
+        ],
+        "additionalProperties": false
+      },
+      "status": "implemented_read_scope_checked"
+    },
+    {
+      "name": "stockland_pos_list_import_jobs",
+      "version": "1.0.0",
+      "domain_owner": "Retail POS",
+      "risk": "A0",
+      "data_class": "business_internal",
+      "required_helper": "Stockland_Authority::can_daily_import",
+      "dispatch": {
+        "method": "GET",
+        "route": "/stockland/v16/import/daily-sales/jobs"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "status": "implemented_read"
+    },
+    {
+      "name": "stockland_pos_get_import_job",
+      "version": "1.0.0",
+      "domain_owner": "Retail POS",
+      "risk": "A0",
+      "data_class": "business_internal",
+      "required_helper": "Stockland_Authority::can_daily_import",
+      "dispatch": {
+        "method": "GET",
+        "route": "/stockland/v16/import/daily-sales/jobs/{id}"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "job_id"
+        ],
+        "additionalProperties": false
+      },
+      "status": "implemented_read_scope_checked"
+    },
+    {
+      "name": "stockland_management_dashboard",
+      "version": "1.0.0",
+      "domain_owner": "Management Intelligence",
+      "risk": "A0",
+      "data_class": "sensitive_business",
+      "required_helper": "Stockland_Authority::can_view_management_intelligence",
+      "dispatch": {
+        "method": "GET",
+        "route": "/stockland/v16/reports/dashboard"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      },
+      "status": "permission_conditioned_read"
+    },
+    {
+      "name": "stockland_agent_prepare_workflow_brief",
+      "version": "1.0.0",
+      "domain_owner": "Agent Workbench",
+      "risk": "A1",
+      "data_class": "business_internal",
+      "dispatch": {
+        "method": "local_draft"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "domain": {
+            "type": "string",
+            "enum": [
+              "product_master",
+              "inventory",
+              "daily_pos",
+              "wholesale",
+              "procurement",
+              "accounting",
+              "hr",
+              "management",
+              "other"
+            ]
+          },
+          "objective": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "known_reference": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 120
+          },
+          "missing_information": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            },
+            "maxItems": 8
+          }
+        },
+        "required": [
+          "domain",
+          "objective",
+          "known_reference",
+          "missing_information"
+        ],
+        "additionalProperties": false
+      },
+      "status": "implemented_non_posting_draft"
+    },
+    {
+      "name": "stockland_pos_preview_daily_sales",
+      "version": "1.0.0",
+      "domain_owner": "Retail POS",
+      "risk": "A1",
+      "data_class": "business_internal",
+      "required_helper": "Stockland_Authority::can_daily_import",
+      "dispatch": {
+        "method": "POST",
+        "route": "/stockland-agent/v1/pos-preview",
+        "delegates_to": "/stockland/v16/import/daily-sales/preview"
+      },
+      "notes": "multipart CSV/XLSX upload; existing ERP validates and stages. Branch Manager alone releases later in the ERP.",
+      "status": "implemented_UI_action_preview_only"
+    }
+  ],
+  "prohibited_capability_classes": [
+    "arbitrary_sql",
+    "shell",
+    "generic_crud",
+    "arbitrary_http",
+    "filesystem",
+    "role_change",
+    "schema_migration",
+    "payment_post",
+    "journal_post",
+    "payroll_finalize",
+    "statutory_rule_activate",
+    "pos_release",
+    "pos_commit",
+    "destructive_deploy"
+  ],
+  "policy": "Discovery and execution both enforce current user permissions and location scope. Model never supplies identity, approver or branch scope."
+}

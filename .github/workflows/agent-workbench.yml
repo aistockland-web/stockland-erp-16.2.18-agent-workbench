@@ -1,0 +1,148 @@
+name: Stockland ERP 16.2.18 Integrated Agent Installer
+
+on:
+  pull_request:
+    branches:
+      - "work/agent-native-integration"
+      - "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"
+  workflow_dispatch:
+
+concurrency:
+  group: stockland-integrated-agent-upgrade-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  integrated-build-and-test:
+    name: PHP ${{ matrix.php }} · immutable base · MariaDB/MySQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        php: ["8.3", "8.4"]
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: wordpress
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wordpress
+        ports:
+          - 3308:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: mysqli, pdo_mysql, zip, xmlreader, intl
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Resolve and install root device bundle dependencies
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-fund
+          test -s package-lock.json
+          npm ci --ignore-scripts --no-fund
+      - name: Audit root dependencies
+        run: npm audit --audit-level=high
+      - name: Bundle camera, barcode and QR assets
+        run: npm run build:devices
+      - name: Verify the pinned base installer committed in this repository
+        id: source
+        run: |
+          set -euo pipefail
+          F="installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
+          test "$(sha256sum "$F" | awk '{print $1}')" = "75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da"
+          unzip -tq "$F"
+          mkdir -p build/source
+          cp "$F" build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          echo "## Base installer: PASS (75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Run source and security contract tests
+        run: bash scripts/qa/run-static-tests.sh
+
+      - name: Build integrated Stockland ERP 16.2.18 installer upgrade
+        if: steps.source.outputs.ready == 'true'
+        env:
+          STOCKLAND_OVERLAY_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          python3 scripts/build/build-integrated-agent-upgrade.py \
+            --installer "build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" \
+            --expected-sha256 "75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da" \
+            --source-artifact-id "erp-delivery-471bfc5" \
+            --output "build/integrated-output"
+
+      - name: Lint every PHP file in the built plugin
+        if: steps.source.outputs.ready == 'true'
+        run: find build/integrated-output/stockland-erp-agent -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Upgrade exact ERP 16.2.18 baseline on MariaDB 10.11
+        if: steps.source.outputs.ready == 'true'
+        env:
+          BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+          INTEGRATED_UPGRADE_ZIP: ${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          WP_DB_NAME: wordpress
+          WP_DB_USER: root
+          WP_DB_PASSWORD: root
+          WP_DB_HOST: 127.0.0.1:3307
+        run: bash scripts/qa/run-disposable-wordpress-agent-install.sh
+
+      - name: Upgrade exact ERP 16.2.18 baseline on MySQL 8.0
+        if: steps.source.outputs.ready == 'true'
+        env:
+          BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+          INTEGRATED_UPGRADE_ZIP: ${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          WP_DB_NAME: wordpress
+          WP_DB_USER: root
+          WP_DB_PASSWORD: root
+          WP_DB_HOST: 127.0.0.1:3308
+        run: bash scripts/qa/run-disposable-wordpress-agent-install.sh
+
+      - name: Verify integrated installer archive
+        if: steps.source.outputs.ready == 'true'
+        run: |
+          unzip -tq build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          sha256sum build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          cat build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+          cat build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json
+
+      - name: Upload one canonical integrated 16.2.18 upgrade artifact
+        if: steps.source.outputs.ready == 'true' && matrix.php == '8.3'
+        uses: actions/upload-artifact@v4
+        with:
+          name: STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE
+          path: |
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json
+          retention-days: 30
+
+      - name: Record exact build disposition
+        if: always()
+        run: |
+          if [[ "${{ steps.source.outputs.ready }}" == "true" ]]; then
+            echo "Integrated package: built and tested on PHP ${{ matrix.php }}, MariaDB 10.11 and MySQL 8.0." >> "$GITHUB_STEP_SUMMARY"
+            echo "This is an additive 16.2.18 installer upgrade, not a replacement for the immutable source." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Integrated package: BLOCKED because Owner-controlled cross-repository artifact read access is absent." >> "$GITHUB_STEP_SUMMARY"
+          fi

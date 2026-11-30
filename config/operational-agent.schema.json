@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://stocklandethio.example/schemas/operational-agent-v1.json",
+  "title": "Stockland Operational Agent Definition",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "purpose",
+    "domain",
+    "roles",
+    "capabilities",
+    "provider",
+    "action_tier",
+    "enabled"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,47}$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "purpose": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1200
+    },
+    "domain": {
+      "type": "string",
+      "pattern": "^[a-z0-9_-]{1,48}$"
+    },
+    "roles": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "owner",
+          "management",
+          "branch_manager",
+          "sales_employee",
+          "warehouse_employee",
+          "warehouse_manager",
+          "auditor"
+        ]
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "enum": [
+          "stockland_product_search",
+          "stockland_inventory_get_stock",
+          "stockland_pos_list_import_jobs",
+          "stockland_pos_get_import_job",
+          "stockland_management_dashboard",
+          "stockland_agent_prepare_workflow_brief"
+        ]
+      }
+    },
+    "provider": {
+      "enum": [
+        "openai_responses"
+      ]
+    },
+    "action_tier": {
+      "enum": [
+        "A0",
+        "A1"
+      ]
+    },
+    "enabled": {
+      "type": "boolean"
+    }
+  }
+}

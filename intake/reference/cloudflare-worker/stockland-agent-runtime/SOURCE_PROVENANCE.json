@@ -1,0 +1,23 @@
+{
+  "schema_version": "1.0.0",
+  "source_repository": "aistockland-web/Erp-version-16.1.89",
+  "source_ref": "infra/stockland-intelligent-technology-layer-2026-11-29",
+  "source_pr": 164,
+  "source_head_sha": "0b9303493db1e83b112de88cbfd9fc408515c99d",
+  "copied_at": "2026-11-30",
+  "integration_target": "Stockland ERP 16.2.18 integrated installer upgrade",
+  "enabled_worker_operation": "ERP_REPORT_READ",
+  "rejected_or_unconnected": [
+    "ERP_INVENTORY_SUMMARY_READ",
+    "INTAKE_VALIDATE",
+    "RECONCILIATION_SCAN"
+  ],
+  "d1_migrations_included": [
+    "0001_agent_execution.sql",
+    "0002_agent_execution_retention.sql"
+  ],
+  "secrets_included": false,
+  "cloudflare_resources_provisioned": false,
+  "worker_deployed": false,
+  "business_system_of_record": "Stockland WordPress/PHP/MySQL ERP"
+}

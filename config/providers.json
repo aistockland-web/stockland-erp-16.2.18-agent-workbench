@@ -1,0 +1,53 @@
+{
+  "schema_version": "1.0.0",
+  "selected_provider": "openai_responses",
+  "enabled": false,
+  "model_env": "STOCKLAND_AGENT_MODEL",
+  "api_key_env": "STOCKLAND_AGENT_API_KEY",
+  "providers": [
+    {
+      "id": "openai_responses",
+      "adapter": "Stockland_Agent_OpenAI_Responses_Provider",
+      "enabled": false,
+      "endpoint": "https://api.openai.com/v1/responses",
+      "auth": "bearer_env",
+      "supports": [
+        "text",
+        "function_calling",
+        "structured_outputs",
+        "image_input_future"
+      ],
+      "notes": "Enable only after model ID and secret are configured server-side."
+    },
+    {
+      "id": "copilot_studio",
+      "adapter": null,
+      "enabled": false,
+      "endpoint": null,
+      "auth": null,
+      "notes": "Not connected; requires supported endpoint and verified authentication contract."
+    },
+    {
+      "id": "custom_service",
+      "adapter": null,
+      "enabled": false,
+      "endpoint": null,
+      "auth": null,
+      "notes": "Not connected; implement adapter and contract tests."
+    }
+  ],
+  "development_tools": [
+    {
+      "id": "codex",
+      "plane": "developer",
+      "runtime_provider": false
+    },
+    {
+      "id": "github_copilot",
+      "plane": "developer_or_external_connector",
+      "runtime_provider": false,
+      "notes": "A coding agent/subscription is not itself a runtime ERP API."
+    }
+  ],
+  "secret_policy": "Never commit secrets; configure server-side only. Never expose provider keys to browser JavaScript."
+}
