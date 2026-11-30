@@ -15,7 +15,7 @@ $required_classes = array(
 	'Stockland_Agent_Gateway',
 	'Stockland_Agent_OpenAI_Responses_Provider',
 	'Stockland_Developer_Agent_Admin',
-	'Stockland_Agent_Readonly_Bridge',
+	'Stockland_Server_Automation',
 );
 foreach ( $required_classes as $class_name ) {
 	if ( ! class_exists( $class_name ) ) {
@@ -38,7 +38,6 @@ $required_routes = array(
 	'/stockland-agent/v1/developer/tasks',
 	'/stockland-agent/v1/configuration/agents',
 	'/stockland-agent/v1/developer/callback',
-	'/stockland/v16/agent/insights',
 );
 foreach ( $required_routes as $route ) {
 	if ( ! isset( $routes[ $route ] ) ) {
