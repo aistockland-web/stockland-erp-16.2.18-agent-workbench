@@ -285,6 +285,7 @@ def main() -> int:
         "source": {
             "artifact_repository": config.get("artifact_repository", "owner-supplied"),
             "artifact_id": artifact_id,
+            "outer_artifact_sha256": config.get("outer_artifact_sha256"),
             "inner_installer_sha256": source_hash_before,
             "inner_installer_bytes": source_zip.stat().st_size,
             "immutable_input": True,
@@ -298,6 +299,7 @@ def main() -> int:
         "included_components": [
             "existing-stockland-erp-plugin-and-domain-services",
             "operational-specialist-gateway-and-role-scoped-chat-panel",
+            "signed-aggregate-only-wordpress-report-read-bridge",
             "agent-configuration-room",
             "admin-developer-agent-control-surface",
             "openai-responses-provider-adapter-disabled-until-owner-configuration",
@@ -343,7 +345,7 @@ final and sole Daily POS release approver.
 The provider and remote Developer Agent runner are disabled until the Owner
 configures their server-side credentials. No secrets are shipped. The remote
 runner is an isolated engineering adapter; it does not edit a live installation.
-No Cloudflare resource or production service is provisioned by this package.
+The source-only Cloudflare Worker/Workflow companion is included in the same plugin under agent-runtime/ and remains inactive. No Cloudflare resource or production service is provisioned by this package.
 
 Install only after the matching build receipt, checksum, compatibility matrix,
 disposable installation/upgrade tests and rollback instructions have been
