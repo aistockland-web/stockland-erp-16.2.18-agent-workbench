@@ -1,54 +1,51 @@
-# Stockland ERP — Technology Advancement Roadmap
+# Stockland ERP — Technology Advancement and Full-Operation Baseline
 
-## Principle
-Make the ERP extensible for technology not known today without predicting it or reconstructing the core. Adopt mature features now, pilot emerging features, and do not claim a connector is active until the complete contract works.
+## 1. Principle
+Make the existing Stockland ERP capable of adopting current technology and future capabilities without replacing its core. The current ERP scope is delivered as working, end-to-end processes now. Future unknown business lines and connectors are added by the in-product Developer Agent as complete modules, not left as placeholder menus.
 
-The supplied broad blueprint spans manufacturing to consumer. Current Stockland 16.2.18 is the existing apparel retail/wholesale and inventory/finance/HR ERP—not a complete factory MES or PLM. Apply its UX/device principles only to real current workflows.
+The workbench adapts useful architecture patterns from the supplied blueprint but preserves Stockland's PHP/WordPress/MySQL platform and real retail/wholesale business.
 
-## Agent-native task interaction
-- Contextual assistant panel in the existing ERP shell.
-- Structured tool calls and JSON Schema, permission-aware discovery, source-linked results.
-- Role task cards, exception lists, drafts, user review and handoff to native ERP screens.
-- Server-owned task state and trace; provider changes do not change business logic.
-- OpenAI Responses first; Copilot/custom providers only after a real callable API/auth contract exists.
+## 2. Two live agent planes
+### Admin Developer Agent
+A persistent software-development agent within Stockland Admin. It receives natural-language requests, APIs, OpenAPI, JSON/JSON Schema and sample documents; inspects the current source; develops full frontend/backend/domain changes; tests in an isolated runner; builds one integrated upgrade; and applies it under the Admin release policy. It is not a separate user-managed Codex workspace.
 
-## Camera and scanning
-- Camera access requires HTTPS, a secure context, explicit user gesture and browser permission.
-- Native Barcode Detection API is feature-detected for QR/Code 128/EAN/UPC formats where the browser supports them.
-- Pinned local `qr@0.7.2` image-data decoder provides a QR camera fallback if native BarcodeDetector is missing. A keyboard-wedge scanner and manual SKU search remain available on every device.
-- A scan is an untrusted identifier lookup only. It must exact-match an active Product Master SKU/barcode/GTIN via the existing ERP route. It never changes stock or grants access.
+### Operational specialist agents
+Agents in the normal ERP experience handle current business operations: Product Master, retail/POS, WMS, Receiving, wholesale, procurement, accounting, HR/payroll, Management Intelligence and future configured roles. They coordinate through typed capabilities and events. They do not receive repository editing tools.
 
-## Barcode/QR generation
-- Current device slice bundles `jsbarcode@3.12.3` for Code 128 internal SKU labels and `qr@0.7.2` for QR SVG.
-- Label payload uses `STKSKU:<exact SKU>`; QR is a lookup token, never an authorization token.
-- The label is generated only after exact Product Master resolution.
-- Internal Stockland SKU is distinct from manufacturer barcode and GS1 GTIN. Never invent GTINs or overwrite verified identifiers.
-- Browser print/PDF is the current output. Direct thermal/USB/Bluetooth printer drivers remain a separate adapter.
+The Agent Configuration Room lets Admin configure these operational agents with forms and versioned, validated JSON. If a capability is missing, the Developer Agent implements it once and registers it for reuse.
 
-## Document intelligence
-XLSX/CSV daily POS, Product Master imports, Receiving/New Arrival, supplier invoices and SOPs remain separate intake purposes. Flow: preserve/hash original → extract → map to source rows → validate → stage → reconcile → preview → authorized action. No macros. The model does not determine posting money, quantity, tax, payroll or journal values.
+## 3. Current technology that belongs in the product
+- Provider-neutral model gateway with server-held provider credentials, structured tool/function calling, strict JSON Schema validation and normalized errors.
+- Supervisor/specialist routing, bounded handoffs, task continuity and role-aware context.
+- Durable tasks and event-driven execution for uploads, ERP business events, schedules and approved API/webhook arrivals.
+- Retrieval over approved SOPs, manuals, product/business knowledge and historical exceptions, with user/branch scope filters and source references.
+- Document intelligence for the distinct Product Master, Daily POS, Receiving/New Arrival, supplier/accounting and SOP purposes; preserve/hash source files and map outputs to original rows/pages.
+- Multimodal inputs for actual ERP work: image/file understanding, camera capture, QR/barcode scan/generation, print/export and voice where target devices and HTTPS support it.
+- Observability: trace/task IDs, model/provider/version, capability/tool calls, specialist handoffs, authorization decisions, approval references, outcome, latency, token/cost and error class.
+- Evaluation suites for accuracy, extraction, security, tool routing, task recovery and business-specific golden cases.
+- Connector registry for reviewed REST/OpenAPI, MCP-compatible endpoints, approved storage/messaging/supplier/POS services and device adapters.
+- Versioned extension manifests, dependency/license checks, signed build provenance, checksums, safe migrations, backup, health checks and rollback.
 
-## Voice, language and offline
-- Text-first now; voice stays behind HTTPS and explicit microphone permission, with short-lived server credentials only.
-- Amharic/English support must preserve the source and approved legal wording; model translation is not legal approval.
-- PWA offline may hold safe drafts/scans only; revalidate identity, location, stock, expiry and idempotency on replay. No offline inventory posting, payment or payroll.
+## 4. Full current Stockland business scope
+All existing current processes are part of the present delivery target and must be operational end to end: Product Master and SKU variants; sales and retail POS; third-party Daily POS import/reconciliation; Central and User Warehouse Management; receiving/new arrivals; requisitions/reservations/transfers/receipts/returns/damage/adjustments/counts/daily close; wholesale; customers/suppliers/procurement; AP/AR/expenses/cash/bank/VAT/COGS/journals/GL/PLEDGER; complete HR lifecycle, attendance/time, leave, compensation and Ethiopian payroll/remittance/final settlement; reporting, notifications, audit/history, SOP/knowledge, imports, printing/export and responsive PWA.
 
-## Extensible device/connector families
-Camera, keyboard scanner, barcode/QR, RFID, label printer, cash drawer, payment terminal, scale, attendance device, POS API, email/messaging, storage, approved supplier/channel API, MCP and custom model services. These are adapter categories, not all currently connected. RFID/PLC/production line and factory-specific systems remain future scope.
+A current business function cannot be downgraded to a mock, draft or future adapter. Missing implementation is work to complete. A workflow is not called active until its real tests pass.
 
-## Platform baseline
-- Existing WordPress/PHP 8.3/8.4 plugin and current REST/domain services.
-- Existing MySQL 8 / MariaDB data source.
-- Existing standalone JavaScript/PWA; no Angular migration.
-- Provider-neutral adapter with JSON Schema tools.
-- MCP only as an optional reviewed external connector.
-- Current WordPress task primitives first; extra queue infrastructure only when justified by the host.
-- Structured traces with minimized personal data.
+## 5. Devices and channels
+The present device kit includes camera access, barcode detection/fallback, manual/keyboard scanner entry, exact Product Master identity lookup, Code 128/QR label generation and browser print. Interactive mobile/browser/device acceptance is still required before claiming hardware operation.
 
-The supplied WP-03 Laravel/PostgreSQL/Redis/Angular design belongs to another project and is not adopted here.
+Voice, RFID, payment terminals, cash drawers, scales, attendance devices, industrial readers and other peripheral protocols must be exposed through the common adapter system. Activate them when their actual supported hardware/API contract and tests exist; do not display disconnected devices as active. This does not defer any current ERP business process.
 
-## Device lifecycle and current status
-Camera start/stop, native BarcodeDetector feature detection, QR image-data fallback, manual scanner input, exact Product Master resolution, Code 128/QR label generation and browser print are implemented in the isolated bridge. These features remain pending real mobile/browser/device acceptance; no hardware pass is claimed before the Codespace smoke test.
+## 6. Future business expansion
+When requested, the Developer Agent extends the existing ERP to support manufacturing or another business line with complete domain screens, schemas, services, permissions, master data, integrations, reporting, migrations, tests, upgrade and rollback. Manufacturing is not silently assumed to be a current Stockland operation, but the platform must be capable of implementing it without a replacement ERP.
 
-## Technology lifecycle
-Verify official API/SDK and licence → assess maturity/security/value/cost → define adapter contract and permissions → prototype with synthetic data → test positive/negative/outage cases → owner-approved feature flag → monitor → upgrade or retire.
+## 7. Platform baseline
+- Existing WordPress/PHP 8.3/8.4 plugin and Stockland REST/domain services.
+- Existing MySQL 8/MariaDB database and current stock/financial ledgers.
+- Existing standalone JavaScript/PWA shell; no Angular migration.
+- Strict JSON Schemas and provider/device/connector adapters.
+- Isolated remote build/test runner; user-facing Developer Agent stays inside Stockland Admin.
+- Keep normal ERP operation available when model, provider, device, runner or internet is unavailable.
+
+## 8. Evidence and status
+The branch contains an initial gateway/provider/panel/device implementation. The handover marks interactive provider, role, mobile/device and workflow tests as NOT RUN or pending. Those items must be executed and repaired; source presence and a CI syntax check do not constitute full operation. Do not mark a capability active without exact evidence.
