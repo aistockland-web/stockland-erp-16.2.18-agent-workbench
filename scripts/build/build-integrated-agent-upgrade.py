@@ -437,25 +437,25 @@ def main() -> int:
     write_text(plugin_out / SBOM_NAME, json.dumps(build_sbom(ROOT), indent=2, sort_keys=True) + "\n")
     write_text(
         plugin_out / OWNER_CONFIG_NAME,
-# Owner configuration — Stockland ERP 16.2.18 integrated agent layer
+        """# Owner configuration — Stockland ERP 16.2.18 integrated agent layer
 
 This integrated upgrade runs inside the existing Stockland WordPress/PHP/MySQL installation. It does not require Oracle, Docker, n8n, Cloudflare Worker/D1, a resident worker, shell loop, external cron or a second always-on application server.
 
 ## Native PHP server-side scheduler and event triggers
-- The in-product scheduler evaluates due work inside a real, normal WordPress/ERP PHP request. It checks a due timestamp, takes a short atomic lock and performs only bounded housekeeping/health-state work.
+- The in-product scheduler evaluates due work inside a real, normal WordPress/ERP PHP request. It checks a due timestamp, takes a short MySQL-atomic lock and performs only bounded housekeeping/health-state work.
 - The logical due interval is 15 minutes. It is evaluated only when a real request reaches the server. On an idle or low-traffic site, a due tick is delayed until the next real request; this is not an autonomous wall-clock daemon.
-- No browser JavaScript timer, self-HTTP loopback, `wp-cron.php` polling, external cron URL, WP-CLI, resident shell process or provider callback is used.
-- The existing PHP importer emits internal server-side events after its own transaction: Daily POS staged, Daily POS released only after verified `POSTED`, Product Master staged and Product Master imported only after `POSTED`.
+- No browser JavaScript timer, self-HTTP loopback, wp-cron.php polling, external cron URL, WP-CLI, resident shell process or provider callback is used.
+- The existing PHP importer emits internal server-side events after its own transaction: Daily POS staged, Daily POS released only after verified POSTED, Product Master staged and Product Master imported only after POSTED.
 - Event listeners are code-registered PHP hooks. Events carry bounded job/location/status metadata only. They do not grant permission or execute a business commit by themselves.
 - The scheduler cannot release POS, commit Product Master, receive a PO, move stock, create journals or finalize payroll. Existing ERP actions, live role checks and approval chains remain authoritative.
-- The request records PHP memory limit and peak usage. Housekeeping is skipped when peak usage exceeds 82% of a finite PHP memory limit. It never raises `memory_limit` or execution-time limits.
+- The request records PHP memory limit and peak usage. Housekeeping is skipped when peak usage reaches 82% of a finite PHP memory limit. It never raises memory_limit or execution-time limits.
 - Shared-host importer limits remain 50 Daily POS rows and 100 Product Master rows per request. Existing resumable imports continue on a later authorized request.
 
 ## InfinityFree operating boundary
 InfinityFree free hosting does not provide autonomous cron jobs and prohibits automated periodic background requests. Therefore this PHP design performs server-side work only during legitimate requests and cannot promise an exact clock-time task while the site receives no requests. It does not bypass this restriction with an external scheduler or automated loopback.
 
 ## Backups and external intake
-- Oracle backup-loop files are preserved as reference material in the workbench intake only; they are not installed. This shared-host package does not claim automated daily `mysqldump` or off-site backup. Continue to use the Owner-approved hosting/database backup and tested restore process.
+- Oracle backup-loop files are preserved as reference material in the workbench intake only; they are not installed. This shared-host package does not claim automated daily mysqldump or off-site backup. Continue to use the Owner-approved hosting/database backup and tested restore process.
 - The Gmail/n8n template is preserved as reference only. This package does not poll Gmail, download email attachments or configure n8n. Existing ERP POS import remains its own upload/staging/reconciliation/release process.
 - Daily POS, Product Master and Receiving remain three separate intake purposes. No agent/trigger can bypass their established human approvals.
 
@@ -467,38 +467,38 @@ InfinityFree free hosting does not provide autonomous cron jobs and prohibits au
 
 ## Business controls
 Operational agents and triggers cannot approve or post POS, receiving, inventory movement, transfers, adjustments, journals, payroll, payments or payouts. The assigned Branch Manager remains the final and sole Daily POS release approver.
-,
+""",
     )
     write_text(
         plugin_out / ROLLBACK_NAME,
         """# Rollback — Stockland ERP 16.2.18 integrated agent/technology upgrade
 
-This package is an additive replacement of files inside the existing `stockland-erp-app` WordPress plugin directory. It preserves product identity 16.2.18. It does not run Cloudflare deployment, D1 migrations or business-data migrations.
+This package is an additive replacement of files inside the existing stockland-erp-app WordPress plugin directory. It preserves product identity 16.2.18. It introduces no external scheduler, remote worker, D1 migration or business-data migration.
 
 ## Before an authorized installation
 1. Put the ERP in the approved maintenance window and stop concurrent releases/imports using the Owner's normal operating procedure.
-2. Take a verified database backup and a byte-preserving backup of the current `wp-content/plugins/stockland-erp-app/` directory.
+2. Take a verified database backup and a byte-preserving backup of the current wp-content/plugins/stockland-erp-app/ directory.
 3. Record the current plugin file manifest/checksum, WordPress/PHP/database versions and current active plugin state.
 4. Confirm the integrated package SHA-256 and matching build receipt, plus the exact source installer hash in the embedded manifest.
 5. Confirm a tested restore path before applying the update.
 
 ## Rollback if health checks fail
 1. Stop the upgrade process and keep the ERP out of normal use until consistency is confirmed.
-2. Restore the previous `stockland-erp-app` plugin directory from the verified pre-upgrade backup, preserving the original folder name and ownership/permissions.
+2. Restore the previous stockland-erp-app plugin directory from the verified pre-upgrade backup, preserving the original folder name and ownership/permissions.
 3. Restore the matching pre-upgrade database backup if any new Agent Configuration Room metadata or settings were saved after the upgrade. Do not restore a database snapshot over newer legitimate business operations without the Owner's recovery decision.
 4. Reactivate the previous plugin through the normal WordPress/ERP administrator path and run the existing 16.2.18 setup-state, schema, audit-chain, branch/location, POS and stock/financial health checks.
 5. Verify that the previous immutable installer/plugin file checksum is restored before reopening the ERP.
 6. Record the incident, exact pre/post hashes and recovery result in the Owner-controlled change record.
 
-## Remote companion
-The Worker/Workflow source is included inactive. This package does not create D1/Workflow resources or apply remote migrations. If a later Owner-authorized activation exists, stop the Worker/Workflow first and preserve its opaque execution metadata under the separately approved retention/recovery plan. Do not delete metadata as a first-line rollback action.
+## Request-driven server automation
+The PHP scheduler stores bounded schedule state and a short-lived request lock in the existing WordPress options table. It is safe to disable by restoring the previous plugin directory. Import event hooks are emitted after the existing ERP transaction and cannot roll back or authorize the committed transaction. No external service, remote queue, D1 table, or provider credential needs to be removed during rollback.
 
 No automated rollback or production installation is performed by the CI workflow.
-""",
+""",,
     )
     write_text(
         plugin_out / README_NAME,
-# Stockland ERP 16.2.18 integrated agent/technology upgrade
+        """# Stockland ERP 16.2.18 integrated agent/technology upgrade
 
 This additive WordPress plugin upgrade is built on the Owner-verified, immutable Stockland ERP 16.2.18 installer. It includes the ERP-native operational agent panel, Agent Configuration Room, Admin Developer Agent UI, typed gateway/provider adapter, PHP-native server scheduler and internal ERP import triggers, plus camera/barcode/QR device assets.
 
@@ -509,7 +509,7 @@ The existing PHP import controller emits internal events after successful stagin
 The installer has no Oracle VM, Docker, n8n, Cloudflare Worker/D1, external cron, WP-CLI, shell loop, self-HTTP loopback or browser-timer dependency. The model provider remains disabled pending Owner configuration. Automated unattended backups and Gmail polling are not claimed by this shared-host package.
 
 Install only after reviewing the exact build receipt, checksum, PHP compatibility, disposable 16.2.18 install/upgrade tests and rollback procedure.
-,
+""",
     )
 
     # Recompute inventory after adding the human-readable in-product upgrade note.
