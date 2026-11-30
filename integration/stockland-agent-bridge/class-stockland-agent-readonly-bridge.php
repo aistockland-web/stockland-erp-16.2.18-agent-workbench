@@ -125,9 +125,6 @@ final class Stockland_Agent_Readonly_Bridge {
 		if ( is_wp_error( $response ) ) {
 			return $response;
 		}
-		if ( is_wp_error( $response ) ) {
-			return $response;
-		}
 		if ( ! ( $response instanceof WP_REST_Response ) ) {
 			return new WP_Error( 'stockland_agent_bridge_source_unavailable', 'The existing Stockland dashboard insights could not be read.', array( 'status' => 502 ) );
 		}
