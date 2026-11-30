@@ -43,6 +43,9 @@ wp core install \
   --admin_email="stockland-qa@example.invalid" \
   --skip-email
 
+export STOCKLAND_DISPOSABLE_SITE=yes
+export STOCKLAND_AGENT_BRIDGE_SECRET="stockland-disposable-bridge-secret-32-characters"
+
 wp plugin install "$INTEGRATED_UPGRADE_ZIP" --path="$WP_PATH" --activate
 
 # Complete the exact 16.2.18 application schema only in this disposable database.
