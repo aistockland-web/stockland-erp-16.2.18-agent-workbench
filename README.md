@@ -44,5 +44,8 @@ When a requested business capability does not exist, the Developer Agent builds 
 
 ## Integrated upgrade source
 The dedicated build branch is upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30. Every integrated installer build starts from Owner artifact 14764621822 and verifies the exact outer and inner SHA-256 values in config/source-package.json. The output remains ERP 16.2.18 and is a distinct additive upgrade ZIP; it never replaces or relabels the immutable source installer.
+## Current verification status — 30 November 2026
+The source-independent PHP 8.3/8.4, Worker, static and agent-contract checks passed on integrated branch head `79496d6f52457888c33c10cbe1107ec5f6a8be38` (Actions run #46426602061). The Owner source-artifact read is still **BLOCKED** because `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` is not configured. No integrated upgrade ZIP was built; packaged PHP lint, MariaDB/MySQL upgrade and artifact verification/upload were skipped. See the exact evidence in `docs/plan/integrated-installer-upgrade-target-2026-11-30.md`.
+
 ## Completion standard
 The target is the complete current ERP and both agent planes, not a read-only demo. No current business process may remain a user-visible draft or placeholder. Do not claim a workflow or device is operational until its exact tests pass. The project must retain actual PASS/FAIL/NOT RUN/BLOCKED evidence and a verified upgrade/rollback path.

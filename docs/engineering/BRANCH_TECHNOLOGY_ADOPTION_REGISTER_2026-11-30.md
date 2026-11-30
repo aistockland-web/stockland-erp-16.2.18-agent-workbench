@@ -108,6 +108,15 @@ The read-only artifact token is a repository secret used only by the workflow so
 - No live ERP database/site, production secret, Gmail mailbox, Drive folder, Cloudflare resource, DNS entry or model provider was accessed or provisioned.
 - No PR is merged, no formal release is created and no production installation/deployment is performed by branch intake.
 
-## Verification state
+## Verification state — exact-head evidence
 
-This register describes branch selection and source transport. It is not a CI receipt. The exact integrated upgrade branch must still pass its own PHP 8.3/8.4, Worker, security, source integrity, disposable install/upgrade, database, browser and relevant ERP regression checks on one exact commit. Missing or skipped checks must remain NOT RUN/BLOCKED, not PASS.
+This register describes branch selection and source transport; the following run is the exact-head CI evidence, but not an installer acceptance:
+
+- Exact branch head: `79496d6f52457888c33c10cbe1107ec5f6a8be38`.
+- [GitHub Actions run #46426602061](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/46426602061): completed SUCCESS for both PHP 8.3 and PHP 8.4 jobs.
+- Root dependency install/audit, device bundle, Worker security tests, local-only D1 migrations, Wrangler dry-run, operational agent and Developer Agent contracts, disabled intake and integrated-upgrade source contracts: PASS in both matrix jobs.
+- Owner artifact retrieval: **BLOCKED**. The step output set `ready=false` because `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` is not configured. No alternate ZIP was used.
+- Integrated installer build, packaged PHP lint, MariaDB 10.11 / MySQL 8.0 in-place upgrade tests, archive verification and artifact upload: **SKIPPED / NOT RUN**. No new installer artifact exists from this run.
+- Live provider/runtime, hardware/browser, Cloudflare resources/secrets, production deployment and PR merge: **NOT RUN**.
+
+The workflow's overall SUCCESS represents completed source-independent tests only. It must not be described as a verified installer upgrade. Configure the Owner-controlled read-only artifact token for artifact `14764621822`, then rerun the exact-head workflow to execute the skipped package/database gates. Never use `de7b` or `7164` as substitutes.

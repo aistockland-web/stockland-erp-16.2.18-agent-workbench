@@ -71,6 +71,36 @@ Rejected as canonical inputs:
 - Any claim that provider-neutral scheduling, durable event outbox, four-agent orchestration, persistent memory or an active Cloudflare service is already deployed.
 
 No source repository branch, certified installer, production installation, production database, Cloudflare resource or secret is changed by this branch intake.
-## Current disposition
+## Exact-head engineering verification — 30 November 2026
 
-This plan is committed before the implementation target. Exact protected source bytes: **PASS**. Workbench current branch CI at opening head: **NOT RUN / no status entries returned**. Live provider/runtime activation and production deployment: **NOT RUN**. Any missing cross-repository artifact permission is reported as a precise CI prerequisite; unrelated overlay code, packaging, tests and documentation continue independently.
+**Integrated branch head:** `79496d6f52457888c33c10cbe1107ec5f6a8be38`  
+**Draft review:** [PR #4](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/pull/4)  
+**Actions run:** [#46426602061](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/46426602061) — completed successfully on PHP 8.3 and PHP 8.4.
+
+### What passed on the exact head
+
+- Root device-kit dependency lock resolution, install and npm audit — PASS on both PHP jobs.
+- Camera/barcode/QR bundle — PASS on both PHP jobs.
+- Inactive Cloudflare companion install, 13 Worker security/request tests, report-only HMAC test vector, local D1 migrations 0001/0002, Wrangler binding/types and dry-run bundle — PASS on both PHP jobs.
+- Source/static/engineering contract suite — PASS on both PHP jobs, including five operational specialist profiles, role/capability allowlists, Developer Agent target branch, disabled document intake, report-only Worker dispatch and integrated builder/manifest/rollback/SBOM contracts.
+- Disposable Actions service containers initialized; no ERP database migration or upgrade test was run because the immutable source was unavailable to the workflow.
+
+### Owner-source gate and skipped work
+
+The cross-repository step completed with `ready=false` and the job summary explicitly reported **BLOCKED**: repository secret `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` is not configured. The step itself is green only because it reports the missing Owner prerequisite without failing source-independent checks.
+
+Consequently, these steps were **SKIPPED**, not PASS:
+- Build `STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip`
+- Lint every PHP file in the built plugin
+- In-place disposable 16.2.18 upgrade on MariaDB 10.11
+- In-place disposable 16.2.18 upgrade on MySQL 8.0
+- Integrated archive/manifest/CRC verification
+- Canonical upgrade artifact upload
+
+No integrated installer artifact was produced in run #46426602061. The run's overall GitHub conclusion is SUCCESS for the completed source-independent checks, not an installer acceptance or release certificate.
+
+### Current disposition
+
+**Branch intake and source-independent CI: PASS. Integrated installer build: BLOCKED.** The only remaining build prerequisite identified by this run is Owner-controlled read access to artifact `14764621822` via `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN`. Do not substitute the `de7b` or `7164` ZIPs. Once the Owner secret is configured, rerun the exact branch workflow so the installer, PHP lint, MariaDB/MySQL upgrade and archive gates actually execute.
+
+Live provider/runtime activation, hardware/browser acceptance, Cloudflare provisioning, production install/deployment, formal release and PR merge: **NOT RUN**.
