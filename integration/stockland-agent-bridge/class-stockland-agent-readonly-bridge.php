@@ -118,8 +118,18 @@ final class Stockland_Agent_Readonly_Bridge {
 		if ( is_wp_error( $response ) ) {
 			return $response;
 		}
-		if ( ! ( $response instanceof WP_REST_Response ) || $response->get_status() >= 400 ) {
+		if ( is_wp_error( $response ) ) {
+			return $response;
+		}
+		if ( ! ( $response instanceof WP_REST_Response ) ) {
 			return new WP_Error( 'stockland_agent_bridge_source_unavailable', 'The existing Stockland dashboard insights could not be read.', array( 'status' => 502 ) );
+		}
+		if ( $response->get_status() >= 400 ) {
+			$source_error = $response->get_data();
+			$source_status = (int) $response->get_status();
+			$source_code = is_array( $source_error ) && isset( $source_error['code'] ) ? sanitize_key( $source_error['code'] ) : 'stockland_agent_bridge_source_rejected';
+			$source_message = is_array( $source_error ) && isset( $source_error['message'] ) ? sanitize_text_field( $source_error['message'] ) : 'The existing Stockland dashboard denied this request.';
+			return new WP_Error( $source_code, $source_message, array( 'status' => $source_status ) );
 		}
 		$data = $response->get_data();
 		if ( ! is_array( $data ) ) {
