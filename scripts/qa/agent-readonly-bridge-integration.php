@@ -258,6 +258,15 @@ try {
 	$valid_headers = stockland_agent_read_qa_headers( $query, $secret );
 	$valid_response = stockland_agent_read_qa_request( $service_user, $query, $valid_headers );
 	stockland_agent_read_qa_assert( 200 === stockland_agent_read_qa_status( $valid_response ), 'Valid HMAC + active scoped dedicated user did not receive HTTP 200 (received ' . stockland_agent_read_qa_status( $valid_response ) . ').' );
+	$expired_after_first_request = (int) $wpdb->get_var(
+		$wpdb->prepare(
+			'SELECT COUNT(*) FROM %i WHERE option_name LIKE %s AND CAST(option_value AS UNSIGNED) < %d',
+			$wpdb->options,
+			$wpdb->esc_like( $expired_prefix ) . '%',
+			time()
+		)
+	);
+	stockland_agent_read_qa_assert( 2 === $expired_after_first_request, 'The first accepted request did not prune exactly one bounded batch of 100 expired nonce options.' );
 
 	$body = $valid_response instanceof WP_REST_Response ? $valid_response->get_data() : array();
 	stockland_agent_read_qa_assert( is_array( $body ), 'Successful bridge response is not a JSON object.' );
@@ -344,7 +353,7 @@ try {
 			time()
 		)
 	);
-	stockland_agent_read_qa_assert( 2 === $old_expired_count, 'Nonce expiry cleanup did not prune exactly 100 of 102 expired QA options.' );
+	stockland_agent_read_qa_assert( 0 === $old_expired_count, 'Subsequent signed requests did not clean the remaining expired nonce options within the bounded batch limit.' );
 
 	WP_CLI::log( 'PASS valid HMAC, expiry, missing/invalid signature, replayed nonce, dedicated capability, active profile, scoped location, aggregate-only output and WordPress Application Password.' );
 	WP_CLI::log( 'PASS bounded wp_options nonce cleanup: 100 expired options per accepted request.' );
