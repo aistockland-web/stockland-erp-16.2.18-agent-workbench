@@ -69,6 +69,7 @@ worker_root = ROOT / "runtime/cloudflare/stockland-agent-runtime"
 worker_security = (worker_root / "src/security.js").read_text(encoding="utf-8")
 worker_flow = (worker_root / "src/workflow.js").read_text(encoding="utf-8")
 worker_test = (worker_root / "test/security.test.js").read_text(encoding="utf-8")
+bridge_class = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-readonly-bridge.php").read_text(encoding="utf-8")
 allowed = worker_security.split("const allowedOperations = new Set([", 1)[1].split("]);", 1)[0]
 require('"ERP_REPORT_READ"' in allowed, "Worker allows the approved report-read operation")
 require('"ERP_INVENTORY_SUMMARY_READ"' not in allowed, "Worker rejects the unapproved inventory-summary operation")
@@ -79,6 +80,22 @@ require("ERP_INVENTORY_SUMMARY_READ" not in (worker_root / "migrations/0001_agen
 require("document-intake.v1.json" in (worker_root / "README.md").read_text(encoding="utf-8"), "document intake remains contract-only")
 require("inactive-cloudflare-worker-workflow-companion-source" in builder_text, "integrated installer manifests the bundled inactive Worker source")
 require("shutil.copytree(runtime_source" in builder_text, "integrated installer packages the Worker companion source")
+
+
+require(re.findall(r'"([A-Z_]+)"', allowed) == ["ERP_REPORT_READ"], "Worker ingress allowlist contains only ERP_REPORT_READ")
+require(all(token in worker_test for token in ["ERP_INVENTORY_SUMMARY_READ", "INTAKE_VALIDATE", "RECONCILIATION_SCAN"]), "Worker regression tests reject every unconnected business operation")
+require("operation IN ('ERP_REPORT_READ')" in (worker_root / "migrations/0001_agent_execution.sql").read_text(encoding="utf-8"), "D1 schema admits only ERP_REPORT_READ")
+require("class-stockland-agent-readonly-bridge.php" in builder_text and "bridge_include" in builder_text, "signed aggregate-only bridge PHP is embedded and loaded by the plugin bootstrap")
+for token, message in [
+    ("stockland_use_agent_bridge", "bridge requires the dedicated service-user capability"),
+    ("MAX_CLOCK_SKEW", "bridge enforces a bounded signature clock window"),
+    ("add_option( $option_name", "bridge inserts one-use nonce rows atomically"),
+    ("NONCE_CLEANUP_LIMIT = 100", "bridge nonce cleanup is bounded"),
+    ("company_scope()", "bridge rejects company-wide scope"),
+    ("recent_sales", "bridge excludes individual sale rows"),
+    ("CLOSED_RETAIL_SALES_ONLY", "bridge reuses existing ERP dashboard aggregates"),
+]:
+    require(token in bridge_class, message)
 
 if errors:
     print(f"INTEGRATED AGENT UPGRADE CONTRACT FAILED: {len(errors)}")
