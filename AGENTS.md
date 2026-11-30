@@ -9,8 +9,9 @@ This is an evolution of the existing ERP, not a replacement ERP, a second applic
 
 ## Source and repository rules
 - Repository: `aistockland-web/stockland-erp-16.2.18-agent-workbench`.
-- Integration base: `work/agent-native-integration`. Build feature branches from this branch and keep changes in this repository.
-- Do not divert work to `aistockland-web/Erp-version-16.1.89` or its historic delivery branch. Do not make the frozen reference installer or original source bytes writable.
+- Agent integration foundation: `work/agent-native-integration` at the reviewed source baseline. It remains the implementation ancestor, not the task branch for integrated 16.2.18 installer work.
+- Integrated 16.2.18 upgrade/task base: `upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30`. New Developer Agent task branches and review PRs target this branch so each build uses the Owner-verified 16.2.18 source artifact.
+- The older `aistockland-web/Erp-version-16.1.89` technology branch is read-only source/provenance for selected compatible features; do not develop there or merge its source PRs as a shortcut. Do not make the frozen reference installer or original source bytes writable.
 - Verify the exact source package against `config/source-package.json` before every integrated build. Stop on a mismatch.
 - Preserve one WordPress/PHP plugin, one Stockland ERP, one MySQL/MariaDB business-data source, existing REST/domain services, existing permissions, inventory identity, audit history and financial ledgers.
 - Do not import Laravel, PostgreSQL, Angular, a second ledger, a competing ERP or a factory system from another project.
@@ -62,6 +63,11 @@ All current Stockland business processes are in the present delivery scope. Do n
 - Use the owner's supplied Ethiopian payroll/legal localization evidence as the authoritative project source. Do not restart a redundant evidence/sign-off loop when the relevant source evidence is already present. Implement and test the mapped payroll rules; never invent statutory values or effective dates.
 - ERP business screens and transactions continue to work when an AI provider, internet connection, device or remote runner is unavailable.
 
+## Integrated installer branch discipline
+- The integrated 16.2.18 upgrade branch is the only target for Agent Developer task PRs and integrated installer CI. The work/agent-native-integration branch supplies the initial gateway/device/developer-agent foundation only.
+- Every build starts from Owner artifact 14764621822 and verifies the exact outer and inner SHA-256 values recorded in config/source-package.json. Never substitute the older de7b or 7164 ZIP copies.
+- The optional Cloudflare companion is source-only and inactive. Only its signed aggregate report-read operation is included in this package; document intake, inventory-summary dispatch, and business-write operations remain disabled until independently implemented and accepted.
+- Provider-neutral scheduler, durable-task, event, four-agent execution and memory contracts are architecture targets. Do not report them as implemented or deployed merely because the design or provider source is packaged.
 ## Delivery discipline
 - Complete the agreed current ERP scope in the active workbench branch; do not stop at a demo or read-only vertical slice.
 - Routine inspect/edit/commit/test/branch/PR work proceeds without asking the owner to re-approve the same instruction.

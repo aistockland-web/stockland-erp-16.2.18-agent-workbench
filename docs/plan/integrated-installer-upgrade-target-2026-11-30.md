@@ -47,6 +47,30 @@ The integrated package may be called a **verified installer upgrade** only after
 - Cloudflare account inventory/plan/docs and explicit Owner infrastructure control before any D1/Workflow/resource creation or deployment.
 - Hosting-path proof for server-to-server Authorization headers before enabling the Worker-to-WordPress bridge.
 
+## Branch intake and feature selection — 30 November 2026
+
+The implementation review compared the integrated workbench branch with the newer 16.2.18 technology work and the source technology branch. The resulting selection is recorded in docs/engineering/BRANCH_TECHNOLOGY_ADOPTION_REGISTER_2026-11-30.md.
+
+Selected integration:
+- Keep the implemented ERP-native operational specialist gateway, Agent Configuration Room, Admin Developer Agent surface, device/camera/barcode/QR bundle, schema/defaults and Codex engineering roles from work/agent-native-integration.
+- Keep the dedicated signed WordPress read bridge and its aggregate-only response validation, nonce/idempotency checks and current-user/location scoping.
+- Package the optional Cloudflare Worker/Workflow companion source, pinned lockfile and D1 metadata migrations as inactive source only. The ingress and Workflow allow only ERP_REPORT_READ; inventory-summary, document-intake, reconciliation and all write/post operations remain rejected.
+- Carry the exact disabled document-intake contract. Gmail/Drive access, download/storage/OCR, model use of document content and destination execution remain disabled until every contract gate is independently satisfied.
+- Adopt the provider-neutral scheduler/event/task/worker/memory architecture as the governing future execution design. The four engineering roles are not conflated with the five ERP operational specialist profiles, and the design is not claimed as a deployed runtime.
+
+Developer Agent branch/source correction:
+- The Admin Developer Agent now targets this dedicated upgrade branch for task PRs.
+- Its isolated runner retrieves only Owner artifact 14764621822, verifies the outer and inner hashes, runs the integrated Python builder, and emits STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip with a new manifest/SBOM/receipt/checksum.
+- The runner stages only approved source/config/documentation/test paths. The generated npm lockfile and build outputs are build inputs, not source changes.
+- The integrated CI is configured to run for PRs targeting either the parent implementation branch or this integrated upgrade branch.
+
+Rejected as canonical inputs:
+- The legacy de7b and 7164 installer copies, and any older 16.2.13 intake/QC receipt.
+- Oracle/n8n examples as required hosting architecture; they remain historical/provider-specific examples only.
+- The source technology branch's broader inventory-summary and document-intake handlers as enabled runtime operations, because the integrated installer-side acceptance evidence is not complete for those operations.
+- Any claim that provider-neutral scheduling, durable event outbox, four-agent orchestration, persistent memory or an active Cloudflare service is already deployed.
+
+No source repository branch, certified installer, production installation, production database, Cloudflare resource or secret is changed by this branch intake.
 ## Current disposition
 
 This plan is committed before the implementation target. Exact protected source bytes: **PASS**. Workbench current branch CI at opening head: **NOT RUN / no status entries returned**. Live provider/runtime activation and production deployment: **NOT RUN**. Any missing cross-repository artifact permission is reported as a precise CI prerequisite; unrelated overlay code, packaging, tests and documentation continue independently.

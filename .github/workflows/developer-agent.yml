@@ -38,7 +38,7 @@ jobs:
           BASE_REF: ${{ inputs.base_ref }}
           TASK_ID: ${{ inputs.task_id }}
         run: |
-          test "$BASE_REF" = "work/agent-native-integration"
+          test "$BASE_REF" = "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"
           [[ "$TASK_ID" =~ ^[a-f0-9-]{36}$ ]]
       - uses: actions/checkout@v4
         with:
@@ -55,10 +55,45 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install pinned build dependencies
-        run: npm install --ignore-scripts --no-fund
+      - name: Resolve and install the pinned device-kit dependency graph
+        run: |
+          npm install --package-lock-only --ignore-scripts --no-fund
+          test -s package-lock.json
+          npm ci --ignore-scripts --no-fund
       - name: Audit installed npm dependencies
         run: npm audit --audit-level=high
+
+      - name: Retrieve and verify the immutable Owner 16.2.18 installer
+        env:
+          SOURCE_ARTIFACT_READ_TOKEN: ${{ secrets.STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          : "${SOURCE_ARTIFACT_READ_TOKEN:?Missing read-only STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN}"
+          mkdir -p build/source
+          OUTER="build/source/owner-verified-16.2.18-reference-artifact.zip"
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
+            -H "Authorization: Bearer $SOURCE_ARTIFACT_READ_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/aistockland-web/Erp-version-16.1.89/actions/artifacts/14764621822/zip" \
+            --output "$OUTER"
+          test "$(sha256sum "$OUTER" | awk '{print $1}')" = "051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879"
+          unzip -tq "$OUTER"
+          python3 - "$OUTER" "build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" <<'PY'
+          import pathlib, sys, zipfile
+          outer, destination = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+          wanted = "STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
+          with zipfile.ZipFile(outer) as archive:
+              matches = [item for item in archive.infolist() if pathlib.PurePosixPath(item.filename).name == wanted]
+              if len(matches) != 1:
+                  raise SystemExit(f"Expected exactly one {wanted}; found {len(matches)}")
+              info = matches[0]
+              if info.file_size != 2292790:
+                  raise SystemExit(f"Inner installer size mismatch: {info.file_size}")
+              destination.write_bytes(archive.read(info))
+          PY
+          test "$(sha256sum build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip | awk '{print $1}')" = "54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601"
+          unzip -tq build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
       - name: Create isolated task branch
         env:
           TASK_ID: ${{ inputs.task_id }}
@@ -83,8 +118,9 @@ jobs:
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: "stockland-upgrade-${{ inputs.task_id }}"
+          name: "stockland-integrated-upgrade-${{ inputs.task_id }}"
           path: |
-            build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip
-            build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip.sha256
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json
           retention-days: 14

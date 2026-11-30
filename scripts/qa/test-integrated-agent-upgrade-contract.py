@@ -24,12 +24,27 @@ config = json.loads((ROOT / "config/source-package.json").read_text(encoding="ut
 builder_text = (ROOT / "scripts/build/build-integrated-agent-upgrade.py").read_text(encoding="utf-8")
 php_builder = (ROOT / "scripts/build/apply-agent-bridge.php").read_text(encoding="utf-8")
 workflow = (ROOT / ".github/workflows/agent-workbench.yml").read_text(encoding="utf-8")
+developer_workflow = (ROOT / ".github/workflows/developer-agent.yml").read_text(encoding="utf-8")
+developer_runner = (ROOT / "scripts/developer-agent/run_task.py").read_text(encoding="utf-8")
+developer_admin = (ROOT / "integration/stockland-agent-bridge/class-stockland-developer-agent-admin.php").read_text(encoding="utf-8")
 
 require(config.get("expected_sha256") == EXPECTED_SOURCE_SHA, "source config pins the Owner-verified inner installer SHA-256")
 require(config.get("outer_artifact_sha256") == EXPECTED_OUTER_SHA, "source config pins the Owner artifact ZIP SHA-256")
 require(str(config.get("source_artifact_id")) == EXPECTED_ARTIFACT_ID, "source config pins exact Owner Actions artifact ID")
 require(config.get("immutable_source") is True, "source installer is marked immutable")
 require(config.get("target_plugin_version") == "16.2.18", "upgrade keeps product identity 16.2.18")
+
+TARGET_BRANCH = "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"
+require(f'const BASE_REF = \'{TARGET_BRANCH}\';' in developer_admin, "Admin Developer Agent dispatch targets the integrated 16.2.18 upgrade branch")
+require(f'BASE_REF!="{TARGET_BRANCH}"' in developer_runner, "isolated Developer Agent runner rejects all other base branches")
+require(f'test "$BASE_REF" = "{TARGET_BRANCH}"' in developer_workflow, "Developer Agent workflow validates the exact integrated task base")
+require("STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN" in developer_workflow, "Developer Agent workflow retrieves the immutable Owner artifact with a separate read-only token")
+require("actions/artifacts/14764621822/zip" in developer_workflow, "Developer Agent workflow retrieves Owner artifact 14764621822, not an old installer copy")
+require("54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601" in developer_workflow, "Developer Agent source retrieval pins the exact Owner installer hash")
+require("build-integrated-agent-upgrade.py" in developer_runner, "Developer Agent invokes the integrated 16.2.18 builder")
+require("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip" in developer_runner, "Developer Agent publishes the distinct integrated upgrade artifact")
+require('git","add","--","integration","config","docs","tests","scripts/qa' in developer_runner, "Developer Agent stages only approved source paths, not generated build outputs")
+require('"upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"' in workflow, "integrated installer CI runs for PRs targeting the 16.2.18 upgrade branch")
 require("STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip" not in config.get("repository_path", ""), "non-authoritative de7 package is not selected")
 require("7164ff1d" not in config.get("expected_sha256", ""), "non-authoritative 7164 package is not selected")
 

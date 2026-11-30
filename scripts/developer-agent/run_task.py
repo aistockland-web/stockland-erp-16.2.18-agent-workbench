@@ -17,7 +17,19 @@ CALLBACK_SECRET=os.environ.get("CALLBACK_SECRET","")
 REPOSITORY=os.environ.get("GITHUB_REPOSITORY","")
 MAX_FILE_BYTES,MAX_TOOL_ROUNDS,MAX_TOTAL_WRITES=160000,32,40
 write_count=0
-PROTECTED={"AGENTS.md","config/source-package.json",".github/workflows/developer-agent.yml","scripts/developer-agent/run_task.py"}
+PROTECTED={
+    "AGENTS.md",
+    "config/source-package.json",
+    ".github/workflows/agent-workbench.yml",
+    ".github/workflows/developer-agent.yml",
+    "scripts/build/build-integrated-agent-upgrade.py",
+    "scripts/qa/run-static-tests.sh",
+    "scripts/qa/validate-agent-contracts.py",
+    "scripts/qa/test-operational-agent-platform.py",
+    "scripts/qa/test-integrated-agent-upgrade-contract.py",
+    "scripts/qa/agent-readonly-bridge-integration.php",
+    "scripts/developer-agent/run_task.py",
+}
 
 def safe_path(value,writing=False):
     rel=Path(str(value))
@@ -26,7 +38,7 @@ def safe_path(value,writing=False):
     if name.startswith((".git/","runtime/","build/")): raise ValueError("Path is outside the editable source workspace.")
     if any(p.startswith(".env") or p in {"secrets","credentials"} for p in rel.parts): raise ValueError("Secret-bearing paths are protected.")
     if writing and (name in PROTECTED or name.endswith((".zip",".sha256"))): raise ValueError("Immutable source and runner policy files are protected.")
-    if writing and not name.startswith(("integration/","config/","docs/","tests/")): raise ValueError("Write path is not in the approved workbench source tree.")
+    if writing and not name.startswith(("integration/","config/","docs/","tests/","scripts/qa/")): raise ValueError("Write path is not in the approved workbench source tree.")
     return ROOT/rel
 
 def command(args,timeout=900):
@@ -89,24 +101,46 @@ def delete_file(path):
     if not p.is_file(): raise ValueError("Only an existing file can be deleted.")
     p.unlink(); return {"deleted":str(path)}
 
+def build_integrated_upgrade():
+    source = ROOT / "build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
+    if not source.is_file():
+        return {"exit_code": 2, "stdout": "", "stderr": "Exact Owner installer artifact is missing; no substitute package is permitted."}
+    overlay_head = command(["git", "rev-parse", "HEAD"], 30)
+    if overlay_head["exit_code"]:
+        return overlay_head
+    os.environ["STOCKLAND_OVERLAY_HEAD_SHA"] = overlay_head["stdout"].strip()
+    return command([
+        "python3",
+        "scripts/build/build-integrated-agent-upgrade.py",
+        "--installer", str(source.relative_to(ROOT)),
+        "--expected-sha256", "54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601",
+        "--source-artifact-id", "14764621822",
+        "--output", "build/integrated-output",
+    ], 900)
+
+
 def run_check(check):
-    if check=="php_lint": return command(["bash","-lc","find integration scripts/build scripts/qa -name '*.php' -print0 | xargs -0 -r -n1 php -l"],300)
-    if check=="contracts": return command(["python3","scripts/qa/validate-agent-contracts.py"],180)
-    if check=="build":
-        r=command(["npm","run","build:devices"],300)
-        if r["exit_code"]: return r
-        return command(["php","scripts/build/apply-agent-bridge.php","--installer=STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip","--output=build/output"],600)
-    if check=="full":
-        jobs=[
-          ["npm","run","build:devices"],
-          ["php","scripts/build/apply-agent-bridge.php","--installer=STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip","--output=build/output"],
-          ["bash","scripts/qa/run-static-tests.sh"],
-          ["bash","-lc","find build/output/stockland-erp-agent -name '*.php' -print0 | xargs -0 -r -n1 php -l"]
+    if check == "php_lint":
+        return command(["bash", "-lc", "find integration scripts/build scripts/qa -name '*.php' -print0 | xargs -0 -r -n1 php -l"], 300)
+    if check == "contracts":
+        return command(["bash", "scripts/qa/run-static-tests.sh"], 900)
+    if check in ("build", "full"):
+        jobs = [
+            ["npm", "run", "build:devices"],
+            ["bash", "scripts/qa/run-static-tests.sh"],
+            ["bash", "-lc", "set -e; for dir in tests scripts/qa; do if [[ -d \"$dir\" ]] && find \"$dir\" -type f -name 'test_*.py' -print -quit | grep -q .; then python3 -m unittest discover -s \"$dir\" -p 'test_*.py'; fi; done"],
         ]
         for job in jobs:
-            r=command(job,900)
-            if r["exit_code"]: return r
-        return {"exit_code":0,"stdout":"Full workbench build/static/package/PHP lint sequence passed.","stderr":""}
+            result = command(job, 900)
+            if result["exit_code"]:
+                return result
+        result = build_integrated_upgrade()
+        if result["exit_code"]:
+            return result
+        return command([
+            "bash", "-lc",
+            "find build/integrated-output/stockland-erp-agent -name '*.php' -print0 | xargs -0 -r -n1 php -l",
+        ], 900)
     raise ValueError("Allowed: php_lint, contracts, build, full.")
 
 TOOLS=[
@@ -137,7 +171,7 @@ def text_output(output):
 
 def main():
     if not all((API_KEY,MODEL,TASK_ID,REQUEST_TEXT,GITHUB_TOKEN,CALLBACK_SECRET)): raise RuntimeError("Required Developer Agent environment configuration is missing.")
-    if BASE_REF!="work/agent-native-integration" or REPOSITORY!="aistockland-web/stockland-erp-16.2.18-agent-workbench": raise RuntimeError("Repository or branch outside configured Stockland scope.")
+    if BASE_REF!="upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30" or REPOSITORY!="aistockland-web/stockland-erp-16.2.18-agent-workbench": raise RuntimeError("Repository or branch outside configured Stockland scope.")
     notify("running","Developer Agent started source inspection and implementation.")
     conversation=[{"role":"user","content":[{"type":"input_text","text":"Implement this Stockland ERP change:\n"+REQUEST_TEXT+"\n\nSupplied API/JSON specification:\n"+SPECIFICATION}]}]
     response=call_model(conversation); done=False; final=""
@@ -152,26 +186,31 @@ def main():
             conversation.append({"type":"function_call_output","call_id":call.get("call_id",""),"output":json.dumps(result,ensure_ascii=False)[:18000]})
         response=call_model(conversation)
     if not done: raise RuntimeError("Developer Agent reached tool-call limit.")
-    changed=command(["git","status","--short"])
-    if not changed["stdout"].strip(): raise RuntimeError("No source changes were made; refusing an empty upgrade.")
-    notify("running","Implementation complete. Running full build and regression checks.")
-    checks=run_check("full")
-    if checks["exit_code"]: raise RuntimeError("Full checks failed; no upgrade or PR published: "+checks.get("stderr","")[-3000:])
-    package=ROOT/"build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip"
-    if not package.is_file(): raise RuntimeError("Integrated upgrade ZIP missing.")
-    digest=hashlib.sha256(package.read_bytes()).hexdigest()
-    package.with_name(package.name+".sha256").write_text(digest+"  "+package.name+"\n",encoding="utf-8")
-    add=command(["git","add","-A"])
+    # Ignore generated npm locks and build output; only approved source changes
+    # may become an agent task commit.
+    changed=command(["git","status","--short","--","integration","config","docs","tests","scripts/qa"])
+    if not changed["stdout"].strip(): raise RuntimeError("No approved source changes were made; refusing an empty upgrade.")
+    add=command(["git","add","--","integration","config","docs","tests","scripts/qa"])
     if add["exit_code"]: raise RuntimeError("Git staging failed: "+add["stderr"][-2000:])
     staged=command(["git","diff","--cached","--quiet"])
     if staged["exit_code"]==0: raise RuntimeError("No staged source changes; refusing empty commit.")
     commit=command(["git","commit","-m","Stockland Developer Agent implementation"],300)
     if commit["exit_code"]: raise RuntimeError("Git commit failed: "+commit["stderr"][-2000:])
     sha=command(["git","rev-parse","HEAD"])["stdout"].strip()
+    os.environ["STOCKLAND_OVERLAY_HEAD_SHA"]=sha
     branch=command(["git","branch","--show-current"])["stdout"].strip()
+    notify("running","Implementation committed on the isolated task branch. Building against the exact Owner-verified 16.2.18 installer.")
+    checks=run_check("full")
+    if checks["exit_code"]: raise RuntimeError("Full checks failed; no upgrade or PR published: "+checks.get("stderr","")[-3000:])
+    package=ROOT/"build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip"
+    if not package.is_file(): raise RuntimeError("Integrated 16.2.18 upgrade ZIP missing.")
+    digest=hashlib.sha256(package.read_bytes()).hexdigest()
+    sidecar=package.with_name(package.name+".sha256")
+    if not sidecar.is_file() or digest not in sidecar.read_text(encoding="utf-8"):
+        raise RuntimeError("Integrated upgrade checksum sidecar is missing or does not match.")
     push=command(["git","push","origin",branch],300)
     if push["exit_code"]: raise RuntimeError("Git push failed: "+push["stderr"][-2000:])
-    body={"title":"Stockland Developer Agent implementation","head":branch,"base":BASE_REF,"body":"## Implementation\n\n"+final[:4500]+"\n\n## Verification\n- Full workbench build/static/package/PHP lint: PASS\n- Integrated upgrade SHA-256: "+digest+"\n- Source installer hash rechecked by the overlay build.\n\nIsolated task branch; no production database was accessed. Review artifact before production installation."}
+    body={"title":"Stockland Developer Agent implementation","head":branch,"base":BASE_REF,"body":"## Implementation\n\n"+final[:4500]+"\n\n## Verification\n- Integrated 16.2.18 build/static/package/PHP lint: PASS against Owner artifact 14764621822\n- Integrated upgrade SHA-256: "+digest+"\n- Source installer hash rechecked by the overlay build.\n\nSource artifact 14764621822 was hash-verified; the original source ZIP was read-only. Isolated task branch; no production database was accessed. Review the distinct additive upgrade artifact before installation."}
     req=urllib.request.Request("https://api.github.com/repos/"+REPOSITORY+"/pulls",data=json.dumps(body).encode(),method="POST",headers={"Authorization":"Bearer "+GITHUB_TOKEN,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"})
     with urllib.request.urlopen(req,timeout=30) as response: pr=json.loads(response.read())
     result={"branch":branch,"commit":sha,"pull_request":pr.get("html_url",""),"artifact_sha256":digest,"workflow_run_url":os.environ.get("GITHUB_SERVER_URL","https://github.com")+"/"+REPOSITORY+"/actions/runs/"+os.environ.get("GITHUB_RUN_ID","")}

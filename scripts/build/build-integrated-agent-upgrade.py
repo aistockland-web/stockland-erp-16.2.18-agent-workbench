@@ -128,12 +128,26 @@ def write_text(path: Path, content: str) -> None:
 def build_sbom(root: Path, runtime_root: Path) -> dict:
     packages = []
     lockfiles = [
-        ("device-kit", root / "package-lock.json"),
-        ("cloudflare-companion", runtime_root / "package-lock.json"),
+        (
+            "device-kit",
+            root / "package-lock.json",
+            "agent-runtime/build-dependencies/device-kit/package-lock.json",
+        ),
+        (
+            "cloudflare-companion",
+            runtime_root / "package-lock.json",
+            "agent-runtime/cloudflare/stockland-agent-runtime/package-lock.json",
+        ),
     ]
-    for component, lockfile in lockfiles:
+    lockfile_records = []
+    for component, lockfile, packaged_path in lockfiles:
         if not lockfile.is_file():
             raise BuildError(f"Required dependency lockfile is missing: {lockfile.relative_to(ROOT)}")
+        lockfile_records.append({
+            "component": component,
+            "packaged_path": packaged_path,
+            "sha256": sha256_file(lockfile),
+        })
         lock = read_json(lockfile)
         for package_path, package in sorted(lock.get("packages", {}).items()):
             if not package_path or not isinstance(package, dict):
@@ -160,13 +174,10 @@ def build_sbom(root: Path, runtime_root: Path) -> dict:
         "product": "Stockland Ethiopia ERP",
         "product_version": "16.2.18",
         "format": "CycloneDX-inspired package inventory; not a conformance claim",
-        "source_lockfiles": [
-            "package-lock.json",
-            "agent-runtime/cloudflare/stockland-agent-runtime/package-lock.json",
-        ],
+        "source_lockfiles": lockfile_records,
         "package_count": len(packages),
         "packages": packages,
-        "notice": "Generated from committed npm lockfiles. Validate license obligations against upstream package metadata and bundled THIRD-PARTY-NOTICES before redistribution.",
+        "notice": "Generated from the exact device-kit and companion-runtime npm lockfiles resolved for this build. License obligations still require review against upstream package metadata and bundled THIRD-PARTY-NOTICES.",
     }
 
 
@@ -294,6 +305,11 @@ def main() -> int:
         plugin_out / "agent-runtime/cloudflare/stockland-agent-runtime",
         ignore=shutil.ignore_patterns("node_modules", ".wrangler", ".dev.vars", ".env", ".env.*"),
     )
+
+    # Preserve the exact root device-kit dependency resolution inside the upgrade.
+    device_build_dependencies = plugin_out / "agent-runtime/build-dependencies/device-kit"
+    copy_required(ROOT / "package.json", device_build_dependencies / "package.json")
+    copy_required(ROOT / "package-lock.json", device_build_dependencies / "package-lock.json")
 
     # Load both agent planes from the same existing WordPress plugin.
     bootstrap = plugin_out / EXPECTED_PLUGIN
