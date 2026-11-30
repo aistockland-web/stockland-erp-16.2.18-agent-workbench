@@ -56,7 +56,11 @@ final class Stockland_Agent_Readonly_Bridge {
 		if ( ! is_user_logged_in() ) {
 			return new WP_Error( 'stockland_agent_bridge_login_required', 'A dedicated authenticated service identity is required.', array( 'status' => 401 ) );
 		}
-		if ( ! self::verify_signature( $request ) ) {
+		$signature_result = self::verify_signature( $request );
+		if ( is_wp_error( $signature_result ) ) {
+			return $signature_result;
+		}
+		if ( true !== $signature_result ) {
 			return new WP_Error( 'stockland_agent_bridge_unauthorized', 'The signed bridge request is invalid or expired.', array( 'status' => 401 ) );
 		}
 		if ( ! current_user_can( 'stockland_use_agent_bridge' ) ) {
@@ -206,7 +210,10 @@ final class Stockland_Agent_Readonly_Bridge {
 			return false;
 		}
 
-		return self::consume_nonce( $nonce );
+		if ( ! self::consume_nonce( $nonce ) ) {
+			return new WP_Error( 'stockland_agent_bridge_replay', 'The signed request nonce has already been used.', array( 'status' => 409 ) );
+		}
+		return true;
 	}
 
 	/** Worker uses URLSearchParams + RFC3986 encoding and sorted query keys. */
