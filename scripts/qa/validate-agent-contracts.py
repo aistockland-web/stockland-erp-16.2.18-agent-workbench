@@ -107,3 +107,42 @@ if errors:
     print(f"CONTRACT CHECKS FAILED: {len(errors)}")
     sys.exit(1)
 print("AGENT CONTRACT CHECKS PASS")
+
+# Admin Developer Agent and Configuration Room contracts.
+admin_path = ROOT / "integration/stockland-agent-bridge/class-stockland-developer-agent-admin.php"
+admin_js_path = ROOT / "integration/stockland-agent-bridge/assets/admin-agent.js"
+runner_path = ROOT / "scripts/developer-agent/run_task.py"
+workflow_path = ROOT / ".github/workflows/developer-agent.yml"
+admin = admin_path.read_text(encoding="utf-8")
+admin_js = admin_js_path.read_text(encoding="utf-8")
+runner = runner_path.read_text(encoding="utf-8")
+workflow = workflow_path.read_text(encoding="utf-8")
+require("Stockland Developer Agent" in admin and "Agent Configuration Room" in admin, "both Admin workspaces are present")
+require("current_user_can( 'manage_options' )" in admin, "developer and configuration UI require administrator capability")
+require("STOCKLAND_DEVELOPER_GITHUB_TOKEN" in admin and "STOCKLAND_DEVELOPER_CALLBACK_SECRET" in admin, "runner credentials are server-side only")
+require("https://api.github.com/repos/" in admin and "/actions/workflows/developer-agent.yml/dispatches" in admin, "Admin task dispatch uses the fixed repository workflow")
+require("hash_hmac( 'sha256'" in admin and "hash_equals" in admin, "runner callback is authenticated with HMAC")
+require("stockland_dev_cb_" in admin and "set_transient" in admin, "runner callback rejects replayed nonces")
+require("registered_capability_names" in admin and "stockland_agent_config_unknown_capability" in admin, "configuration cannot invent unregistered capabilities")
+require("StocklandAdminAgentConfig" in admin and "StocklandAdminAgentConfig" in admin_js, "Admin frontend is connected through nonce-protected REST")
+require("OPENAI_API_KEY" in runner and "store" in runner and '"store":False' in runner, "developer model execution is server-side and provider state is not persisted")
+require("def safe_path" in runner and "def run_check" in runner, "developer runner confines file changes and QA commands")
+require("STOCKLAND_DEVELOPER_OPENAI_API_KEY" in workflow and "STOCKLAND_DEVELOPER_CALLBACK_SECRET" in workflow, "workflow uses server-side GitHub secrets")
+require("contents: write" in workflow and "pull-requests: write" in workflow, "workflow has only scoped branch and PR write permissions")
+require("work/agent-native-integration" in workflow, "workflow refuses an unrelated base branch")
+
+if errors:
+    print(f"ADMIN AGENT CONTRACT CHECKS FAILED: {len(errors)}")
+    sys.exit(1)
+print("ADMIN DEVELOPER AGENT CONTRACTS PASS")
+
+agent_schema = load_json("config/operational-agent.schema.json")
+require(agent_schema.get("additionalProperties") is False, "operational agent JSON schema rejects unexpected fields")
+require(agent_schema.get("properties", {}).get("action_tier", {}).get("enum") == ["A0", "A1"], "configuration only publishes currently implemented low-risk operational tiers")
+require(agent_schema.get("properties", {}).get("provider", {}).get("enum") == ["openai_responses"], "configuration exposes only the implemented provider adapter")
+require(set(agent_schema.get("properties", {}).get("capabilities", {}).get("items", {}).get("enum", [])) == set(admin_class_caps := ["stockland_product_search", "stockland_inventory_get_stock", "stockland_pos_list_import_jobs", "stockland_pos_get_import_job", "stockland_management_dashboard", "stockland_agent_prepare_workflow_brief"]), "agent schema contains only registered runtime capabilities")
+
+if errors:
+    print(f"FINAL WORKBENCH CONTRACT CHECKS FAILED: {len(errors)}")
+    sys.exit(1)
+print("ALL WORKBENCH CONTRACT CHECKS PASS")

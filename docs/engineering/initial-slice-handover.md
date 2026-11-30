@@ -32,3 +32,22 @@ GitHub Actions source/build/static/package checks have passed on earlier commits
 - Latest code after camera/device changes: CI PENDING.
 - Interactive WordPress/provider/device tests: NOT RUN.
 - Production deployment: NOT performed.
+
+
+## Admin Developer Agent implementation slice — 30 Nov 2026
+
+Added to the workbench source overlay:
+- Administrator-only Stockland Admin menu with separate Developer Agent and Agent Configuration Room screens.
+- Nonce-protected REST task intake, bounded task history and live status refresh.
+- Server-side GitHub Actions dispatch using a repository-scoped token; browser code never receives the token.
+- HMAC-signed task callbacks with a timestamp window and one-time nonce replay protection.
+- Isolated GitHub Actions Developer Agent runner with fixed repository/branch, path-limited source tools, bounded tool rounds/writes, named QA commands, immutable source-package checks, branch/commit/PR and upgrade artifact.
+- Operational agent JSON Schema plus server-side validation against the current registered capability list.
+
+## Verification and activation status
+
+The prior documentation-only commit built successfully (workflow run 46327867751). The Admin Developer Agent code slice is not yet verified by CI at this handover revision. The runner is **not connected** until the WordPress server has the repository-scoped Actions dispatch token and callback secret, and GitHub Actions has the model API key, callback secret and model variable. A workflow-dispatch file must exist on the default branch as required by GitHub.
+
+The initial Agent Configuration Room stores versioned definitions and validates capabilities; it does not yet route every specialist definition into the operational chat runtime. Only the current low-risk A0/A1 tool catalog and implemented OpenAI Responses adapter are exposed in its schema. Higher-risk operational write tools, full specialist runtime routing, full business process coverage and live device acceptance are not claimed by this slice.
+
+The Developer Agent currently creates a tested branch/PR and a downloadable integrated upgrade artifact. It does not silently install into a live ERP. Production installation still requires the configured Stockland upgrade/backup/health/rollback release path.

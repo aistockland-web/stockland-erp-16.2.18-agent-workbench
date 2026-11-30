@@ -37,6 +37,10 @@ copy( $bridge . '/class-stockland-agent-gateway.php', $plugin_out . '/includes/c
 copy( $bridge . '/class-stockland-agent-openai-provider.php', $plugin_out . '/includes/class-stockland-agent-openai-provider.php' );
 copy( $bridge . '/assets/agent-panel.js', $plugin_out . '/assets/agent-panel.js' );
 copy( $bridge . '/assets/agent-panel.css', $plugin_out . '/assets/agent-panel.css' );
+copy( $bridge . '/class-stockland-developer-agent-admin.php', $plugin_out . '/includes/class-stockland-developer-agent-admin.php' );
+copy( $bridge . '/assets/admin-agent.js', $plugin_out . '/assets/admin-agent.js' );
+copy( $bridge . '/assets/admin-agent.css', $plugin_out . '/assets/admin-agent.css' );
+copy( $root . '/config/operational-agent.schema.json', $plugin_out . '/includes/operational-agent.schema.json' );
 $device_bundle = $root . '/build/stockland-device-kit.min.js';
 if ( ! is_file( $device_bundle ) ) { fwrite( STDERR, "Bundled camera/barcode/QR assets are missing. Run npm run build:devices first.\n" ); exit( 4 ); }
 copy( $device_bundle, $plugin_out . '/assets/stockland-device-kit.min.js' );
@@ -50,10 +54,14 @@ $bootstrap = $plugin_out . '/stockland-inventory.php';
 $source = file_get_contents( $bootstrap );
 $anchor = "require_once STOCKLAND_PLUGIN_DIR . 'includes/rest/class-rest-sop-library.php';";
 if ( false === strpos( $source, $anchor ) ) { fwrite( STDERR, "Expected 16.2.18 include anchor not found.\n" ); exit( 4 ); }
+$gateway_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-agent-gateway.php';";
+$developer_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-developer-agent-admin.php';";
 if ( false === strpos( $source, 'class-stockland-agent-gateway.php' ) ) {
-	$source = str_replace( $anchor, $anchor . "\nrequire_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-agent-gateway.php';", $source );
-	file_put_contents( $bootstrap, $source );
+	$source = str_replace( $anchor, $anchor . "\n" . $gateway_include . "\n" . $developer_include, $source );
+} elseif ( false === strpos( $source, 'class-stockland-developer-agent-admin.php' ) ) {
+	$source = str_replace( $gateway_include, $gateway_include . "\n" . $developer_include, $source );
 }
+file_put_contents( $bootstrap, $source );
 $zip_path = $output_dir . '/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip';
 $build = new ZipArchive();
 if ( true !== $build->open( $zip_path, ZipArchive::CREATE | ZipArchive::OVERWRITE ) ) { fwrite( STDERR, "Cannot create output ZIP.\n" ); exit( 5 ); }
@@ -65,7 +73,7 @@ foreach ( $iterator as $file ) {
 	}
 }
 $build->close();
-echo json_encode( array( 'status' => 'BUILD_CREATED', 'source_sha256' => $actual_hash, 'plugin_version' => '16.2.18', 'overlay_version' => '0.1.0', 'output_zip' => $zip_path, 'output_sha256' => hash_file( 'sha256', $zip_path ) ), JSON_PRETTY_PRINT ) . PHP_EOL;
+echo json_encode( array( 'status' => 'BUILD_CREATED', 'source_sha256' => $actual_hash, 'plugin_version' => '16.2.18', 'overlay_version' => '0.2.0', 'output_zip' => $zip_path, 'output_sha256' => hash_file( 'sha256', $zip_path ) ), JSON_PRETTY_PRINT ) . PHP_EOL;
 
 function find_plugin_entry( $directory ) {
 	$matches = array();

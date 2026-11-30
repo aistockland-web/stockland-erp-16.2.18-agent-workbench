@@ -6,9 +6,11 @@ echo "== PHP syntax =="
 find integration scripts/build -name '*.php' -print0 | xargs -0 -n1 php -l
 echo "== JavaScript syntax =="
 node --check integration/stockland-agent-bridge/assets/agent-panel.js
+node --check integration/stockland-agent-bridge/assets/admin-agent.js
 node --check integration/stockland-agent-bridge/device-vendor-entry.js
 node --check build/stockland-device-kit.min.js
 bash -n scripts/qa/*.sh
+python3 -m py_compile scripts/developer-agent/run_task.py
 echo "== JSON syntax =="
 python3 - <<'PY'
 import json, pathlib
@@ -21,4 +23,8 @@ python3 scripts/qa/validate-agent-contracts.py
 echo "== Build package =="
 test -f build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip
 unzip -tq build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip
+test -f build/output/stockland-erp-agent/includes/class-stockland-developer-agent-admin.php
+test -f build/output/stockland-erp-agent/assets/admin-agent.js
+test -f build/output/stockland-erp-agent/includes/operational-agent.schema.json
+grep -q "class-stockland-developer-agent-admin.php" build/output/stockland-erp-agent/stockland-inventory.php
 echo "STATIC AND CONTRACT TESTS PASS"

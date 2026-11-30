@@ -1,0 +1,88 @@
+name: Stockland Admin Developer Agent
+on:
+  workflow_dispatch:
+    inputs:
+      task_id:
+        description: Stockland task UUID
+        required: true
+        type: string
+      request_text:
+        description: Requested ERP change
+        required: true
+        type: string
+      specification:
+        description: Optional JSON/API specification
+        required: false
+        type: string
+      base_ref:
+        description: Approved integration branch
+        required: true
+        type: string
+      callback_url:
+        description: Signed task callback URL
+        required: true
+        type: string
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: "stockland-developer-${{ inputs.task_id }}"
+  cancel-in-progress: false
+jobs:
+  develop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Validate repository and branch scope
+        env:
+          BASE_REF: ${{ inputs.base_ref }}
+          TASK_ID: ${{ inputs.task_id }}
+        run: |
+          test "$BASE_REF" = "work/agent-native-integration"
+          [[ "$TASK_ID" =~ ^[a-f0-9-]{36}$ ]]
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.base_ref }}
+          fetch-depth: 0
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mysqli, pdo_mysql, zip, xmlreader, intl
+          coverage: none
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install pinned build dependencies
+        run: npm install --ignore-scripts --no-audit --no-fund
+      - name: Create isolated task branch
+        env:
+          TASK_ID: ${{ inputs.task_id }}
+        run: |
+          git config user.name "Stockland ERP Developer Agent"
+          git config user.email "stockland-developer-agent@users.noreply.github.com"
+          git checkout -b "agent/${TASK_ID}"
+      - name: Run in-product Developer Agent
+        env:
+          OPENAI_API_KEY: ${{ secrets.STOCKLAND_DEVELOPER_OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ vars.STOCKLAND_DEVELOPER_MODEL }}
+          GITHUB_TOKEN: ${{ github.token }}
+          TASK_ID: ${{ inputs.task_id }}
+          REQUEST_TEXT: ${{ inputs.request_text }}
+          SPECIFICATION: ${{ inputs.specification }}
+          BASE_REF: ${{ inputs.base_ref }}
+          CALLBACK_URL: ${{ inputs.callback_url }}
+          CALLBACK_SECRET: ${{ secrets.STOCKLAND_DEVELOPER_CALLBACK_SECRET }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+        run: python3 scripts/developer-agent/run_task.py
+      - name: Upload integrated upgrade artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: "stockland-upgrade-${{ inputs.task_id }}"
+          path: |
+            build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip
+            build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip.sha256
+          retention-days: 14
