@@ -384,7 +384,7 @@ def main() -> int:
         "notice": "New additive upgrade identity. It is not byte-identical to, and does not replace, the immutable Owner source installer.",
     }
     write_text(plugin_out / MANIFEST_NAME, json.dumps(payload, indent=2, sort_keys=True) + "\n")
-    write_text(plugin_out / SBOM_NAME, json.dumps(build_sbom(ROOT, runtime_source), indent=2, sort_keys=True) + "\\n")
+    write_text(plugin_out / SBOM_NAME, json.dumps(build_sbom(ROOT, runtime_source), indent=2, sort_keys=True) + "\n")
     write_text(
         plugin_out / OWNER_CONFIG_NAME,
         """# Owner configuration — Stockland ERP 16.2.18 integrated agent layer
