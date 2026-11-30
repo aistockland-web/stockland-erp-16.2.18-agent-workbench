@@ -18,7 +18,7 @@ only business system of record.
   `GET /wp-json/stockland/v16/agent/insights/`.
 - The Worker validates the response contract and rejects individual sale rows,
   personal fields, unknown keys and unbounded values.
-- `INTAKE_VALIDATE` and `RECONCILIATION_SCAN` remain waiting/unconnected.
+- `INTAKE_VALIDATE`, `RECONCILIATION_SCAN` and `ERP_INVENTORY_SUMMARY_READ` are rejected by both ingress and Workflow.
   Document intake is contract-only and disabled. Daily POS, Product Master and
   Receiving destinations remain separate; no source document bytes are sent to
   the Worker, D1, model prompts or logs.
