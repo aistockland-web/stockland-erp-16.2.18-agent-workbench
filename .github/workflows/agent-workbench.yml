@@ -1,22 +1,53 @@
-name: Stockland Agent Workbench CI
+name: Stockland ERP 16.2.18 Integrated Agent Installer
 
 on:
   push:
-    branches: ["work/agent-native-integration", "work/**"]
+    branches:
+      - "work/agent-native-integration"
+      - "work/**"
+      - "upgrade/**"
   pull_request:
+    branches:
+      - "work/agent-native-integration"
   workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
-  build-and-test:
+  integrated-build-and-test:
+    name: PHP ${{ matrix.php }} · immutable base · MariaDB/MySQL
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
         php: ["8.3", "8.4"]
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: wordpress
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_DATABASE: wordpress
+        ports:
+          - 3308:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -proot"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -27,30 +58,142 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Install pinned device build dependencies
-        run: npm install --ignore-scripts --no-fund
-      - name: Audit installed npm dependencies
+      - name: Install root device bundle dependencies
+        run: npm ci --ignore-scripts --no-fund
+      - name: Audit root dependencies
         run: npm audit --audit-level=high
-      - name: Bundle local device libraries
+      - name: Bundle camera, barcode and QR assets
         run: npm run build:devices
-      - name: Verify uploaded 16.2.18 package
+      - name: Install and test inactive Cloudflare companion dependencies
+        working-directory: runtime/cloudflare/stockland-agent-runtime
         run: |
-          test -f "STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip"
-          EXPECTED="$(python3 -c "import json;print(json.load(open('config/source-package.json'))['expected_sha256'])")"
-          ACTUAL="$(sha256sum "STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip" | awk '{print $1}')"
-          test "$EXPECTED" = "$ACTUAL"
-          unzip -tq "STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip"
-      - name: Build integrated one-pack
-        run: php scripts/build/apply-agent-bridge.php --installer="STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip" --output=build/output
-      - name: Static checks
+          npm ci --ignore-scripts --no-fund
+          npm audit --audit-level=high
+          npm test
+          npx wrangler d1 migrations apply DB --local
+          npx wrangler deploy --dry-run
+
+      - name: Retrieve and verify the exact Owner installer artifact
+        id: source
+        env:
+          SOURCE_ARTIFACT_READ_TOKEN: ${{ secrets.STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p build/source
+          if [[ -z "${SOURCE_ARTIFACT_READ_TOKEN:-}" ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            {
+              echo "## Integrated installer build: BLOCKED"
+              echo ""
+              echo "The read-only repository-scoped secret `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` is not configured."
+              echo "The exact Owner artifact is `aistockland-web/Erp-version-16.1.89` / artifact `14764621822`."
+              echo "Static, PHP/JS and Worker checks continue, but no installer is built or uploaded."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::Owner source artifact retrieval is blocked; no substitute installer will be used."
+            exit 0
+          fi
+
+          OUTER="build/source/owner-verified-16.2.18-reference-artifact.zip"
+          curl --fail --silent --show-error --location --retry 3 --retry-all-errors \
+            -H "Authorization: Bearer $SOURCE_ARTIFACT_READ_TOKEN" \
+            -H "Accept: application/vnd.github+json" \
+            -H "X-GitHub-Api-Version: 2022-11-28" \
+            "https://api.github.com/repos/aistockland-web/Erp-version-16.1.89/actions/artifacts/14764621822/zip" \
+            --output "$OUTER"
+
+          OUTER_EXPECTED="051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879"
+          OUTER_ACTUAL="$(sha256sum "$OUTER" | awk '{print $1}')"
+          test "$OUTER_EXPECTED" = "$OUTER_ACTUAL"
+          unzip -tq "$OUTER"
+
+          python3 - "$OUTER" "build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" <<'PY'
+          import pathlib, sys, zipfile
+          outer, destination = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+          wanted = "STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
+          with zipfile.ZipFile(outer) as archive:
+              matches = [item for item in archive.infolist() if pathlib.PurePosixPath(item.filename).name == wanted]
+              if len(matches) != 1:
+                  raise SystemExit(f"Expected exactly one {wanted}; found {len(matches)}")
+              info = matches[0]
+              if info.file_size != 2292790:
+                  raise SystemExit(f"Inner installer size mismatch: {info.file_size}")
+              destination.write_bytes(archive.read(info))
+          PY
+
+          INNER_EXPECTED="54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601"
+          INNER_ACTUAL="$(sha256sum build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip | awk '{print $1}')"
+          test "$INNER_EXPECTED" = "$INNER_ACTUAL"
+          unzip -tq build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Immutable Owner source: PASS"
+            echo ""
+            echo "- Outer artifact SHA-256: `$OUTER_ACTUAL`"
+            echo "- Inner installer SHA-256: `$INNER_ACTUAL`"
+            echo "- Inner installer bytes: 2,292,790"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Run source and security contract tests
         run: bash scripts/qa/run-static-tests.sh
-      - name: Lint packaged PHP
-        run: find build/output/stockland-erp-agent -name '*.php' -print0 | xargs -0 -n1 php -l
-      - name: Validate package
-        run: unzip -tq build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip && sha256sum build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip
-      - uses: actions/upload-artifact@v4
-        if: matrix.php == '8.3'
+
+      - name: Build integrated Stockland ERP 16.2.18 installer upgrade
+        if: steps.source.outputs.ready == 'true'
+        run: |
+          python3 scripts/build/build-integrated-agent-upgrade.py \
+            --installer "build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" \
+            --expected-sha256 "54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601" \
+            --source-artifact-id "14764621822" \
+            --output "build/integrated-output"
+
+      - name: Lint every PHP file in the built plugin
+        if: steps.source.outputs.ready == 'true'
+        run: find build/integrated-output/stockland-erp-agent -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Test fresh WordPress install and activation on MariaDB 10.11
+        if: steps.source.outputs.ready == 'true'
+        env:
+          INTEGRATED_UPGRADE_ZIP: ${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          WP_DB_NAME: wordpress
+          WP_DB_USER: root
+          WP_DB_PASSWORD: root
+          WP_DB_HOST: 127.0.0.1:3307
+        run: bash scripts/qa/run-disposable-wordpress-agent-install.sh
+
+      - name: Test fresh WordPress install and activation on MySQL 8.0
+        if: steps.source.outputs.ready == 'true'
+        env:
+          INTEGRATED_UPGRADE_ZIP: ${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          WP_DB_NAME: wordpress
+          WP_DB_USER: root
+          WP_DB_PASSWORD: root
+          WP_DB_HOST: 127.0.0.1:3308
+        run: bash scripts/qa/run-disposable-wordpress-agent-install.sh
+
+      - name: Verify integrated installer archive
+        if: steps.source.outputs.ready == 'true'
+        run: |
+          unzip -tq build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          sha256sum build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          cat build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+          cat build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json
+
+      - name: Upload one canonical integrated 16.2.18 upgrade artifact
+        if: steps.source.outputs.ready == 'true' && matrix.php == '8.3'
+        uses: actions/upload-artifact@v4
         with:
-          name: STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH
-          path: build/output/STOCKLAND_ERP_16.2.18_AGENT_WORKBENCH.zip
-          retention-days: 7
+          name: STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE
+          path: |
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json
+          retention-days: 30
+
+      - name: Record exact build disposition
+        if: always()
+        run: |
+          if [[ "${{ steps.source.outputs.ready }}" == "true" ]]; then
+            echo "Integrated package: built and tested on PHP ${{ matrix.php }}, MariaDB 10.11 and MySQL 8.0." >> "$GITHUB_STEP_SUMMARY"
+            echo "This is an additive 16.2.18 installer upgrade, not a replacement for the immutable source." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Integrated package: BLOCKED because Owner-controlled cross-repository artifact read access is absent." >> "$GITHUB_STEP_SUMMARY"
+          fi
