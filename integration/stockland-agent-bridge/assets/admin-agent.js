@@ -97,6 +97,14 @@
       enabled: false
     };
   }
+  function editableAgent(agent) {
+    return {
+      id: agent.id, name: agent.name, purpose: agent.purpose, domain: agent.domain,
+      roles: agent.roles, capabilities: agent.capabilities, provider: agent.provider,
+      action_tier: agent.action_tier, enabled: agent.enabled
+    };
+  }
+
   async function loadAgents() {
     const host = document.getElementById('slAgentList');
     if (!host) return;
@@ -111,7 +119,7 @@
         card.append(node('p', '', agent.purpose));
         card.append(node('p', '', 'Domain: ' + agent.domain + ' · Tier: ' + agent.action_tier + ' · ' + (agent.enabled ? 'Enabled in configuration' : 'Paused')));
         const edit = node('button', 'button', 'Load into editor');
-        edit.type = 'button'; edit.addEventListener('click', () => { document.getElementById('slAgentDefinition').value = JSON.stringify(agent, null, 2); });
+        edit.type = 'button'; edit.addEventListener('click', () => { document.getElementById('slAgentDefinition').value = JSON.stringify(editableAgent(agent), null, 2); });
         card.append(edit); host.append(card);
       });
       host.append(node('p', 'description', 'Registered capability IDs: ' + result.capabilities.join(', ')));
@@ -131,7 +139,7 @@
       try {
         const result = await api(cfg.configurationUrl, 'POST', definition);
         status.textContent = result.message || 'Agent definition saved.';
-        editor.value = JSON.stringify(result.agent, null, 2);
+        editor.value = JSON.stringify(editableAgent(result.agent), null, 2);
         await loadAgents();
       } catch (error) { status.textContent = error.message; }
       finally { save.disabled = false; }
