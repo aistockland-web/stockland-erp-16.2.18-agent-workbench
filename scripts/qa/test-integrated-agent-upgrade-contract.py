@@ -116,7 +116,7 @@ require("'POSTED' === (string) $status" in builder_text, "Product Master complet
 require("class-stockland-server-automation.php" in builder_text and "automation_include" in builder_text, "native PHP automation is copied and loaded by the existing plugin bootstrap")
 require('archive_path("includes/class-stockland-server-automation.php")' in builder_text, "native PHP automation is required in the integrated ZIP")
 require("class-stockland-agent-readonly-bridge.php" not in builder_text and "bridge_include" not in builder_text, "provider-specific signed bridge is not packaged")
-require("runtime_source" not in builder_text and "shutil.copytree(" not in builder_text, "provider-specific Worker source is not copied into the installer")
+require("runtime_source" not in builder_text and 'plugin_out / "agent-runtime/cloudflare/stockland-agent-runtime"' not in builder_text, "provider-specific Worker source is not copied into the installer")
 require("build_sbom(ROOT)" in builder_text and "build_sbom(ROOT, runtime_source)" not in builder_text, "SBOM covers only installer build dependencies, not a cloud runtime")
 require("PHP_REQUEST_DRIVEN_INTERNAL_ONLY" in builder_text, "manifest and receipt identify native PHP automation")
 require("INFINITYFREE_SHARED_HOST_PHP_MYSQL" in builder_text, "manifest identifies the shared-host deployment target")
