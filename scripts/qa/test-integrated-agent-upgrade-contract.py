@@ -121,6 +121,12 @@ require("class-stockland-agent-readonly-bridge.php" not in builder_text and "bri
 require("runtime_source" not in builder_text and 'plugin_out / "agent-runtime/cloudflare/stockland-agent-runtime"' not in builder_text, "provider-specific Worker source is not copied into the installer")
 require("build_sbom(ROOT)" in builder_text and "build_sbom(ROOT, runtime_source)" not in builder_text, "SBOM covers only installer build dependencies, not a cloud runtime")
 require("PHP_REQUEST_DRIVEN_INTERNAL_ONLY" in builder_text, "manifest and receipt identify native PHP automation")
+runtime_harness = ROOT / "scripts/qa/test-server-automation-runtime.php"
+static_runner = (ROOT / "scripts/qa/run-static-tests.sh").read_text(encoding="utf-8")
+developer_runner = (ROOT / "scripts/developer-agent/run_task.py").read_text(encoding="utf-8")
+require(runtime_harness.is_file(), "standalone request-scheduler runtime harness is present")
+require("test-server-automation-runtime.php" in static_runner, "static CI invokes the request-scheduler runtime harness")
+require('"scripts/qa/test-server-automation-runtime.php"' in developer_runner, "Developer Agent cannot edit its mandatory automation runtime harness")
 require("INFINITYFREE_SHARED_HOST_PHP_MYSQL" in builder_text, "manifest identifies the shared-host deployment target")
 require("external_cron_or_n8n_dependency" in builder_text, "manifest states external cron/n8n are not required")
 require('agent-runtime/cloudflare/' in builder_text, "builder rejects any accidental Cloudflare runtime files in the output archive")

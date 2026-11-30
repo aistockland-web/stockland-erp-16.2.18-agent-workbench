@@ -27,6 +27,7 @@ PROTECTED={
     "scripts/qa/validate-agent-contracts.py",
     "scripts/qa/test-operational-agent-platform.py",
     "scripts/qa/test-integrated-agent-upgrade-contract.py",
+    "scripts/qa/test-server-automation-runtime.php",
     "scripts/qa/agent-readonly-bridge-integration.php",
     "scripts/developer-agent/run_task.py",
 }

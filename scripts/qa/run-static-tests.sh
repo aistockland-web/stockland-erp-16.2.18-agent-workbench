@@ -33,5 +33,6 @@ echo "== Native PHP server automation and agent/installer contracts =="
 python3 scripts/qa/validate-agent-contracts.py
 python3 scripts/qa/test-operational-agent-platform.py
 python3 scripts/qa/test-integrated-agent-upgrade-contract.py
+php scripts/qa/test-server-automation-runtime.php
 
 echo "STATIC SOURCE AND INTEGRATED UPGRADE CONTRACT TESTS PASS"
