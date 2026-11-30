@@ -238,11 +238,6 @@ class Stockland_Developer_Agent_Admin {
 		if ( ! empty( $unexpected_fields ) ) {
 			return new WP_Error( 'stockland_agent_config_unknown_fields', 'The agent definition contains unsupported fields: ' . implode( ', ', array_map( 'sanitize_key', $unexpected_fields ) ), array( 'status' => 400 ) );
 		}
-				$allowed_fields = array( 'id', 'name', 'purpose', 'domain', 'roles', 'capabilities', 'provider', 'action_tier', 'enabled' );
-		$unexpected_fields = array_diff( array_keys( $agent ), $allowed_fields );
-		if ( ! empty( $unexpected_fields ) ) {
-			return new WP_Error( 'stockland_agent_config_unknown_fields', 'Unsupported agent fields: ' . implode( ', ', array_map( 'sanitize_key', $unexpected_fields ) ), array( 'status' => 400 ) );
-		}
 		$id = isset( $agent['id'] ) ? sanitize_key( (string) $agent['id'] ) : '';
 		$name = isset( $agent['name'] ) ? sanitize_text_field( (string) $agent['name'] ) : '';
 		$purpose = isset( $agent['purpose'] ) ? sanitize_textarea_field( (string) $agent['purpose'] ) : '';

@@ -56,7 +56,9 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install pinned build dependencies
-        run: npm install --ignore-scripts --no-audit --no-fund
+        run: npm install --ignore-scripts --no-fund
+      - name: Audit installed npm dependencies
+        run: npm audit --audit-level=high
       - name: Create isolated task branch
         env:
           TASK_ID: ${{ inputs.task_id }}

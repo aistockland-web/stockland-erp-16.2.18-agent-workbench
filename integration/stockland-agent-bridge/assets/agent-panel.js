@@ -9,7 +9,7 @@
   root.innerHTML = [
     '<button id="slAgentLauncher" class="sl-agent-launcher" type="button" aria-expanded="false" aria-controls="slAgentPanel">Stockland Agent</button>',
     '<section id="slAgentPanel" class="sl-agent-panel" hidden aria-label="Stockland Agent assistant">',
-    '<header class="sl-agent-header"><div><strong>Stockland Agent</strong><small>ERP workflow assistant</small></div><div class="sl-agent-actions"><button id="slAgentDrafts" type="button">My drafts</button><button id="slAgentNew" type="button">New chat</button><button id="slAgentClose" type="button" aria-label="Close agent">×</button></div></header>',
+    '<header class="sl-agent-header"><div><strong>Stockland Agent</strong><small>ERP workflow assistant</small></div><div class="sl-agent-actions"><label for="slAgentSelect">Specialist <select id="slAgentSelect" aria-label="Choose Stockland specialist"></select></label><button id="slAgentDrafts" type="button">My drafts</button><button id="slAgentNew" type="button">New chat</button><button id="slAgentClose" type="button" aria-label="Close agent">×</button></div></header>',
     '<div id="slAgentStatus" class="sl-agent-status" role="status">Checking availability…</div>',
     '<details class="sl-agent-device-tools" open>',
     '<summary>Scan item · Create labels</summary>',
@@ -39,6 +39,7 @@
   const form = root.querySelector('#slAgentForm');
   const input = root.querySelector('#slAgentInput');
   const send = root.querySelector('#slAgentSend');
+  const agentSelect = root.querySelector('#slAgentSelect');
   const posPanel = root.querySelector('#slAgentPosUpload');
   const posForm = root.querySelector('#slAgentPosForm');
   const posSend = root.querySelector('#slAgentPosSubmit');
@@ -94,7 +95,7 @@
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce },
-        body: JSON.stringify({ message: message, conversation_id: conversationId })
+        body: JSON.stringify({ message: message, conversation_id: conversationId, agent_id: agentSelect.value })
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.message || 'Agent request failed');
@@ -308,10 +309,16 @@
     window.setTimeout(function () { document.body.classList.remove('sl-agent-printing'); }, 120000);
   });
 
+  agentSelect.addEventListener('change', function () {
+    conversationId = '';
+    messages.replaceChildren();
+    status.textContent = 'Switched to ' + (agentSelect.options[agentSelect.selectedIndex]?.textContent || 'the selected specialist') + '. A new specialist-specific conversation will start.';
+  });
+
   root.querySelector('#slAgentNew').addEventListener('click', async function () {
     if (conversationId && config.conversations) {
       try {
-        await fetch(config.conversations + encodeURIComponent(conversationId), {
+        await fetch(config.conversations + encodeURIComponent(conversationId) + '?agent_id=' + encodeURIComponent(agentSelect.value), {
           method: 'DELETE',
           credentials: 'same-origin',
           headers: { 'X-WP-Nonce': config.nonce }
@@ -408,17 +415,33 @@
 
   Promise.all([
     fetch(config.status, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } }),
-    fetch(config.capabilities, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } })
+    fetch(config.capabilities, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } }),
+    fetch(config.agents, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } })
   ]).then(async function (responses) {
-    if (!responses[0].ok || !responses[1].ok) throw new Error('Agent status unavailable');
+    if (!responses[0].ok || !responses[1].ok || !responses[2].ok) throw new Error('Agent status or specialist list unavailable');
     const state = await responses[0].json();
     const capabilities = await responses[1].json();
-    status.textContent = state.available ? 'Ready' : 'AI provider not configured';
+    const registry = await responses[2].json();
+    agentSelect.replaceChildren();
+    (Array.isArray(registry.agents) ? registry.agents : []).forEach(function (agent) {
+      const option = document.createElement('option');
+      option.value = String(agent.id || '');
+      option.textContent = String(agent.name || agent.id || 'Stockland specialist');
+      agentSelect.appendChild(option);
+    });
+    if (registry.selected_agent_id) agentSelect.value = registry.selected_agent_id;
+    agentSelect.disabled = agentSelect.options.length < 2;
+    if (!agentSelect.options.length) {
+      status.textContent = 'No specialist is available for your Stockland role.';
+    } else {
+      status.textContent = state.available ? 'Ready' : 'AI provider not configured';
+    }
     posPanel.hidden = !Array.isArray(capabilities) || !capabilities.some(function (item) {
       return item.name === 'stockland_pos_preview_daily_sales';
     });
   }).catch(function () {
     status.textContent = 'Agent status unavailable. The regular ERP is unaffected.';
+    agentSelect.replaceChildren();
     posPanel.hidden = true;
   });
 

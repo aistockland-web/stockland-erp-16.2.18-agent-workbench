@@ -41,6 +41,7 @@ copy( $bridge . '/class-stockland-developer-agent-admin.php', $plugin_out . '/in
 copy( $bridge . '/assets/admin-agent.js', $plugin_out . '/assets/admin-agent.js' );
 copy( $bridge . '/assets/admin-agent.css', $plugin_out . '/assets/admin-agent.css' );
 copy( $root . '/config/operational-agent.schema.json', $plugin_out . '/includes/operational-agent.schema.json' );
+copy( $root . '/config/operational-agent-defaults.json', $plugin_out . '/includes/operational-agent-defaults.json' );
 $device_bundle = $root . '/build/stockland-device-kit.min.js';
 if ( ! is_file( $device_bundle ) ) { fwrite( STDERR, "Bundled camera/barcode/QR assets are missing. Run npm run build:devices first.\n" ); exit( 4 ); }
 copy( $device_bundle, $plugin_out . '/assets/stockland-device-kit.min.js' );
