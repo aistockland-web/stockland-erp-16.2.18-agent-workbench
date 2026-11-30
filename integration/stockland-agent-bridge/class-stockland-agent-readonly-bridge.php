@@ -135,6 +135,7 @@ final class Stockland_Agent_Readonly_Bridge {
 			$source_message = is_array( $source_error ) && isset( $source_error['message'] ) ? sanitize_text_field( $source_error['message'] ) : 'The existing Stockland dashboard denied this request.';
 			return new WP_Error( $source_code, $source_message, array( 'status' => $source_status ) );
 		}
+		// Deliberately omit recent_sales and all row-level identifiers from the signed bridge response.
 		$data = $response->get_data();
 		if ( ! is_array( $data ) ) {
 			return new WP_Error( 'stockland_agent_bridge_invalid_source', 'The existing Stockland dashboard returned an invalid response.', array( 'status' => 502 ) );
