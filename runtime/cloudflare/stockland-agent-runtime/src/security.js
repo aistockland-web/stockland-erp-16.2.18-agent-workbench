@@ -242,26 +242,6 @@ export function buildInsightsUrl(baseUrl) {
 }
 
 
-export function buildInventoryInsightsUrl(baseUrl) {
-  const base = new URL(baseUrl);
-  if (
-    base.protocol !== "https:" ||
-    base.username ||
-    base.password ||
-    base.search ||
-    base.hash
-  ) {
-    throw new TypeError("ERP bridge base URL must be a clean HTTPS URL.");
-  }
-
-  const rootPath = base.pathname.replace(/\/+$/, "");
-  const endpoint = new URL(
-    rootPath + "/wp-json/stockland/v16/agent/inventory-insights/",
-    base.origin,
-  );
-  return endpoint.toString();
-}
-
 export function isSafeInsightsPayload(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
 
@@ -324,108 +304,6 @@ export function isSafeInsightsPayload(value) {
   return true;
 }
 
-
-export function isSafeInventoryPayload(value) {
-  const source = "ERP_STOCK_LEDGER_RESERVATIONS_AND_IN_TRANSIT";
-  const locationKeys = [
-    "active_catalog_sku_count",
-    "available_units",
-    "inbound_units",
-    "location_id",
-    "location_name",
-    "location_type",
-    "over_reserved_sku_count",
-    "physical_units",
-    "reserved_units",
-  ];
-  const totalKeys = [
-    "active_catalog_sku_count",
-    "available_units",
-    "inbound_units",
-    "location_count",
-    "over_reserved_sku_count",
-    "physical_units",
-    "reserved_units",
-  ];
-
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
-  if (!hasExactKeys(value, ["agent_contract", "generated_at", "locations", "source", "totals"])) return false;
-  if (
-    !value.agent_contract ||
-    !hasExactKeys(value.agent_contract, ["mode", "source", "version"]) ||
-    value.agent_contract.version !== 1 ||
-    value.agent_contract.mode !== "READ_ONLY_AGGREGATES" ||
-    value.agent_contract.source !== source ||
-    value.source !== source ||
-    typeof value.generated_at !== "string" ||
-    value.generated_at.length < 1 ||
-    value.generated_at.length > 48 ||
-    !Array.isArray(value.locations) ||
-    value.locations.length > 50 ||
-    !value.totals ||
-    !hasExactKeys(value.totals, totalKeys)
-  ) return false;
-
-  if (
-    !Number.isSafeInteger(value.totals.location_count) ||
-    value.totals.location_count !== value.locations.length ||
-    !Number.isSafeInteger(value.totals.active_catalog_sku_count) ||
-    value.totals.active_catalog_sku_count < 0 ||
-    !Number.isSafeInteger(value.totals.over_reserved_sku_count) ||
-    value.totals.over_reserved_sku_count < 0 ||
-    !isFiniteNumber(value.totals.physical_units) ||
-    !isFiniteNonNegative(value.totals.reserved_units) ||
-    !isFiniteNonNegative(value.totals.available_units) ||
-    !isFiniteNonNegative(value.totals.inbound_units)
-  ) return false;
-
-  const seenLocations = new Set();
-  const sums = {
-    physical_units: 0,
-    reserved_units: 0,
-    available_units: 0,
-    inbound_units: 0,
-    over_reserved_sku_count: 0,
-  };
-  let globalCatalogCount = null;
-  for (const row of value.locations) {
-    if (!row || !hasExactKeys(row, locationKeys)) return false;
-    if (
-      !Number.isSafeInteger(row.location_id) ||
-      row.location_id < 1 ||
-      seenLocations.has(row.location_id) ||
-      typeof row.location_name !== "string" ||
-      row.location_name.length < 1 ||
-      row.location_name.length > 120 ||
-      !["Branch", "Warehouse"].includes(row.location_type) ||
-      !Number.isSafeInteger(row.active_catalog_sku_count) ||
-      row.active_catalog_sku_count < 0 ||
-      !Number.isSafeInteger(row.over_reserved_sku_count) ||
-      row.over_reserved_sku_count < 0 ||
-      !isFiniteNumber(row.physical_units) ||
-      !isFiniteNonNegative(row.reserved_units) ||
-      !isFiniteNonNegative(row.available_units) ||
-      !isFiniteNonNegative(row.inbound_units)
-    ) return false;
-    if (globalCatalogCount === null) {
-      globalCatalogCount = row.active_catalog_sku_count;
-    } else if (row.active_catalog_sku_count !== globalCatalogCount) {
-      return false;
-    }
-    seenLocations.add(row.location_id);
-    for (const key of Object.keys(sums)) sums[key] += row[key];
-  }
-
-  if (value.totals.active_catalog_sku_count !== (globalCatalogCount ?? 0)) return false;
-  for (const key of Object.keys(sums)) {
-    if (Math.abs(sums[key] - value.totals[key]) > 0.0001) return false;
-  }
-  return true;
-}
-
-function isFiniteNonNegative(value) {
-  return isFiniteNumber(value) && value >= 0;
-}
 
 function hasExactKeys(value, expected) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
