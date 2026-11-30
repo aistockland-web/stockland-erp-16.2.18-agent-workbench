@@ -75,6 +75,7 @@ require('"ERP_REPORT_READ"' in allowed, "Worker allows the approved report-read 
 require('"ERP_INVENTORY_SUMMARY_READ"' not in allowed, "Worker rejects the unapproved inventory-summary operation")
 require('if (operation !== "ERP_REPORT_READ")' in worker_flow, "Workflow connects only ERP_REPORT_READ")
 require("isInventoryRead" not in worker_flow, "no inventory read branch is active in the bundled Workflow")
+require("buildInventoryInsightsUrl" not in worker_security and "isSafeInventoryPayload" not in worker_security, "unused inventory helpers are absent from bundled Worker security library")
 require("ERP_INVENTORY_SUMMARY_READ" not in (worker_root / "migrations/0001_agent_execution.sql").read_text(encoding="utf-8"), "D1 schema excludes unapproved inventory-summary operation")
 require("document-intake.v1.json" in (worker_root / "README.md").read_text(encoding="utf-8"), "document intake remains contract-only")
 require("inactive-cloudflare-worker-workflow-companion-source" in builder_text, "integrated installer manifests the bundled inactive Worker source")
@@ -82,6 +83,12 @@ require("shutil.copytree(runtime_source" in builder_text, "integrated installer 
 require('PLUGIN_FOLDER = "stockland-erp-app"' in builder_text, "output preserves the original WordPress plugin folder")
 require('return PLUGIN_FOLDER + "/" + relative' in builder_text, "archive entries remain under the original plugin path")
 require("unexpected_root_files" in builder_text, "archive rejects files outside the original plugin folder")
+require("build_sbom(ROOT, runtime_source)" in builder_text, "package includes lockfile-derived SBOM")
+require("AGENT_TECHNOLOGY_SBOM.json" in builder_text, "package contains SBOM artifact")
+require("AGENT_TECHNOLOGY_OWNER_CONFIGURATION.md" in builder_text, "package contains exact Owner prerequisites")
+require("AGENT_TECHNOLOGY_ROLLBACK.md" in builder_text, "package contains rollback procedure")
+require('ignore=shutil.ignore_patterns("node_modules"' in builder_text, "package excludes local dependency directories and secret files")
+require('plugin_source.name != PLUGIN_FOLDER' in builder_text, "builder rejects source plugin slug mismatch")
 
 
 require(re.findall(r'"([A-Z_]+)"', allowed) == ["ERP_REPORT_READ"], "Worker ingress allowlist contains only ERP_REPORT_READ")
