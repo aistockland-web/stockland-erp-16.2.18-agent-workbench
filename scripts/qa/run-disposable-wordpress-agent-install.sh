@@ -45,6 +45,10 @@ wp core install \
 
 wp plugin install "$INTEGRATED_UPGRADE_ZIP" --path="$WP_PATH" --activate
 
+# Complete the exact 16.2.18 application schema only in this disposable database.
+wp eval-file "$GITHUB_WORKSPACE/scripts/qa/complete-baseline-disposable.php" --path="$WP_PATH"
+wp eval-file "$GITHUB_WORKSPACE/scripts/qa/verify-baseline-disposable.php" --path="$WP_PATH"
+
 cat > "$WP_PATH/router.php" <<'PHP'
 <?php
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
