@@ -111,5 +111,35 @@
     "production_deployment": "not_performed",
     "integrated_installer_build": "blocked_owner_artifact_read_secret_missing; no_output_artifact",
     "persistent_shared_memory": "not_implemented"
+  },
+  "erp_builder_lineage": {
+    "product_version": "16.2.18",
+    "upstream_operational_base": {
+      "version": "16.2.13",
+      "archive": "STOCKLAND_ERP_16.2.13_WORDPRESS_INSTALLER (1).zip",
+      "sha256": "74e3205d0b42151997dc356c29b09204688accee817c17a013a70cf90be04c13"
+    },
+    "protected_rollback_reference": {
+      "version": "16.1.95",
+      "sha256": "494e777247508d009dfdb216c9607bb1bc96717197e94a0e8ad3459b7cc81625"
+    },
+    "cumulative_intermediate_line": [
+      "16.2.9",
+      "16.2.10",
+      "16.2.11",
+      "16.2.12",
+      "16.2.13"
+    ],
+    "canonical_erp_builder": "aistockland-web/Erp-version-16.1.89:scripts/release/build_master_installer.py",
+    "source_materializer": "aistockland-web/Erp-version-16.1.89:scripts/codespaces/bootstrap_project_source.py",
+    "workbench_second_stage_builder": "scripts/build/build-integrated-agent-upgrade.py",
+    "workbench_second_stage_input": {
+      "required_version": "16.2.18",
+      "artifact_id": "14764621822",
+      "workflow_run_id": 45048006970,
+      "inner_sha256": "54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601",
+      "outer_sha256": "051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879",
+      "direct_16_2_13_input": false
+    }
   }
 }

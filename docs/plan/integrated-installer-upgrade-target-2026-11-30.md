@@ -26,7 +26,18 @@ The immutable source ZIP is read-only input. The integrated output receives a ne
 
 ## Source and provenance finding
 
-The workbench currently has distinct ZIPs and sidecars with digests `7164ff1d…` and `de7b0879…`. Neither is the Owner reference `54d510b2…`. They are not overwritten or relabelled. The workbench's existing `config/source-package.json` points to the de7b package, so it cannot serve as proof that the requested integrated upgrade is based on the Owner reference. This target will make the source package an explicit, hash-verified build input and fail closed on mismatch. The exact Owner reference artifact has been downloaded and both outer and inner SHA-256 values independently verified.
+The canonical ERP builder lineage has two distinct stages before this workbench overlay:
+
+1. **Operational source lineage:** 16.1.95 is the protected rollback/reference package (SHA-256 `494e777247508d009dfdb216c9607bb1bc96717197e94a0e8ad3459b7cc81625`). The 16.2.9 builder line pins that .95 package; the subsequent .10, .11, .12 and .13 packages are cumulative changes. The recovered 16.2.13 operational archive is SHA-256 `74e3205d0b42151997dc356c29b09204688accee817c17a013a70cf90be04c13`. It is the source lineage for the 16.2.18 master installer, not the direct source ZIP for this workbench's agent overlay.
+2. **Canonical 16.2.18 master build:** `scripts/codespaces/bootstrap_project_source.py` validates the exact .13 archive and materializes the editable `src/stockland-erp-app/` tree. Approved cumulative 16.2.18 source changes are then built by `scripts/release/build_master_installer.py`. The embedded `RELEASE_MANIFEST.json` records .13 as `working_base_archive`, .95 as the protected rollback reference, and .9 as a selective comparison source (not a whole-package overlay).
+3. **This workbench's agent/technology overlay:** `scripts/build/build-integrated-agent-upgrade.py` takes an already-built, exact-version **16.2.18 master installer ZIP** as immutable input. It validates the .18 plugin header, REST namespace and embedded manifest, copies the ERP plugin tree, and adds the operational-agent and Admin Developer Agent components, device assets, server automation/event hooks and upgrade manifests. It emits a distinct additive 16.2.18 integrated upgrade ZIP. It is not the original ERP master-installer builder and must not use .95 or the .13 archive directly.
+
+The Owner-pinned input for this workbench branch remains the separate 16.2.18 reference artifact recorded in `config/source-package.json`:
+- Source artifact: `14764621822` from run `45048006970`.
+- Inner installer SHA-256: `54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601`.
+- Outer Actions artifact SHA-256: `051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879`.
+
+Do not relabel the .13 archive as a 16.2.18 installer, and do not relabel any later .18 build as byte-identical to artifact `14764621822`. Later .18 master builds (including the 30 November canonical build) have their own source commit, installer checksum and artifact identity. Changing this workbench's pinned 16.2.18 source artifact is a separate, explicit source-selection change; the builder must always verify whichever exact .18 artifact is pinned.
 
 ## Target implementation
 
@@ -73,7 +84,7 @@ Developer Agent branch/source correction:
 - The integrated CI is configured to run for PRs targeting either the parent implementation branch or this integrated upgrade branch.
 
 Rejected as canonical inputs:
-- The legacy de7b and 7164 installer copies, and any older 16.2.13 intake/QC receipt.
+- The legacy de7b and 7164 installer copies as substitutes for the pinned 16.2.18 input. The original 16.2.13 archive remains a required upstream lineage reference for the canonical .18 master build, but is not a direct input to this workbench's second-stage agent overlay.
 - Oracle/n8n examples as required hosting architecture; they remain historical/provider-specific examples only.
 - The source technology branch's external Worker/Workflow/D1 architecture as a current hosting dependency; it is retained only as reference intake.
 - Any claim that the request-driven PHP scheduler is an autonomous clock-time daemon, that unattended backups/Gmail polling exist on InfinityFree free hosting, or that persistent agent memory/document intake is active.
