@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Contract tests for the Owner-source, in-product agent upgrade package."""
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import json
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+EXPECTED_SOURCE_SHA = "54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601"
+EXPECTED_OUTER_SHA = "051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879"
+EXPECTED_ARTIFACT_ID = "14764621822"
+errors: list[str] = []
+
+
+def require(condition: bool, message: str) -> None:
+    if not condition:
+        errors.append(message)
+
+
+config = json.loads((ROOT / "config/source-package.json").read_text(encoding="utf-8"))
+builder_text = (ROOT / "scripts/build/build-integrated-agent-upgrade.py").read_text(encoding="utf-8")
+php_builder = (ROOT / "scripts/build/apply-agent-bridge.php").read_text(encoding="utf-8")
+workflow = (ROOT / ".github/workflows/agent-workbench.yml").read_text(encoding="utf-8")
+
+require(config.get("expected_sha256") == EXPECTED_SOURCE_SHA, "source config pins the Owner-verified inner installer SHA-256")
+require(config.get("outer_artifact_sha256") == EXPECTED_OUTER_SHA, "source config pins the Owner artifact ZIP SHA-256")
+require(str(config.get("source_artifact_id")) == EXPECTED_ARTIFACT_ID, "source config pins exact Owner Actions artifact ID")
+require(config.get("immutable_source") is True, "source installer is marked immutable")
+require(config.get("target_plugin_version") == "16.2.18", "upgrade keeps product identity 16.2.18")
+require("STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip" not in config.get("repository_path", ""), "non-authoritative de7 package is not selected")
+require("7164ff1d" not in config.get("expected_sha256", ""), "non-authoritative 7164 package is not selected")
+
+for token, message in [
+    ("validate_archive", "builder validates ZIP paths, symlinks and CRC"),
+    ("hmac.compare_digest", "builder uses constant-time SHA-256 comparisons"),
+    ("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip", "builder emits a distinct upgrade artifact"),
+    ("AGENT_TECHNOLOGY_UPGRADE_MANIFEST.json", "installer contains an embedded component/provenance manifest"),
+    ("class-stockland-agent-gateway.php", "operational gateway is included in the plugin"),
+    ("class-stockland-developer-agent-admin.php", "Admin Developer Agent is included in the plugin"),
+    ("operational-agent-defaults.json", "operational specialist definitions are included"),
+    ("stockland-device-kit.min.js", "camera/barcode/QR device bundle is included"),
+    ("stockland_erp_frontend_footer", "Admin workbench is mounted in the ERP's existing frontend"),
+    ("stockland/v16", "builder verifies the existing Stockland REST namespace"),
+    ("source_hash_after", "builder verifies protected source bytes remain unchanged"),
+]:
+    require(token in builder_text, message)
+
+require('"provider_enabled_by_default": False' in builder_text, "provider stays disabled until Owner configures it")
+require('"secrets_included": False' in builder_text, "no secrets are bundled")
+require('"business_posting_by_agent": False' in builder_text, "operational agents cannot post business transactions")
+require('"generic_sql_or_crud": False' in builder_text, "no generic SQL/CRUD capability is bundled")
+require('"stockland-erp-app"' not in builder_text, "output remains the existing installable plugin, not a second ERP folder")
+
+# Exercise the ZIP path guard directly without needing an installed WordPress site.
+spec = importlib.util.spec_from_file_location("integrated_builder", ROOT / "scripts/build/build-integrated-agent-upgrade.py")
+module = importlib.util.module_from_spec(spec)
+assert spec and spec.loader
+spec.loader.exec_module(module)
+for allowed in ["stockland-erp-app/stockland-inventory.php", "includes/rest/class-rest-app.php", "assets/app.js"]:
+    require(module.safe_archive_name(allowed), f"safe archive path accepted: {allowed}")
+for rejected in ["../stockland-inventory.php", "/etc/passwd", "C:/Windows/file", "stockland\\..\\escape.php", ""]:
+    require(not module.safe_archive_name(rejected), f"unsafe archive path rejected: {rejected!r}")
+
+if errors:
+    print(f"INTEGRATED AGENT UPGRADE CONTRACT FAILED: {len(errors)}")
+    for error in errors:
+        print(f"- {error}")
+    raise SystemExit(1)
+print("INTEGRATED AGENT UPGRADE CONTRACT PASS")
