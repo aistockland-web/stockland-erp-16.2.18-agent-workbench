@@ -5,7 +5,7 @@ CREATE TABLE IF NOT EXISTS workflow_requests (
   idempotency_key TEXT PRIMARY KEY,
   erp_job_id TEXT NOT NULL UNIQUE,
   operation TEXT NOT NULL CHECK (
-    operation IN ('INTAKE_VALIDATE', 'ERP_REPORT_READ', 'RECONCILIATION_SCAN')
+    operation IN ('ERP_REPORT_READ')
   ),
   request_hash TEXT NOT NULL,
   workflow_instance_id TEXT NOT NULL UNIQUE,
