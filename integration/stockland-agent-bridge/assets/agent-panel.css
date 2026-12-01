@@ -105,3 +105,24 @@
 .sl-agent-pos-upload form{display:grid;grid-template-columns:1fr;gap:6px}
 .sl-agent-pos-upload select,.sl-agent-pos-upload input{width:100%;min-width:0}
 .sl-agent-pos-upload button{justify-self:start}
+
+
+/* Persistent conversation history and multimodal capture controls. */
+.sl-agent-history-card{display:grid;grid-template-columns:1fr auto auto;align-items:center;gap:7px}
+.sl-agent-history-card>strong{min-width:0;overflow-wrap:anywhere}
+.sl-agent-history-card>small{grid-column:1/-1;color:#66758a;font-size:10px}
+.sl-agent-history-card button{border:1px solid #cbd5e1;border-radius:7px;padding:5px 8px;background:#fff;color:#294765;font-size:11px;cursor:pointer}
+.sl-agent-media-capture{padding:9px 12px;background:#f5f8fc;border-top:1px solid #e0e8f0;display:grid;gap:7px}
+.sl-agent-media-capture[hidden]{display:none}
+.sl-agent-media-capture video{display:block;width:100%;max-height:230px;object-fit:contain;border-radius:9px;background:#101820}
+.sl-agent-media-capture video[hidden]{display:none}
+.sl-agent-media-capture canvas{display:none}
+#slAgentMediaStatus{font-size:11px;color:#53677f;line-height:1.4}
+.sl-agent-media-actions{display:flex;flex-wrap:wrap;gap:6px}
+.sl-agent-media-actions button{border:1px solid #cbd5e1;background:#fff;color:#294765;border-radius:8px;padding:7px 9px;font-size:11px;font-weight:650;cursor:pointer}
+.sl-agent-media-actions button[hidden]{display:none}
+.sl-agent-media-actions button:focus-visible,.sl-agent-history-card button:focus-visible{outline:3px solid rgba(38,105,171,.28);outline-offset:2px}
+@media(max-width:560px){
+ .sl-agent-media-capture video{max-height:190px}
+ .sl-agent-history-card{grid-template-columns:1fr auto}
+}
