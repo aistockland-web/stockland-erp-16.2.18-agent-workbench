@@ -55,7 +55,7 @@ for token, message in [
     ("class-stockland-agent-provider-interface.php", "replaceable provider interface is included in the plugin"),
     ("class-stockland-agent-provider-config.php", "provider selection and endpoint policy are included in the plugin"),
     ("class-stockland-agent-attachment-intake.php", "bounded private multimodal attachment intake is included in the plugin"),
-    ("class-stockland-agent-developer-agent-admin.php", "Admin Developer Agent is included in the plugin"),
+    ("class-stockland-developer-agent-admin.php", "Admin Developer Agent is included in the plugin"),
     ("operational-agent-defaults.json", "operational specialist definitions are included"),
     ("stockland-device-kit.min.js", "camera/barcode/QR device bundle is included"),
     ("stockland_erp_frontend_footer", "Admin workbench is mounted in the ERP's existing frontend"),
