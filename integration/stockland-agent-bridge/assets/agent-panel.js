@@ -23,7 +23,8 @@
     '<div class="sl-agent-item-actions"><button id="slAgentAskItem" type="button">Ask Agent about item</button><button id="slAgentPrintLabel" type="button">Print label</button></div>',
     '<div id="slAgentLabelPrintArea" class="sl-agent-label-print-area"><div class="sl-agent-label-copy"><strong id="slAgentLabelName"></strong><small id="slAgentLabelMeta"></small><svg id="slAgentBarcode" role="img" aria-label="Code 128 Stockland SKU barcode"></svg><div id="slAgentQr" class="sl-agent-qr" aria-label="Stockland SKU QR code"></div><small id="slAgentLabelSku"></small></div></div>',
     '</div></div></details>',
-    '<div id="slAgentPosUpload" class="sl-agent-pos-upload" hidden><strong>Daily POS preview</strong><p>Upload a branch POS CSV/XLSX (maximum 8 MB). This creates a preview only; Branch Manager release remains in the ERP.</p><form id="slAgentPosForm"><label for="slAgentBusinessDate">Business date</label><input id="slAgentBusinessDate" name="business_date" type="date" required><label for="slAgentPosFile">Daily POS file</label><input id="slAgentPosFile" name="file" type="file" accept=".csv,.xlsx" required><button id="slAgentPosSubmit" type="submit">Upload and preview</button></form></div>',
+    '<div id="slAgentProductImport" class="sl-agent-pos-upload" hidden><strong>Product Master catalogue preview</strong><p>Use the native XLSX Product Master parser. This prepares a row-level preview only; it does not create or update products.</p><form id="slAgentProductForm"><label for="slAgentProductFile">Product Master workbook (.xlsx)</label><input id="slAgentProductFile" name="file" type="file" accept=".xlsx" required><button id="slAgentProductSubmit" type="submit">Validate Product Master workbook</button></form></div>',
+    '<div id="slAgentPosUpload" class="sl-agent-pos-upload" hidden><strong>Daily third-party POS sales preview</strong><p>Uses the native Daily POS CSV/XLSX staging and reconciliation parser. It does not release or post sales; the assigned Branch Manager remains the final and sole release approver.</p><form id="slAgentPosForm"><label for="slAgentBusinessDate">Business date</label><input id="slAgentBusinessDate" name="business_date" type="date" required><label for="slAgentPOSBranch">Branch location</label><select id="slAgentPOSBranch" name="branch_location_id" required><option value="">Choose authorized branch…</option></select><label for="slAgentPosFile">Daily POS file (.csv / .xlsx)</label><input id="slAgentPosFile" name="file" type="file" accept=".csv,.xlsx" required><button id="slAgentPosSubmit" type="submit">Upload and create preview</button></form></div>',
     '<div id="slAgentDraftList" class="sl-agent-drafts" hidden></div>',
     '<div id="slAgentMessages" class="sl-agent-messages" aria-live="polite"></div>',
     '<div id="slAgentAttachmentTray" class="sl-agent-attachment-tray" aria-live="polite"></div>',
@@ -49,6 +50,10 @@
   const posPanel = root.querySelector('#slAgentPosUpload');
   const posForm = root.querySelector('#slAgentPosForm');
   const posSend = root.querySelector('#slAgentPosSubmit');
+  const posBranchSelect = root.querySelector('#slAgentPOSBranch');
+  const productPanel = root.querySelector('#slAgentProductImport');
+  const productForm = root.querySelector('#slAgentProductForm');
+  const productSend = root.querySelector('#slAgentProductSubmit');
   const draftsPanel = root.querySelector('#slAgentDraftList');
   const camera = root.querySelector('#slAgentCamera');
   const scanStatus = root.querySelector('#slAgentScanStatus');
@@ -876,7 +881,7 @@
     status.textContent = 'Uploading and validating the Daily POS preview…';
     try {
       const data = new FormData(posForm);
-      const response = await fetch(config.pos_preview, {
+      const response = await fetch(config.daily_sales_preview || config.pos_preview, {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'X-WP-Nonce': config.nonce },
@@ -886,7 +891,7 @@
       if (!response.ok) throw new Error(payload.message || 'Daily POS preview was not created');
       const jobId = payload.job_id || (payload.job && payload.job.id) || null;
       const resultStatus = payload.status || (payload.job && payload.job.status) || 'PREVIEW_CREATED';
-      addMessage('assistant', 'Daily POS preview created. Job #' + String(jobId || 'unknown') + ' · status ' + String(resultStatus) + '. No sales have been released or posted.');
+      addMessage('assistant', 'Daily POS preview created for the selected branch and business date. Job #' + String(jobId || 'unknown') + ' · status ' + String(resultStatus) + '. The native parser staged/reconciled the uploaded rows. No sales have been released or posted; the assigned Branch Manager must perform the sole final release in the Daily POS screen.');
       fileInput.value = '';
       if (jobId) {
         await sendChat('Review Daily POS preview job #' + String(jobId) + '. Explain its current status, row exceptions and reconciliation evidence. Keep this as preview only; do not release or commit.', true);
@@ -901,6 +906,44 @@
     }
   });
 
+  productForm.addEventListener('submit', async function (event) {
+    event.preventDefault();
+    if (busy || !config.product_preview) return;
+    const fileInput = root.querySelector('#slAgentProductFile');
+    if (!fileInput.files || !fileInput.files[0]) return;
+    const file = fileInput.files[0];
+    if (file.size > 8 * 1024 * 1024) {
+      addMessage('assistant', 'The Product Master workbook exceeds the native Stockland 8 MB import limit.');
+      return;
+    }
+    productSend.disabled = true;
+    status.textContent = 'Running the native Product Master workbook parser…';
+    try {
+      const data = new FormData(productForm);
+      const response = await fetch(config.product_preview, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'X-WP-Nonce': config.nonce },
+        body: data
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message || 'Product Master preview failed');
+      fileInput.value = '';
+      const result = payload.data || payload;
+      const summary = result.summary || result.preview || result;
+      const count = Number(summary.row_count || summary.total_rows || summary.rows_seen || 0);
+      const valid = Number(summary.valid_rows || summary.valid_count || 0);
+      const invalid = Number(summary.invalid_rows || summary.error_count || 0);
+      addMessage('assistant', 'Product Master preview validated by the native Stockland parser. Rows inspected: ' + count + (valid ? ' · valid: ' + valid : '') + (invalid ? ' · exceptions: ' + invalid : '') + '. No Product Master rows were committed. Review the complete preview in the Product Master import screen.');
+      status.textContent = 'Product Master preview completed · no commit performed';
+    } catch (error) {
+      addMessage('assistant', error.message || 'Product Master workbook preview failed. No catalogue changes were made.');
+      status.textContent = 'Product Master preview failed';
+    } finally {
+      productSend.disabled = false;
+    }
+  });
+
   const now = new Date();
   const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   root.querySelector('#slAgentBusinessDate').value = localDate;
@@ -908,12 +951,14 @@
   Promise.all([
     fetch(config.status, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } }),
     fetch(config.capabilities, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } }),
-    fetch(config.agents, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } })
+    fetch(config.agents, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } }),
+    fetch(config.import_context, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } })
   ]).then(async function (responses) {
-    if (!responses[0].ok || !responses[1].ok || !responses[2].ok) throw new Error('Agent status or specialist list unavailable');
+    if (!responses[0].ok || !responses[1].ok || !responses[2].ok || !responses[3].ok) throw new Error('Agent status, specialist or import context unavailable');
     const state = await responses[0].json();
     const capabilities = await responses[1].json();
     const registry = await responses[2].json();
+    const importContext = await responses[3].json();
     agentSelect.replaceChildren();
     (Array.isArray(registry.agents) ? registry.agents : []).forEach(function (agent) {
       const option = document.createElement('option');
@@ -929,13 +974,28 @@
     } else {
       status.textContent = state.available ? 'Ready' : 'AI provider not configured';
     }
-    posPanel.hidden = !Array.isArray(capabilities) || !capabilities.some(function (item) {
-      return item.name === 'stockland_pos_preview_daily_sales';
+    productPanel.hidden = !config.product_preview || !importContext.can_product_master_preview;
+    posPanel.hidden = !config.daily_sales_preview && !config.pos_preview || !importContext.can_daily_pos_preview;
+    posBranchSelect.replaceChildren();
+    const branchPlaceholder = document.createElement('option');
+    branchPlaceholder.value = '';
+    branchPlaceholder.textContent = 'Choose authorized branch…';
+    posBranchSelect.appendChild(branchPlaceholder);
+    (Array.isArray(importContext.locations) ? importContext.locations : []).forEach(function (location) {
+      const option = document.createElement('option');
+      option.value = String(location.id);
+      option.textContent = String(location.name) + (location.code ? ' · ' + String(location.code) : '');
+      posBranchSelect.appendChild(option);
     });
+    if (importContext.default_location_id) posBranchSelect.value = String(importContext.default_location_id);
+    if (!posBranchSelect.options.length || posBranchSelect.options.length === 1) {
+      posPanel.hidden = true;
+    }
   }).catch(function () {
     status.textContent = 'Agent status unavailable. The regular ERP is unaffected.';
     agentSelect.replaceChildren();
     posPanel.hidden = true;
+    productPanel.hidden = true;
   });
 
   const canvas = document.createElement('canvas');
