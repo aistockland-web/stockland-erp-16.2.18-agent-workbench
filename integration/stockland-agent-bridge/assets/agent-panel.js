@@ -9,7 +9,7 @@
   root.innerHTML = [
     '<button id="slAgentLauncher" class="sl-agent-launcher" type="button" aria-expanded="false" aria-controls="slAgentPanel">Stockland Agent</button>',
     '<section id="slAgentPanel" class="sl-agent-panel" hidden aria-label="Stockland Agent assistant">',
-    '<header class="sl-agent-header"><div><strong>Stockland Agent</strong><small>ERP workflow assistant</small></div><div class="sl-agent-actions"><label for="slAgentSelect">Specialist <select id="slAgentSelect" aria-label="Choose Stockland specialist"></select></label><button id="slAgentHistory" type="button">History</button><button id="slAgentDrafts" type="button">My drafts</button><button id="slAgentNew" type="button">New chat</button><button id="slAgentClose" type="button" aria-label="Close agent">×</button></div></header>',
+    '<header class="sl-agent-header"><div><strong>Stockland Agent</strong><small>ERP workflow assistant</small></div><div class="sl-agent-actions"><label for="slAgentSelect">Specialist <select id="slAgentSelect" aria-label="Choose Stockland specialist"></select></label><button id="slAgentHistory" type="button">History</button><button id="slAgentHistoryOlder" type="button" hidden>Load older messages</button><button id="slAgentDrafts" type="button">My drafts</button><button id="slAgentNew" type="button">New chat</button><button id="slAgentClose" type="button" aria-label="Close agent">×</button></div></header>',
     '<div id="slAgentStatus" class="sl-agent-status" role="status">Checking availability…</div>',
     '<details class="sl-agent-device-tools" open>',
     '<summary>Scan item · Create labels</summary>',
@@ -57,6 +57,8 @@
   const productSend = root.querySelector('#slAgentProductSubmit');
   const draftsPanel = root.querySelector('#slAgentDraftList');
   const historyButton = root.querySelector('#slAgentHistory');
+  const historyOlderButton = root.querySelector('#slAgentHistoryOlder');
+  let historyCursor = 0;
   const mediaPanel = root.querySelector('#slAgentMediaCapture');
   const mediaVideo = root.querySelector('#slAgentMediaPreview');
   const mediaCanvas = root.querySelector('#slAgentMediaCanvas');
@@ -993,6 +995,38 @@
     input.focus();
   });
 
+  historyOlderButton.addEventListener('click', async function () {
+    if (!conversationId || !historyCursor || historyOlderButton.disabled) return;
+    historyOlderButton.disabled = true;
+    const oldHeight = messages.scrollHeight;
+    const oldTop = messages.scrollTop;
+    try {
+      const url = config.conversation_messages + encodeURIComponent(conversationId) + '/messages?before_id=' + encodeURIComponent(historyCursor) + '&per_page=100';
+      const response = await fetch(url, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message || 'Older conversation messages could not be loaded.');
+      const rows = Array.isArray(payload.messages) ? payload.messages : [];
+      rows.slice().reverse().forEach(function (message) {
+        const item = document.createElement('div');
+        item.className = 'sl-agent-message sl-agent-' + (message.role === 'user' ? 'user' : 'assistant');
+        const label = document.createElement('strong');
+        label.textContent = message.role === 'user' ? 'You' : 'Agent';
+        const body = document.createElement('p');
+        body.textContent = String(message.content || '');
+        item.append(label, body);
+        messages.insertBefore(item, messages.firstChild);
+      });
+      historyCursor = Number(payload.next_before_id || 0);
+      historyOlderButton.hidden = !historyCursor || !rows.length;
+      messages.scrollTop = oldTop + (messages.scrollHeight - oldHeight);
+      status.textContent = 'Loaded ' + rows.length + ' older messages · conversation archive retained';
+    } catch (error) {
+      addMessage('assistant', error.message || 'Older messages could not be loaded.');
+    } finally {
+      historyOlderButton.disabled = false;
+    }
+  });
+
   historyButton.addEventListener('click', async function () {
     draftsPanel.hidden = false;
     draftsPanel.textContent = 'Loading saved conversations…';
@@ -1031,6 +1065,8 @@
             (Array.isArray(payload.messages) ? payload.messages : []).forEach(function (message) {
               addMessage(message.role === 'user' ? 'user' : 'assistant', message.content);
             });
+            historyCursor = Number(payload.next_before_id || 0);
+            historyOlderButton.hidden = !historyCursor;
             status.textContent = 'Opened saved conversation · ' + String(item.message_count || 0) + ' archived messages';
             draftsPanel.hidden = true;
           } catch (error) {
