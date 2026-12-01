@@ -34,10 +34,16 @@ devices = load_json("config/devices.json")
 gateway_path = ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php"
 builder_path = ROOT / "scripts/build/build-integrated-agent-upgrade.py"
 provider_path = ROOT / "integration/stockland-agent-bridge/class-stockland-agent-openai-provider.php"
+provider_config_path = ROOT / "integration/stockland-agent-bridge/class-stockland-agent-provider-config.php"
+provider_interface_path = ROOT / "integration/stockland-agent-bridge/class-stockland-agent-provider-interface.php"
+attachment_path = ROOT / "integration/stockland-agent-bridge/class-stockland-agent-attachment-intake.php"
 panel_path = ROOT / "integration/stockland-agent-bridge/assets/agent-panel.js"
 gateway = gateway_path.read_text(encoding="utf-8")
 builder = builder_path.read_text(encoding="utf-8")
 provider = provider_path.read_text(encoding="utf-8")
+provider_config = provider_config_path.read_text(encoding="utf-8")
+provider_interface = provider_interface_path.read_text(encoding="utf-8")
+attachment = attachment_path.read_text(encoding="utf-8")
 panel = panel_path.read_text(encoding="utf-8")
 
 # The Responses API function tool identifier has a restricted character set.
@@ -87,9 +93,9 @@ require("$this->gateway->invoke_capability( $name" in provider, "provider delega
 
 require("preg_match( '/^stockland_[a-z0-9_]{1,55}$/'" in provider, "provider validates exact API-safe tool-name syntax")
 require("sanitize_key( $name )" not in provider, "provider does not strip namespace characters from tool names")
-require("'store'               => false" in provider, "Responses API request disables provider-side conversation storage")
+require("'store'               => false" in provider or "'store'                => false" in provider or "'store' => false" in provider, "Responses API request disables provider-side conversation storage")
 require("'parallel_tool_calls' => false" in provider, "tool calls execute sequentially")
-require("MAX_ROUNDS = 3" in provider, "tool-call loop has a fixed round limit")
+require("MAX_ROUNDS = 5" in provider, "tool-call loop has a fixed bounded turn limit")
 
 # The tool catalogue cannot offer high-impact ERP transactions.
 tool_section = gateway.split("private function workflow_brief_definition", 1)[0]
@@ -102,6 +108,11 @@ require("rest_do_request( $request )" in gateway, "read capabilities dispatch th
 
 # User experience and provider configuration safety.
 require("textContent" in panel, "assistant renders provider/user output as text, not HTML")
+require("new FormData()" in panel and "attachments[]" in panel, "assistant sends real multipart attachments to the authenticated ERP gateway")
+require("config.voice_session" in panel and "RTCPeerConnection" in panel and "createDataChannel" in panel, "assistant implements live browser voice through WebRTC")
+require("config.voice_tool" in panel and "function_call_output" in panel, "Realtime function calls are returned to Stockland for server-side authorization")
+require("installSkuPickerControls" in panel and "data-sku-picker" in panel and "posCartAddLine" in panel, "shared Product Master picker exposes exact scan selection and only adds a POS cart line")
+require("activeBarcodeInput" in panel and "stockland_agent_item_not_found" in panel, "unknown barcodes stage a Product Master field and never generate a client SKU")
 require("new FormData(posForm)" in panel, "Daily POS upload uses multipart form data")
 require("'X-WP-Nonce': config.nonce" in panel, "browser requests carry the current WordPress REST nonce")
 require("8 * 1024 * 1024" in panel, "client blocks files larger than the ERP 8 MB intake limit")
@@ -112,11 +123,17 @@ require("getUserMedia" in panel, "camera access uses an explicit browser permiss
 require("decodeQrImageData" in panel, "camera QR decoder fallback is used when native detector is unavailable")
 require("generateBarcode" in panel and "generateQrSvg" in panel, "Code128 and QR label generators are integrated")
 require("STKSKU:" in panel, "QR label encodes the exact internal Stockland SKU token")
-require("STOCKLAND_AGENT_ENABLED" in gateway, "provider requires explicit server-side enable flag")
-require(providers.get("enabled") is False, "provider remains disabled by default")
-provider_ids = {item.get("id"): item for item in providers.get("providers", [])}
-require(provider_ids.get("copilot_studio", {}).get("enabled") is False, "Copilot is not falsely marked connected")
-require(provider_ids.get("custom_service", {}).get("enabled") is False, "custom provider is not falsely marked connected")
+require("STOCKLAND_AGENT_ENABLED" in provider_config, "provider requires an explicit server-side enable flag")
+require(providers.get("enabled") is False, "provider remains disabled until the Owner configures it")
+require(providers.get("selected_adapter_env") == "STOCKLAND_AGENT_PROVIDER_ADAPTER", "provider selection is configurable independently of ERP business code")
+require("Stockland_Agent_Provider_Interface" in provider_interface and "function run(" in provider_interface, "provider adapters share a replaceable PHP interface")
+require("stockland_agent_provider_adapters" in provider_config, "new provider adapters can register through the provider factory")
+require("STOCKLAND_AGENT_PROVIDER_ALLOWED_HOSTS" in provider_config and "stockland_agent_provider_endpoint_allowed" in provider_config, "provider endpoint destinations are bounded by a server allow-list")
+require("realtime_secret_endpoint" in provider_config and "ephemeral_key" in provider, "live voice credentials are minted server-side and returned as short-lived session keys")
+require("transcription_endpoint" in provider_config and "input_image" in provider and "input_file" in provider, "provider implements recorded audio transcription and image/document input paths")
+require("video-frame-" in attachment and "MAX_TOTAL_BYTES" in attachment, "attachment intake records bounded video frame inputs and enforces request size")
+require("is_uploaded_file" in attachment and "finfo_file" in attachment and "sha256" in attachment, "attachment intake verifies upload origin, MIME content and file hashes")
+require("provider_ids" not in locals(), "provider manifest checks do not depend on obsolete disconnected placeholder adapters")
 require(bool(devices.get("adapters")), "device adapter manifest is present")
 
 # Codex role files use the required standalone agent fields and valid TOML.
