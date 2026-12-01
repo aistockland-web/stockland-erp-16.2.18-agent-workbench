@@ -305,24 +305,32 @@ class Stockland_Agent_Gateway {
 	/** Report only provider availability; never return a key or secret metadata. */
 	public function status() {
 		$ready = $this->provider_ready();
+		$adapter = Stockland_Agent_Provider_Config::make_adapter( $this );
+		$declared = is_wp_error( $adapter ) || ! method_exists( $adapter, 'capabilities' ) ? array() : (array) $adapter->capabilities();
+		$modalities = array(
+			'text' => ! empty( $declared['text_input'] ) && ! empty( $declared['text_output'] ),
+			'image' => ! empty( $declared['image_input'] ),
+			'document' => ! empty( $declared['document_input'] ),
+			'spreadsheet' => ! empty( $declared['spreadsheet_input'] ),
+			'recorded_audio' => ! empty( $declared['audio_file_transcription'] ),
+			'recorded_video_frames' => ! empty( $declared['video_file_pipeline'] ) && ! empty( $declared['image_input'] ),
+			'live_voice' => ! empty( $declared['realtime_audio_input'] ) && ! empty( $declared['speech_output'] ),
+			'native_video' => ! empty( $declared['native_video_input'] ),
+		);
+		if ( ! $ready ) {
+			$modalities = array_map( '__return_false', $modalities );
+		}
 		return rest_ensure_response(
 			array(
 				'available'         => $ready,
 				'provider'          => $ready ? Stockland_Agent_Provider_Config::provider_id() : 'not_configured',
 				'adapter'           => Stockland_Agent_Provider_Config::adapter_id(),
-				'modalities'        => array(
-					'text' => $ready,
-					'image' => $ready,
-					'document' => $ready,
-					'spreadsheet' => $ready,
-					'recorded_audio' => $ready,
-					'recorded_video_frames' => $ready,
-					'live_voice' => $ready && Stockland_Agent_Provider_Config::realtime_ready(),
-				),
+				'modalities'        => $modalities,
+				'provider_capabilities' => $declared,
 				'erp_version'       => defined( 'STOCKLAND_VERSION' ) ? STOCKLAND_VERSION : 'unknown',
-				'agent_version'     => '0.4.0',
+				'agent_version'     => '0.5.0',
 				'normal_erp_online' => true,
-				'message'           => $ready ? 'Provider adapter is configured.' : 'Configure the selected provider on the server to enable AI. The regular ERP remains available.',
+				'message'           => $ready ? 'The selected adapter is configured; only its declared modalities are enabled.' : 'Configure the selected provider securely on the server to enable model calls. The regular ERP remains available.',
 			)
 		);
 	}
