@@ -139,6 +139,24 @@ class Stockland_Agent_Gateway {
 		);
 		register_rest_route(
 			self::NS,
+			'/imports/products/preview',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'preview_product_master' ),
+				'permission_callback' => array( $this, 'permission_product_import' ),
+			)
+		);
+		register_rest_route(
+			self::NS,
+			'/imports/daily-sales/preview',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'preview_daily_pos' ),
+				'permission_callback' => array( $this, 'permission_daily_import' ),
+			)
+		);
+		register_rest_route(
+			self::NS,
 			'/pos-preview',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -187,6 +205,17 @@ class Stockland_Agent_Gateway {
 			return new WP_Error( 'stockland_agent_unavailable', 'Stockland authorization is unavailable.', array( 'status' => 503 ) );
 		}
 		return Stockland_Authority::assert_profile();
+	}
+
+	/** Product Master preview preserves the native Management/Owner capability. */
+	public function permission_product_import() {
+		$profile = $this->permission();
+		if ( is_wp_error( $profile ) ) {
+			return $profile;
+		}
+		return Stockland_Authority::can_product_import()
+			? true
+			: new WP_Error( 'stockland_agent_product_import_forbidden', 'Product Master preview is restricted to authorized Management and Owner users.', array( 'status' => 403 ) );
 	}
 
 	/** Daily POS upload uses the same Sales Employee / Branch Manager capability as the ERP intake route. */
@@ -751,6 +780,34 @@ class Stockland_Agent_Gateway {
 		}
 		delete_user_meta( get_current_user_id(), 'stockland_agent_history_' . $agent_id . '_' . $id );
 		return rest_ensure_response( array( 'deleted' => true ) );
+	}
+
+	/**
+	 * Send Product Master workbooks through the canonical native preview/parser.
+	 * This is not a commit route and never creates Product Master records.
+	 */
+	public function preview_product_master( WP_REST_Request $request ) {
+		if ( empty( $_FILES['file'] ) || ! is_array( $_FILES['file'] ) ) {
+			return new WP_Error( 'stockland_agent_product_file_required', 'Select an XLSX Product Master workbook.', array( 'status' => 400 ) );
+		}
+		$file = $_FILES['file'];
+		if ( UPLOAD_ERR_OK !== (int) ( $file['error'] ?? UPLOAD_ERR_NO_FILE ) || empty( $file['tmp_name'] ) || ! is_uploaded_file( $file['tmp_name'] ) ) {
+			return new WP_Error( 'stockland_agent_product_upload_invalid', 'The Product Master workbook did not arrive as a valid authenticated upload.', array( 'status' => 400 ) );
+		}
+		if ( empty( $file['size'] ) || (int) $file['size'] > 8 * 1024 * 1024 ) {
+			return new WP_Error( 'stockland_agent_product_upload_size', 'The Product Master workbook must be no larger than 8 MB.', array( 'status' => 413 ) );
+		}
+		$extension = strtolower( pathinfo( sanitize_file_name( (string) $file['name'] ), PATHINFO_EXTENSION ) );
+		if ( 'xlsx' !== $extension ) {
+			return new WP_Error( 'stockland_agent_product_upload_type', 'Product Master preview uses the canonical XLSX workbook format. CSV is reserved for supported POS imports.', array( 'status' => 415 ) );
+		}
+		$inner = new WP_REST_Request( 'POST', '/stockland/v16/import/products/preview' );
+		$response = rest_do_request( $inner );
+		if ( is_wp_error( $response ) ) {
+			return $response;
+		}
+		$status = (int) $response->get_status();
+		return new WP_REST_Response( $response->get_data(), $status );
 	}
 
 	/**
