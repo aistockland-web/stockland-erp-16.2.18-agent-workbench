@@ -196,8 +196,16 @@ foreach ( $fixtures as $role => $user_id ) {
 			$fail( 'Unauthorized PO capability ' . $capability . ' leaked to ' . $role );
 		}
 	}
-	if ( in_array( $role, array( 'branch_manager', 'sales_employee', 'warehouse_employee', 'warehouse_manager' ), true ) && empty( Stockland_Authority::can_access_location( $location_id, $user_id ) ) ) {
-		$fail( 'The active location assignment was not resolved for role: ' . $role );
+	if ( in_array( $role, array( 'branch_manager', 'sales_employee', 'warehouse_employee', 'warehouse_manager' ), true ) ) {
+		$assigned_location = 'warehouse_manager' === $role ? $central_location_id : $branch_location_id;
+		$other_location = 'warehouse_manager' === $role ? $branch_location_id : $central_location_id;
+		if ( empty( Stockland_Authority::can_access_location( $assigned_location, $user_id ) ) ) {
+			$fail( 'The active location assignment was not resolved for role: ' . $role );
+		}
+		if ( Stockland_Authority::can_access_location( $other_location, $user_id ) ) {
+			$fail( 'The assigned location scope leaked to a second Stockland location for role: ' . $role );
+		}
+		$pass( 'Location scope allows the assigned location and denies the other location for ' . $role );
 	}
 	$pass( 'Generic assistant capability filtering is correct for ' . $role );
 }
@@ -257,6 +265,96 @@ foreach ( $forbidden_confirmations as $role => $fixture ) {
 	delete_user_meta( $user_id, 'stockland_agent_pending_po_actions' );
 	$pass( 'Unauthorized confirmation is rejected without a PO transaction for ' . $role );
 }
+
+// A proposal ID stored under one user must not be visible to another authenticated Stockland user.
+$management_id = $fixtures['management'];
+$owner_id = $fixtures['owner'];
+$foreign_action_id = wp_generate_uuid4();
+update_user_meta(
+	$management_id,
+	'stockland_agent_pending_po_actions',
+	array(
+		$foreign_action_id => array(
+			'action_id' => $foreign_action_id,
+			'action_type' => 'APPROVE',
+			'created_by' => $management_id,
+			'role' => 'management',
+			'created_at' => time(),
+			'expires_at' => time() + 300,
+			'status' => 'PENDING_CONFIRMATION',
+			'payload' => array( 'purchase_order_id' => 1, 'note' => 'Foreign action' ),
+			'summary' => 'Foreign-user denial fixture.',
+		),
+	)
+);
+wp_set_current_user( $owner_id );
+$foreign_request = new WP_REST_Request( 'POST', '/stockland-agent/v1/actions/confirm' );
+$foreign_request->set_param( 'action_id', $foreign_action_id );
+$foreign_result = $gateway->confirm_action( $foreign_request );
+if ( ! is_wp_error( $foreign_result ) || 404 !== (int) $foreign_result->get_error_data()['status'] ) {
+	$fail( 'A different Stockland user was able to read or confirm another user’s action proposal.' );
+}
+$pass( 'A different user cannot access or confirm another user’s pending action' );
+
+// Expired actions cannot be confirmed.
+$expired_id = wp_generate_uuid4();
+update_user_meta(
+	$owner_id,
+	'stockland_agent_pending_po_actions',
+	array(
+		$expired_id => array(
+			'action_id' => $expired_id,
+			'action_type' => 'APPROVE',
+			'created_by' => $owner_id,
+			'role' => 'owner',
+			'created_at' => time() - 900,
+			'expires_at' => time() - 1,
+			'status' => 'PENDING_CONFIRMATION',
+			'payload' => array( 'purchase_order_id' => 1, 'note' => 'Expired action' ),
+			'summary' => 'Expired action denial fixture.',
+		),
+	)
+);
+$expired_request = new WP_REST_Request( 'POST', '/stockland-agent/v1/actions/confirm' );
+$expired_request->set_param( 'action_id', $expired_id );
+$expired_result = $gateway->confirm_action( $expired_request );
+if ( ! is_wp_error( $expired_result ) || 410 !== (int) $expired_result->get_error_data()['status'] ) {
+	$fail( 'An expired PO action was not rejected with HTTP 410.' );
+}
+$expired_stored = get_user_meta( $owner_id, 'stockland_agent_pending_po_actions', true );
+if ( 'EXPIRED' !== ( $expired_stored[ $expired_id ]['status'] ?? '' ) ) {
+	$fail( 'An expired proposal did not transition to EXPIRED status.' );
+}
+$pass( 'Expired proposal is rejected and marked EXPIRED' );
+
+// A completed action ID replays its stored result without calling a native PO route again.
+$completed_id = wp_generate_uuid4();
+update_user_meta(
+	$owner_id,
+	'stockland_agent_pending_po_actions',
+	array(
+		$completed_id => array(
+			'action_id' => $completed_id,
+			'action_type' => 'APPROVE',
+			'created_by' => $owner_id,
+			'role' => 'owner',
+			'created_at' => time() - 10,
+			'expires_at' => time() + 300,
+			'status' => 'COMPLETED',
+			'payload' => array( 'purchase_order_id' => 1, 'note' => 'Completed action' ),
+			'summary' => 'Previously completed confirmation.',
+			'result' => array( 'purchase_order_id' => 1, 'status' => 'OWNER_APPROVED' ),
+		),
+	)
+);
+$completed_request = new WP_REST_Request( 'POST', '/stockland-agent/v1/actions/confirm' );
+$completed_request->set_param( 'action_id', $completed_id );
+$completed_result = $gateway->confirm_action( $completed_request );
+$completed_data = $completed_result instanceof WP_REST_Response ? $completed_result->get_data() : array();
+if ( empty( $completed_data['ok'] ) || empty( $completed_data['replayed'] ) ) {
+	$fail( 'A previously completed action did not return the stored replay result.' );
+}
+$pass( 'Completed action replay returns stored result without a second transaction' );
 
 wp_set_current_user( 0 );
 echo "STOCKLAND LIVE ROLE MATRIX E2E PASS" . PHP_EOL;
