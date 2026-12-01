@@ -83,8 +83,31 @@ class Stockland_Developer_Agent_Admin {
 				</section>
 				<section class="sl-admin-agent-view" data-agent-view="configuration" hidden>
 					<h3>Configure operational specialists</h3>
-					<p class="description">Create and maintain business-agent definitions using validated JSON. Only capabilities implemented and registered in Stockland ERP can be assigned.</p>
-					<section class="sl-admin-agent-card"><h4>Agent definition</h4>
+					<p class="description">The generic Stockland assistant does not depend on named profiles. Import a complete v2 JSON registry to replace all optional specialists. Profiles may select implemented capabilities but cannot create permissions, routes, SQL or provider credentials.</p>
+					<section class="sl-admin-agent-card sl-agent-registry-card">
+						<h4>Complete replaceable agent registry · v2</h4>
+						<p class="description">Export the current configuration, let Codex prepare a replacement JSON, import it here, preview the exact changes, then replace the complete set or restore an earlier revision.</p>
+						<div class="sl-agent-registry-toolbar">
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentRegistryRefresh">Load current registry</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentRegistryImportButton">Import JSON file</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentRegistryExport">Export current JSON</button>
+							<input type="file" id="slAgentRegistryFile" accept=".json,application/json" hidden />
+						</div>
+						<div class="sl-agent-registry-meta" id="slAgentRegistryMeta" aria-live="polite">Loading current registry…</div>
+						<label for="slAgentRegistryJson"><strong>Complete registry JSON</strong></label>
+						<textarea id="slAgentRegistryJson" rows="18" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder='{"schema_version":"2.0.0","registry_id":"stockland-operational-agents","revision":0,"profiles":[]}'></textarea>
+						<div class="sl-agent-registry-toolbar">
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentRegistryPreview">Validate and preview changes</button>
+							<button type="button" class="sl-admin-agent-primary" id="slAgentRegistryReplace" disabled>Replace complete agent set</button>
+						</div>
+						<pre class="sl-agent-registry-diff" id="slAgentRegistryDiff" aria-live="polite">Load the current registry, then import or edit a complete JSON replacement.</pre>
+						<p><label for="slAgentRegistryRollbackRevision"><strong>Rollback to saved revision</strong></label>
+							<select id="slAgentRegistryRollbackRevision"><option value="">No saved revision selected</option></select>
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentRegistryRollback">Restore selected revision</button>
+						</p>
+						<span id="slAgentRegistryStatus" aria-live="polite"></span>
+					</section>
+					<section class="sl-admin-agent-card"><h4>Single specialist editor</h4>
 						<textarea id="slAgentDefinition" rows="16" spellcheck="false"></textarea>
 						<p><button type="button" class="sl-admin-agent-primary" id="slAgentSave">Validate and save agent</button> <button type="button" class="sl-admin-agent-secondary" id="slAgentLoadExample">Load example</button> <span id="slAgentSaveStatus" aria-live="polite"></span></p>
 					</section>
