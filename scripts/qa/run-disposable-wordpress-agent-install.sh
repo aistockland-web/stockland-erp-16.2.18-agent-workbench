@@ -67,7 +67,7 @@ STOCKLAND_WP_ROOT="$WP_PATH" STOCKLAND_WORKER_MEMORY_LIMIT=256M php \
   "$WP_PATH/wp-content/plugins/stockland-erp-app/includes/cli/stockland-worker.php" --once
 wp eval '
 $state = get_option( "stockland_server_automation_state_v1", array() );
-if ( ! is_array( $state ) || "SUPERVISED_PHP_CLI_WORKER" !== ( $state["trigger"] ?? "" ) ) {
+if ( ! is_array( $state ) || "supervised_php_cli_worker" !== ( $state["trigger"] ?? "" ) ) {
 	fwrite( STDERR, "FAIL: supervised PHP CLI worker did not persist its execution heartbeat." . PHP_EOL );
 	exit( 1 );
 }
