@@ -1431,6 +1431,8 @@ class Stockland_Agent_Gateway {
 				'agents'        => esc_url_raw( rest_url( self::NS . '/agents' ) ),
 				'item_resolve'  => esc_url_raw( rest_url( self::NS . '/items/resolve' ) ),
 				'pos_preview'   => esc_url_raw( rest_url( self::NS . '/pos-preview' ) ),
+				'voice_session' => esc_url_raw( rest_url( self::NS . '/voice-session' ) ),
+				'realtime_tool' => esc_url_raw( rest_url( self::NS . '/realtime-tool' ) ),
 				'drafts'        => esc_url_raw( rest_url( self::NS . '/drafts' ) ),
 				'conversations' => esc_url_raw( rest_url( self::NS . '/conversations/' ) ),
 				'nonce'         => wp_create_nonce( 'wp_rest' ),
