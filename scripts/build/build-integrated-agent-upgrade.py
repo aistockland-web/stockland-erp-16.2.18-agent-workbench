@@ -728,8 +728,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             raise BuildError("Provider-specific Cloudflare runtime must not be shipped in the InfinityFree 16.2.18 installer.")
         capability_manifest = json.loads(built.read(archive_path("includes/capabilities.json")).decode("utf-8"))
         capability_schema = json.loads(built.read(archive_path("includes/capability-contract.schema.json")).decode("utf-8"))
-        if capability_manifest.get("catalogue_version") != "1.0.0" or len(capability_manifest.get("capabilities", [])) != 7:
-            raise BuildError("Packaged capability registry is not the expected versioned seven-capability 16.2.18 catalogue.")
+        if capability_manifest.get("catalogue_version") != "1.0.0" or len(capability_manifest.get("capabilities", [])) != 14:
+            raise BuildError("Packaged capability registry is not the expected fourteen-capability 16.2.18 catalogue.")
         if capability_schema.get("title") != "Stockland ERP Agent Capability Contract":
             raise BuildError("Packaged capability contract schema is missing or has an unexpected identity.")
         required_contract_fields = {
@@ -764,6 +764,13 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             "stockland_management_dashboard",
             "stockland_agent_prepare_workflow_brief",
             "stockland_pos_preview_daily_sales",
+            "stockland_supplier_search",
+            "stockland_purchase_orders_list",
+            "stockland_purchase_order_get",
+            "stockland_purchase_order_prepare_create",
+            "stockland_purchase_order_prepare_submit",
+            "stockland_purchase_order_prepare_approve",
+            "stockland_purchase_order_prepare_receive",
         }
         if names_seen != expected_capabilities:
             raise BuildError("Capability registry has missing or unapproved 16.2.18 capability names.")
