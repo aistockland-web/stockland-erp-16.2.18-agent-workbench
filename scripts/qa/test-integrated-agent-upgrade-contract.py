@@ -52,7 +52,10 @@ for token, message in [
     ("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip", "builder emits a distinct upgrade artifact"),
     ("AGENT_TECHNOLOGY_UPGRADE_MANIFEST.json", "installer contains an embedded component/provenance manifest"),
     ("class-stockland-agent-gateway.php", "operational gateway is included in the plugin"),
-    ("class-stockland-developer-agent-admin.php", "Admin Developer Agent is included in the plugin"),
+    ("class-stockland-agent-provider-interface.php", "replaceable provider interface is included in the plugin"),
+    ("class-stockland-agent-provider-config.php", "provider selection and endpoint policy are included in the plugin"),
+    ("class-stockland-agent-attachment-intake.php", "bounded private multimodal attachment intake is included in the plugin"),
+    ("class-stockland-agent-developer-agent-admin.php", "Admin Developer Agent is included in the plugin"),
     ("operational-agent-defaults.json", "operational specialist definitions are included"),
     ("stockland-device-kit.min.js", "camera/barcode/QR device bundle is included"),
     ("stockland_erp_frontend_footer", "Admin workbench is mounted in the ERP's existing frontend"),
@@ -64,6 +67,11 @@ for token, message in [
 require('"provider_enabled_by_default": False' in builder_text, "provider stays disabled until Owner configures it")
 require('"secrets_included": False' in builder_text, "no secrets are bundled")
 require('"business_posting_by_agent": False' in builder_text, "operational agents cannot post business transactions")
+require('"stockland-agent-provider-interface.php"' in builder_text, "integrated builder overlays the provider-neutral contract")
+require('"class-stockland-agent-attachment-intake.php"' in builder_text, "integrated builder overlays multimodal request intake")
+require('"providers.json"' in builder_text, "integrated installer packages the replaceable provider manifest")
+require('"voice_session" in gateway and "voice_tool" in gateway', "live voice session and server-side tool callback routes are integrated")
+require('"Stockland_Agent_Attachment_Intake::receive" in gateway', "chat requests integrate authenticated file intake")
 require('"generic_sql_or_crud": False' in builder_text, "no generic SQL/CRUD capability is bundled")
 
 
