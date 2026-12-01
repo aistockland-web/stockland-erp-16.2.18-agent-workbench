@@ -145,6 +145,25 @@ class Stockland_Agent_Gateway {
 				'permission_callback' => array( $this, 'permission_daily_import' ),
 			)
 		);
+
+		register_rest_route(
+			self::NS,
+			'/voice-session',
+			array(
+				'methods' => WP_REST_Server::CREATABLE,
+				'callback' => array( $this, 'create_voice_session' ),
+				'permission_callback' => array( $this, 'permission' ),
+			)
+		);
+		register_rest_route(
+			self::NS,
+			'/realtime-tool',
+			array(
+				'methods' => WP_REST_Server::CREATABLE,
+				'callback' => array( $this, 'realtime_tool_call' ),
+				'permission_callback' => array( $this, 'permission' ),
+			)
+		);
 	}
 
 	/** Require an active Stockland profile for agent access. */
@@ -509,6 +528,61 @@ class Stockland_Agent_Gateway {
 		);
 	}
 
+	/**
+	 * Create a short-lived, authenticated realtime voice session.
+	 * The browser receives only the short-lived credential returned by the provider.
+	 */
+	public function create_voice_session() {
+		if ( ! $this->provider_ready() ) {
+			return new WP_Error( 'stockland_agent_provider_unconfigured', 'The model provider is not configured.', array( 'status' => 503 ) );
+		}
+		$agent = $this->resolve_agent_for_user( 'stockland_generic' );
+		if ( ! is_array( $agent ) ) {
+			return new WP_Error( 'stockland_agent_role_unavailable', 'The current Stockland role could not be resolved.', array( 'status' => 403 ) );
+		}
+		$tools = array();
+		foreach ( $this->tool_definitions() as $tool ) {
+			if ( in_array( $tool['name'], (array) $agent['capabilities'], true ) && $this->tool_allowed( $tool['name'] ) ) {
+				$tools[] = $tool;
+			}
+		}
+		if ( in_array( 'stockland_agent_prepare_workflow_brief', (array) $agent['capabilities'], true ) && $this->tool_allowed( 'stockland_agent_prepare_workflow_brief' ) ) {
+			$tools[] = $this->workflow_brief_definition();
+		}
+		$provider = Stockland_Agent_Provider_Factory::create( $this );
+		if ( is_wp_error( $provider ) ) {
+			return $provider;
+		}
+		$session = $provider->create_realtime_session( $tools, $this->instructions( $agent ) );
+		if ( is_wp_error( $session ) ) {
+			return $session;
+		}
+		return rest_ensure_response(
+			array(
+				'provider' => $provider->provider_id(),
+				'client_secret' => $session['client_secret'],
+				'expires_at' => $session['expires_at'],
+				'connect_url' => $session['connect_url'],
+				'model' => $session['model'],
+				'notice' => 'The browser receives a short-lived voice credential only; ERP tool calls return through this authenticated server.',
+			)
+		);
+	}
+
+	/**
+	 * Revalidate a Realtime tool request using the active ERP session.
+	 * No caller-supplied identity, location, approval or route is accepted.
+	 */
+	public function realtime_tool_call( WP_REST_Request $request ) {
+		$body = $request->get_json_params();
+		$name = sanitize_key( (string) ( $body['name'] ?? '' ) );
+		$args = $body['arguments'] ?? array();
+		if ( ! is_array( $args ) || ! preg_match( '/^stockland_[a-z0-9_]{1,55}$/', $name ) ) {
+			return new WP_Error( 'stockland_agent_tool_call_invalid', 'The requested capability payload is invalid.', array( 'status' => 400 ) );
+		}
+		return rest_ensure_response( array( 'name' => $name, 'result' => $this->invoke_capability( $name, $args ) ) );
+	}
+
 	/** Run one bounded, per-user conversation turn. */
 	public function chat( WP_REST_Request $request ) {
 		if ( ! $this->provider_ready() ) {
@@ -686,6 +760,40 @@ class Stockland_Agent_Gateway {
 	/** Fixed allow-list of provider tool definitions. */
 	private function tool_definitions() {
 		return array(
+
+			array(
+				'name' => 'stockland_product_resolve_identifier',
+				'risk' => 'A0',
+				'description' => 'Resolve one exact Stockland barcode, GTIN, QR payload or SKU against the canonical Product Master. Read-only; never creates a product.',
+				'parameters' => array(
+					'type' => 'object',
+					'properties' => array( 'code' => array( 'type' => 'string', 'minLength' => 1, 'maxLength' => 128 ) ),
+					'required' => array( 'code' ),
+					'additionalProperties' => false,
+				),
+			),
+			array(
+				'name' => 'stockland_purchase_order_list',
+				'risk' => 'A0',
+				'description' => 'List purchase orders visible to the current user and location scope. Read-only; no approve, cancel or receiving operation.',
+				'parameters' => array(
+					'type' => 'object',
+					'properties' => array( 'status' => array( 'type' => array( 'string', 'null' ), 'maxLength' => 32 ) ),
+					'required' => array( 'status' ),
+					'additionalProperties' => false,
+				),
+			),
+			array(
+				'name' => 'stockland_purchase_order_get',
+				'risk' => 'A0',
+				'description' => 'Read one purchase order and its existing Product Master lines in the current user location scope. Read-only.',
+				'parameters' => array(
+					'type' => 'object',
+					'properties' => array( 'po_id' => array( 'type' => 'integer', 'minimum' => 1 ) ),
+					'required' => array( 'po_id' ),
+					'additionalProperties' => false,
+				),
+			),
 			array(
 				'name'        => 'stockland_product_search',
 				'risk'        => 'A0',
@@ -779,9 +887,13 @@ class Stockland_Agent_Gateway {
 			return false;
 		}
 		switch ( $name ) {
+			case 'stockland_product_resolve_identifier':
 			case 'stockland_product_search':
 			case 'stockland_inventory_get_stock':
 				return ! is_wp_error( Stockland_Authority::assert_profile() );
+			case 'stockland_purchase_order_list':
+			case 'stockland_purchase_order_get':
+				return Stockland_Authority::can_view_external_purchase_orders();
 			case 'stockland_pos_list_import_jobs':
 			case 'stockland_pos_get_import_job':
 				return Stockland_Authority::can_daily_import();
@@ -827,13 +939,18 @@ class Stockland_Agent_Gateway {
 
 		$routes = array(
 			'stockland_product_search'       => array( 'GET', '/stockland/v16/sku-search' ),
+			'stockland_product_resolve_identifier' => array( 'GET', '/stockland-agent/v1/items/resolve' ),
 			'stockland_inventory_get_stock'  => array( 'GET', '/stockland/v16/stock' ),
 			'stockland_pos_list_import_jobs' => array( 'GET', '/stockland/v16/import/daily-sales/jobs' ),
 			'stockland_management_dashboard' => array( 'GET', '/stockland/v16/reports/dashboard' ),
+			'stockland_purchase_order_list'  => array( 'GET', '/stockland/v16/accounting/purchase-orders' ),
 		);
 		if ( 'stockland_pos_get_import_job' === $name ) {
 			$route = '/stockland/v16/import/daily-sales/jobs/' . absint( $arguments['job_id'] );
 			$routes[ $name ] = array( 'GET', $route );
+		}
+		if ( 'stockland_purchase_order_get' === $name ) {
+			$routes[ $name ] = array( 'GET', '/stockland/v16/accounting/purchase-orders/' . absint( $arguments['po_id'] ) );
 		}
 		if ( ! isset( $routes[ $name ] ) ) {
 			return array( 'ok' => false, 'error' => 'unknown_capability' );
@@ -847,6 +964,12 @@ class Stockland_Agent_Gateway {
 					'limit' => (int) $arguments['limit'],
 				)
 			);
+		} elseif ( 'stockland_product_resolve_identifier' === $name ) {
+			$request->set_query_params( array( 'code' => sanitize_text_field( $arguments['code'] ) ) );
+		} elseif ( 'stockland_purchase_order_list' === $name ) {
+			if ( null !== $arguments['status'] && '' !== $arguments['status'] ) {
+				$request->set_query_params( array( 'status' => sanitize_text_field( $arguments['status'] ) ) );
+			}
 		} elseif ( 'stockland_inventory_get_stock' === $name ) {
 			$params = array( 'sku' => sanitize_text_field( $arguments['sku'] ) );
 			if ( null !== $arguments['location_id'] && (int) $arguments['location_id'] > 0 ) {
@@ -1040,6 +1163,21 @@ class Stockland_Agent_Gateway {
 			case 'stockland_pos_get_import_job':
 				if ( array( 'job_id' ) !== $keys || ! is_int( $arguments['job_id'] ) || $arguments['job_id'] < 1 ) {
 					return new WP_Error( 'invalid_pos_job_arguments' );
+				}
+				break;
+			case 'stockland_product_resolve_identifier':
+				if ( array( 'code' ) !== $keys || ! is_string( $arguments['code'] ) || '' === trim( $arguments['code'] ) || strlen( $arguments['code'] ) > 128 ) {
+					return new WP_Error( 'invalid_product_identifier' );
+				}
+				break;
+			case 'stockland_purchase_order_list':
+				if ( array( 'status' ) !== $keys || ( null !== $arguments['status'] && ( ! is_string( $arguments['status'] ) || strlen( $arguments['status'] ) > 32 ) ) ) {
+					return new WP_Error( 'invalid_purchase_order_filter' );
+				}
+				break;
+			case 'stockland_purchase_order_get':
+				if ( array( 'po_id' ) !== $keys || ! is_int( $arguments['po_id'] ) || $arguments['po_id'] < 1 ) {
+					return new WP_Error( 'invalid_purchase_order_id' );
 				}
 				break;
 			default:
