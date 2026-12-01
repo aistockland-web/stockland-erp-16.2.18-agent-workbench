@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "catalogue_version": "1.0.0",
+  "catalogue_version": "1.1.0",
   "default_autonomy": "A0",
   "capabilities": [
     {
@@ -1078,6 +1078,478 @@
         "operator": "Stockland Owner or ERP administrator"
       },
       "contract_status": "PARTIAL_CONTRACT"
+    },
+    {
+      "name": "stockland_product_resolve_identifier",
+      "version": "1.0.0",
+      "domain_owner": "Product Master",
+      "risk": "A0",
+      "data_class": "business_internal",
+      "required_profile": true,
+      "dispatch": {
+        "method": "GET",
+        "route": "stockland-agent/v1/items/resolve"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          }
+        },
+        "required": [
+          "code"
+        ],
+        "additionalProperties": false
+      },
+      "status": "implemented_read",
+      "contract_version": "1.0.0",
+      "domain": "product_master",
+      "description": "Resolve one exact barcode, GTIN, QR payload or SKU through the Stockland Product Master identifier endpoint. Read-only; never creates a product.",
+      "runtime_binding": "model_tool",
+      "enabled": true,
+      "action_tier": "A0",
+      "required_roles": [
+        "owner",
+        "management",
+        "branch_manager",
+        "sales_employee",
+        "warehouse_employee",
+        "warehouse_manager",
+        "auditor"
+      ],
+      "scope": {
+        "actor": "Derived only from authenticated Stockland session/current WordPress user; model and client identity is ignored.",
+        "company": "Stockland_Authority::company_scope where the owning ERP route supports company-level scope.",
+        "location": "Existing ERP REST route validates company and assigned location scope against the current authenticated Stockland user.",
+        "tenant": "No separate tenant ID is modeled in the 16.2.18 contract. Do not invent or accept model-supplied tenant IDs."
+      },
+      "permission_contract": {
+        "enforcement": "server-side existing ERP authority and route callbacks",
+        "required_helpers": [
+          "Stockland_Authority::assert_profile",
+          "Stockland Product Master exact identifier resolver"
+        ],
+        "roles": [
+          "owner",
+          "management",
+          "branch_manager",
+          "sales_employee",
+          "warehouse_employee",
+          "warehouse_manager",
+          "auditor"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "sku",
+          "product_name",
+          "source"
+        ],
+        "properties": {
+          "variant_id": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "sku": {
+            "type": "string"
+          },
+          "product_name": {
+            "type": "string"
+          },
+          "product_type": {
+            "type": "string"
+          },
+          "brand": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string"
+          },
+          "size": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          },
+          "barcode": {
+            "type": "string"
+          },
+          "gtin": {
+            "type": "string"
+          },
+          "source": {
+            "const": "STOCKLAND_PRODUCT_MASTER_EXACT_MATCH"
+          }
+        },
+        "additionalProperties": false
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "invalid_product_identifier",
+          "not_authorized",
+          "stockland_agent_item_not_found",
+          "stockland_agent_item_ambiguous",
+          "erp_request_failed",
+          "erp_permission_or_workflow_rejected"
+        ],
+        "unknown_error_behavior": "Return bounded generic codes; never expose SQL, filesystem paths, credentials or raw exception traces.",
+        "retryable_by_default": false
+      },
+      "autonomy": {
+        "tier": "A0",
+        "approval_required_for_this_capability": false,
+        "material_business_commit": false,
+        "note": "This capability cannot post business transactions or approve another user's action."
+      },
+      "transaction_contract": {
+        "mode": "READ_ONLY",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "Existing Stockland ERP REST/domain service; no direct agent SQL or generic CRUD."
+      },
+      "idempotency": {
+        "mode": "naturally_idempotent_read",
+        "key_required": false,
+        "guarantee": "Repeated authorized reads do not mutate ERP business state."
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "Repeated authorized reads do not mutate ERP business state.",
+        "concurrency": "Provider tool calls are sequential; existing ERP handlers retain their own locks and transaction rules."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "No per-capability timeout is currently enforced by the PHP gateway; general PHP/provider request limits remain in effect.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 3,
+        "per_capability_limit": "not separately configured"
+      },
+      "audit_contract": {
+        "persisted": "Existing Stockland ERP route audit/logging; agent call correlation is separately captured by Gateway",
+        "event": "CAPABILITY_READ"
+      },
+      "test_vectors": {
+        "source": "scripts/qa/validate-agent-contracts.py and scripts/qa/test-operational-agent-platform.py",
+        "required": {
+          "valid": "source-contract",
+          "invalid": "source-contract",
+          "unauthorized": "route-callback-or-gateway-check-required",
+          "cross_location": "owning_route_permission_check_required",
+          "duplicate": "not-applicable-read",
+          "concurrent": "existing-route-lock-or-read-only",
+          "failure_injection": "not-evidenced"
+        },
+        "acceptance_status": "SOURCE_CONTRACT; live authenticated branch/warehouse E2E is part of production release acceptance"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive changes within this minor contract; breaking input/output changes require a new major version and migration note.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove from discovery and dispatch; normal ERP screens/routes remain available.",
+        "data_rollback": "No business data rollback for read or user-owned draft; staging behavior remains owned by the existing ERP workflow.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "PARTIAL_RUNTIME_CONTRACT"
+    },
+    {
+      "name": "stockland_purchase_order_list",
+      "version": "1.0.0",
+      "domain_owner": "Procurement",
+      "risk": "A0",
+      "data_class": "business_internal",
+      "required_profile": true,
+      "dispatch": {
+        "method": "GET",
+        "route": "stockland/v16/accounting/purchase-orders"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 32
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "status": "implemented_read",
+      "contract_version": "1.0.0",
+      "domain": "procurement",
+      "description": "List purchase orders that the current authenticated Stockland user may view. Read-only; no submit, approve, cancel or receiving action.",
+      "runtime_binding": "model_tool",
+      "enabled": true,
+      "action_tier": "A0",
+      "required_roles": [
+        "owner",
+        "management",
+        "branch_manager",
+        "warehouse_manager",
+        "auditor"
+      ],
+      "scope": {
+        "actor": "Derived only from authenticated Stockland session/current WordPress user; model and client identity is ignored.",
+        "company": "Stockland_Authority::company_scope where the owning ERP route supports company-level scope.",
+        "location": "Existing ERP REST route validates company and assigned location scope against the current authenticated Stockland user.",
+        "tenant": "No separate tenant ID is modeled in the 16.2.18 contract. Do not invent or accept model-supplied tenant IDs."
+      },
+      "permission_contract": {
+        "enforcement": "server-side existing ERP authority and route callbacks",
+        "required_helpers": [
+          "Stockland_Authority::can_view_external_purchase_orders",
+          "Purchase Order owning route location-scope check"
+        ],
+        "roles": [
+          "owner",
+          "management",
+          "branch_manager",
+          "warehouse_manager",
+          "auditor"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "output_schema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "invalid_purchase_order_filter",
+          "not_authorized",
+          "erp_request_failed",
+          "erp_permission_or_workflow_rejected"
+        ],
+        "unknown_error_behavior": "Return bounded generic codes; never expose SQL, filesystem paths, credentials or raw exception traces.",
+        "retryable_by_default": false
+      },
+      "autonomy": {
+        "tier": "A0",
+        "approval_required_for_this_capability": false,
+        "material_business_commit": false,
+        "note": "This capability cannot post business transactions or approve another user's action."
+      },
+      "transaction_contract": {
+        "mode": "READ_ONLY",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "Existing Stockland ERP REST/domain service; no direct agent SQL or generic CRUD."
+      },
+      "idempotency": {
+        "mode": "naturally_idempotent_read",
+        "key_required": false,
+        "guarantee": "Repeated authorized reads do not mutate ERP business state."
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "Repeated authorized reads do not mutate ERP business state.",
+        "concurrency": "Provider tool calls are sequential; existing ERP handlers retain their own locks and transaction rules."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "No per-capability timeout is currently enforced by the PHP gateway; general PHP/provider request limits remain in effect.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 3,
+        "per_capability_limit": "not separately configured"
+      },
+      "audit_contract": {
+        "persisted": "Existing Stockland ERP route audit/logging; agent call correlation is separately captured by Gateway",
+        "event": "CAPABILITY_READ"
+      },
+      "test_vectors": {
+        "source": "scripts/qa/validate-agent-contracts.py and scripts/qa/test-operational-agent-platform.py",
+        "required": {
+          "valid": "source-contract",
+          "invalid": "source-contract",
+          "unauthorized": "route-callback-or-gateway-check-required",
+          "cross_location": "owning_route_permission_check_required",
+          "duplicate": "not-applicable-read",
+          "concurrent": "existing-route-lock-or-read-only",
+          "failure_injection": "not-evidenced"
+        },
+        "acceptance_status": "SOURCE_CONTRACT; live authenticated branch/warehouse E2E is part of production release acceptance"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive changes within this minor contract; breaking input/output changes require a new major version and migration note.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove from discovery and dispatch; normal ERP screens/routes remain available.",
+        "data_rollback": "No business data rollback for read or user-owned draft; staging behavior remains owned by the existing ERP workflow.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "PARTIAL_RUNTIME_CONTRACT"
+    },
+    {
+      "name": "stockland_purchase_order_get",
+      "version": "1.0.0",
+      "domain_owner": "Procurement",
+      "risk": "A0",
+      "data_class": "business_internal",
+      "required_profile": true,
+      "dispatch": {
+        "method": "GET",
+        "route": "stockland/v16/accounting/purchase-orders/{id}"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "po_id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "po_id"
+        ],
+        "additionalProperties": false
+      },
+      "status": "implemented_read",
+      "contract_version": "1.0.0",
+      "domain": "procurement",
+      "description": "Read one Purchase Order and its existing Product Master item lines through the Stockland route. Financial fields remain filtered by the owning ERP endpoint.",
+      "runtime_binding": "model_tool",
+      "enabled": true,
+      "action_tier": "A0",
+      "required_roles": [
+        "owner",
+        "management",
+        "branch_manager",
+        "warehouse_manager",
+        "auditor"
+      ],
+      "scope": {
+        "actor": "Derived only from authenticated Stockland session/current WordPress user; model and client identity is ignored.",
+        "company": "Stockland_Authority::company_scope where the owning ERP route supports company-level scope.",
+        "location": "Existing ERP REST route validates company and assigned location scope against the current authenticated Stockland user.",
+        "tenant": "No separate tenant ID is modeled in the 16.2.18 contract. Do not invent or accept model-supplied tenant IDs."
+      },
+      "permission_contract": {
+        "enforcement": "server-side existing ERP authority and route callbacks",
+        "required_helpers": [
+          "Stockland_Authority::can_view_external_purchase_orders",
+          "Purchase Order owning route location-scope check"
+        ],
+        "roles": [
+          "owner",
+          "management",
+          "branch_manager",
+          "warehouse_manager",
+          "auditor"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "invalid_purchase_order_id",
+          "not_authorized",
+          "not_found",
+          "forbidden",
+          "erp_request_failed",
+          "erp_permission_or_workflow_rejected"
+        ],
+        "unknown_error_behavior": "Return bounded generic codes; never expose SQL, filesystem paths, credentials or raw exception traces.",
+        "retryable_by_default": false
+      },
+      "autonomy": {
+        "tier": "A0",
+        "approval_required_for_this_capability": false,
+        "material_business_commit": false,
+        "note": "This capability cannot post business transactions or approve another user's action."
+      },
+      "transaction_contract": {
+        "mode": "READ_ONLY",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "Existing Stockland ERP REST/domain service; no direct agent SQL or generic CRUD."
+      },
+      "idempotency": {
+        "mode": "naturally_idempotent_read",
+        "key_required": false,
+        "guarantee": "Repeated authorized reads do not mutate ERP business state."
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "Repeated authorized reads do not mutate ERP business state.",
+        "concurrency": "Provider tool calls are sequential; existing ERP handlers retain their own locks and transaction rules."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "No per-capability timeout is currently enforced by the PHP gateway; general PHP/provider request limits remain in effect.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 3,
+        "per_capability_limit": "not separately configured"
+      },
+      "audit_contract": {
+        "persisted": "Existing Stockland ERP route audit/logging; agent call correlation is separately captured by Gateway",
+        "event": "CAPABILITY_READ"
+      },
+      "test_vectors": {
+        "source": "scripts/qa/validate-agent-contracts.py and scripts/qa/test-operational-agent-platform.py",
+        "required": {
+          "valid": "source-contract",
+          "invalid": "source-contract",
+          "unauthorized": "route-callback-or-gateway-check-required",
+          "cross_location": "owning_route_permission_check_required",
+          "duplicate": "not-applicable-read",
+          "concurrent": "existing-route-lock-or-read-only",
+          "failure_injection": "not-evidenced"
+        },
+        "acceptance_status": "SOURCE_CONTRACT; live authenticated branch/warehouse E2E is part of production release acceptance"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive changes within this minor contract; breaking input/output changes require a new major version and migration note.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove from discovery and dispatch; normal ERP screens/routes remain available.",
+        "data_rollback": "No business data rollback for read or user-owned draft; staging behavior remains owned by the existing ERP workflow.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "PARTIAL_RUNTIME_CONTRACT"
     }
   ],
   "prohibited_capability_classes": [
@@ -1101,6 +1573,8 @@
     "Packaged capability contracts for the existing 16.2.18 agent functions only; this catalogue does not imply that unimplemented garment-role capabilities exist.",
     "Registry enabled means the bounded capability is registered. Model provider activation remains independently disabled by default.",
     "Per-capability timeout enforcement and live ERP end-to-end acceptance are recorded as open gaps.",
-    "The 16.2.18 capability contract does not invent a tenant ID; user, company and location scopes are resolved by Stockland_Authority and the owning ERP route."
+    "The 16.2.18 capability contract does not invent a tenant ID; user, company and location scopes are resolved by Stockland_Authority and the owning ERP route.",
+    "Version 1.1.0 adds read-only Product Master barcode/GTIN/QR resolution and scoped Purchase Order list/detail operations through existing ERP REST routes.",
+    "Purchase Order submit/Owner approval/receipt, POS sale posting and Daily POS release remain owned by the existing human-approved ERP workflows and are not callable model tools."
   ]
 }
