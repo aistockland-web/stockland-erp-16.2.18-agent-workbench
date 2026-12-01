@@ -1586,6 +1586,7 @@ class Stockland_Agent_Gateway {
 				'conversations' => esc_url_raw( rest_url( self::NS . '/conversations/' ) ),
 				'voice_session'  => esc_url_raw( rest_url( self::NS . '/voice/session' ) ),
 				'voice_tool'     => esc_url_raw( rest_url( self::NS . '/voice/tool' ) ),
+				'action_confirm' => esc_url_raw( rest_url( self::NS . '/actions/confirm' ) ),
 				'nonce'         => wp_create_nonce( 'wp_rest' ),
 				'version'       => '0.3.0',
 			)
