@@ -1,0 +1,47 @@
+name: Stockland provider-neutral runtime contracts
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "runtime/**"
+      - ".github/workflows/provider-neutral-runtime.yml"
+  push:
+    branches:
+      - "reconcile/server-side-agent-runtime-2026-11-30"
+    paths:
+      - "runtime/**"
+      - ".github/workflows/provider-neutral-runtime.yml"
+permissions:
+  contents: read
+concurrency:
+  group: stockland-provider-neutral-runtime-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  worker-contracts:
+    name: Node 22 · provider-neutral worker and schema contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.16.0"
+      - name: Check worker syntax
+        run: node --check runtime/core/worker.js
+      - name: Run isolated worker and transport-contract tests
+        working-directory: runtime/core
+        run: npm test
+      - name: Parse every runtime JSON contract
+        run: |
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          for (const file of [
+            'runtime/contracts/task-envelope.v1.json',
+            'runtime/contracts/claimed-task.v1.json',
+            'runtime/contracts/worker-result.v1.json'
+          ]) {
+            JSON.parse(fs.readFileSync(file, 'utf8'));
+            process.stdout.write('PASS ' + file + '\n');
+          }
+          NODE

@@ -1,7 +1,10 @@
-# Stockland ERP on an always-free server (Oracle Cloud Ampere A1)
+# Optional reference deployment: Oracle Cloud Always Free (Ampere A1)
 
-Moves the ERP from request-bound shared hosting to an always-on VM with real cron, real shell and no execution time limit.
-The verified 16.2.18 plugin is unchanged in behaviour; the server adds a scheduler, a worker, backups, n8n and a sandbox.
+> **Reference example only — not a Stockland provider requirement.** This directory documents one provider-specific way to host server-side services. Oracle Cloud is not required by the ERP, this workbench, the installer or the provider-neutral architecture. No Oracle account, VM, API or source server is connected by this repository. Do not provision Oracle resources as a prerequisite to development or ERP operation.
+>
+> The canonical architecture is provider-neutral: see docs/PROVIDER_NEUTRAL_SERVER_SIDE_EXECUTION_ARCHITECTURE_2026-11-30.md. Another compatible server, managed runtime or worker provider may implement the same contracts through a separate adapter. Keep provider SDKs, resource IDs and deployment credentials out of the ERP core.
+
+This example illustrates a possible always-on VM topology with a scheduler and background services. It is not deployment evidence and has not been verified against the user's approximately 510 MB shared-host budget. In particular, the sample 512 MB PHP memory setting and sandbox resource limits are specific to this VM example and must not be copied into a constrained shared-host deployment.
 
 ## What runs
 | Container | Role |

@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://stockland.example/contracts/worker-result.v1.json",
+  "title": "Stockland worker result v1",
+  "description": "Transport result metadata. This envelope cannot represent a business approval or substitute for a domain transaction receipt.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "task_id",
+    "status",
+    "correlation_id"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "COMPLETED",
+        "AWAITING_APPROVAL",
+        "RETRYABLE_FAILURE",
+        "PERMANENT_FAILURE",
+        "RECOVERY"
+      ]
+    },
+    "correlation_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160
+    },
+    "result_ref": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "maxLength": 160
+    },
+    "reason_code": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[a-z0-9][a-z0-9_.-]{0,63}$"
+    }
+  }
+}

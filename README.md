@@ -61,3 +61,13 @@ Earlier run: [Actions run 46428654406](https://github.com/aistockland-web/stockl
 
 ## Completion standard
 The target is the complete current ERP and both agent planes, not a read-only demo. No current business process may remain a user-visible draft or placeholder. Do not claim a workflow or device is operational until its exact tests pass. The project must retain actual PASS/FAIL/NOT RUN/BLOCKED evidence and a verified upgrade/rollback path.
+
+## Optional external execution plane (PR #3, reference and example only)
+The ERP never depends on this plane. It is a provider-neutral, optional design for heavy scheduled work and the four engineering agents, run outside the ERP host. Workers call the ERP only through authenticated APIs, never the database, and cannot release Daily POS or bypass role/location authority. Oracle and n8n files under `deploy/oracle-free/` are examples, not a required deployment target, and the ERP does not connect to them.
+
+| Path | Purpose |
+|---|---|
+| `docs/PROVIDER_NEUTRAL_SERVER_SIDE_EXECUTION_ARCHITECTURE_2026-11-30.md` | Scheduler, event intake, durable tasks, four logical agents, provider adapters |
+| `docs/RECONCILIATION_LEDGER_ERP_PULL_REQUESTS_2026-11-30.md` | Incoming ERP PR inventory and adoption order |
+| `docs/engineering/PR_RECONCILIATION_LEDGER_2026-12-01.md` | Current outcome of every related PR |
+| `agent/SELF_BUILDER_SANDBOX_POLICY.md` | Boundaries for isolated engineering agents |
