@@ -33,6 +33,23 @@
       ],
       "browser_secret_exposure": false,
       "notes": "The adapter supports these API paths. Enable only after the Owner configures its server-side key/model, validates the provider endpoint and completes live modality plus ERP tool tests."
+    },
+    {
+      "id": "local",
+      "adapter": "ollama_local",
+      "adapter_class": "Stockland_Agent_Ollama_Responses_Provider",
+      "enabled": false,
+      "endpoint_env": "STOCKLAND_AGENT_ENDPOINT",
+      "endpoint_default": "http://127.0.0.1:11434/v1/responses",
+      "model_env": "STOCKLAND_AGENT_MODEL",
+      "api_key_env": null,
+      "supports": [
+        "text",
+        "image_input",
+        "server_authorized_function_calling"
+      ],
+      "browser_secret_exposure": false,
+      "notes": "Local-only Ollama OpenAI-compatible Responses endpoint. No cloud API key is used. Keep endpoint on loopback port 11434. Actual model capabilities and model license must be checked separately."
     }
   ],
   "development_tools": [
@@ -62,6 +79,6 @@
     "adapter_registration": "stockland_agent_provider_adapters",
     "realtime_support_filter": "stockland_agent_provider_realtime_supported",
     "endpoint_policy": "STOCKLAND_AGENT_PROVIDER_ALLOWED_HOSTS plus stockland_agent_provider_endpoint_allowed",
-    "rule": "A replacement adapter is source-controlled PHP implementing the interface and must pass the same multimodal, capability, role, security and workflow test contracts. Agent profiles never provide endpoints or secrets."
+    "rule": "A replacement adapter is source-controlled PHP implementing the interface and must pass the same multimodal, capability, role, security and workflow test contracts. Agent profiles never provide endpoints or secrets. The built-in ollama_local adapter is restricted to http loopback port 11434 and does not require a cloud API key; model runtime and model weights are managed on the same host."
   }
 }
