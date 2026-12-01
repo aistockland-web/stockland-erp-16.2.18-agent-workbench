@@ -1,20 +1,19 @@
 #!/usr/bin/env python3
-"""Contract tests for the Stockland ERP operational agent registry/runtime."""
+"""Contract tests for Stockland's provider-neutral and replaceable agent runtime."""
 from __future__ import annotations
 import json
-import re
 import sys
 from pathlib import Path
 
-ROOT=Path(__file__).resolve().parents[2]
-errors=[]
+ROOT = Path(__file__).resolve().parents[2]
+errors: list[str] = []
 
 def require(condition: bool, message: str) -> None:
     if not condition:
         errors.append(message)
 
 def read(path: str) -> str:
-    target=ROOT/path
+    target = ROOT / path
     if not target.is_file():
         errors.append(f"Missing required source file: {path}")
         return ""
@@ -27,68 +26,118 @@ def load(path: str):
         errors.append(f"Invalid JSON in {path}: {exc}")
         return {}
 
-defaults=load("config/operational-agent-defaults.json")
-schema=load("config/operational-agent.schema.json")
-agents=defaults.get("agents", [])
-agent_ids={
-    "stockland_general",
-    "stockland_product_catalog",
-    "stockland_inventory",
-    "stockland_retail_pos",
-    "stockland_management",
-}
-roles={
-    "owner","management","branch_manager","sales_employee",
-    "warehouse_employee","warehouse_manager","auditor",
-}
-capabilities={
-    "stockland_product_search",
-    "stockland_inventory_get_stock",
-    "stockland_pos_list_import_jobs",
-    "stockland_pos_get_import_job",
-    "stockland_management_dashboard",
-    "stockland_agent_prepare_workflow_brief",
-}
-require(len(agents)==5, "Exactly five currently implemented operational specialists are registered.")
-require({a.get("id") for a in agents}==agent_ids, "All current operational specialist IDs are present.")
-for agent in agents:
-    agent_id=agent.get("id","unknown")
-    require(set(agent.get("roles",[]))<=roles, f"{agent_id} uses only canonical Stockland ERP roles.")
-    require(set(agent.get("capabilities",[]))<=capabilities, f"{agent_id} uses only current registered ERP capabilities.")
-    require(agent.get("provider")=="openai_responses", f"{agent_id} uses the implemented OpenAI Responses adapter.")
-    require(agent.get("action_tier") in {"A0","A1"}, f"{agent_id} has only current read/draft action authority.")
-    require(agent.get("enabled") is True, f"{agent_id} is active, not a future placeholder.")
-pos=next((a for a in agents if a.get("id")=="stockland_retail_pos"),{})
-require("sole POS release authority" in pos.get("purpose","") or "final and sole POS release authority" in pos.get("purpose",""), "POS specialist describes Branch Manager as sole/final release authority.")
-require(not any(a.get("id") in {"stockland_finance","stockland_hr_payroll","stockland_procurement"} for a in agents), "No specialist is exposed for an unimplemented tool family.")
+defaults = load("config/operational-agent-defaults.json")
+schema = load("config/operational-agent-registry.v2.schema.json")
+legacy_fixture = load("tests/fixtures/legacy-operational-agent-seed-profiles.json")
+cap_catalog = load("config/capabilities.json")
+profiles = defaults.get("profiles", [])
+known_capabilities = {item.get("name") for item in cap_catalog.get("capabilities", [])}
 
-schema_props=schema.get("properties",{})
-require(schema.get("additionalProperties") is False, "Agent JSON Schema rejects undeclared properties.")
-require(set(schema_props.get("roles",{}).get("items",{}).get("enum",[]))==roles, "Agent JSON Schema contains the canonical Stockland role model.")
-require(set(schema_props.get("capabilities",{}).get("items",{}).get("enum",[]))==capabilities, "Agent JSON Schema only allows registered tools.")
-require(schema_props.get("provider",{}).get("enum")==["openai_responses"], "Agent JSON Schema only enables implemented provider adapter.")
-require(schema_props.get("action_tier",{}).get("enum")==["A0","A1"], "Agent JSON Schema only enables implemented A0/A1 authority.")
+roles = {
+    "owner", "management", "branch_manager", "sales_employee",
+    "warehouse_employee", "warehouse_manager", "auditor",
+}
 
-gateway=read("integration/stockland-agent-bridge/class-stockland-agent-gateway.php")
-panel=read("integration/stockland-agent-bridge/assets/agent-panel.js")
-admin=read("integration/stockland-agent-bridge/class-stockland-developer-agent-admin.php")
-builder=read("scripts/build/apply-agent-bridge.php")
-require("'/agents'" in gateway, "Runtime exposes the permission-checked specialist discovery route.")
-require("list_available_agents" in gateway and "resolve_agent_for_user" in gateway, "Runtime discovers and re-authorizes specialists.")
-require("Stockland_Authority::role()" in gateway, "Runtime derives role from Stockland server-side identity.")
-require("in_array( $tool['name'], $assigned, true )" in gateway, "Runtime only sends tools assigned to the selected specialist.")
-require("stockland_agent_history_' . $agent_id" in gateway, "Conversation history is isolated per specialist.")
-require("operational-agent-defaults.json" in gateway, "Runtime loads the centrally packaged JSON agent registry.")
-require("stockland_agent_prepare_workflow_brief" in gateway and "not_authorized" in gateway, "Draft capability is permission-checked.")
-require("stockland_pos_release" not in gateway and "stockland_pos_commit" not in gateway, "No operational agent can release or commit Daily POS.")
-require("id=\"slAgentSelect\"" in panel and "config.agents" in panel, "Operational chat displays and loads role-authorized specialists.")
-require("agent_id: agentSelect" in panel, "Chat requests identify the selected specialist.")
-require("stockland_agent_history_" not in panel or "agent_id=" in panel, "Conversation clearing remains specialist-scoped.")
-require("operational-agent-defaults.json" in admin, "Owner Configuration Room loads packaged default profiles.")
-require("warehouse_employee" in admin and "auditor" in admin, "Owner Configuration Room validates the canonical Stockland role list.")
-require("stockland_agent_prepare_workflow_brief" in admin, "Configuration Room only exposes current registered tools.")
-require("operational-agent-defaults.json" in builder, "Integrated upgrade packages operational agent defaults.")
-require("operational-agent.schema.json" in builder, "Integrated upgrade packages the JSON Schema.")
+require(defaults.get("schema_version") == "2.0.0", "production operational-agent defaults use registry v2")
+require(defaults.get("registry_id") == "stockland-operational-agents", "production registry has the stable Stockland registry ID")
+require(profiles == [], "production named-agent registry is empty by default")
+require(schema.get("$id") == "urn:stockland:operational-agent-registry:v2", "registry v2 JSON Schema is packaged and versioned")
+require(schema.get("additionalProperties") is False, "registry root rejects unsupported properties")
+profile_schema = schema.get("properties", {}).get("profiles", {}).get("items", {})
+profile_properties = profile_schema.get("properties", {})
+require(profile_schema.get("additionalProperties") is False, "agent profile objects reject unknown fields")
+require(profile_properties.get("action_tier", {}).get("enum") == ["A0", "A1"], "agent configuration is limited to currently implemented A0/A1 autonomy")
+require(set(profile_properties.get("roles", {}).get("items", {}).get("enum", [])) == roles, "registry schema uses the canonical Stockland role model")
+require(profile_properties.get("capabilities", {}).get("items", {}).get("pattern") == "^stockland_[a-z0-9_]{1,55}$", "registry references Stockland capability IDs through a typed pattern")
+require("provider" not in profile_properties and "endpoint" not in profile_properties and "api_key" not in profile_properties, "agent profiles do not choose vendors, endpoints or credentials")
+require(len(known_capabilities) >= 13, "typed ERP capability catalogue contains the existing store operations")
+
+legacy_agents = legacy_fixture.get("agents", [])
+require(legacy_fixture.get("fixture_only") is True, "old five specialist profiles are retained only as a test fixture")
+require(len(legacy_agents) == 5, "the legacy profile fixture preserves the five original examples")
+require(all(isinstance(agent.get("capabilities"), list) for agent in legacy_agents), "legacy test profiles retain their capability references")
+
+gateway = read("integration/stockland-agent-bridge/class-stockland-agent-gateway.php")
+panel = read("integration/stockland-agent-bridge/assets/agent-panel.js")
+admin = read("integration/stockland-agent-bridge/class-stockland-developer-agent-admin.php")
+admin_js = read("integration/stockland-agent-bridge/assets/admin-agent.js")
+provider_interface = read("integration/stockland-agent-bridge/class-stockland-agent-provider-interface.php")
+provider_config = read("integration/stockland-agent-bridge/class-stockland-agent-provider-config.php")
+provider_openai = read("integration/stockland-agent-bridge/class-stockland-agent-openai-provider.php")
+registry_store = read("integration/stockland-agent-bridge/class-stockland-agent-registry-store.php")
+conversation_store = read("integration/stockland-agent-bridge/class-stockland-agent-conversation-store.php")
+attachment = read("integration/stockland-agent-bridge/class-stockland-agent-attachment-intake.php")
+automation = read("integration/stockland-agent-bridge/class-stockland-server-automation.php")
+builder = read("scripts/build/build-integrated-agent-upgrade.py")
+disposable_runner = read("scripts/qa/run-disposable-wordpress-agent-install.sh")
+
+# Generic assistant and optional specialists.
+require("stockland_general_runtime" in gateway, "generic Stockland assistant is a built-in runtime, not a named profile")
+require("private function load_agent_definitions()" in gateway and "Stockland_Agent_Registry_Store::load" in gateway, "Gateway loads optional profiles from the replaceable v2 registry")
+require("public function resolve_agent_for_user( $agent_id )" in gateway, "Gateway re-authorizes every selected specialist")
+require("$this->tools_for_agent( $agent )" in gateway, "generic and named profiles share the server-authorized capability dispatcher")
+require("public function registered_capability_names()" in gateway, "Gateway exposes the actual server-side capability catalogue to Owner configuration")
+require("in_array( $role, $roles, true )" in gateway, "named agents are filtered by the authenticated Stockland role")
+require("array_diff( $capabilities, $known_capabilities )" in gateway, "profiles cannot invent capabilities outside the installed ERP")
+require("agentSelect.value || 'stockland_general_runtime'" in panel, "assistant uses the generic profile when no specialist is selected")
+require("id=\"slAgentSelect\"" in panel and "config.agents" in panel, "assistant can select role-authorized optional specialists")
+require("Stockland_Agent_Registry_Store::load" in admin, "Owner Configuration Room reads the same v2 registry as the Gateway")
+
+# Owner whole-registry configuration: export, import, preview, atomic replacement, rollback.
+require("public function get_agent_registry()" in admin, "Owner can export/read the complete registry")
+require("public function preview_agent_registry(" in admin, "Owner can preview a full replacement without writing")
+require("public function replace_agent_registry(" in admin, "Owner can atomically replace the complete profile set")
+require("public function rollback_agent_registry(" in admin, "Owner can restore a prior registry revision")
+require("Stockland_Agent_Registry_Store::preview" in admin and "Stockland_Agent_Registry_Store::replace" in admin and "Stockland_Agent_Registry_Store::rollback" in admin, "Owner endpoints use the versioned registry store")
+require("public static function validate_registry(" in registry_store and "public static function diff(" in registry_store, "server validates and compares profile JSON")
+require("expected_revision" in registry_store and "revision_conflict" in registry_store, "registry import rejects stale revisions")
+require("stockland_agent_registry_v2_history" in registry_store and "sha256" in registry_store, "replaced registry revisions retain audit hashes and rollback snapshots")
+require("slAgentRegistryImportButton" in admin and "slAgentRegistryPreview" in admin and "slAgentRegistryReplace" in admin and "slAgentRegistryRollback" in admin, "Owner UI contains full registry controls")
+require("bindRegistryControls" in admin_js and "previewAgentRegistry" in admin_js and "replaceAgentRegistry" in admin_js and "rollbackAgentRegistry" in admin_js, "Owner UI validates, previews, replaces and rolls back complete JSON registries")
+require("class-stockland-agent-registry-store.php" in builder and "operational-agent-registry.v2.schema.json" in builder, "integrated ZIP packages the registry runtime and schema")
+
+# Provider/vendor independence and model-declared features.
+require("interface Stockland_Agent_Provider_Interface" in provider_interface, "provider interface is a first-class replaceable contract")
+require("public function capabilities()" in provider_interface, "each provider adapter must declare modality support")
+require("stockland_agent_provider_adapters" in provider_config and "make_adapter" in provider_config, "provider adapters can be registered without changing ERP domain modules")
+require("public function capabilities()" in provider_openai, "built-in adapter publishes its actual modality support")
+require("provider_capabilities" in gateway and "capabilities()" in gateway, "Gateway reports adapter-declared modality support")
+require("if ( ! empty( $declared['native_video_input'] )" in gateway or "'native_video' => ! empty( $declared['native_video_input'] )" in gateway, "native video is advertised only if the selected adapter declares it")
+require("Stockland_Agent_Provider_Config::make_adapter" in gateway, "all model calls use the replaceable adapter factory")
+require("STOCKLAND_AGENT_API_KEY" in provider_config, "provider credential is resolved only from server configuration")
+require("RTCPeerConnection" in panel and "config.voice_session" in panel, "live browser voice uses a server-issued realtime session")
+require("function_call_output" in panel and "config.voice_tool" in panel, "realtime tool events return through authorized ERP APIs")
+require("MediaRecorder" in panel and "getUserMedia" in panel, "assistant supports explicit camera/microphone capture in the live ERP panel")
+require("attachmentBudget()" in panel and "config.attachment_limits" in panel, "browser upload size/count budgets come from actual server limits")
+require("function limits()" in attachment and "memory_get_usage( true )" in attachment and "post_max_size" in attachment, "multimodal upload limits derive from host/provider request and memory budgets")
+require("Stockland_Agent_Attachment_Intake::receive" in gateway, "uploads are received through authenticated server intake")
+require("attachments[]" in panel and "new FormData()" in panel, "the live assistant composer sends real file bytes to the backend")
+
+# Store item resolution and the real business workflow separation.
+require("data-sku-picker" in panel and "installSkuPickerControls" in panel, "shared ERP SKU pickers use the same item resolver")
+require("posCartAddLine" in panel, "POS barcode scans invoke the existing cart-add action")
+require("stockland_agent_item_not_found" in panel, "unknown scans do not silently invent Product Master identities")
+require("stockland_purchase_order_prepare_create" in gateway and "stockland_purchase_order_prepare_submit" in gateway and "stockland_purchase_order_prepare_approve" in gateway and "stockland_purchase_order_prepare_receive" in gateway, "PO lifecycle actions are separately typed")
+require("can_create_external_purchase_order" in gateway and "can_approve_external_purchase_order" in gateway and "can_receive_external_purchase_order" in gateway, "PO lifecycle uses native Stockland authorization")
+require("different user from the Management creator" in gateway, "PO approval requires separation between Management creator and Owner")
+require("PENDING_CONFIRMATION" in gateway and "expires_at" in gateway and "confirm_action" in gateway, "material PO actions require a short-lived explicit confirmation")
+require("stockland_pos_release" not in gateway and "stockland_pos_commit" not in gateway, "agents do not own the Daily POS final release/commit authority")
+
+# Persistent history, no arbitrary message expiry/count truncation.
+require("Stockland_Agent_Conversation_Store::append_message" in gateway and "Stockland_Agent_Conversation_Store::context_messages" in gateway, "user and assistant turns are archived and loaded for provider context")
+require("DAY_IN_SECONDS" not in gateway and "HISTORY_LIMIT" not in gateway, "the former one-day/20-message history deletion is removed")
+require("CREATE TABLE " in conversation_store and "longtext NOT NULL" in conversation_store, "persistent conversation history uses additive MySQL tables")
+require("public static function list_messages" in conversation_store and "public static function delete_conversation" in conversation_store, "conversation history can be paged and explicitly deleted by its owner")
+require("conversation_list" in gateway and "conversation_messages" in gateway and "list_conversation_messages" in gateway, "assistant exposes owner-scoped conversation history APIs")
+
+# Native automation and integrated QA.
+require("TICK_INTERVAL = 60" in automation and "add_filter( 'cron_schedules'" in automation, "ERP registers native one-minute WordPress cron")
+require("stockland_agent_jobs" in automation and "private static function claim_job" in automation and "private static function finish_job" in automation, "automation jobs are durable, leased and retryable in MySQL")
+require("hash_hmac( 'sha256'" in automation and "stockland_agent_trigger_nonces" in automation, "optional external trigger has signed request and persistent replay protection")
+require("external_scheduler_required_for_quiet_site" in automation, "quiet-site behavior is explicit; no false always-on daemon claim")
+require("test-agent-registry-v2-integration.php" in disposable_runner, "MariaDB/MySQL disposable install exercises complete registry replacement and rollback")
+require("test-server-automation-queue-integration.php" in disposable_runner, "MariaDB/MySQL disposable install exercises durable queue E2E")
+require("test-agent-conversation-store-integration.php" in disposable_runner, "MariaDB/MySQL disposable install exercises persistent conversation E2E")
 
 if errors:
     print(f"OPERATIONAL AGENT CONTRACTS FAILED: {len(errors)}")

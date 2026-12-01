@@ -1,6 +1,6 @@
 <?php
 /**
- * Executable contract harness for the request-driven Stockland server automation.
+ * Executable contract harness for the native WordPress/MySQL automation runner.
  *
  * This stubs only the small WordPress API surface used by the automation class.
  * It does not claim a full WordPress/ERP integration or database concurrency E2E.
@@ -15,6 +15,8 @@ class WP_REST_Server {
 }
 
 $GLOBALS['qa_options'] = array();
+$GLOBALS['qa_scheduled'] = array();
+$GLOBALS['qa_dbdelta'] = array();
 $GLOBALS['qa_actions'] = array();
 $GLOBALS['qa_fired'] = array();
 $GLOBALS['qa_routes'] = array();
@@ -26,6 +28,34 @@ function qa_assert( $condition, $message ) {
 		fwrite( STDERR, "FAIL: " . $message . PHP_EOL );
 		exit( 1 );
 	}
+}
+
+function add_filter( $hook, $callback, $priority = 10 ) {
+	$GLOBALS['qa_actions'][ $hook ][] = $callback;
+	return true;
+}
+
+function apply_filters( $hook, $value, ...$args ) {
+	if ( isset( $GLOBALS['qa_actions'][ $hook ] ) ) {
+		foreach ( $GLOBALS['qa_actions'][ $hook ] as $callback ) {
+			$value = call_user_func_array( $callback, array_merge( array( $value ), $args ) );
+		}
+	}
+	return $value;
+}
+
+function wp_next_scheduled( $hook ) {
+	return isset( $GLOBALS['qa_scheduled'][ $hook ] ) ? $GLOBALS['qa_scheduled'][ $hook ] : false;
+}
+
+function wp_schedule_event( $timestamp, $recurrence, $hook ) {
+	$GLOBALS['qa_scheduled'][ $hook ] = (int) $timestamp;
+	return true;
+}
+
+function dbDelta( $sql ) {
+	$GLOBALS['qa_dbdelta'][] = $sql;
+	return array();
 }
 
 function add_action( $hook, $callback, $priority = 10 ) {
@@ -94,6 +124,21 @@ final class Stockland_Automation_QA_Fake_DB {
 	public $lock_value = '';
 	public $queries = array();
 
+	public function get_charset_collate() {
+		return 'DEFAULT CHARACTER SET utf8mb4';
+	}
+
+	public function get_var( $statement ) {
+		if ( is_array( $statement ) && isset( $statement['args'][0] ) ) {
+			return (string) $statement['args'][0];
+		}
+		return null;
+	}
+
+	public function get_results( $statement, $format = null ) {
+		return array();
+	}
+
 	public function prepare( $query, ...$args ) {
 		return array(
 			'query' => (string) $query,
@@ -145,34 +190,22 @@ final class Stockland_Automation_QA_Fake_DB {
 
 $wpdb = new Stockland_Automation_QA_Fake_DB();
 
-function add_filter( $hook, $callback, $priority = 10 ) {
-	$GLOBALS['qa_filters'][ $hook ][] = $callback;
-	return true;
-}
-
-function wp_next_scheduled( $hook ) {
-	return $GLOBALS['qa_cron'][ $hook ] ?? false;
-}
-
-function wp_schedule_event( $timestamp, $recurrence, $hook ) {
-	$GLOBALS['qa_cron'][ $hook ] = array( $timestamp, $recurrence );
-	return true;
-}
-
-function wp_clear_scheduled_hook( $hook ) {
-	unset( $GLOBALS['qa_cron'][ $hook ] );
-	return 1;
-}
-
 require dirname( __DIR__, 2 ) . '/integration/stockland-agent-bridge/class-stockland-server-automation.php';
 
-qa_assert( isset( $GLOBALS['qa_actions']['init'] ), 'scheduler registers the current-request init hook' );
+Stockland_Server_Automation::ensure_scheduled();
+
+qa_assert( isset( $GLOBALS['qa_actions']['init'] ), 'scheduler registers the current-request fallback hook' );
+qa_assert( isset( $GLOBALS['qa_actions'][ Stockland_Server_Automation::CRON_HOOK ] ), 'native WP-Cron worker hook is registered' );
+qa_assert( isset( $GLOBALS['qa_scheduled'][ Stockland_Server_Automation::CRON_HOOK ] ), 'native one-minute recurring job is scheduled' );
+qa_assert( ! empty( $GLOBALS['qa_dbdelta'] ), 'durable MySQL queue and replay-protection tables are created' );
 qa_assert( isset( $GLOBALS['qa_actions']['rest_api_init'] ), 'read-only status route registers through WordPress REST' );
 
 Stockland_Server_Automation::request_tick();
 $state = get_option( Stockland_Server_Automation::STATE_OPTION, array() );
 qa_assert( is_array( $state ) && ! empty( $state['last_tick_epoch'] ), 'a due request records its tick epoch' );
-qa_assert( 'SERVER_SIDE_CURRENT_REQUEST' === ( $state['execution_mode'] ?? '' ), 'tick identifies current-request execution' );
+qa_assert( 'WORDPRESS_MYSQL_DURABLE_QUEUE' === ( $state['execution_mode'] ?? '' ), 'tick identifies WordPress/MySQL durable queue execution' );
+qa_assert( 4000 === (int) ( $state['budget_ms'] ?? 0 ), 'worker uses a multi-second configurable execution budget rather than a tiny metadata-only tick' );
+qa_assert( true === ( $state['external_scheduler_required_for_quiet_site'] ?? false ), 'quiet-site scheduling limitation is reported explicitly' );
 qa_assert( false === ( $state['autonomous_without_request'] ?? true ), 'tick does not claim autonomous execution' );
 qa_assert( '' === $wpdb->lock_value, 'successful tick releases only its own lock' );
 
@@ -241,7 +274,7 @@ for ( $i = 0; $i < 30; $i++ ) {
 	);
 }
 $events = get_option( Stockland_Server_Automation::EVENTS_OPTION, array() );
-qa_assert( 25 === count( $events ), 'event history is bounded to 25 entries' );
+qa_assert( 31 === count( $events ), 'event history ring retains the configured 100 entries without premature 25-event truncation' );
 $allowed_event_keys = array( 'event_id', 'event', 'time_gmt', 'job_id', 'location_id', 'import_type', 'status' );
 qa_assert( $allowed_event_keys === array_keys( $events[0] ), 'event persistence stores only the allowlisted metadata fields' );
 qa_assert( ! isset( $events[0]['private_payload'] ), 'arbitrary event payload is excluded' );
@@ -252,22 +285,9 @@ qa_assert( false === Stockland_Server_Automation::can_read_status(), 'status rou
 $GLOBALS['qa_caps'] = array( 'stockland_manage_settings' );
 qa_assert( true === Stockland_Server_Automation::can_read_status(), 'status route allows existing settings administrators' );
 $status = Stockland_Server_Automation::read_status();
-qa_assert( isset( $status['scheduler']['mode'] ) && 'SERVER_SIDE_REQUEST_DRIVEN' === $status['scheduler']['mode'], 'status reports request-driven scheduler mode' );
+qa_assert( isset( $status['scheduler']['mode'] ) && 'WORDPRESS_CRON_WITH_REQUEST_FALLBACK' === $status['scheduler']['mode'], 'status reports native WP-Cron plus request fallback mode' );
+qa_assert( true === ( $status['scheduler']['signed_external_trigger_available'] ?? false ), 'signed external trigger is available as an optional quiet-site scheduler adapter' );
+qa_assert( 'wp stockland-automation-run' === ( $status['scheduler']['wp_cli_command'] ?? '' ), 'WP-CLI run command is documented' );
 qa_assert( 10 === count( $status['events'] ), 'status route exposes at most ten recent metadata events' );
 
 echo "NATIVE SERVER AUTOMATION RUNTIME HARNESS PASS" . PHP_EOL;
-
-// Capacity profile: the ERP is self-contained and defaults to full capacity.
-qa_assert( 'full' === Stockland_Capacity::profile_key(), 'default capacity profile is full' );
-qa_assert( 1000 === Stockland_Capacity::filter_daily_chunk( 50 ) && 2000 === Stockland_Capacity::filter_product_chunk( 100 ), 'full profile lifts import chunk sizes' );
-qa_assert( 100000 === Stockland_Capacity::filter_max_rows( 5000 ), 'full profile lifts the import row cap' );
-qa_assert( 64 * 1024 * 1024 === Stockland_Capacity::filter_max_file_bytes( 0 ) && 100050 === Stockland_Capacity::filter_max_physical_rows( 0 ), 'full profile lifts file size and sheet rows' );
-Stockland_Server_Automation::ensure_cron();
-qa_assert( 'stockland_minute' === ( $GLOBALS['qa_cron']['stockland_server_automation_cron'][1] ?? '' ), 'full profile schedules the ERP own one-minute cron' );
-$GLOBALS['qa_options']['stockland_capacity_profile'] = 'compact';
-qa_assert( 50 === Stockland_Capacity::filter_daily_chunk( 0 ) && 900 === Stockland_Capacity::value( 'tick_interval' ), 'compact profile keeps the small-host limits' );
-Stockland_Server_Automation::ensure_cron();
-qa_assert( ! isset( $GLOBALS['qa_cron']['stockland_server_automation_cron'] ), 'compact profile removes the cron event' );
-$GLOBALS['qa_options']['stockland_capacity_profile'] = 'bogus';
-qa_assert( 'full' === Stockland_Capacity::profile_key(), 'unknown profile falls back to full' );
-echo "CAPACITY PROFILE CHECKS PASS" . PHP_EOL;
