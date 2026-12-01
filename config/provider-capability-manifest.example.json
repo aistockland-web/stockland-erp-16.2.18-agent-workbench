@@ -1,0 +1,31 @@
+{
+  "schema_version": "1.0.0",
+  "provider_id": "openai-primary",
+  "adapter_version": "1.0.0",
+  "model_id": "OWNER_CONFIGURED_MODEL_ID",
+  "enabled": false,
+  "credential_reference": "STOCKLAND_AGENT_API_KEY",
+  "capabilities": {
+    "text_input": true,
+    "text_output": true,
+    "streaming": false,
+    "function_calling": true,
+    "structured_outputs": true,
+    "image_input": false,
+    "document_input": false,
+    "spreadsheet_input": false,
+    "audio_file_transcription": false,
+    "realtime_audio_input": false,
+    "speech_output": false,
+    "video_file_pipeline": false,
+    "native_video_input": false,
+    "live_camera_frames": false
+  },
+  "realtime_transport": "none",
+  "video_strategy": "none",
+  "limits": {
+    "max_request_bytes": 10485760,
+    "max_attachments": 5,
+    "request_timeout_seconds": 25
+  }
+}
