@@ -149,6 +149,12 @@ final class Stockland_Server_Automation {
 				'deadline_monotonic' => microtime( true ) + ( $budget_ms / 1000 ),
 			);
 			do_action( 'stockland_server_automation_tick', $context );
+			// Idempotent daily maintenance tasks run through the same durable queue.
+			// Their database changes are limited to expired nonce cleanup and bounded
+			// event-observability history; ERP business records are untouched.
+			$maintenance_day = gmdate( 'Ymd', $now );
+			self::enqueue_task( 'maintenance_prune_trigger_nonces', array( 'day' => $maintenance_day ), 'maintenance-prune-nonces-' . $maintenance_day, 3, 0 );
+			self::enqueue_task( 'maintenance_compact_event_history', array( 'day' => $maintenance_day ), 'maintenance-compact-events-' . $maintenance_day, 3, 0 );
 			$queue = self::process_queue( $context );
 			if ( ! empty( $queue['yield_reason'] ) ) {
 				$status = 'YIELDED';
@@ -345,14 +351,54 @@ final class Stockland_Server_Automation {
 		return true;
 	}
 
-	/** Return code-registered task handlers; imported JSON cannot execute code. */
+	/**
+	 * Return the built-in queue handlers plus trusted, source-registered extensions.
+	 * JSON profiles and model output can never create executable callbacks.
+	 */
 	private static function task_handlers() {
-		$handlers = apply_filters( 'stockland_server_automation_task_handlers', array() );
-		if ( ! is_array( $handlers ) ) {
-			return array();
+		$event_names = array(
+			'daily_pos_staged',
+			'daily_pos_released',
+			'product_master_staged',
+			'product_master_imported',
+		);
+		$event_dispatcher = static function ( $payload, $context ) use ( $event_names ) {
+			$event = sanitize_key( (string) ( $payload['event'] ?? '' ) );
+			if ( ! in_array( $event, $event_names, true ) ) {
+				return new WP_Error( 'stockland_automation_event_invalid', 'The queued ERP event is not allow-listed.' );
+			}
+			// These are explicitly post-commit extension points. A handler may
+			// perform additional work only through its own registered ERP service.
+			do_action( 'stockland_server_automation_async_event', $payload, $context );
+			do_action( 'stockland_server_automation_async_event_' . $event, $payload, $context );
+			return array(
+				'dispatched' => true,
+				'event' => $event,
+				'job_id' => (string) ( $context['job_id'] ?? '' ),
+			);
+		};
+		$handlers = array();
+		foreach ( $event_names as $event ) {
+			$handlers[ 'event_' . $event ] = $event_dispatcher;
+		}
+		$handlers['maintenance_prune_trigger_nonces'] = static function ( $payload, $context ) {
+			global $wpdb;
+			$table = self::nonce_table();
+			$now = gmdate( 'Y-m-d H:i:s' );
+			$deleted = $wpdb->query( $wpdb->prepare( "DELETE FROM {$table} WHERE expires_at_gmt<=%s", $now ) );
+			return array( 'maintenance' => 'prune_trigger_nonces', 'deleted' => max( 0, (int) $deleted ) );
+		};
+		$handlers['maintenance_compact_event_history'] = static function ( $payload, $context ) {
+			self::compact_event_history();
+			return array( 'maintenance' => 'compact_event_history', 'retained' => self::MAX_EVENTS );
+		};
+
+		$extensions = apply_filters( 'stockland_server_automation_task_handlers', $handlers );
+		if ( ! is_array( $extensions ) ) {
+			return $handlers;
 		}
 		$valid = array();
-		foreach ( $handlers as $name => $callback ) {
+		foreach ( $extensions as $name => $callback ) {
 			$name = sanitize_key( str_replace( '.', '_', (string) $name ) );
 			if ( preg_match( '/^[a-z][a-z0-9_-]{1,95}$/', $name ) && is_callable( $callback ) ) {
 				$valid[ $name ] = $callback;
@@ -587,9 +633,10 @@ final class Stockland_Server_Automation {
 			return false;
 		}
 
-		$task_type = str_replace( '.', '_', 'event.' . $event );
-		if ( isset( self::task_handlers()[ $task_type ] ) ) {
-			self::enqueue_task( $task_type, $entry, $entry['event_id'] );
+		$task_type = 'event_' . $event;
+		$queued = self::enqueue_task( $task_type, $entry, $entry['event_id'] );
+		if ( is_wp_error( $queued ) && class_exists( 'Stockland_Runtime_Diagnostics' ) ) {
+			Stockland_Runtime_Diagnostics::log_error( 'Post-commit automation event could not be queued: ' . $queued->get_error_code() );
 		}
 		try {
 			do_action( 'stockland_server_automation_event', $entry );
@@ -689,7 +736,7 @@ final class Stockland_Server_Automation {
 			'events' => is_array( $events ) ? array_slice( $events, 0, 10 ) : array(),
 			'queue' => $queue,
 			'scheduler' => array(
-				'mode' => 'WORDPRESS_CRON_WITH_REQUEST_FALLBACK',
+				'mode' => 'SUPERVISED_SAME_HOST_PHP_CLI_WORKER_WITH_WP_CRON_AND_REQUEST_FALLBACK',
 				'tick_interval_seconds' => self::tick_interval(),
 				'capacity_profile' => class_exists( 'Stockland_Capacity' ) ? Stockland_Capacity::profile_key() : 'full',
 				'supervised_cli_worker_supported' => true,
