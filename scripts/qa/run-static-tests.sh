@@ -18,6 +18,7 @@ echo "== Shell/Python syntax =="
 bash -n scripts/qa/*.sh
 python3 -m py_compile scripts/developer-agent/run_task.py
 python3 -m py_compile scripts/build/build-integrated-agent-upgrade.py
+python3 -m py_compile scripts/build/build-assistant-standalone.py
 python3 -m py_compile scripts/qa/test-integrated-agent-upgrade-contract.py
 python3 -m py_compile scripts/qa/test-management-intelligence-presentation.py
 python3 -m py_compile scripts/qa/test-assistant-prototype.py
