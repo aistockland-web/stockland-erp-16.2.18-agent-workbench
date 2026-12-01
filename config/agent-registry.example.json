@@ -3,5 +3,5 @@
   "registry_id": "stockland-operational-agents",
   "revision": 0,
   "profiles": [],
-  "notes": "Empty by design. The generic Stockland assistant must run without named agent profiles. Import optional profiles after validation. This example contains no permissions, provider secrets or API endpoints."
+  "description": "Empty by design. The generic Stockland assistant must run without named agent profiles. Import optional profiles after validation. This example contains no permissions, provider secrets or API endpoints."
 }
