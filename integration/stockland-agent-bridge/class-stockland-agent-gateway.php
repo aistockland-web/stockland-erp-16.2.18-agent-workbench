@@ -593,7 +593,14 @@ class Stockland_Agent_Gateway {
 		}
 
 		$message = trim( (string) $request->get_param( 'message' ) );
-		if ( '' === $message || strlen( $message ) > self::MESSAGE_LIMIT ) {
+		$uploads = $this->normalise_chat_uploads( $request->get_file_params() );
+		if ( '' === $message && empty( $uploads ) ) {
+			return new WP_Error( 'stockland_agent_invalid_message', 'Enter a message or attach a supported file.', array( 'status' => 400 ) );
+		}
+		if ( '' === $message ) {
+			$message = 'Please inspect and explain the attached material. Do not create or post any ERP transaction from this upload.';
+		}
+		if ( strlen( $message ) > self::MESSAGE_LIMIT ) {
 			return new WP_Error( 'stockland_agent_invalid_message', 'Enter a message up to ' . self::MESSAGE_LIMIT . ' characters.', array( 'status' => 400 ) );
 		}
 
@@ -637,8 +644,16 @@ class Stockland_Agent_Gateway {
 
 		try {
 			$provider = Stockland_Agent_Provider_Factory::create( $this );
-			if ( is_wp_error( $provider ) ) { throw new RuntimeException( 'No supported provider adapter is configured.' ); }
-			$result   = $provider->run( $history, $tools, $this->instructions( $agent ) );
+			if ( is_wp_error( $provider ) ) {
+				throw new RuntimeException( 'No supported provider adapter is configured.' );
+			}
+			$multimodal = $this->prepare_multimodal_content( $message, $uploads, $provider );
+			if ( is_wp_error( $multimodal ) ) {
+				return $multimodal;
+			}
+			$provider_history = $history;
+			$provider_history[ count( $provider_history ) - 1 ]['content'] = $multimodal['content'];
+			$result = $provider->run( $provider_history, $tools, $this->instructions( $agent ) );
 		} catch ( Throwable $error ) {
 			return new WP_Error( 'stockland_agent_provider_error', 'The agent could not complete this request. Normal ERP functions are unaffected.', array( 'status' => 502 ) );
 		}
@@ -668,10 +683,147 @@ class Stockland_Agent_Gateway {
 				'agent_id'        => $agent_id,
 				'reply'           => $reply,
 				'tool_events'     => isset( $result['tool_events'] ) ? $result['tool_events'] : array(),
+				'attachment_results' => isset( $multimodal['attachments'] ) ? $multimodal['attachments'] : array(),
+				'provider' => $provider->provider_id(),
 				'retention_hours' => 24,
 				'notice'          => 'Agent responses and drafts are assistance, not ERP approvals or postings.',
 			)
 		);
+	}
+
+	/**
+	 * Flatten WordPress multipart upload arrays into individual PHP upload records.
+	 *
+	 * @param array $files WP_REST_Request file parameters.
+	 * @return array<int,array<string,mixed>>
+	 */
+	private function normalise_chat_uploads( $files ) {
+		$out = array();
+		foreach ( (array) $files as $file ) {
+			if ( ! is_array( $file ) || ! isset( $file['name'], $file['tmp_name'] ) ) {
+				continue;
+			}
+			if ( is_array( $file['name'] ) ) {
+				foreach ( $file['name'] as $index => $name ) {
+					$out[] = array(
+						'name' => $name,
+						'type' => $file['type'][ $index ] ?? '',
+						'tmp_name' => $file['tmp_name'][ $index ] ?? '',
+						'error' => $file['error'][ $index ] ?? UPLOAD_ERR_NO_FILE,
+						'size' => $file['size'][ $index ] ?? 0,
+					);
+				}
+			} else {
+				$out[] = $file;
+			}
+		}
+		return array_values( array_filter( $out, static function ( $file ) {
+			return isset( $file['error'] ) && UPLOAD_ERR_NO_FILE !== (int) $file['error'];
+		} ) );
+	}
+
+	/**
+	 * Convert safe, temporary uploads to provider-neutral text/image/file parts.
+	 * Attachments are not copied into conversation history or public media.
+	 *
+	 * @param string                            $message User prompt.
+	 * @param array                             $uploads Flattened upload records.
+	 * @param Stockland_Agent_Provider_Contract $provider Provider adapter.
+	 * @return array|WP_Error
+	 */
+	private function prepare_multimodal_content( $message, $uploads, $provider ) {
+		$total_bytes = 0;
+		if ( count( $uploads ) > 5 ) {
+			return new WP_Error( 'stockland_agent_attachment_count', 'Attach no more than five files to one assistant request.', array( 'status' => 413 ) );
+		}
+		$content = array( array( 'type' => 'input_text', 'text' => (string) $message ) );
+		$results = array();
+		$capabilities = $provider->capabilities();
+		foreach ( $uploads as $file ) {
+			$error = (int) ( $file['error'] ?? UPLOAD_ERR_NO_FILE );
+			$size = (int) ( $file['size'] ?? 0 );
+			$path = (string) ( $file['tmp_name'] ?? '' );
+			$name = sanitize_file_name( (string) ( $file['name'] ?? 'attachment' ) );
+			$extension = strtolower( pathinfo( $name, PATHINFO_EXTENSION ) );
+			if ( UPLOAD_ERR_OK !== $error || '' === $path || ! is_file( $path ) || ! is_uploaded_file( $path ) ) {
+				return new WP_Error( 'stockland_agent_attachment_invalid', 'One of the selected files was not uploaded successfully.', array( 'status' => 400 ) );
+			}
+			if ( $size < 1 || $size > 10485760 ) {
+				return new WP_Error( 'stockland_agent_attachment_size', 'Each assistant attachment must be no larger than 10 MB.', array( 'status' => 413 ) );
+			}
+			$total_bytes += $size;
+			if ( $total_bytes > 20971520 ) {
+				return new WP_Error( 'stockland_agent_attachment_total', 'The combined assistant attachment limit is 20 MB per request.', array( 'status' => 413 ) );
+			}
+			if ( ! function_exists( 'finfo_open' ) ) {
+				return new WP_Error( 'stockland_agent_file_inspection_unavailable', 'The server file-inspection extension is required before multimodal uploads can be accepted.', array( 'status' => 503 ) );
+			}
+			$finfo = finfo_open( FILEINFO_MIME_TYPE );
+			$mime = $finfo ? (string) finfo_file( $finfo, $path ) : '';
+			if ( $finfo ) {
+				finfo_close( $finfo );
+			}
+			$bytes = file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Upload tmp file bounded to 10 MB.
+			if ( ! is_string( $bytes ) || strlen( $bytes ) !== $size ) {
+				return new WP_Error( 'stockland_agent_attachment_read', 'The selected file could not be read safely.', array( 'status' => 400 ) );
+			}
+			$image_mimes = array(
+				'jpg' => 'image/jpeg',
+				'jpeg' => 'image/jpeg',
+				'png' => 'image/png',
+				'webp' => 'image/webp',
+			);
+			if ( isset( $image_mimes[ $extension ] ) ) {
+				if ( $image_mimes[ $extension ] !== $mime || empty( $capabilities['image_input'] ) ) {
+					return new WP_Error( 'stockland_agent_image_unsupported', 'The image format is not supported by the configured provider or failed file-type validation.', array( 'status' => 415 ) );
+				}
+				$content[] = array(
+					'type' => 'input_image',
+					'image_url' => 'data:' . $mime . ';base64,' . base64_encode( $bytes ),
+					'detail' => 'auto',
+				);
+				$results[] = array( 'name' => $name, 'type' => $mime, 'status' => 'ATTACHED_AS_IMAGE' );
+				continue;
+			}
+			$audio_extensions = array( 'flac', 'mp3', 'mp4', 'mpeg', 'mpga', 'm4a', 'ogg', 'wav', 'webm' );
+			if ( in_array( $extension, $audio_extensions, true ) ) {
+				if ( empty( $capabilities['audio_file_transcription'] ) ) {
+					return new WP_Error( 'stockland_agent_audio_unsupported', 'The selected provider does not declare recorded-audio transcription support.', array( 'status' => 415 ) );
+				}
+				$transcript = $provider->transcribe_audio( $file );
+				if ( is_wp_error( $transcript ) ) {
+					return $transcript;
+				}
+				$content[] = array(
+					'type' => 'input_text',
+					'text' => 'Transcript of attached audio or audio track ' . $name . ":\n" . (string) $transcript['text'],
+				);
+				$results[] = array( 'name' => $name, 'type' => $mime, 'status' => 'TRANSCRIBED', 'transcription_model' => $transcript['model'] ?? '' );
+				continue;
+			}
+			$allowed_files = array(
+				'pdf' => array( 'application/pdf' ),
+				'docx' => array( 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' ),
+				'doc' => array( 'application/msword', 'application/CDFV2' ),
+				'xlsx' => array( 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/zip' ),
+				'xls' => array( 'application/vnd.ms-excel', 'application/CDFV2' ),
+				'pptx' => array( 'application/vnd.openxmlformats-officedocument.presentationml.presentation', 'application/zip' ),
+				'ppt' => array( 'application/vnd.ms-powerpoint', 'application/CDFV2' ),
+				'csv' => array( 'text/plain', 'text/csv', 'application/csv' ),
+				'tsv' => array( 'text/plain', 'text/tab-separated-values', 'text/tsv' ),
+				'txt' => array( 'text/plain' ),
+			);
+			if ( ! isset( $allowed_files[ $extension ] ) || ! in_array( $mime, $allowed_files[ $extension ], true ) || empty( $capabilities['document_input'] ) ) {
+				return new WP_Error( 'stockland_agent_file_type_unsupported', 'The document format is not supported by the configured provider or failed validation. Executables, archives and macro-enabled workbooks are not accepted.', array( 'status' => 415 ) );
+			}
+			$content[] = array(
+				'type' => 'input_file',
+				'filename' => $name,
+				'file_data' => 'data:' . $mime . ';base64,' . base64_encode( $bytes ),
+			);
+			$results[] = array( 'name' => $name, 'type' => $mime, 'status' => 'ATTACHED_AS_DOCUMENT' );
+		}
+		return array( 'content' => $content, 'attachments' => $results );
 	}
 
 	/** Return only the current user's last ten non-posting workflow briefs. */
