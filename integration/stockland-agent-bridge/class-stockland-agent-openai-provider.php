@@ -73,10 +73,19 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 					$event_name = $name;
 				}
 				$call_id = isset( $call['call_id'] ) ? (string) $call['call_id'] : '';
-				$events[] = array(
+				$event = array(
 					'name'   => $event_name,
-					'status' => ! empty( $result['ok'] ) ? 'success' : 'rejected',
+					'status' => ! empty( $result['requires_confirmation'] ) ? 'awaiting_confirmation' : ( ! empty( $result['ok'] ) ? 'success' : 'rejected' ),
 				);
+				if ( ! empty( $result['requires_confirmation'] ) ) {
+					$event['confirmation'] = array(
+						'action_id' => (string) ( $result['action_id'] ?? '' ),
+						'action_type' => (string) ( $result['action_type'] ?? '' ),
+						'summary' => (string) ( $result['summary'] ?? '' ),
+						'expires_at' => absint( $result['expires_at'] ?? 0 ),
+					);
+				}
+				$events[] = $event;
 				$input[] = array(
 					'type'    => 'function_call_output',
 					'call_id' => $call_id,
