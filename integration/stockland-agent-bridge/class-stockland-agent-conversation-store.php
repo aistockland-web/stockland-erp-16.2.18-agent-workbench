@@ -329,8 +329,12 @@ final class Stockland_Agent_Conversation_Store {
 		if ( is_wp_error( $owner ) ) {
 			return $owner;
 		}
+		$agent_id = sanitize_key( (string) ( $owner['agent_id'] ?? '' ) );
 		$wpdb->delete( self::message_table(), array( 'conversation_id' => $conversation_id, 'user_id' => absint( $user_id ) ), array( '%s', '%d' ) );
 		$wpdb->delete( self::conversation_table(), array( 'conversation_id' => $conversation_id, 'user_id' => absint( $user_id ) ), array( '%s', '%d' ) );
+		if ( '' !== $agent_id ) {
+			delete_user_meta( absint( $user_id ), 'stockland_agent_history_' . $agent_id . '_' . $conversation_id );
+		}
 		return true;
 	}
 }
