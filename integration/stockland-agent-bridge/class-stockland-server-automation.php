@@ -92,7 +92,7 @@ final class Stockland_Server_Automation {
 
 	/** Ordinary request fallback; WP-Cron and CLI use their dedicated callbacks. */
 	public static function request_tick() {
-		if ( ( defined( 'DOING_CRON' ) && DOING_CRON ) || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+		if ( ( defined( 'DOING_CRON' ) && DOING_CRON ) || ( defined( 'WP_CLI' ) && WP_CLI ) || ( defined( 'STOCKLAND_SUPERVISED_WORKER' ) && STOCKLAND_SUPERVISED_WORKER ) ) {
 			return;
 		}
 		self::run_tick( 'REQUEST_FALLBACK', false );

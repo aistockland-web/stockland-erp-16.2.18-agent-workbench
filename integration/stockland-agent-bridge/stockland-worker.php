@@ -48,6 +48,11 @@ if ( function_exists( 'set_time_limit' ) ) {
 if ( ! defined( 'WP_USE_THEMES' ) ) {
 	define( 'WP_USE_THEMES', false );
 }
+// Avoid the ordinary init fallback in this dedicated worker process.
+// The loop below runs the durable queue explicitly and records its heartbeat.
+if ( ! defined( 'STOCKLAND_SUPERVISED_WORKER' ) ) {
+	define( 'STOCKLAND_SUPERVISED_WORKER', true );
+}
 require_once $wp_load_real;
 
 if ( ! class_exists( 'Stockland_Server_Automation' ) ) {
