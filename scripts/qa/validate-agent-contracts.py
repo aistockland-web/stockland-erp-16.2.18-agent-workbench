@@ -32,9 +32,11 @@ capability_schema = load_json("config/capability-contract.schema.json")
 devices = load_json("config/devices.json")
 
 gateway_path = ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php"
+builder_path = ROOT / "scripts/build/build-integrated-agent-upgrade.py"
 provider_path = ROOT / "integration/stockland-agent-bridge/class-stockland-agent-openai-provider.php"
 panel_path = ROOT / "integration/stockland-agent-bridge/assets/agent-panel.js"
 gateway = gateway_path.read_text(encoding="utf-8")
+builder = builder_path.read_text(encoding="utf-8")
 provider = provider_path.read_text(encoding="utf-8")
 panel = panel_path.read_text(encoding="utf-8")
 
