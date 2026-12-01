@@ -598,7 +598,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             "contract_version", "domain", "description", "runtime_binding", "enabled", "action_tier",
             "scope", "permission_contract", "output_schema", "error_contract", "autonomy",
             "transaction_contract", "idempotency", "retry_contract", "timeout_contract",
-            "rate_limit_contract", "audit_contract", "test_vectors", "compatibility", "rollback",
+            "rate_limit_contract", "audit_contract", "test_vectors", "compatibility", "rollback", "contract_status",
         }
         names_seen = set()
         for capability in capability_manifest["capabilities"]:
