@@ -105,6 +105,25 @@ $retry_row = $wpdb->get_row(
 	ARRAY_A
 );
 stockland_queue_assert( is_array( $retry_row ) && 'COMPLETE' === $retry_row['status'] && 2 === (int) $retry_row['attempts'], 'retry succeeds on the next attempt without creating a second job' );
+
+stockland_queue_assert( (bool) wp_next_scheduled( Stockland_Server_Automation::CRON_HOOK ), 'native WordPress recurring scheduler is registered in the disposable site' );
+
+if ( ! defined( 'STOCKLAND_AUTOMATION_TRIGGER_SECRET' ) ) {
+	define( 'STOCKLAND_AUTOMATION_TRIGGER_SECRET', 'stockland-disposable-trigger-secret-16218-qa-only-2026' );
+}
+$trigger_body = wp_json_encode( array( 'source' => 'disposable-qa' ) );
+$trigger_timestamp = (string) time();
+$trigger_nonce = wp_generate_password( 32, false, false );
+$trigger_signature = hash_hmac( 'sha256', $trigger_timestamp . "\n" . $trigger_nonce . "\n" . $trigger_body, STOCKLAND_AUTOMATION_TRIGGER_SECRET );
+$trigger_request = new WP_REST_Request( 'POST', '/stockland/v16/system/server-automation/trigger' );
+$trigger_request->set_body( $trigger_body );
+$trigger_request->set_header( 'x-stockland-timestamp', $trigger_timestamp );
+$trigger_request->set_header( 'x-stockland-nonce', $trigger_nonce );
+$trigger_request->set_header( 'x-stockland-signature', $trigger_signature );
+$trigger_first = Stockland_Server_Automation::verify_signed_trigger( $trigger_request );
+stockland_queue_assert( true === $trigger_first, 'valid signed external trigger passes HMAC and timestamp verification' );
+$trigger_replay = Stockland_Server_Automation::verify_signed_trigger( $trigger_request );
+stockland_queue_assert( is_wp_error( $trigger_replay ) && 'stockland_automation_trigger_replayed' === $trigger_replay->get_error_code(), 'replayed signed trigger nonce is rejected by persistent MySQL protection' );
 stockland_queue_assert( 2 === $retry_calls, 'retry handler runs exactly twice across one failed and one successful attempt' );
 
 $unknown = Stockland_Server_Automation::enqueue_task(
