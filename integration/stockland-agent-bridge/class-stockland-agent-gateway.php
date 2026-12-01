@@ -901,7 +901,7 @@ class Stockland_Agent_Gateway {
 			return 'Create a DRAFT external-supply PO for supplier #' . $payload['supplier_id'] . ', Central Warehouse, order date ' . $payload['order_date'] . '. Existing Product Master lines: ' . implode( '; ', $lines ) . '. Draft creation changes no physical stock.';
 		}
 		if ( 'SUBMIT' === $kind ) {
-			return 'Submit Management PO #' . $payload['purchase_order_id'] . to the separate Owner approval queue. No stock or ledger is posted.';
+			return 'Submit Management PO #' . $payload['purchase_order_id'] . ' to the separate Owner approval queue. No stock or ledger is posted.';
 		}
 		if ( 'APPROVE' === $kind ) {
 			return 'Owner approval of submitted Management PO #' . $payload['purchase_order_id'] . '. Approval alone posts no stock or ledger.';
