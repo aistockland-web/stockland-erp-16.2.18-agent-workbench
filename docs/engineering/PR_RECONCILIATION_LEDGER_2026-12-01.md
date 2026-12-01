@@ -65,7 +65,7 @@ The GitHub Actions artifact is a wrapper archive containing the installable ZIP,
 |---|---|---|
 | Name | `STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE` | `STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip` |
 | Artifact ID | **`15462887981`** | contained inside artifact ID `15462887981`; no separate GitHub artifact ID |
-| SHA-256 | **`59b0c4c4da1ec641190ebf1a08ebfec7799ae5f1f9908f4ed764f58f873d8b3d`** (GitHub digest: `sha256:...`) | **`c7a43c39be6bebe00490179238ab5784c1d33189542a80715d3b301ba1565408`** |
+| SHA-256 | **`59b0c4c4da1ec641190ebf1a08ebfec7799ae5f1f9908f4ed764f58f873d8b3d`** (GitHub digest: `sha256:59b0c4c4da1ec641190ebf1a08ebfec7799ae5f1f9908f4ed764f58f873d8b3d`) | **`c7a43c39be6bebe00490179238ab5784c1d33189542a80715d3b301ba1565408`** |
 | Size | 2,404,632 bytes | 2,418,448 bytes |
 | Verification | Artifact ID and digest returned by GitHub Actions run 46599006563 | ZIP CRC and embedded build receipt/hash independently checked; sidecar checksum verified |
 
