@@ -4,7 +4,7 @@ This guide configures the integrated ERP on a self-managed Linux host. It is not
 
 ## Tested software baseline
 
-The integrated source pipeline targets PHP 8.3 and 8.4, MariaDB 10.11 and MySQL 8.0. The PHP build uses mysqli, pdo_mysql, zip, xmlreader and intl. Attachment inspection uses fileinfo; safe Office Open XML inspection also needs ZipArchive. A dedicated Linux host with PHP CLI, PHP-FPM and systemd is required for the unattended local worker.
+The integrated source pipeline targets PHP 8.3 and 8.4, MariaDB 10.11 and MySQL 8.0. The PHP build uses mysqli, pdo_mysql, zip, xmlreader and intl. Attachment inspection uses fileinfo; safe Office Open XML inspection also needs ZipArchive. A dedicated Linux host with PHP CLI, PHP-FPM and systemd is required for the unattended local worker. PHP CLI must also provide the PCNTL signal functions used for graceful SIGTERM/SIGINT shutdown.
 
 ## Capacity profile
 
@@ -16,13 +16,13 @@ Configure `STOCKLAND_CAPACITY_PROFILE=full` in the PHP environment or `define('S
 
 1. Install and activate the integrated 16.2.18 plugin upgrade in the existing WordPress installation.
 2. Confirm the plugin folder is `wp-content/plugins/stockland-erp-app` and `includes/cli/stockland-worker.php` exists.
-3. Confirm PHP CLI can load the same WordPress `wp-config.php` and connect to the existing MySQL/MariaDB database.
+3. Confirm PHP CLI can load the same WordPress `wp-config.php` and connect to the existing MySQL/MariaDB database. Confirm PCNTL is available with `php -r 'exit(extension_loaded("pcntl") && function_exists("pcntl_async_signals") && function_exists("pcntl_signal") ? 0 : 1);'`.
 4. Run the included installer as root, passing the absolute WordPress root and service account:
 
    `sudo bash wp-content/plugins/stockland-erp-app/deployment/systemd/install-worker.sh /var/www/stockland www-data`
 
 5. Check the service with `sudo systemctl status stockland-erp-worker.service` and logs with `sudo journalctl -u stockland-erp-worker.service -f`.
-6. The service polls every five seconds by default. It calls the durable queue directly through PHP CLI; no HTTP request, remote scheduler, n8n, Docker or second database is required.
+6. The service polls every five seconds by default. It calls the durable queue directly through PHP CLI; no HTTP request, remote scheduler, n8n, Docker or second database is required. `systemctl stop` and `systemctl restart` send SIGTERM; the worker completes its current bounded tick, emits a structured STOPPED event and exits cleanly.
 7. The service environment file is `/etc/stockland/erp-worker.env`. It sets `STOCKLAND_WP_ROOT`, `STOCKLAND_WORKER_SCRIPT`, `STOCKLAND_WORKER_MEMORY_LIMIT=-1` and `STOCKLAND_WORKER_POLL_SECONDS=5`. It contains no model key or DB password; WordPress reads the existing `wp-config.php`.
 
 Stop/remove the service with `sudo bash wp-content/plugins/stockland-erp-app/deployment/systemd/uninstall-worker.sh`. Removing the service does not delete queued jobs. WordPress Cron and ordinary requests remain fallback paths.
@@ -53,7 +53,7 @@ Other adapters can be registered through `Stockland_Agent_Provider_Interface` an
 
 ## Developer agent and Codespaces
 
-Codex CLI is a development tool; it does not run operational Stockland transactions or replace the ERP worker. ChatGPT-based sign-in depends on the connected account's plan/workspace entitlements. API-key authentication is separate and usage-billed. Do not put Codex/GitHub credentials in the ERP plugin, operational agent registry or provider settings.
+Codex CLI is a development tool used from a private local development workstation or private development VM (not Codespaces and not the production host); it does not run operational Stockland transactions or replace the ERP worker. ChatGPT-based sign-in depends on the connected account's plan/workspace entitlements. API-key authentication is separate and usage-billed. Do not put Codex/GitHub credentials in the ERP plugin, operational agent registry or provider settings.
 
 ## Database, security and recovery
 
