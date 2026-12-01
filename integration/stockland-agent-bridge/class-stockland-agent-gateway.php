@@ -814,6 +814,228 @@ class Stockland_Agent_Gateway {
 		return $id;
 	}
 
+	/** Store a per-user proposal; model tool calls cannot execute PO mutations. */
+	private function prepare_purchase_order_action( $name, $arguments ) {
+		$kind_map = array(
+			'stockland_purchase_order_prepare_create' => 'CREATE',
+			'stockland_purchase_order_prepare_submit' => 'SUBMIT',
+			'stockland_purchase_order_prepare_approve' => 'APPROVE',
+			'stockland_purchase_order_prepare_receive' => 'RECEIVE',
+		);
+		$kind = $kind_map[ $name ] ?? '';
+		if ( '' === $kind ) { return array( 'ok' => false, 'error' => 'unknown_purchase_order_action' ); }
+		$payload = $arguments;
+		if ( 'CREATE' === $kind ) {
+			$payload['supplier_id'] = absint( $payload['supplier_id'] );
+			$payload['order_date'] = sanitize_text_field( $payload['order_date'] );
+			$payload['expected_date'] = ( null === $payload['expected_date'] || '' === $payload['expected_date'] ) ? null : sanitize_text_field( $payload['expected_date'] );
+			$payload['notes'] = sanitize_text_field( $payload['notes'] );
+			foreach ( $payload['lines'] as &$line ) {
+				$line = array(
+					'sku' => sanitize_text_field( $line['sku'] ),
+					'quantity' => (float) $line['quantity'],
+					'unit_cost' => (float) $line['unit_cost'],
+					'tax_rate' => (float) $line['tax_rate'],
+				);
+			}
+			unset( $line );
+			$payload['request_key'] = wp_generate_uuid4();
+		} elseif ( in_array( $kind, array( 'SUBMIT', 'APPROVE' ), true ) ) {
+			$payload = array(
+				'purchase_order_id' => absint( $payload['purchase_order_id'] ),
+				'note' => sanitize_text_field( $payload['note'] ),
+			);
+		} else {
+			$payload = array(
+				'purchase_order_id' => absint( $payload['purchase_order_id'] ),
+				'receipt_date' => sanitize_text_field( $payload['receipt_date'] ),
+				'notes' => sanitize_text_field( $payload['notes'] ),
+				'lines' => array(),
+				'request_key' => wp_generate_uuid4(),
+			);
+			foreach ( $arguments['lines'] as $line ) {
+				$payload['lines'][] = array(
+					'po_item_id' => absint( $line['po_item_id'] ),
+					'quantity' => (float) $line['quantity'],
+				);
+			}
+		}
+		$id = wp_generate_uuid4();
+		$entry = array(
+			'action_id' => $id,
+			'action_type' => $kind,
+			'created_by' => get_current_user_id(),
+			'role' => $this->current_stockland_role(),
+			'created_at' => time(),
+			'expires_at' => time() + 600,
+			'status' => 'PENDING_CONFIRMATION',
+			'payload' => $payload,
+			'summary' => $this->purchase_order_action_summary( $kind, $payload ),
+		);
+		$pending = get_user_meta( get_current_user_id(), 'stockland_agent_pending_po_actions', true );
+		$pending = is_array( $pending ) ? $pending : array();
+		foreach ( $pending as $old_id => $old ) {
+			if ( ! is_array( $old ) || (int) ( $old['expires_at'] ?? 0 ) < time() || in_array( $old['status'] ?? '', array( 'COMPLETED', 'EXPIRED', 'FAILED' ), true ) ) {
+				unset( $pending[ $old_id ] );
+			}
+		}
+		$pending[ $id ] = $entry;
+		update_user_meta( get_current_user_id(), 'stockland_agent_pending_po_actions', $pending );
+		return array(
+			'ok' => true,
+			'requires_confirmation' => true,
+			'action_id' => $id,
+			'action_type' => $kind,
+			'summary' => $entry['summary'],
+			'expires_at' => $entry['expires_at'],
+			'status' => 'PENDING_CONFIRMATION',
+		);
+	}
+
+	private function purchase_order_action_summary( $kind, $payload ) {
+		if ( 'CREATE' === $kind ) {
+			$lines = array();
+			foreach ( $payload['lines'] as $line ) {
+				$lines[] = $line['sku'] . ' × ' . number_format( $line['quantity'], 2, '.', '' );
+			}
+			return 'Create a DRAFT external-supply PO for supplier #' . $payload['supplier_id'] . ', Central Warehouse, order date ' . $payload['order_date'] . '. Existing Product Master lines: ' . implode( '; ', $lines ) . '. Draft creation changes no physical stock.';
+		}
+		if ( 'SUBMIT' === $kind ) {
+			return 'Submit Management PO #' . $payload['purchase_order_id'] . to the separate Owner approval queue. No stock or ledger is posted.';
+		}
+		if ( 'APPROVE' === $kind ) {
+			return 'Owner approval of submitted Management PO #' . $payload['purchase_order_id'] . '. Approval alone posts no stock or ledger.';
+		}
+		$lines = array();
+		foreach ( $payload['lines'] as $line ) {
+			$lines[] = 'PO item #' . $line['po_item_id'] . ' accepted quantity ' . number_format( $line['quantity'], 2, '.', '' );
+		}
+		return 'Receive actual physical quantities for PO #' . $payload['purchase_order_id'] . ' into Central Warehouse on ' . $payload['receipt_date'] . ': ' . implode( '; ', $lines ) . '. Confirmation posts the existing GRN, inventory and PLEDGER/GL receipt.';
+	}
+
+	/** Execute one proposal only after explicit confirmation by its owner. */
+	public function confirm_action( WP_REST_Request $request ) {
+		$action_id = sanitize_text_field( (string) $request->get_param( 'action_id' ) );
+		if ( ! wp_is_uuid( $action_id ) ) {
+			return new WP_Error( 'action_id_invalid', 'A valid action ID is required.', array( 'status' => 400 ) );
+		}
+		$user_id = get_current_user_id();
+		$lock = Stockland_DB::acquire_named_lock( 'agent_action_' . str_replace( '-', '', $action_id ), 10 );
+		if ( empty( $lock['ok'] ) ) {
+			return new WP_Error( 'action_busy', 'This action is already being processed. Refresh before retrying.', array( 'status' => 409 ) );
+		}
+		try {
+			$pending = get_user_meta( $user_id, 'stockland_agent_pending_po_actions', true );
+			$pending = is_array( $pending ) ? $pending : array();
+			$action = $pending[ $action_id ] ?? false;
+			if ( ! is_array( $action ) || (int) ( $action['created_by'] ?? 0 ) !== $user_id ) {
+				return new WP_Error( 'action_not_found', 'This action does not belong to the signed-in Stockland user.', array( 'status' => 404 ) );
+			}
+			if ( 'COMPLETED' === ( $action['status'] ?? '' ) ) {
+				return rest_ensure_response( array( 'ok' => true, 'replayed' => true, 'summary' => $action['summary'], 'result' => $action['result'] ?? array() ) );
+			}
+			if ( 'PENDING_CONFIRMATION' !== ( $action['status'] ?? '' ) ) {
+				return new WP_Error( 'action_not_pending', 'This action is no longer awaiting confirmation.', array( 'status' => 409 ) );
+			}
+			if ( (int) ( $action['expires_at'] ?? 0 ) < time() ) {
+				$pending[ $action_id ]['status'] = 'EXPIRED';
+				update_user_meta( $user_id, 'stockland_agent_pending_po_actions', $pending );
+				return new WP_Error( 'action_expired', 'This proposal expired. Prepare a new action using current ERP data.', array( 'status' => 410 ) );
+			}
+			if ( sanitize_key( (string) ( $action['role'] ?? '' ) ) !== $this->current_stockland_role() ) {
+				return new WP_Error( 'action_role_changed', 'Your Stockland role changed after the proposal. Prepare it again.', array( 'status' => 403 ) );
+			}
+			$payload = $action['payload'];
+			$kind = (string) $action['action_type'];
+			$route = '';
+			$body = array();
+			$id = 0;
+			if ( 'CREATE' === $kind ) {
+				if ( ! $this->tool_allowed( 'stockland_purchase_order_prepare_create' ) || 'management' !== $this->current_stockland_role() ) {
+					return new WP_Error( 'create_forbidden', 'Only Management can create an external-supply PO.', array( 'status' => 403 ) );
+				}
+				$route = '/stockland/v16/accounting/purchase-orders';
+				$body = $payload;
+			} elseif ( 'SUBMIT' === $kind ) {
+				if ( ! $this->tool_allowed( 'stockland_purchase_order_prepare_submit' ) || 'management' !== $this->current_stockland_role() ) {
+					return new WP_Error( 'submit_forbidden', 'Only the Management creator can submit a PO.', array( 'status' => 403 ) );
+				}
+				$id = absint( $payload['purchase_order_id'] );
+				$detail = $this->internal_po_read( $id );
+				if ( is_wp_error( $detail ) ) { return $detail; }
+				if ( (int) ( $detail['created_by'] ?? 0 ) !== $user_id ) {
+					return new WP_Error( 'creator_required', 'Only the Management member who created this PO may submit it.', array( 'status' => 403 ) );
+				}
+				if ( 'SUBMITTED' === ( $detail['status'] ?? '' ) ) {
+					return $this->complete_action( $user_id, $pending, $action_id, $action, array( 'status' => 'SUBMITTED', 'replayed' => true ) );
+				}
+				$route = '/stockland/v16/accounting/purchase-orders/' . $id . '/status';
+				$body = array( 'status' => 'SUBMITTED', 'note' => $payload['note'] );
+			} elseif ( 'APPROVE' === $kind ) {
+				if ( ! $this->tool_allowed( 'stockland_purchase_order_prepare_approve' ) || 'owner' !== $this->current_stockland_role() ) {
+					return new WP_Error( 'approve_forbidden', 'Only an Owner can approve a submitted Management PO.', array( 'status' => 403 ) );
+				}
+				$id = absint( $payload['purchase_order_id'] );
+				$detail = $this->internal_po_read( $id );
+				if ( is_wp_error( $detail ) ) { return $detail; }
+				if ( (int) ( $detail['created_by'] ?? 0 ) === $user_id ) {
+					return new WP_Error( 'separation_required', 'The approving Owner must be a different user from the Management creator.', array( 'status' => 403 ) );
+				}
+				if ( 'OWNER_APPROVED' === ( $detail['status'] ?? '' ) && (int) ( $detail['approved_by'] ?? 0 ) === $user_id ) {
+					return $this->complete_action( $user_id, $pending, $action_id, $action, array( 'status' => 'OWNER_APPROVED', 'replayed' => true ) );
+				}
+				$route = '/stockland/v16/accounting/purchase-orders/' . $id . '/status';
+				$body = array( 'status' => 'OWNER_APPROVED', 'note' => $payload['note'] );
+			} elseif ( 'RECEIVE' === $kind ) {
+				if ( ! $this->tool_allowed( 'stockland_purchase_order_prepare_receive' ) || 'warehouse_manager' !== $this->current_stockland_role() ) {
+					return new WP_Error( 'receive_forbidden', 'Only a Warehouse Manager may receive external-supply quantities.', array( 'status' => 403 ) );
+				}
+				$id = absint( $payload['purchase_order_id'] );
+				$detail = $this->internal_po_read( $id );
+				if ( is_wp_error( $detail ) ) { return $detail; }
+				$item_ids = array_map( 'intval', wp_list_pluck( (array) ( $detail['items'] ?? array() ), 'id' ) );
+				foreach ( $payload['lines'] as $line ) {
+					if ( ! in_array( (int) $line['po_item_id'], $item_ids, true ) ) {
+						return new WP_Error( 'receiving_line_mismatch', 'A receiving line does not belong to this PO.', array( 'status' => 400 ) );
+					}
+				}
+				$route = '/stockland/v16/accounting/purchase-orders/' . $id . '/receive';
+				$body = array( 'receipt_date' => $payload['receipt_date'], 'notes' => $payload['notes'], 'lines' => $payload['lines'], 'request_key' => $payload['request_key'] );
+			} else {
+				return new WP_Error( 'action_type_unknown', 'The procurement action type is not registered.', array( 'status' => 400 ) );
+			}
+			$inner = new WP_REST_Request( 'POST', $route );
+			if ( $id > 0 ) { $inner->set_url_params( array( 'id' => $id ) ); }
+			$inner->set_header( 'content-type', 'application/json' );
+			$inner->set_body( wp_json_encode( $body ) );
+			$response = rest_do_request( $inner );
+			if ( is_wp_error( $response ) ) { return $response; }
+			$status = (int) $response->get_status();
+			$result = $response->get_data();
+			if ( $status < 200 || $status >= 300 ) { return new WP_REST_Response( $result, $status ); }
+			return $this->complete_action( $user_id, $pending, $action_id, $action, $result );
+		} finally {
+			Stockland_DB::release_named_lock( $lock );
+		}
+	}
+
+	private function complete_action( $user_id, $pending, $action_id, $action, $result ) {
+		$pending[ $action_id ]['status'] = 'COMPLETED';
+		$pending[ $action_id ]['completed_at'] = time();
+		$pending[ $action_id ]['result'] = $result;
+		update_user_meta( $user_id, 'stockland_agent_pending_po_actions', $pending );
+		return rest_ensure_response( array( 'ok' => true, 'replayed' => ! empty( $result['replayed'] ), 'summary' => $action['summary'], 'result' => $result ) );
+	}
+
+	private function internal_po_read( $id ) {
+		$request = new WP_REST_Request( 'GET', '/stockland/v16/accounting/purchase-orders/' . absint( $id ) );
+		$response = rest_do_request( $request );
+		if ( is_wp_error( $response ) ) { return $response; }
+		if ( 200 !== (int) $response->get_status() ) { return new WP_Error( 'purchase_order_read_denied', 'The current role cannot read the selected purchase order.', array( 'status' => (int) $response->get_status() ) ); }
+		$data = $response->get_data();
+		return is_array( $data ) ? $data : new WP_Error( 'purchase_order_read_invalid', 'The ERP returned invalid purchase-order data.', array( 'status' => 502 ) );
+	}
+
 	/** Fixed allow-list of provider tool definitions. */
 	private function tool_definitions() {
 		return array(
