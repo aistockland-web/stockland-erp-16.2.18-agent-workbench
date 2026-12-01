@@ -783,7 +783,11 @@ class Stockland_Agent_Gateway {
 			if ( ! $this->tool_allowed( $name ) ) {
 				return array( 'ok' => false, 'error' => 'not_authorized' );
 			}
-			return $this->save_workflow_brief( $arguments );
+			$result = $this->save_workflow_brief( $arguments );
+			if ( ! empty( $result['ok'] ) && ! $this->capability_output_matches_schema( $name, $result ) ) {
+				return array( 'ok' => false, 'error' => 'invalid_capability_output' );
+			}
+			return $result;
 		}
 		$validated = $this->validate_tool_arguments( $name, $arguments );
 		if ( is_wp_error( $validated ) ) {
@@ -831,11 +835,30 @@ class Stockland_Agent_Gateway {
 		if ( $status < 200 || $status >= 300 ) {
 			return array( 'ok' => false, 'status' => $status, 'error' => 'erp_permission_or_workflow_rejected' );
 		}
+		$data = $response->get_data();
+		if ( ! $this->capability_output_matches_schema( $name, $data ) ) {
+			return array( 'ok' => false, 'status' => 502, 'error' => 'invalid_capability_output' );
+		}
 		return array(
 			'ok'     => true,
 			'status' => $status,
-			'data'   => $this->bound_output( $response->get_data() ),
+			'data'   => $this->bound_output( $data ),
 		);
+	}
+
+	/**
+	 * Validate one capability result against its registered output contract.
+	 *
+	 * @param string $name Capability identifier.
+	 * @param mixed  $data Existing ERP route data.
+	 * @return bool
+	 */
+	private function capability_output_matches_schema( $name, $data ) {
+		$contract = $this->capability_contract( $name );
+		if ( ! is_array( $contract ) || empty( $contract['output_schema'] ) || ! is_array( $contract['output_schema'] ) ) {
+			return false;
+		}
+		return $this->contract_schema_matches_value( $contract['output_schema'], $data );
 	}
 
 	/**
