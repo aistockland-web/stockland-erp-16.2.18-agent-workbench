@@ -145,9 +145,35 @@
           },
           "enabled": {
             "type": "boolean"
+          },
+          "role_allowlist": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_-]{1,63}$"
+            }
+          },
+          "module_contexts": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9_-]{1,64}$"
+            }
+          },
+          "scope_policy": {
+            "enum": [
+              "authenticated_actor_scope_only",
+              "explicit_selection_with_server_authorization"
+            ]
           }
         }
       }
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 500
     }
   }
 }
