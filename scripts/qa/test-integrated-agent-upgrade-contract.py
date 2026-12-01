@@ -145,6 +145,10 @@ require("MediaRecorder" in (ROOT / "integration/stockland-agent-bridge/assets/ag
 require("test-server-automation-queue-integration.php" in disposable_runner, "MariaDB/MySQL disposable install runs durable queue E2E")
 require("test-agent-conversation-store-integration.php" in disposable_runner, "MariaDB/MySQL disposable install runs conversation archive E2E")
 require("class-stockland-agent-conversation-store.php" in builder_text, "integrated installer packages the persistent conversation store")
+require("class-stockland-agent-registry-store.php" in builder_text, "integrated installer packages the whole-profile registry runtime")
+require("operational-agent-registry.v2.schema.json" in builder_text, "integrated installer packages the replaceable registry v2 schema")
+require("replaceable-operational-agent-registry-v2-import-diff-rollback" in builder_text, "integrated package manifest identifies complete registry replacement support")
+require("test-agent-registry-v2-integration.php" in disposable_runner, "MariaDB/MySQL install runs full registry import/replace/rollback E2E")
 
 require("DAILY_CHUNK   = 50" in builder_text and "PRODUCT_CHUNK = 100" in builder_text, "builder preserves the exact 16.2.18 shared-host import chunks")
 require("daily_stage_anchor" in builder_text and "product_stage_anchor" in builder_text, "builder attaches staged events to the existing PHP importer")
