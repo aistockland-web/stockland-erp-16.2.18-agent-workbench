@@ -71,8 +71,8 @@ def main() -> None:
                 "narrow decision queue is emitted in compiled minified CSS")
         require("sl-dashboard-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}" in actual_min,
                 "intermediate viewport gets a two-column decision queue")
-        require("sl-dashboard-quick-grid{grid-template-columns:minmax(0,1fr)}" in actual_min,
-                "phone viewport gets a single-column decision queue")
+        require("#stockland-app .sl-management-intelligence .sl-dashboard-quick-grid{grid-template-columns:minmax(0,1fr);padding:10px}" in actual_min,
+                "phone viewport gets a single-column decision queue with contained padding")
 
         failed = False
         try:
