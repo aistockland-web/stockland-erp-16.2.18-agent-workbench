@@ -132,6 +132,9 @@ with tempfile.TemporaryDirectory(prefix="stockland-assistant-build-") as tmp:
             text=True, capture_output=True
         )
         require(result.returncode == 0 and output_path.is_file(), f"standalone builder succeeds with {label}")
+        if result.returncode != 0:
+            print(result.stdout)
+            print(result.stderr)
         if result.returncode == 0 and output_path.is_file():
             built = output_path.read_text(encoding="utf-8")
             match = re.search(r'<script id="initialRegistry" type="application/json">(.*?)</script>', built, flags=re.S)
