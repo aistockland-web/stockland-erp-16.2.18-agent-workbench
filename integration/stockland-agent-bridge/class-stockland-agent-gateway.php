@@ -885,8 +885,14 @@ class Stockland_Agent_Gateway {
 	 * @return bool
 	 */
 	private function contract_schema_matches_value( $schema, $value ) {
-		if ( ! is_array( $schema ) || ! isset( $schema['type'] ) ) {
+		if ( ! is_array( $schema ) ) {
 			return false;
+		}
+		if ( array_key_exists( 'const', $schema ) && $value !== $schema['const'] ) {
+			return false;
+		}
+		if ( ! isset( $schema['type'] ) ) {
+			return array_key_exists( 'const', $schema );
 		}
 		$types = is_array( $schema['type'] ) ? $schema['type'] : array( $schema['type'] );
 		$type_ok = false;
