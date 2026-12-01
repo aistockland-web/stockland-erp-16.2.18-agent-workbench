@@ -10,6 +10,10 @@ ACTUAL="$(sha256sum "$INSTALLER" | awk '{print $1}')"
 unzip -tq "$INSTALLER"
 npm install --ignore-scripts --no-audit --no-fund
 npm run build:devices
+
+# Install the local Codex CLI for ChatGPT-account-authenticated engineering work.
+# The user signs in interactively; credentials are not written to the repository.
+bash scripts/codex/install.sh
 mkdir -p build/verification
 python3 - <<'PY'
 import json, hashlib, os
