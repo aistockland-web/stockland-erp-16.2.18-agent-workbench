@@ -544,6 +544,7 @@ class Stockland_Agent_Gateway {
 				'sku'        => sanitize_text_field( (string) ( $row['sku'] ?? '' ) ),
 				'product_name' => sanitize_text_field( (string) ( $row['product_name'] ?? '' ) ),
 				'product_type' => sanitize_text_field( (string) ( $row['product_type'] ?? '' ) ),
+				'retail_price' => isset( $row['retail_price'] ) ? (string) $row['retail_price'] : '',
 				'brand'      => sanitize_text_field( (string) ( $row['brand'] ?? '' ) ),
 				'color'      => sanitize_text_field( (string) ( $row['color'] ?? '' ) ),
 				'size'       => sanitize_text_field( (string) ( $row['size'] ?? '' ) ),
