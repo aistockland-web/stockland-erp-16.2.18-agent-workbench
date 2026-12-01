@@ -738,6 +738,11 @@ final class Stockland_Server_Automation {
 		global $wpdb;
 		$state = get_option( self::STATE_OPTION, array() );
 		$events = get_option( self::EVENTS_OPTION, array() );
+		$worker_last_seen = is_array( $state ) ? absint( $state['last_tick_epoch'] ?? 0 ) : 0;
+		$supervised_worker_active = is_array( $state )
+			&& 'supervised_php_cli_worker' === ( $state['trigger'] ?? '' )
+			&& $worker_last_seen > 0
+			&& ( time() - $worker_last_seen <= 90 );
 		$queue = array();
 		$schema = self::ensure_queue_schema();
 		if ( ! is_wp_error( $schema ) ) {
@@ -756,12 +761,12 @@ final class Stockland_Server_Automation {
 				'capacity_profile' => class_exists( 'Stockland_Capacity' ) ? Stockland_Capacity::profile_key() : 'full',
 				'supervised_cli_worker_supported' => true,
 				'worker_command' => 'php wp-content/plugins/stockland-erp-app/includes/cli/stockland-worker.php --daemon',
-				'worker_last_seen_epoch' => absint( $state['last_tick_epoch'] ?? 0 ),
-				'supervised_worker_active' => ( 'supervised_php_cli_worker' === ( $state['trigger'] ?? '' ) ) && ( time() - absint( $state['last_tick_epoch'] ?? 0 ) <= 90 ),
+				'worker_last_seen_epoch' => $worker_last_seen,
+				'supervised_worker_active' => $supervised_worker_active,
 				'runs_in_real_wordpress_request' => true,
 				'wp_cron_configured' => function_exists( 'wp_next_scheduled' ) ? (bool) wp_next_scheduled( self::CRON_HOOK ) : false,
-				'autonomous_without_any_request_or_trigger' => ( 'SUPERVISED_PHP_CLI_WORKER' === ( $state['trigger'] ?? '' ) ) && ( time() - absint( $state['last_tick_epoch'] ?? 0 ) <= 90 ),
-				'external_scheduler_required_for_quiet_site' => ! ( ( 'SUPERVISED_PHP_CLI_WORKER' === ( $state['trigger'] ?? '' ) ) && ( time() - absint( $state['last_tick_epoch'] ?? 0 ) <= 90 ) ),
+				'autonomous_without_any_request_or_trigger' => $supervised_worker_active,
+				'external_scheduler_required_for_quiet_site' => ! $supervised_worker_active,
 				'signed_external_trigger_available' => true,
 				'wp_cli_command' => 'wp stockland-automation-run',
 				'browser_timer_used' => false,
