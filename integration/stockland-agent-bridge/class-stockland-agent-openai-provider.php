@@ -1,6 +1,10 @@
 <?php
 /**
- * OpenAI Responses API adapter. ERP business rules remain outside this class.
+ * OpenAI Responses / Realtime provider adapter.
+ *
+ * This class handles provider transport only. Stockland permissions, typed
+ * capability dispatch, business transactions, audit and location scoping stay
+ * in Stockland_Agent_Gateway and the owning ERP domain controllers.
  *
  * @package Stockland_ERP
  */
@@ -8,10 +12,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-/** Provider adapter for the OpenAI Responses API. */
-class Stockland_Agent_OpenAI_Responses_Provider {
-	const ENDPOINT = 'https://api.openai.com/v1/responses';
-	const MAX_ROUNDS = 3;
+/** Provider adapter for the OpenAI Responses and Realtime APIs. */
+class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provider_Interface {
+	const MAX_ROUNDS = 5;
+	const RESPONSE_TIMEOUT = 55;
+	const TRANSCRIPTION_TIMEOUT = 45;
 
 	/** @var Stockland_Agent_Gateway */
 	private $gateway;
@@ -20,10 +25,19 @@ class Stockland_Agent_OpenAI_Responses_Provider {
 		$this->gateway = $gateway;
 	}
 
-	/** Run a bounded function-call loop against the selected provider. */
-	public function run( $history, $tools, $instructions ) {
-		$input  = array_values( $history );
-		$events = array();
+	/**
+	 * Run one bounded model turn. Attachments are request-scoped and are never
+	 * written to conversation history or the public WordPress media library.
+	 *
+	 * @param array  $history      Current user's conversation messages.
+	 * @param array  $tools        Server-filtered typed Stockland tools.
+	 * @param string $instructions Server-generated Stockland policy.
+	 * @param array  $attachments Validated request-scoped file payloads.
+	 * @return array
+	 */
+	public function run( $history, $tools, $instructions, $attachments = array() ) {
+		$input    = $this->build_input( $history, $attachments );
+		$events   = array();
 		$response = $this->request( $input, $tools, $instructions );
 
 		for ( $round = 0; $round < self::MAX_ROUNDS; $round++ ) {
@@ -36,6 +50,7 @@ class Stockland_Agent_OpenAI_Responses_Provider {
 					}
 				)
 			);
+
 			if ( empty( $calls ) ) {
 				return array(
 					'text'        => $this->extract_text( $output ),
@@ -46,14 +61,15 @@ class Stockland_Agent_OpenAI_Responses_Provider {
 			foreach ( $output as $item ) {
 				$input[] = $item;
 			}
+
 			foreach ( $calls as $call ) {
 				$name = isset( $call['name'] ) && is_string( $call['name'] ) ? $call['name'] : '';
 				$args = json_decode( (string) ( $call['arguments'] ?? '{}' ), true );
-				if ( ! preg_match( '/^stockland_[a-z0-9_]{1,55}$/', $name ) ) {
-					$result = array( 'ok' => false, 'error' => 'unknown_capability' );
+				if ( ! preg_match( '/^stockland_[a-z0-9_]{1,55}$/', $name ) || ! is_array( $args ) ) {
+					$result = array( 'ok' => false, 'error' => 'invalid_or_unknown_capability' );
 					$event_name = 'unknown_tool';
 				} else {
-					$result = $this->gateway->invoke_capability( $name, is_array( $args ) ? $args : array() );
+					$result = $this->gateway->invoke_capability( $name, $args );
 					$event_name = $name;
 				}
 				$call_id = isset( $call['call_id'] ) ? (string) $call['call_id'] : '';
@@ -71,17 +87,147 @@ class Stockland_Agent_OpenAI_Responses_Provider {
 		}
 
 		return array(
-			'text'        => 'The request reached the tool-call limit. Narrow the request or continue in the relevant ERP screen.',
+			'text'        => 'The conversation reached the registered ERP tool-call limit. Continue from the current Stockland module.',
 			'tool_events' => $events,
 		);
 	}
 
-	/** Call the fixed provider endpoint using server-held credentials only. */
+	/**
+	 * Convert stored text history and newly validated attachments to Responses
+	 * input. PDF page rendering, office document extraction and image handling
+	 * are performed by the provider's documented input_file/input_image path.
+	 */
+	private function build_input( $history, $attachments ) {
+		$messages = array();
+		foreach ( array_values( (array) $history ) as $index => $item ) {
+			if ( ! is_array( $item ) || ! in_array( $item['role'] ?? '', array( 'user', 'assistant', 'system', 'developer' ), true ) ) {
+				continue;
+			}
+			$content = isset( $item['content'] ) && is_string( $item['content'] ) ? $item['content'] : '';
+			$messages[] = array(
+				'type'    => 'message',
+				'role'    => $item['role'],
+				'content' => array(
+					array(
+						'type' => 'input_text',
+						'text' => $content,
+					),
+				),
+			);
+		}
+		if ( empty( $messages ) ) {
+			$messages[] = array(
+				'type' => 'message',
+				'role' => 'user',
+				'content' => array( array( 'type' => 'input_text', 'text' => 'Review the attached material.' ) ),
+			);
+		}
+
+		foreach ( (array) $attachments as $attachment ) {
+			if ( ! is_array( $attachment ) || empty( $attachment['base64'] ) || empty( $attachment['mime_type'] ) ) {
+				continue;
+			}
+			$bytes = base64_decode( (string) $attachment['base64'], true );
+			if ( false === $bytes ) {
+				throw new RuntimeException( 'A validated attachment could not be decoded.' );
+			}
+			$kind = (string) ( $attachment['kind'] ?? 'file' );
+			$name = sanitize_file_name( (string) ( $attachment['filename'] ?? 'attachment' ) );
+			$mime = strtolower( (string) $attachment['mime_type'] );
+
+			if ( 'image' === $kind ) {
+				if ( 0 !== strpos( $mime, 'image/' ) ) {
+					throw new RuntimeException( 'The image attachment MIME type is invalid.' );
+				}
+				$part = array(
+					'type'      => 'input_image',
+					'image_url' => 'data:' . $mime . ';base64,' . base64_encode( $bytes ),
+					'detail'    => 'auto',
+				);
+				$messages[ count( $messages ) - 1 ]['content'][] = $part;
+				if ( isset( $attachment['timestamp_ms'] ) && null !== $attachment['timestamp_ms'] ) {
+					$messages[ count( $messages ) - 1 ]['content'][] = array(
+						'type' => 'input_text',
+						'text' => 'Video frame source ' . $name . ' at ' . absint( $attachment['timestamp_ms'] ) . ' milliseconds.',
+					);
+				}
+				continue;
+			}
+
+			if ( in_array( $kind, array( 'audio', 'video' ), true ) ) {
+				$transcript = $this->transcribe( $bytes, $name, $mime );
+				$label = 'Transcript of ' . $name . ': ';
+				if ( 'video' === $kind ) {
+					$label = 'Audio transcript from video ' . $name . ': ';
+				}
+				$messages[ count( $messages ) - 1 ]['content'][] = array(
+					'type' => 'input_text',
+					'text' => $label . $transcript,
+				);
+				continue;
+			}
+
+			$messages[ count( $messages ) - 1 ]['content'][] = array(
+				'type'      => 'input_file',
+				'filename'  => $name,
+				'file_data' => 'data:' . $mime . ';base64,' . base64_encode( $bytes ),
+				'detail'    => 'auto',
+			);
+		}
+		return $messages;
+	}
+
+	/**
+	 * Transcribe a bounded uploaded audio/video container with the configured
+	 * transcription model. The raw upload stays in this PHP request only.
+	 */
+	private function transcribe( $bytes, $filename, $mime ) {
+		$endpoint = Stockland_Agent_Provider_Config::transcription_endpoint();
+		$model    = Stockland_Agent_Provider_Config::audio_transcription_model();
+		$key      = Stockland_Agent_Provider_Config::api_key();
+		if ( '' === $endpoint || '' === $model || '' === $key ) {
+			throw new RuntimeException( 'The selected provider has no compatible recorded-audio transcription adapter configured.' );
+		}
+		$boundary = '----StocklandAudio' . wp_generate_password( 24, false, false );
+		$body  = '--' . $boundary . "\r\n";
+		$body .= 'Content-Disposition: form-data; name="model"' . "\r\n\r\n" . $model . "\r\n";
+		$body .= '--' . $boundary . "\r\n";
+		$body .= 'Content-Disposition: form-data; name="response_format"' . "\r\n\r\njson\r\n";
+		$body .= '--' . $boundary . "\r\n";
+		$body .= 'Content-Disposition: form-data; name="file"; filename="' . str_replace( array( '"', "\r", "\n" ), '', $filename ) . '"' . "\r\n";
+		$body .= 'Content-Type: ' . $mime . "\r\n\r\n" . $bytes . "\r\n";
+		$body .= '--' . $boundary . "--\r\n";
+
+		$response = wp_remote_post(
+			$endpoint,
+			array(
+				'timeout'     => self::TRANSCRIPTION_TIMEOUT,
+				'redirection' => 0,
+				'headers'     => array(
+					'Authorization' => 'Bearer ' . $key,
+					'Content-Type'  => 'multipart/form-data; boundary=' . $boundary,
+				),
+				'body' => $body,
+			)
+		);
+		if ( is_wp_error( $response ) ) {
+			throw new RuntimeException( 'The audio transcription request could not reach the configured provider.' );
+		}
+		$status = (int) wp_remote_retrieve_response_code( $response );
+		$result = json_decode( wp_remote_retrieve_body( $response ), true );
+		if ( $status < 200 || $status >= 300 || ! is_array( $result ) || empty( $result['text'] ) ) {
+			throw new RuntimeException( 'The configured provider could not transcribe the selected audio/video file.' );
+		}
+		return sanitize_textarea_field( (string) $result['text'] );
+	}
+
+	/** Call the configured Responses adapter using server-held credentials only. */
 	private function request( $input, $tools, $instructions ) {
-		$model = defined( 'STOCKLAND_AGENT_MODEL' ) ? trim( (string) STOCKLAND_AGENT_MODEL ) : '';
-		$key   = defined( 'STOCKLAND_AGENT_API_KEY' ) ? trim( (string) STOCKLAND_AGENT_API_KEY ) : '';
-		if ( '' === $model || '' === $key ) {
-			throw new RuntimeException( 'Provider not configured.' );
+		$model = Stockland_Agent_Provider_Config::model();
+		$key   = Stockland_Agent_Provider_Config::api_key();
+		$endpoint = Stockland_Agent_Provider_Config::endpoint();
+		if ( '' === $model || '' === $key || '' === $endpoint ) {
+			throw new RuntimeException( 'The selected model provider is not configured.' );
 		}
 		$functions = array();
 		foreach ( $tools as $tool ) {
@@ -94,15 +240,15 @@ class Stockland_Agent_OpenAI_Responses_Provider {
 			);
 		}
 		$response = wp_remote_post(
-			self::ENDPOINT,
+			$endpoint,
 			array(
-				'timeout'     => 25,
+				'timeout'     => self::RESPONSE_TIMEOUT,
 				'redirection' => 0,
 				'headers'     => array(
 					'Authorization' => 'Bearer ' . $key,
 					'Content-Type'  => 'application/json',
 				),
-				'body'        => wp_json_encode(
+				'body' => wp_json_encode(
 					array(
 						'model'               => $model,
 						'instructions'        => $instructions,
@@ -110,26 +256,88 @@ class Stockland_Agent_OpenAI_Responses_Provider {
 						'tools'               => $functions,
 						'parallel_tool_calls' => false,
 						'store'               => false,
-						'max_output_tokens'   => 900,
+						'max_output_tokens'   => 1400,
 					)
 				),
 			)
 		);
 		if ( is_wp_error( $response ) ) {
-			throw new RuntimeException( 'Provider network error.' );
+			throw new RuntimeException( 'The configured model provider could not be reached.' );
 		}
 		$status = (int) wp_remote_retrieve_response_code( $response );
 		$body   = json_decode( wp_remote_retrieve_body( $response ), true );
 		if ( $status < 200 || $status >= 300 || ! is_array( $body ) ) {
-			throw new RuntimeException( 'Provider request failed.' );
+			throw new RuntimeException( 'The configured model provider rejected the request.' );
 		}
 		return $body;
+	}
+
+	/** Mint an ephemeral Realtime session key and attach only allowed ERP tools. */
+	public function create_realtime_session( $tools, $instructions ) {
+		if ( ! Stockland_Agent_Provider_Config::realtime_ready() ) {
+			return new WP_Error( 'stockland_agent_realtime_unconfigured', 'Live voice is not enabled for the selected provider/model.', array( 'status' => 503 ) );
+		}
+		$functions = array();
+		foreach ( (array) $tools as $tool ) {
+			if ( ! isset( $tool['name'], $tool['description'], $tool['parameters'] ) ) { continue; }
+			$functions[] = array(
+				'type' => 'function',
+				'name' => $tool['name'],
+				'description' => $tool['description'],
+				'parameters' => $tool['parameters'],
+				'strict' => true,
+			);
+		}
+		$session = array(
+			'session' => array(
+				'type' => 'realtime',
+				'model' => Stockland_Agent_Provider_Config::realtime_model(),
+				'instructions' => (string) $instructions,
+				'audio' => array(
+					'output' => array( 'voice' => 'marin' ),
+				),
+				'tools' => $functions,
+				'tool_choice' => 'auto',
+			),
+		);
+		$safety_identifier = substr( hash_hmac( 'sha256', 'stockland-user:' . get_current_user_id(), wp_salt( 'auth' ) ), 0, 64 );
+		$response = wp_remote_post(
+			Stockland_Agent_Provider_Config::realtime_secret_endpoint(),
+			array(
+				'timeout' => 15,
+				'redirection' => 0,
+				'headers' => array(
+					'Authorization' => 'Bearer ' . Stockland_Agent_Provider_Config::api_key(),
+					'Content-Type' => 'application/json',
+					'OpenAI-Safety-Identifier' => $safety_identifier,
+				),
+				'body' => wp_json_encode( $session ),
+			)
+		);
+		if ( is_wp_error( $response ) ) {
+			return new WP_Error( 'stockland_agent_realtime_session_failed', 'A live voice session could not be created.', array( 'status' => 502 ) );
+		}
+		$status = (int) wp_remote_retrieve_response_code( $response );
+		$data = json_decode( wp_remote_retrieve_body( $response ), true );
+		$secret = '';
+		if ( is_array( $data ) ) {
+			$secret = (string) ( $data['value'] ?? $data['client_secret']['value'] ?? '' );
+		}
+		if ( $status < 200 || $status >= 300 || '' === $secret ) {
+			return new WP_Error( 'stockland_agent_realtime_session_rejected', 'The configured provider rejected the live voice session.', array( 'status' => 502 ) );
+		}
+		return array(
+			'ephemeral_key' => $secret,
+			'model' => Stockland_Agent_Provider_Config::realtime_model(),
+			'calls_endpoint' => Stockland_Agent_Provider_Config::realtime_calls_endpoint(),
+			'expires_at' => isset( $data['expires_at'] ) ? absint( $data['expires_at'] ) : null,
+		);
 	}
 
 	/** Extract readable message/refusal text from the Responses output list. */
 	private function extract_text( $output ) {
 		$text = array();
-		foreach ( $output as $item ) {
+		foreach ( (array) $output as $item ) {
 			if ( 'message' !== ( $item['type'] ?? '' ) || empty( $item['content'] ) || ! is_array( $item['content'] ) ) {
 				continue;
 			}
