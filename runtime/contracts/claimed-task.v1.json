@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://stockland.example/contracts/claimed-task.v1.json",
+  "title": "Stockland claimed task v1",
+  "description": "Internal worker claim response. The worker identity and live lease must match the atomic ERP task-store claim.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "task_id",
+    "worker_id",
+    "lease_token",
+    "lease_expires_at",
+    "idempotency_key",
+    "correlation_id",
+    "capability_id",
+    "capability_version",
+    "attempt",
+    "payload"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "task_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "worker_id": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "lease_token": { "type": "string", "minLength": 16, "maxLength": 256 },
+    "lease_expires_at": { "type": "string", "format": "date-time" },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 16,
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9_.:-]{15,199}$"
+    },
+    "correlation_id": { "type": "string", "minLength": 1, "maxLength": 160 },
+    "capability_id": { "type": "string", "pattern": "^[a-z][a-z0-9_.-]{1,79}$" },
+    "capability_version": { "type": "string", "pattern": "^[1-9][0-9]{0,11}$" },
+    "attempt": { "type": "integer", "minimum": 1, "maximum": 10 },
+    "payload": {
+      "type": "object",
+      "maxProperties": 64,
+      "propertyNames": { "pattern": "^(?!__proto__$)(?!prototype$)(?!constructor$).+" }
+    }
+  }
+}
