@@ -109,6 +109,10 @@ class Stockland_Agent_Attachment_Intake {
 					return new WP_Error( 'stockland_agent_attachment_mime_rejected', 'The uploaded file content does not match its permitted file type.', array( 'status' => 415 ) );
 				}
 			}
+			$content_check = self::validate_content( $extension, $tmp_name, $mime );
+			if ( is_wp_error( $content_check ) ) {
+				return $content_check;
+			}
 			$bytes = file_get_contents( $tmp_name );
 			if ( ! is_string( $bytes ) || strlen( $bytes ) !== $size ) {
 				return new WP_Error( 'stockland_agent_attachment_read_failed', 'The uploaded file could not be read completely.', array( 'status' => 400 ) );
@@ -126,6 +130,101 @@ class Stockland_Agent_Attachment_Intake {
 			);
 		}
 		return $out;
+	}
+
+	/**
+	 * Validate internal package structure before passing untrusted files to a
+	 * model provider. Archive macros, external links, embedded OLE objects,
+	 * path traversal and excessive expanded content are rejected.
+	 *
+	 * @param string $extension File extension.
+	 * @param string $path      Temporary upload path.
+	 * @param string $mime      Detected MIME type.
+	 * @return true|WP_Error
+	 */
+	private static function validate_content( $extension, $path, $mime ) {
+		$office_packages = array(
+			'docx' => array( '[Content_Types].xml', 'word/document.xml' ),
+			'xlsx' => array( '[Content_Types].xml', 'xl/workbook.xml' ),
+			'pptx' => array( '[Content_Types].xml', 'ppt/presentation.xml' ),
+			'odt'  => array( 'mimetype', 'content.xml' ),
+		);
+		if ( isset( $office_packages[ $extension ] ) ) {
+			if ( ! class_exists( 'ZipArchive' ) ) {
+				return new WP_Error( 'stockland_agent_office_inspection_unavailable', 'The server cannot safely inspect this Office package.', array( 'status' => 503 ) );
+			}
+			$zip = new ZipArchive();
+			if ( true !== $zip->open( $path, ZipArchive::RDONLY ) ) {
+				return new WP_Error( 'stockland_agent_office_package_invalid', 'The Office document package is corrupt or invalid.', array( 'status' => 415 ) );
+			}
+			try {
+				if ( $zip->numFiles < 2 || $zip->numFiles > 256 ) {
+					return new WP_Error( 'stockland_agent_office_package_entries', 'The Office document has an unsupported internal file count.', array( 'status' => 413 ) );
+				}
+				$names = array();
+				$expanded_bytes = 0;
+				$has_macro_or_external_content = false;
+				for ( $index = 0; $index < $zip->numFiles; $index++ ) {
+					$stat = $zip->statIndex( $index );
+					if ( ! is_array( $stat ) || empty( $stat['name'] ) ) {
+						return new WP_Error( 'stockland_agent_office_package_entry', 'An Office document contains an unreadable package entry.', array( 'status' => 415 ) );
+					}
+					$name = str_replace( '\\', '/', (string) $stat['name'] );
+					if ( 0 === strpos( $name, '/' ) || preg_match( '~(^|/)\.\.?(/|$)|^[A-Za-z]:~', $name ) || false !== strpos( $name, "\0" ) ) {
+						return new WP_Error( 'stockland_agent_office_package_path', 'An Office document contains an unsafe internal path.', array( 'status' => 415 ) );
+					}
+					$lower = strtolower( $name );
+					foreach ( array( 'vbaproject.bin', '/activex/', '/embeddings/', '/externallinks/', '/oleobjects/', '/scripts/', '/basic/', 'objectreplacements/' ) as $blocked ) {
+						if ( false !== strpos( $lower, $blocked ) || 0 === strpos( $lower, $blocked ) ) {
+							$has_macro_or_external_content = true;
+						}
+					}
+					$expanded_bytes += isset( $stat['size'] ) ? (int) $stat['size'] : 0;
+					if ( $expanded_bytes > 20 * 1024 * 1024 ) {
+						return new WP_Error( 'stockland_agent_office_package_expanded_size', 'The Office document expands beyond the 20 MB safe processing limit.', array( 'status' => 413 ) );
+					}
+					$names[ $name ] = true;
+				}
+				if ( $has_macro_or_external_content ) {
+					return new WP_Error( 'stockland_agent_office_active_content', 'Office documents containing macros, embedded objects, scripts or external links are not accepted.', array( 'status' => 415 ) );
+				}
+				foreach ( $office_packages[ $extension ] as $required_entry ) {
+					if ( ! isset( $names[ $required_entry ] ) ) {
+						return new WP_Error( 'stockland_agent_office_structure', 'The Office document does not contain the expected document parts.', array( 'status' => 415 ) );
+					}
+				}
+				if ( 'odt' === $extension ) {
+					$mime_stream = $zip->getFromName( 'mimetype' );
+					if ( 'application/vnd.oasis.opendocument.text' !== (string) $mime_stream ) {
+						return new WP_Error( 'stockland_agent_office_mimetype', 'The OpenDocument file does not identify itself as a text document.', array( 'status' => 415 ) );
+					}
+				}
+			} finally {
+				$zip->close();
+			}
+			return true;
+		}
+
+		if ( in_array( $extension, array( 'doc', 'xls', 'ppt' ), true ) ) {
+			$signature = file_get_contents( $path, false, null, 0, 8 );
+			if ( "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1" !== $signature ) {
+				return new WP_Error( 'stockland_agent_legacy_office_signature', 'The legacy Office file signature is invalid.', array( 'status' => 415 ) );
+			}
+		}
+
+		if ( in_array( $extension, array( 'png', 'jpg', 'jpeg', 'webp', 'gif' ), true ) ) {
+			$image = function_exists( 'getimagesize' ) ? @getimagesize( $path ) : false;
+			if ( ! is_array( $image ) || empty( $image[0] ) || empty( $image[1] ) || $image[0] > 10000 || $image[1] > 10000 || ( (int) $image[0] * (int) $image[1] ) > 40000000 ) {
+				return new WP_Error( 'stockland_agent_image_dimensions', 'The image is invalid or exceeds the 40 megapixel processing limit.', array( 'status' => 413 ) );
+			}
+		}
+		if ( 'pdf' === $extension ) {
+			$signature = file_get_contents( $path, false, null, 0, 5 );
+			if ( '%PDF-' !== $signature ) {
+				return new WP_Error( 'stockland_agent_pdf_signature', 'The PDF file signature is invalid.', array( 'status' => 415 ) );
+			}
+		}
+		return true;
 	}
 
 	private static function kind_for( $extension, $mime, $filename ) {
