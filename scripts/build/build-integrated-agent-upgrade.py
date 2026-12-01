@@ -166,9 +166,9 @@ MANAGEMENT_INTELLIGENCE_UI_CSS = r"""/* Stockland ERP 16.2.18 — Management Int
 
 def normalize_css(source: str) -> str:
     """Match Stockland's established deterministic 16.2.x CSS bundle normalizer."""
-    value = re.sub(r"/\\*[\\s\\S]*?\\*/", " ", source)
-    value = re.sub(r"\\s+", " ", value).strip()
-    value = re.sub(r"\\s*([{}:;,])\\s*", r"\\1", value)
+    value = re.sub(r"/\*[\s\S]*?\*/", " ", source)
+    value = re.sub(r"\s+", " ", value).strip()
+    value = re.sub(r"\s*([{}:;,])\s*", r"\1", value)
     return value.replace(";}", "}")
 
 
@@ -195,7 +195,7 @@ def apply_management_intelligence_presentation(plugin_root: Path) -> dict:
     marker = "/* Stockland ERP 16.2.18 — Management Intelligence responsive workspace. */"
     if marker in module_text:
         raise BuildError("Management Intelligence presentation patch marker already exists; refusing a duplicate application.")
-    module_text = module_text.rstrip() + "\\n\\n" + MANAGEMENT_INTELLIGENCE_UI_CSS.strip() + "\\n"
+    module_text = module_text.rstrip() + "\n\n" + MANAGEMENT_INTELLIGENCE_UI_CSS.strip() + "\n"
     write_text(module_path, module_text)
 
     ordered_chunks = []
@@ -204,7 +204,7 @@ def apply_management_intelligence_presentation(plugin_root: Path) -> dict:
         if not path.is_file():
             raise BuildError(f"CSS manifest references a missing source module: {name}")
         ordered_chunks.append(path.read_text(encoding="utf-8").strip())
-    app_css = "\\n\\n".join(ordered_chunks) + "\\n"
+    app_css = "\n\n".join(ordered_chunks) + "\n"
     app_min_css = normalize_css(app_css)
     write_text(app_css_path, app_css)
     write_text(min_css_path, app_min_css)
@@ -663,7 +663,7 @@ Install only after reviewing the exact build receipt, checksum, PHP compatibilit
             built.read(archive_path("assets/css/" + name)).decode("utf-8").strip()
             for name in packaged_module_names
         ]
-        packaged_app_css = "\\n\\n".join(packaged_css_chunks) + "\\n"
+        packaged_app_css = "\n\n".join(packaged_css_chunks) + "\n"
         packaged_app_min_css = normalize_css(packaged_app_css)
         if built.read(archive_path("assets/app.css")).decode("utf-8") != packaged_app_css:
             raise BuildError("Packaged app.css does not match its ordered source modules.")
