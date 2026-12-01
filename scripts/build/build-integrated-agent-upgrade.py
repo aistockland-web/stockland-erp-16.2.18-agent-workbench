@@ -618,8 +618,32 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         for marker in ("private function capability_registry()", "private function registered_capability_names()", "private function capability_input_matches_schema( $name, $arguments )", "private function capability_output_matches_schema( $name, $data )"):
             if marker not in packaged_gateway:
                 raise BuildError("Packaged Gateway does not implement the required registry contract: " + marker)
-        if "management_intelligence_responsive_workspace" not in packaged_gateway and "capability_registry" not in packaged_gateway:
-            raise BuildError("Packaged capability registry/Gateway contract is missing.")
+        expected_capabilities = {
+            "stockland_product_search",
+            "stockland_inventory_get_stock",
+            "stockland_pos_list_import_jobs",
+            "stockland_pos_get_import_job",
+            "stockland_management_dashboard",
+            "stockland_agent_prepare_workflow_brief",
+            "stockland_pos_preview_daily_sales",
+        }
+        if names_seen != expected_capabilities:
+            raise BuildError("Capability registry has missing or unapproved 16.2.18 capability names.")
+        preview_contract = next(
+            item for item in capability_manifest["capabilities"]
+            if item.get("name") == "stockland_pos_preview_daily_sales"
+        )
+        if preview_contract.get("runtime_binding") != "ui_action":
+            raise BuildError("Daily POS preview must remain a UI action, not a model-callable tool.")
+        packaged_mi_css = built.read(archive_path("assets/css/14-table-holders-legacy-colors.css")).decode("utf-8", errors="replace")
+        for marker in (
+            "Stockland ERP 16.2.18 — Management Intelligence responsive workspace.",
+            ".sl-management-intelligence .sl-dashboard-workspace-grid",
+            ".sl-management-intelligence .sl-dashboard-chart-grid",
+            "@media(max-width:767px)",
+        ):
+            if marker not in packaged_mi_css:
+                raise BuildError("Packaged Management Intelligence presentation fix is missing: " + marker)
 
         packaged_frontend = built.read(archive_path("includes/class-stockland-frontend.php")).decode("utf-8", errors="replace")
         if hook not in packaged_frontend:
