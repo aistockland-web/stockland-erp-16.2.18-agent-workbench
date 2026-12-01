@@ -360,6 +360,9 @@ def main() -> int:
     bridge = ROOT / "integration/stockland-agent-bridge"
     overlay = {
         "class-stockland-agent-gateway.php": plugin_out / "includes/class-stockland-agent-gateway.php",
+        "class-stockland-agent-provider-interface.php": plugin_out / "includes/class-stockland-agent-provider-interface.php",
+        "class-stockland-agent-provider-config.php": plugin_out / "includes/class-stockland-agent-provider-config.php",
+        "class-stockland-agent-attachment-intake.php": plugin_out / "includes/class-stockland-agent-attachment-intake.php",
         "class-stockland-agent-openai-provider.php": plugin_out / "includes/class-stockland-agent-openai-provider.php",
         "class-stockland-server-automation.php": plugin_out / "includes/class-stockland-server-automation.php",
         "class-stockland-developer-agent-admin.php": plugin_out / "includes/class-stockland-developer-agent-admin.php",
@@ -385,6 +388,10 @@ def main() -> int:
     copy_required(
         ROOT / "config/operational-agent-defaults.json",
         plugin_out / "includes/operational-agent-defaults.json",
+    )
+    copy_required(
+        ROOT / "config/providers.json",
+        plugin_out / "includes/providers.json",
     )
     copy_required(
         ROOT / "build/stockland-device-kit.min.js",
@@ -662,7 +669,11 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         required = {
             archive_path(EXPECTED_PLUGIN),
             archive_path("includes/class-stockland-agent-gateway.php"),
+            archive_path("includes/class-stockland-agent-provider-interface.php"),
+            archive_path("includes/class-stockland-agent-provider-config.php"),
+            archive_path("includes/class-stockland-agent-attachment-intake.php"),
             archive_path("includes/class-stockland-agent-openai-provider.php"),
+            archive_path("includes/providers.json"),
             archive_path("includes/class-stockland-server-automation.php"),
             archive_path("includes/class-stockland-developer-agent-admin.php"),
             archive_path("assets/agent-panel.js"),
