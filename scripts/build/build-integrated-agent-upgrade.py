@@ -367,6 +367,7 @@ def main() -> int:
         "class-stockland-agent-conversation-store.php": plugin_out / "includes/class-stockland-agent-conversation-store.php",
         "class-stockland-agent-registry-store.php": plugin_out / "includes/class-stockland-agent-registry-store.php",
         "class-stockland-server-automation.php": plugin_out / "includes/class-stockland-server-automation.php",
+        "class-stockland-capacity.php": plugin_out / "includes/class-stockland-capacity.php",
         "class-stockland-developer-agent-admin.php": plugin_out / "includes/class-stockland-developer-agent-admin.php",
         "assets/agent-panel.js": plugin_out / "assets/agent-panel.js",
         "assets/agent-panel.css": plugin_out / "assets/agent-panel.css",
@@ -375,6 +376,10 @@ def main() -> int:
     }
     for source_rel, destination in overlay.items():
         copy_required(bridge / source_rel, destination)
+    worker_source = bridge / "stockland-worker.php"
+    worker_destination = plugin_out / "includes/cli/stockland-worker.php"
+    worker_destination.parent.mkdir(parents=True, exist_ok=True)
+    copy_required(worker_source, worker_destination)
     copy_required(
         ROOT / "config/capabilities.json",
         plugin_out / "includes/capabilities.json",
@@ -684,6 +689,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/operational-agent-registry.v2.schema.json"),
             archive_path("includes/providers.json"),
             archive_path("includes/class-stockland-server-automation.php"),
+            archive_path("includes/class-stockland-capacity.php"),
+            archive_path("includes/cli/stockland-worker.php"),
             archive_path("includes/class-stockland-developer-agent-admin.php"),
             archive_path("assets/agent-panel.js"),
             archive_path("assets/admin-agent.js"),
@@ -709,8 +716,15 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         if gateway_include not in packaged_entry or developer_include not in packaged_entry or automation_include not in packaged_entry:
             raise BuildError("Packaged bootstrap does not load both agent planes and native PHP automation.")
         packaged_automation = built.read(archive_path("includes/class-stockland-server-automation.php")).decode("utf-8", errors="replace")
-        if "SERVER_SIDE_REQUEST_DRIVEN" not in packaged_automation or "stockland_server_automation_event" not in packaged_automation:
-            raise BuildError("Packaged PHP server scheduler/event contract is missing.")
+        for marker in ("WORDPRESS_MYSQL_DURABLE_QUEUE", "enqueue_task(", "claim_job(", "finish_job(", "verify_signed_trigger"):
+            if marker not in packaged_automation:
+                raise BuildError("Packaged durable automation contract is missing: " + marker)
+        packaged_worker = built.read(archive_path("includes/cli/stockland-worker.php")).decode("utf-8", errors="replace")
+        if "SUPERVISED_PHP_CLI_WORKER" not in packaged_worker or "STOCKLAND_WP_ROOT" not in packaged_worker:
+            raise BuildError("Packaged same-host supervised PHP CLI worker is missing its runtime contract.")
+        packaged_capacity = built.read(archive_path("includes/class-stockland-capacity.php")).decode("utf-8", errors="replace")
+        if "const DEFAULT = 'full';" not in packaged_capacity or "512 * 1024 * 1024" not in packaged_capacity:
+            raise BuildError("Packaged full-capacity ERP profile is missing or misconfigured.")
         registry_defaults = json.loads(built.read(archive_path("includes/operational-agent-defaults.json")).decode("utf-8"))
         registry_schema = json.loads(built.read(archive_path("includes/operational-agent-registry.v2.schema.json")).decode("utf-8"))
         packaged_registry_store = built.read(archive_path("includes/class-stockland-agent-registry-store.php")).decode("utf-8", errors="replace")

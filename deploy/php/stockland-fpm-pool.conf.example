@@ -1,0 +1,8 @@
+; Example dedicated PHP-FPM pool values for a self-managed Stockland ERP host.
+; Adjust physical RAM/worker counts to the actual server; this is not for shared hosting.
+php_admin_value[memory_limit] = 1024M
+php_admin_value[max_execution_time] = 120
+php_admin_value[upload_max_filesize] = 512M
+php_admin_value[post_max_size] = 520M
+php_admin_value[max_input_vars] = 200000
+php_admin_value[max_file_uploads] = 20

@@ -11,8 +11,8 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 class Stockland_Agent_Attachment_Intake {
 	const MAX_FILES = 12;
-	const MAX_FILE_BYTES = 25 * 1024 * 1024;
-	const MAX_TOTAL_BYTES = 50 * 1024 * 1024;
+	const MAX_FILE_BYTES = 128 * 1024 * 1024;
+	const MAX_TOTAL_BYTES = 512 * 1024 * 1024;
 
 	/** Parse PHP shorthand sizes without assuming a particular host configuration. */
 	private static function ini_bytes( $value ) {

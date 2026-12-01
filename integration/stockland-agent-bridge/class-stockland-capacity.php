@@ -25,14 +25,15 @@ final class Stockland_Capacity {
 				'label'             => 'Full capacity (dedicated or self-managed host)',
 				'tick_interval'     => 60,
 				'memory_guard'      => 0.95,
-				'daily_chunk'       => 1000,
-				'product_chunk'     => 2000,
-				'max_import_rows'   => 100000,
-				'max_file_bytes'    => 64 * 1024 * 1024,
-				'max_physical_rows' => 100050,
+				'daily_chunk'       => 5000,
+				'product_chunk'     => 10000,
+				'max_import_rows'   => 1000000,
+				'max_file_bytes'    => 512 * 1024 * 1024,
+				'max_physical_rows' => 1000050,
 				'raise_memory'      => true,
 				'use_wp_cron'       => true,
-				'tick_budget_ms'    => 20000,
+				'tick_budget_ms'    => 30000,
+				'max_jobs_per_tick'  => 50,
 			),
 			'standard' => array(
 				'label'             => 'Standard (VPS)',
@@ -45,7 +46,8 @@ final class Stockland_Capacity {
 				'max_physical_rows' => 20050,
 				'raise_memory'      => true,
 				'use_wp_cron'       => true,
-				'tick_budget_ms'    => 5000,
+				'tick_budget_ms'    => 8000,
+				'max_jobs_per_tick'  => 15,
 			),
 			'compact'  => array(
 				'label'             => 'Compact (small shared host)',
@@ -59,14 +61,22 @@ final class Stockland_Capacity {
 				'raise_memory'      => false,
 				'use_wp_cron'       => false,
 				'tick_budget_ms'    => 150,
+				'max_jobs_per_tick'  => 3,
 			),
 		);
 	}
 
 	/** Active profile key; unknown stored values fall back to the default. */
 	public static function profile_key() {
-		$key   = function_exists( 'get_option' ) ? sanitize_key( (string) get_option( self::OPTION, self::DEFAULT ) ) : self::DEFAULT;
 		$known = self::profiles();
+		$environment_default = defined( 'STOCKLAND_CAPACITY_PROFILE' ) ? (string) STOCKLAND_CAPACITY_PROFILE : getenv( 'STOCKLAND_CAPACITY_PROFILE' );
+		$environment_default = is_string( $environment_default ) ? sanitize_key( $environment_default ) : self::DEFAULT;
+		if ( ! isset( $known[ $environment_default ] ) ) {
+			$environment_default = self::DEFAULT;
+		}
+		$key = function_exists( 'get_option' )
+			? sanitize_key( (string) get_option( self::OPTION, $environment_default ) )
+			: $environment_default;
 		return isset( $known[ $key ] ) ? $key : self::DEFAULT;
 	}
 
@@ -111,10 +121,23 @@ final class Stockland_Capacity {
 	 * It never lowers a limit and does nothing if the host forbids the change.
 	 */
 	public static function raise_memory() {
-		if ( ! self::value( 'raise_memory' ) || ! function_exists( 'wp_raise_memory_limit' ) ) {
+		if ( ! self::value( 'raise_memory' ) ) {
 			return;
 		}
-		wp_raise_memory_limit( 'admin' );
+		// The supervised CLI worker is not constrained by a shared-host PHP request budget.
+		// The operating system and physical server capacity remain the actual resource boundary.
+		if ( PHP_SAPI === 'cli' && function_exists( 'ini_set' ) ) {
+			$worker_limit = getenv( 'STOCKLAND_WORKER_MEMORY_LIMIT' );
+			$worker_limit = is_string( $worker_limit ) && '' !== trim( $worker_limit ) ? trim( $worker_limit ) : '-1';
+			@ini_set( 'memory_limit', $worker_limit );
+			if ( function_exists( 'set_time_limit' ) ) {
+				@set_time_limit( 0 );
+			}
+			return;
+		}
+		if ( function_exists( 'wp_raise_memory_limit' ) ) {
+			wp_raise_memory_limit( 'admin' );
+		}
 	}
 }
 
