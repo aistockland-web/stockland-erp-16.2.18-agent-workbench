@@ -113,6 +113,9 @@ final class Stockland_Agent_Conversation_Store {
 			if ( (int) $existing['user_id'] !== $user_id ) {
 				return new WP_Error( 'stockland_agent_conversation_forbidden', 'This conversation belongs to another Stockland user.', array( 'status' => 404 ) );
 			}
+			if ( (string) $existing['agent_id'] !== $agent_id ) {
+				return new WP_Error( 'stockland_agent_conversation_agent_mismatch', 'Start a new conversation when switching Stockland specialists.', array( 'status' => 409 ) );
+			}
 			return $existing;
 		}
 
@@ -162,7 +165,7 @@ final class Stockland_Agent_Conversation_Store {
 		if ( ! is_string( $content ) ) {
 			return new WP_Error( 'stockland_agent_message_invalid', 'Conversation message content must be text.', array( 'status' => 400 ) );
 		}
-		$conversation = self::create_or_get( $conversation_id, $user_id, 'stockland_general_runtime' );
+		$conversation = self::owned_conversation( $conversation_id, $user_id );
 		if ( is_wp_error( $conversation ) ) {
 			return $conversation;
 		}
