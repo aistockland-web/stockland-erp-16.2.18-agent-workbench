@@ -160,6 +160,11 @@ class Stockland_Agent_Gateway {
 		);
 		register_rest_route(
 			self::NS,
+			'/actions/confirm',
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'confirm_action' ), 'permission_callback' => array( $this, 'permission' ), 'args' => array( 'action_id' => array( 'type' => 'string', 'required' => true, 'maxLength' => 36, 'sanitize_callback' => 'sanitize_text_field' ) ) )
+		);
+		register_rest_route(
+			self::NS,
 			'/voice/tool',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -865,6 +870,64 @@ class Stockland_Agent_Gateway {
 				),
 			),
 			array(
+				'name' => 'stockland_supplier_search',
+				'risk' => 'A0',
+				'description' => 'Search suppliers available to the current financial role and location. Read-only.',
+				'parameters' => array( 'type' => 'object', 'properties' => array( 'q' => array( 'type' => 'string', 'maxLength' => 100 ) ), 'required' => array( 'q' ), 'additionalProperties' => false ),
+			),
+			array(
+				'name' => 'stockland_purchase_orders_list',
+				'risk' => 'A0',
+				'description' => 'List external-supply POs in the current user's authorized scope. Read-only.',
+				'parameters' => array( 'type' => 'object', 'properties' => array( 'status' => array( 'type' => array( 'string', 'null' ), 'maxLength' => 32 ) ), 'required' => array( 'status' ), 'additionalProperties' => false ),
+			),
+			array(
+				'name' => 'stockland_purchase_order_get',
+				'risk' => 'A0',
+				'description' => 'Read one external-supply PO and its exact line IDs and received quantities.',
+				'parameters' => array( 'type' => 'object', 'properties' => array( 'purchase_order_id' => array( 'type' => 'integer', 'minimum' => 1 ) ), 'required' => array( 'purchase_order_id' ), 'additionalProperties' => false ),
+			),
+			array(
+				'name' => 'stockland_purchase_order_prepare_create',
+				'risk' => 'A1',
+				'description' => 'Prepare a Management-created DRAFT PO. A user confirmation card is required before ERP creation. Use existing supplier and Product Master IDs/SKUs.',
+				'parameters' => array( 'type' => 'object', 'properties' => array(
+					'supplier_id' => array( 'type' => 'integer', 'minimum' => 1 ),
+					'order_date' => array( 'type' => 'string', 'minLength' => 10, 'maxLength' => 10 ),
+					'expected_date' => array( 'type' => array( 'string', 'null' ), 'maxLength' => 10 ),
+					'notes' => array( 'type' => 'string', 'maxLength' => 300 ),
+					'lines' => array( 'type' => 'array', 'minItems' => 1, 'maxItems' => 50, 'items' => array( 'type' => 'object', 'properties' => array(
+						'sku' => array( 'type' => 'string', 'minLength' => 1, 'maxLength' => 64 ),
+						'quantity' => array( 'type' => 'number', 'exclusiveMinimum' => 0 ),
+						'unit_cost' => array( 'type' => 'number', 'exclusiveMinimum' => 0 ),
+						'tax_rate' => array( 'type' => 'number', 'minimum' => 0, 'maximum' => 1 ),
+					), 'required' => array( 'sku', 'quantity', 'unit_cost', 'tax_rate' ), 'additionalProperties' => false ) ),
+				), 'required' => array( 'supplier_id', 'order_date', 'expected_date', 'notes', 'lines' ), 'additionalProperties' => false ),
+			),
+			array(
+				'name' => 'stockland_purchase_order_prepare_submit',
+				'risk' => 'A1',
+				'description' => 'Prepare submission of the Management creator’s own DRAFT PO to Owner approval. Confirmation required.',
+				'parameters' => array( 'type' => 'object', 'properties' => array( 'purchase_order_id' => array( 'type' => 'integer', 'minimum' => 1 ), 'note' => array( 'type' => 'string', 'maxLength' => 300 ) ), 'required' => array( 'purchase_order_id', 'note' ), 'additionalProperties' => false ),
+			),
+			array(
+				'name' => 'stockland_purchase_order_prepare_approve',
+				'risk' => 'A1',
+				'description' => 'Prepare separate Owner approval of a submitted Management PO. A different Owner must confirm.',
+				'parameters' => array( 'type' => 'object', 'properties' => array( 'purchase_order_id' => array( 'type' => 'integer', 'minimum' => 1 ), 'note' => array( 'type' => 'string', 'maxLength' => 300 ) ), 'required' => array( 'purchase_order_id', 'note' ), 'additionalProperties' => false ),
+			),
+			array(
+				'name' => 'stockland_purchase_order_prepare_receive',
+				'risk' => 'A1',
+				'description' => 'Prepare physical accepted quantities against exact PO item IDs for Central Warehouse. Warehouse Manager confirmation posts the existing GRN/inventory/PLEDGER workflow.',
+				'parameters' => array( 'type' => 'object', 'properties' => array(
+					'purchase_order_id' => array( 'type' => 'integer', 'minimum' => 1 ),
+					'receipt_date' => array( 'type' => 'string', 'minLength' => 10, 'maxLength' => 10 ),
+					'notes' => array( 'type' => 'string', 'maxLength' => 300 ),
+					'lines' => array( 'type' => 'array', 'minItems' => 1, 'maxItems' => 50, 'items' => array( 'type' => 'object', 'properties' => array( 'po_item_id' => array( 'type' => 'integer', 'minimum' => 1 ), 'quantity' => array( 'type' => 'number', 'minimum' => 0 ) ), 'required' => array( 'po_item_id', 'quantity' ), 'additionalProperties' => false ) ),
+				), 'required' => array( 'purchase_order_id', 'receipt_date', 'notes', 'lines' ), 'additionalProperties' => false ),
+			),
+			array(
 				'name'        => 'stockland_management_dashboard',
 				'risk'        => 'A0',
 				'description' => 'Read the management dashboard when the current user has the required management and report permission.',
@@ -915,6 +978,17 @@ class Stockland_Agent_Gateway {
 				return Stockland_Authority::can_view_management_intelligence() && current_user_can( 'stockland_view_cost_and_profit' );
 			case 'stockland_agent_prepare_workflow_brief':
 				return ! is_wp_error( Stockland_Authority::assert_profile() );
+			case 'stockland_supplier_search':
+			case 'stockland_purchase_orders_list':
+			case 'stockland_purchase_order_get':
+				return Stockland_Authority::can_view_external_purchase_orders();
+			case 'stockland_purchase_order_prepare_create':
+			case 'stockland_purchase_order_prepare_submit':
+				return Stockland_Authority::can_create_external_purchase_order();
+			case 'stockland_purchase_order_prepare_approve':
+				return Stockland_Authority::can_approve_external_purchase_order();
+			case 'stockland_purchase_order_prepare_receive':
+				return Stockland_Authority::can_receive_external_purchase_order();
 			default:
 				return false;
 		}
@@ -932,6 +1006,10 @@ class Stockland_Agent_Gateway {
 		}
 		if ( ! $this->capability_input_matches_schema( $name, $arguments ) ) {
 			return array( 'ok' => false, 'error' => 'invalid_capability_arguments' );
+		}
+		if ( in_array( $name, array( 'stockland_purchase_order_prepare_create', 'stockland_purchase_order_prepare_submit', 'stockland_purchase_order_prepare_approve', 'stockland_purchase_order_prepare_receive' ), true ) ) {
+			if ( ! $this->tool_allowed( $name ) ) { return array( 'ok' => false, 'error' => 'not_authorized' ); }
+			return $this->prepare_purchase_order_action( $name, $arguments );
 		}
 		if ( 'stockland_agent_prepare_workflow_brief' === $name ) {
 			if ( ! $this->tool_allowed( $name ) ) {
@@ -956,9 +1034,15 @@ class Stockland_Agent_Gateway {
 			'stockland_inventory_get_stock'  => array( 'GET', '/stockland/v16/stock' ),
 			'stockland_pos_list_import_jobs' => array( 'GET', '/stockland/v16/import/daily-sales/jobs' ),
 			'stockland_management_dashboard' => array( 'GET', '/stockland/v16/reports/dashboard' ),
+			'stockland_supplier_search' => array( 'GET', '/stockland/v16/accounting/suppliers' ),
+			'stockland_purchase_orders_list' => array( 'GET', '/stockland/v16/accounting/purchase-orders' ),
 		);
 		if ( 'stockland_pos_get_import_job' === $name ) {
 			$route = '/stockland/v16/import/daily-sales/jobs/' . absint( $arguments['job_id'] );
+			$routes[ $name ] = array( 'GET', $route );
+		}
+		if ( 'stockland_purchase_order_get' === $name ) {
+			$route = '/stockland/v16/accounting/purchase-orders/' . absint( $arguments['purchase_order_id'] );
 			$routes[ $name ] = array( 'GET', $route );
 		}
 		if ( ! isset( $routes[ $name ] ) ) {
@@ -1167,6 +1251,15 @@ class Stockland_Agent_Gateway {
 				if ( array( 'job_id' ) !== $keys || ! is_int( $arguments['job_id'] ) || $arguments['job_id'] < 1 ) {
 					return new WP_Error( 'invalid_pos_job_arguments' );
 				}
+				break;
+			case 'stockland_supplier_search':
+				if ( array( 'q' ) !== $keys || ! is_string( $arguments['q'] ) || strlen( $arguments['q'] ) > 100 ) { return new WP_Error( 'invalid_supplier_search_arguments' ); }
+				break;
+			case 'stockland_purchase_orders_list':
+				if ( array( 'status' ) !== $keys || ( null !== $arguments['status'] && ( ! is_string( $arguments['status'] ) || strlen( $arguments['status'] ) > 32 ) ) ) { return new WP_Error( 'invalid_purchase_order_filter' ); }
+				break;
+			case 'stockland_purchase_order_get':
+				if ( array( 'purchase_order_id' ) !== $keys || ! is_int( $arguments['purchase_order_id'] ) || $arguments['purchase_order_id'] < 1 ) { return new WP_Error( 'invalid_purchase_order_id' ); }
 				break;
 			default:
 				return new WP_Error( 'unknown_capability' );
