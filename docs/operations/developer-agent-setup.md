@@ -15,7 +15,7 @@ The GitHub token must be a fine-grained token limited to this repository, with *
 
 ## Two execution paths
 
-- **Local Codex CLI (recommended for a ChatGPT Free account):** sign in to Codex CLI inside the trusted Codespace using the same ChatGPT account, then use `scripts/codex/run-task.sh`. This uses the ChatGPT plan's Codex allowance and usage limits; it does not require an API key or copy OAuth credentials into GitHub.
+- **Local Codex CLI (recommended engineering path):** use a private, trusted local development workstation or private development VM (not Codespaces and not the production ERP host). Sign in to Codex CLI with the same ChatGPT account, then use `scripts/codex/run-task.sh`. This uses the account's Codex allowance and usage limits; it does not require an API key or copy OAuth credentials into GitHub.
 - **Admin-dispatched GitHub Actions model runner:** the in-product Developer Agent's remote workflow uses a server-side model API credential (`STOCKLAND_DEVELOPER_OPENAI_API_KEY`) plus a callback secret. That API path is separate from ChatGPT-account sign-in and may incur API usage charges. It is optional; it is not the Free Codex path.
 
 ## Required repository configuration
@@ -37,7 +37,7 @@ Set the repository Actions workflow permission to allow the workflow's declared 
 3. Configure the WordPress environment variables and Actions secrets/variable.
 4. Open the Admin Developer Agent page and confirm its status reports the runner connected.
 5. Confirm the in-repository Master Installer matches the pinned SHA-256 `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6`; no cross-repository artifact token is required for builds.
-6. For the local Codex path, sign in with `codex login`, run `codex login status`, and complete a harmless documentation task with `scripts/codex/run-task.sh`.
+6. For the local Codex path, use a private local development workstation, run `codex login` and `codex login status`, then complete a harmless documentation task with `scripts/codex/run-task.sh`. Do not use Codespaces or a production host.
 7. For the optional Actions runner, submit a harmless documentation task and verify callback authentication, isolated branch creation, integrated 16.2.18 build, artifact checksum and PR creation. This path remains disconnected until its server-side model and callback secrets are configured.
 8. The Admin release integration still requires a verified artifact and post-upgrade health verification.
 
