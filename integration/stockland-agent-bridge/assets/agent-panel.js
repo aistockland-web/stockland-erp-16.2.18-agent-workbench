@@ -280,7 +280,7 @@
       if (!Number.isFinite(duration) || duration <= 0) throw new Error('The video duration could not be read.');
       const times = [0, duration * 0.33, duration * 0.66].filter(t => t < duration);
       for (const time of times) {
-        if (attachments.length >= 6) break;
+        if (attachments.length >= attachmentBudget().maxFiles) break;
         video.currentTime = time;
         await new Promise((resolve, reject) => {
           video.onseeked = resolve;
@@ -336,6 +336,9 @@
     mediaVideo.hidden = true;
     stopMediaButton.hidden = true;
     takePhotoButton.hidden = true;
+    stopRecordingButton.hidden = true;
+    recordAudioButton.hidden = false;
+    recordVideoButton.hidden = false;
     mediaPanel.hidden = true;
   }
 
