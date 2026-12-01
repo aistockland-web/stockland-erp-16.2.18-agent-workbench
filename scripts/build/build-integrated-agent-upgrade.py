@@ -673,11 +673,24 @@ def main() -> int:
         if "Stockland_Agent_Ollama_Responses_Provider" not in packaged_ollama:
             raise BuildError("Packaged local Ollama provider adapter is missing.")
         installer_service = built.read(archive_path("deployment/systemd/install-worker.sh")).decode("utf-8", errors="replace")
-        if "systemctl enable --now stockland-erp-worker.service" not in installer_service:
-            raise BuildError("Packaged same-host worker installer does not enable the service.")
+        required_installer_markers = (
+            'WORKER="$WP_ROOT/wp-content/plugins/stockland-erp-app/includes/cli/stockland-worker.php"',
+            "STOCKLAND_WORKER_SCRIPT=$WORKER",
+            "systemctl enable --now stockland-erp-worker.service",
+        )
+        if any(marker not in installer_service for marker in required_installer_markers):
+            raise BuildError("Packaged same-host worker installer does not configure and enable the exact ERP PHP worker.")
         packaged_unit = built.read(archive_path("deployment/systemd/stockland-erp-worker.service")).decode("utf-8", errors="replace")
-        if "Restart=always" not in packaged_unit or "stockland-worker.php --daemon" not in packaged_unit:
-            raise BuildError("Packaged systemd unit does not supervise the durable PHP worker.")
+        required_unit_markers = (
+            "Type=simple",
+            "EnvironmentFile=/etc/stockland/erp-worker.env",
+            "ExecStart=/usr/bin/php ${STOCKLAND_WORKER_SCRIPT} --daemon",
+            "Restart=always",
+            "RestartSec=3",
+            "KillSignal=SIGTERM",
+        )
+        if any(marker not in packaged_unit for marker in required_unit_markers):
+            raise BuildError("Packaged systemd unit does not supervise the configured durable PHP worker.")
         packaged_fpm = built.read(archive_path("deployment/php/stockland-fpm-pool.conf.example")).decode("utf-8", errors="replace")
         if "memory_limit" not in packaged_fpm or "upload_max_filesize" not in packaged_fpm:
             raise BuildError("Packaged PHP-FPM capacity example is incomplete.")
