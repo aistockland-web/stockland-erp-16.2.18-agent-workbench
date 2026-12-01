@@ -9,6 +9,14 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 interface Stockland_Agent_Provider_Interface {
 	/**
+	 * Return explicit capabilities for this adapter/model configuration.
+	 * The gateway must hide unsupported modalities rather than infer support.
+	 *
+	 * @return array<string,bool>
+	 */
+	public function capabilities();
+
+	/**
 	 * Execute one bounded conversation turn.
 	 *
 	 * @param array $history Prior user/assistant messages.
