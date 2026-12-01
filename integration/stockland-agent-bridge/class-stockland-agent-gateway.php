@@ -776,6 +776,9 @@ class Stockland_Agent_Gateway {
 		if ( ! is_string( $name ) || ! is_array( $arguments ) ) {
 			return array( 'ok' => false, 'error' => 'invalid_tool_call' );
 		}
+		if ( ! $this->capability_input_matches_schema( $name, $arguments ) ) {
+			return array( 'ok' => false, 'error' => 'invalid_capability_arguments' );
+		}
 		if ( 'stockland_agent_prepare_workflow_brief' === $name ) {
 			if ( ! $this->tool_allowed( $name ) ) {
 				return array( 'ok' => false, 'error' => 'not_authorized' );
@@ -833,6 +836,127 @@ class Stockland_Agent_Gateway {
 			'status' => $status,
 			'data'   => $this->bound_output( $response->get_data() ),
 		);
+	}
+
+	/**
+	 * Validate a tool payload against the registered capability input schema.
+	 * The following hand-written business validators remain additional guards.
+	 *
+	 * @param string $name Capability identifier.
+	 * @param array  $arguments Tool argument object.
+	 * @return bool
+	 */
+	private function capability_input_matches_schema( $name, $arguments ) {
+		$contract = $this->capability_contract( $name );
+		if ( ! is_array( $contract ) || empty( $contract['input_schema'] ) || ! is_array( $contract['input_schema'] ) ) {
+			return false;
+		}
+		return $this->contract_schema_matches_value( $contract['input_schema'], $arguments );
+	}
+
+	/**
+	 * Validate the supported JSON Schema subset used by the bundled input contracts.
+	 *
+	 * @param array $schema JSON Schema node.
+	 * @param mixed $value Candidate value.
+	 * @return bool
+	 */
+	private function contract_schema_matches_value( $schema, $value ) {
+		if ( ! is_array( $schema ) || ! isset( $schema['type'] ) ) {
+			return false;
+		}
+		$types = is_array( $schema['type'] ) ? $schema['type'] : array( $schema['type'] );
+		$type_ok = false;
+		foreach ( $types as $type ) {
+			switch ( $type ) {
+				case 'null':
+					$type_ok = null === $value;
+					break;
+				case 'object':
+					$type_ok = is_array( $value ) && ( array() === $value || array_keys( $value ) !== range( 0, count( $value ) - 1 ) );
+					break;
+				case 'array':
+					$type_ok = is_array( $value ) && ( array() === $value || array_keys( $value ) === range( 0, count( $value ) - 1 ) );
+					break;
+				case 'string':
+					$type_ok = is_string( $value );
+					break;
+				case 'integer':
+					$type_ok = is_int( $value );
+					break;
+				case 'number':
+					$type_ok = ( is_int( $value ) || is_float( $value ) ) && is_finite( (float) $value );
+					break;
+				case 'boolean':
+					$type_ok = is_bool( $value );
+					break;
+			}
+			if ( $type_ok ) {
+				break;
+			}
+		}
+		if ( ! $type_ok ) {
+			return false;
+		}
+		if ( null === $value ) {
+			return in_array( 'null', $types, true );
+		}
+		if ( isset( $schema['enum'] ) && is_array( $schema['enum'] ) && ! in_array( $value, $schema['enum'], true ) ) {
+			return false;
+		}
+		if ( is_string( $value ) ) {
+			$length = strlen( $value );
+			if ( isset( $schema['minLength'] ) && $length < (int) $schema['minLength'] ) {
+				return false;
+			}
+			if ( isset( $schema['maxLength'] ) && $length > (int) $schema['maxLength'] ) {
+				return false;
+			}
+		}
+		if ( is_int( $value ) || is_float( $value ) ) {
+			if ( isset( $schema['minimum'] ) && $value < $schema['minimum'] ) {
+				return false;
+			}
+			if ( isset( $schema['maximum'] ) && $value > $schema['maximum'] ) {
+				return false;
+			}
+		}
+		if ( is_array( $value ) && ( array() === $value || array_keys( $value ) === range( 0, count( $value ) - 1 ) ) ) {
+			if ( isset( $schema['minItems'] ) && count( $value ) < (int) $schema['minItems'] ) {
+				return false;
+			}
+			if ( isset( $schema['maxItems'] ) && count( $value ) > (int) $schema['maxItems'] ) {
+				return false;
+			}
+			if ( isset( $schema['items'] ) && is_array( $schema['items'] ) ) {
+				foreach ( $value as $item ) {
+					if ( ! $this->contract_schema_matches_value( $schema['items'], $item ) ) {
+						return false;
+					}
+				}
+			}
+		}
+		if ( is_array( $value ) && ( array() === $value || array_keys( $value ) !== range( 0, count( $value ) - 1 ) ) ) {
+			$properties = isset( $schema['properties'] ) && is_array( $schema['properties'] ) ? $schema['properties'] : array();
+			$required = isset( $schema['required'] ) && is_array( $schema['required'] ) ? $schema['required'] : array();
+			foreach ( $required as $key ) {
+				if ( ! array_key_exists( $key, $value ) ) {
+					return false;
+				}
+			}
+			foreach ( $value as $key => $item ) {
+				if ( ! array_key_exists( $key, $properties ) ) {
+					if ( false === ( $schema['additionalProperties'] ?? true ) ) {
+						return false;
+					}
+					continue;
+				}
+				if ( ! $this->contract_schema_matches_value( $properties[ $key ], $item ) ) {
+					return false;
+				}
+			}
+		}
+		return true;
 	}
 
 	/** Reject extra/missing keys and malformed arguments even if provider JSON mode misbehaves. */
