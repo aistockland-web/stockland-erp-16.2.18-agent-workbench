@@ -32,7 +32,7 @@ require(str(config.get("source_artifact_id")) == EXPECTED_ARTIFACT_ID, "source c
 require(config.get("immutable_source") is True, "source installer is marked immutable")
 require(config.get("target_plugin_version") == "16.2.18", "upgrade keeps product identity 16.2.18")
 
-TARGET_BRANCH = "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"
+TARGET_BRANCH = "feature/stockland-agent-runtime-completion-2026-12-01"
 require(f'const BASE_REF = \'{TARGET_BRANCH}\';' in developer_admin, "Admin Developer Agent dispatch targets the integrated 16.2.18 upgrade branch")
 require(f'BASE_REF!="{TARGET_BRANCH}"' in developer_runner, "isolated Developer Agent runner rejects all other base branches")
 require(f'test "$BASE_REF" = "{TARGET_BRANCH}"' in developer_workflow, "Developer Agent workflow validates the exact integrated task base")
@@ -42,7 +42,7 @@ require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" in de
 require("build-integrated-agent-upgrade.py" in developer_runner, "Developer Agent invokes the integrated 16.2.18 builder")
 require("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip" in developer_runner, "Developer Agent publishes the distinct integrated upgrade artifact")
 require('git","add","--","integration","config","docs","tests","scripts/qa' in developer_runner, "Developer Agent stages only approved source paths, not generated build outputs")
-require('"upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"' in workflow, "integrated installer CI runs for PRs targeting the 16.2.18 upgrade branch")
+require('"feature/stockland-agent-runtime-completion-2026-12-01"' in workflow, "integrated installer CI runs for PRs targeting the 16.2.18 upgrade branch")
 require("STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip" not in config.get("repository_path", ""), "non-authoritative de7 package is not selected")
 require(hashlib.sha256((ROOT / config["repository_path"]).read_bytes()).hexdigest() == config["expected_sha256"], "committed base installer matches the pinned SHA-256")
 

@@ -11,7 +11,7 @@ fi
 
 TASK="$*"
 BRANCH="$(git branch --show-current)"
-EXPECTED_BASE="upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"
+EXPECTED_BASE="feature/stockland-agent-runtime-completion-2026-12-01"
 
 case "$BRANCH" in
   "$EXPECTED_BASE"|main)

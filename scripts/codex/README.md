@@ -18,7 +18,7 @@ codex login status
 
 Complete the browser sign-in with the same ChatGPT account that has Codex access. On a headless Codespace, `codex login --device-auth` is an alternative when device-code authentication is enabled for the account.
 
-Codex CLI is available on ChatGPT Free with plan-dependent usage limits. Codex Cloud is not included on Free/Go. The script therefore runs a **local Codex agent in the trusted Codespace**, not Codex Cloud. No OpenAI API key is required for this ChatGPT-account login. API-key authentication is separately billed and is not used by this workflow.
+Codex is included across ChatGPT plans, including Free and Go, with plan-dependent usage limits. Codex Cloud is not included on Free/Go. The script therefore runs a **local Codex agent in the trusted Codespace**, not Codex Cloud. No OpenAI API key is required for this ChatGPT-account login. API-key authentication is separately billed and is not used by this workflow.
 
 ## Start an engineering task
 
@@ -26,7 +26,7 @@ Create a dedicated task branch from the verified integrated-upgrade branch:
 
 ```bash
 git fetch origin
-git switch -c agent/my-stockland-task origin/upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30
+git switch -c agent/my-stockland-task origin/feature/stockland-agent-runtime-completion-2026-12-01
 ```
 
 Then run:

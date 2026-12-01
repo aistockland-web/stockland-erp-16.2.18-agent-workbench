@@ -171,7 +171,7 @@ def text_output(output):
 
 def main():
     if not all((API_KEY,MODEL,TASK_ID,REQUEST_TEXT,GITHUB_TOKEN,CALLBACK_SECRET)): raise RuntimeError("Required Developer Agent environment configuration is missing.")
-    if BASE_REF!="upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30" or REPOSITORY!="aistockland-web/stockland-erp-16.2.18-agent-workbench": raise RuntimeError("Repository or branch outside configured Stockland scope.")
+    if BASE_REF!="feature/stockland-agent-runtime-completion-2026-12-01" or REPOSITORY!="aistockland-web/stockland-erp-16.2.18-agent-workbench": raise RuntimeError("Repository or branch outside configured Stockland scope.")
     notify("running","Developer Agent started source inspection and implementation.")
     conversation=[{"role":"user","content":[{"type":"input_text","text":"Implement this Stockland ERP change:\n"+REQUEST_TEXT+"\n\nSupplied API/JSON specification:\n"+SPECIFICATION}]}]
     response=call_model(conversation); done=False; final=""
@@ -210,7 +210,7 @@ def main():
         raise RuntimeError("Integrated upgrade checksum sidecar is missing or does not match.")
     push=command(["git","push","origin",branch],300)
     if push["exit_code"]: raise RuntimeError("Git push failed: "+push["stderr"][-2000:])
-    body={"title":"Stockland Developer Agent implementation","head":branch,"base":BASE_REF,"body":"## Implementation\n\n"+final[:4500]+"\n\n## Verification\n- Integrated 16.2.18 build/static/package/PHP lint: PASS against Owner artifact 14764621822\n- Integrated upgrade SHA-256: "+digest+"\n- Source installer hash rechecked by the overlay build.\n\nSource artifact 14764621822 was hash-verified; the original source ZIP was read-only. Isolated task branch; no production database was accessed. Review the distinct additive upgrade artifact before installation."}
+    body={"title":"Stockland Developer Agent implementation","head":branch,"base":BASE_REF,"body":"## Implementation\n\n"+final[:4500]+"\n\n## Verification\n- Integrated 16.2.18 build/static/package/PHP lint: PASS against in-repository immutable Master Installer 22b63464\n- Integrated upgrade SHA-256: "+digest+"\n- Source installer hash rechecked by the overlay build.\n\nPinned source SHA-256 22b63464... was verified; the original source ZIP was read-only. Isolated task branch; no production database was accessed. Review the distinct additive upgrade artifact before installation."}
     req=urllib.request.Request("https://api.github.com/repos/"+REPOSITORY+"/pulls",data=json.dumps(body).encode(),method="POST",headers={"Authorization":"Bearer "+GITHUB_TOKEN,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"})
     with urllib.request.urlopen(req,timeout=30) as response: pr=json.loads(response.read())
     result={"branch":branch,"commit":sha,"pull_request":pr.get("html_url",""),"artifact_sha256":digest,"workflow_run_url":os.environ.get("GITHUB_SERVER_URL","https://github.com")+"/"+REPOSITORY+"/actions/runs/"+os.environ.get("GITHUB_RUN_ID","")}
