@@ -94,6 +94,19 @@ for attempt in $(seq 1 30); do
   sleep 1
 done
 
+# Run the actual integrated PHP CLI worker against this disposable ERP/database.
+STOCKLAND_WP_ROOT="$WP_PATH" STOCKLAND_WORKER_MEMORY_LIMIT=256M php \
+  "$WP_PATH/wp-content/plugins/stockland-erp-app/includes/cli/stockland-worker.php" --once
+wp eval '
+$state = get_option( "stockland_server_automation_state_v1", array() );
+if ( ! is_array( $state ) || "SUPERVISED_PHP_CLI_WORKER" !== ( $state["trigger"] ?? "" ) ) {
+	fwrite( STDERR, "FAIL: supervised PHP CLI worker did not persist its execution heartbeat." . PHP_EOL );
+	exit( 1 );
+}
+echo "PASS: same-host supervised PHP CLI worker executed against the real ERP database." . PHP_EOL;
+' --path="$WP_PATH"
+
+
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/verify-agent-plugin-install.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-role-e2e.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-registry-v2-integration.php" --path="$WP_PATH"
