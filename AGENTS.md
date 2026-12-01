@@ -16,7 +16,7 @@ This is an evolution of the existing ERP, not a replacement ERP, a second applic
 - Preserve one WordPress/PHP plugin, one Stockland ERP, one MySQL/MariaDB business-data source, existing REST/domain services, existing permissions, inventory identity, audit history and financial ledgers.
 - Do not import Laravel, PostgreSQL, Angular, a second ledger, a competing ERP or a factory system from another project.
 - Never commit secrets, provider keys, GitHub tokens, WordPress salts, database credentials, live backups, employee/payroll data, customer records or real transaction exports.
-- Use disposable CI/test WordPress and MariaDB/MySQL services. Codespaces may be an optional human workspace; the Admin-page Developer Agent must not depend on the user opening a Codespace or operating a terminal.
+- Use disposable CI/test WordPress and MariaDB/MySQL services. Use a private local development workstation or private development VM for Codex CLI; do not use Codespaces or the production ERP host. The Admin-page Developer Agent must not depend on the user opening a hosted development workspace or operating a terminal.
 
 ## The ERP Developer Agent — mandatory product feature
 The Developer Agent lives in a dedicated, access-controlled **Stockland Admin → Developer Agent** page. It is a continuing capability of the ERP, not a separate Codex workspace and not an operational business agent.
