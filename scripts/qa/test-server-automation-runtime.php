@@ -192,6 +192,8 @@ $wpdb = new Stockland_Automation_QA_Fake_DB();
 
 require dirname( __DIR__, 2 ) . '/integration/stockland-agent-bridge/class-stockland-server-automation.php';
 
+Stockland_Server_Automation::ensure_scheduled();
+
 qa_assert( isset( $GLOBALS['qa_actions']['init'] ), 'scheduler registers the current-request fallback hook' );
 qa_assert( isset( $GLOBALS['qa_actions'][ Stockland_Server_Automation::CRON_HOOK ] ), 'native WP-Cron worker hook is registered' );
 qa_assert( isset( $GLOBALS['qa_scheduled'][ Stockland_Server_Automation::CRON_HOOK ] ), 'native one-minute recurring job is scheduled' );
