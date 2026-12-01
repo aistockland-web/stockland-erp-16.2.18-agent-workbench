@@ -302,7 +302,7 @@ The standalone HTML must:
 
 Codex may generate a replacement JSON registry or an OpenAPI/JSON Schema contract. The developer imports it through the Configuration Room, validates it against the exact versioned schema and server capability catalog, runs synthetic tests, reviews the diff, then activates it as a new registry revision. Codex output never deploys code or activates business permissions directly.
 
-The build should be reproducible from source and include the HTML prototype plus the exact config/schema versions in its manifest. Do not manually patch a generated HTML file and expect that patch to persist in the next build.
+The build should be reproducible from source, embed the selected registry JSON, print its SHA-256 and use the exact schema version. The prototype builder is also exercised by `scripts/qa/test-assistant-prototype.py` from the normal static QA runner. Do not manually patch a generated HTML file and expect that patch to persist in the next build.
 
 ## 10. Required QA and acceptance
 
