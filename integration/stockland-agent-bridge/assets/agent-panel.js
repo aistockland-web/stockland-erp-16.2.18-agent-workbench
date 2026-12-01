@@ -127,6 +127,11 @@
       if (!response.ok) throw new Error(payload.message || 'Agent request failed');
       conversationId = payload.conversation_id || conversationId;
       addMessage('assistant', payload.reply || 'No response.');
+      (Array.isArray(payload.tool_events) ? payload.tool_events : []).forEach(function (event) {
+        if (event && event.confirmation && event.confirmation.action_id) {
+          renderPendingAction(event.confirmation);
+        }
+      });
       status.textContent = 'Ready';
       return payload;
     } catch (error) {
@@ -138,6 +143,51 @@
       send.disabled = false;
       input.focus();
     }
+  }
+
+  function renderPendingAction(action) {
+    const card = document.createElement('div');
+    card.className = 'sl-agent-confirmation-card';
+    const title = document.createElement('strong');
+    title.textContent = 'Review required · ' + String(action.action_type || 'ERP action');
+    const summary = document.createElement('p');
+    summary.textContent = String(action.summary || 'Confirm this Stockland operation.');
+    const expiry = document.createElement('small');
+    expiry.textContent = 'This confirmation expires in 10 minutes. It is tied to your current Stockland user and role.';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sl-agent-confirm-action';
+    button.textContent = 'Confirm in Stockland';
+    const result = document.createElement('div');
+    result.className = 'sl-agent-confirm-result';
+    button.addEventListener('click', async function () {
+      if (button.disabled) return;
+      if (!config.action_confirm) {
+        result.textContent = 'The ERP confirmation endpoint is not available.';
+        return;
+      }
+      button.disabled = true;
+      result.textContent = 'Rechecking your Stockland role and current PO state…';
+      try {
+        const response = await fetch(config.action_confirm, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce },
+          body: JSON.stringify({ action_id: action.action_id })
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.message || 'The ERP did not accept this action.');
+        result.textContent = (payload.replayed ? 'Already completed · ' : 'Completed · ') + (payload.summary || action.summary || 'The Stockland workflow has been processed.');
+        button.textContent = 'Completed';
+        addMessage('assistant', result.textContent, 'Stockland ERP confirmed the existing authorized procurement workflow.');
+      } catch (error) {
+        result.textContent = error.message || 'Confirmation failed. Check the PO in the normal ERP screen before retrying.';
+        button.disabled = false;
+      }
+    });
+    card.append(title, summary, expiry, button, result);
+    messages.appendChild(card);
+    messages.scrollTop = messages.scrollHeight;
   }
 
   function renderAttachmentTray() {
@@ -285,6 +335,9 @@
       });
       const payload = await response.json();
       const result = response.ok ? payload : { ok: false, error: payload.message || 'The ERP rejected this voice tool request.' };
+      if (result && result.requires_confirmation && result.action_id) {
+        renderPendingAction({ action_id: result.action_id, action_type: result.action_type, summary: result.summary, expires_at: result.expires_at });
+      }
       if (voiceChannel && voiceChannel.readyState === 'open') {
         voiceChannel.send(JSON.stringify({
           type: 'conversation.item.create',
