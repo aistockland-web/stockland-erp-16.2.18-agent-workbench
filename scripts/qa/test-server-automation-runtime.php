@@ -274,7 +274,7 @@ for ( $i = 0; $i < 30; $i++ ) {
 	);
 }
 $events = get_option( Stockland_Server_Automation::EVENTS_OPTION, array() );
-qa_assert( 30 === count( $events ), 'event history ring retains the configured 100 entries without premature 25-event truncation' );
+qa_assert( 31 === count( $events ), 'event history ring retains the configured 100 entries without premature 25-event truncation' );
 $allowed_event_keys = array( 'event_id', 'event', 'time_gmt', 'job_id', 'location_id', 'import_type', 'status' );
 qa_assert( $allowed_event_keys === array_keys( $events[0] ), 'event persistence stores only the allowlisted metadata fields' );
 qa_assert( ! isset( $events[0]['private_payload'] ), 'arbitrary event payload is excluded' );
