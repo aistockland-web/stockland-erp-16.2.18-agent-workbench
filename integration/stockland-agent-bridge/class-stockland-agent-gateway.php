@@ -35,9 +35,8 @@ add_action(
  */
 class Stockland_Agent_Gateway {
 	const NS = 'stockland-agent/v1';
-	const HISTORY_LIMIT = 20;
-	const MESSAGE_LIMIT = 1600;
-	const OUTPUT_LIMIT = 6000;
+	const MESSAGE_LIMIT = 8000;
+	const OUTPUT_LIMIT = 12000;
 
 	/** Register gateway hooks. */
 	public function boot() {
@@ -968,14 +967,17 @@ class Stockland_Agent_Gateway {
 		return Stockland_Agent_Provider_Config::ready();
 	}
 
-	/** Bound chat rate: 30 requests per user per five minutes. */
+	/** Configurable provider-cost guard; normal usage defaults to 60 turns per five minutes. */
 	private function consume_rate_limit() {
-		$key   = 'stockland_agent_rate_' . get_current_user_id();
+		$user_id = get_current_user_id();
+		$window = max( 60, min( 3600, (int) apply_filters( 'stockland_agent_rate_window_seconds', 300, $user_id ) ) );
+		$limit = max( 10, min( 1000, (int) apply_filters( 'stockland_agent_rate_limit', 60, $user_id, $window ) ) );
+		$key = 'stockland_agent_rate_' . $user_id;
 		$count = (int) get_transient( $key );
-		if ( $count >= 30 ) {
+		if ( $count >= $limit ) {
 			return false;
 		}
-		set_transient( $key, $count + 1, 5 * MINUTE_IN_SECONDS );
+		set_transient( $key, $count + 1, $window );
 		return true;
 	}
 
