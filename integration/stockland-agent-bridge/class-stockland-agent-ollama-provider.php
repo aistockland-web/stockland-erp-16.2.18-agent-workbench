@@ -18,7 +18,7 @@ class Stockland_Agent_Ollama_Responses_Provider extends Stockland_Agent_OpenAI_R
 			'streaming' => false,
 			'function_calling' => true,
 			'structured_outputs' => false,
-			'image_input' => true,
+			'image_input' => Stockland_Agent_Provider_Config::ollama_vision_enabled(),
 			'document_input' => false,
 			'spreadsheet_input' => false,
 			'audio_file_transcription' => false,
@@ -38,7 +38,8 @@ class Stockland_Agent_Ollama_Responses_Provider extends Stockland_Agent_OpenAI_R
 	 */
 	public function run( $history, $tools, $instructions, $attachments = array() ) {
 		foreach ( (array) $attachments as $attachment ) {
-			if ( ! is_array( $attachment ) || 'image' !== ( $attachment['kind'] ?? '' ) ) {
+			if ( ! is_array( $attachment ) || 'image' !== ( $attachment['kind'] ?? '' )
+				|| ! Stockland_Agent_Provider_Config::ollama_vision_enabled() ) {
 				throw new RuntimeException( 'The selected local Ollama model adapter currently accepts text and image input only. Use a compatible document/audio provider for other file types.' );
 			}
 		}
