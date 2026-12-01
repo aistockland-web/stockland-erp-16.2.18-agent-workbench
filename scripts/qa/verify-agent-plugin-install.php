@@ -32,7 +32,7 @@ if ( ! is_file( $worker_file ) || ! is_readable( $worker_file ) ) {
 	$fail( 'same-host PHP CLI worker was not packaged with the integrated plugin' );
 }
 $state = get_option( Stockland_Server_Automation::STATE_OPTION, array() );
-if ( ! is_array( $state ) || 'SUPERVISED_PHP_CLI_WORKER' !== ( $state['trigger'] ?? '' ) ) {
+if ( ! is_array( $state ) || 'supervised_php_cli_worker' !== ( $state['trigger'] ?? '' ) ) {
 	$fail( 'supervised PHP CLI worker heartbeat is missing from the ERP database' );
 }
 $pass( 'operational and developer agents, capacity, local provider and supervised worker load from the ERP plugin' );
