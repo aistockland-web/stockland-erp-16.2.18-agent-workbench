@@ -40,3 +40,14 @@ body.sl-admin-agent-open{overflow:hidden}
  .sl-admin-agent-tabs button{padding:9px 7px;font-size:12px}
  .sl-admin-agent-card{padding:12px}
 }
+
+
+/* Complete, versioned operational-agent registry controls. */
+.sl-agent-registry-card .sl-agent-registry-toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0}
+.sl-agent-registry-meta{padding:9px 11px;margin:8px 0;background:#eef4fb;border:1px solid #dbe6f3;border-radius:9px;color:#36516f;font-size:12px;overflow-wrap:anywhere}
+.sl-agent-registry-diff{max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid #dfe6ef;background:#f6f8fb;border-radius:9px;padding:12px;color:#243953;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.sl-agent-registry-card textarea#slAgentRegistryJson{min-height:290px}
+.sl-agent-registry-card #slAgentRegistryReplace[disabled]{opacity:.5;cursor:not-allowed}
+.sl-agent-registry-card #slAgentRegistryStatus{display:block;color:#52647d;font-size:12px;line-height:1.5;margin-top:8px}
+.sl-agent-registry-card #slAgentRegistryRollbackRevision{min-width:180px;max-width:100%;border:1px solid #ced8e6;border-radius:8px;padding:8px;background:#fff;color:#243953}
+@media(max-width:650px){.sl-agent-registry-card .sl-agent-registry-toolbar>*{flex:1 1 45%}.sl-agent-registry-card textarea#slAgentRegistryJson{min-height:230px}.sl-agent-registry-diff{max-height:220px}}
