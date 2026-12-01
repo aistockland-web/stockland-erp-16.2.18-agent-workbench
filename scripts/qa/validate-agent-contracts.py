@@ -28,6 +28,7 @@ def load_json(path):
 
 caps = load_json("config/capabilities.json")
 providers = load_json("config/providers.json")
+capability_schema = load_json("config/capability-contract.schema.json")
 devices = load_json("config/devices.json")
 
 gateway_path = ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php"
@@ -41,8 +42,28 @@ panel = panel_path.read_text(encoding="utf-8")
 name_pattern = re.compile(r"^stockland_[a-z0-9_]{1,55}$")
 capabilities = caps.get("capabilities", [])
 require(bool(capabilities), "capability catalog is non-empty")
+required_contract_fields = {
+    "contract_version", "domain", "description", "runtime_binding", "enabled",
+    "action_tier", "scope", "permission_contract", "output_schema", "error_contract",
+    "autonomy", "transaction_contract", "idempotency", "retry_contract",
+    "timeout_contract", "rate_limit_contract", "audit_contract", "test_vectors",
+    "compatibility", "rollback"
+}
+require(capability_schema.get("title") == "Stockland ERP Agent Capability Contract", "typed capability contract schema is present")
+require("private function registered_capability_names()" in gateway, "runtime defines the capability registry lookup")
+require("private function capability_registry()" in gateway and "includes/capabilities.json" in gateway, "gateway reads the packaged capability registry")
+require("private function capability_contract( $name )" in gateway, "gateway resolves one enabled capability contract")
+require("ROOT / \"config/capabilities.json\"" in builder, "builder packages the capability registry")
+require("ROOT / \"config/capability-contract.schema.json\"" in builder, "builder packages the capability schema")
 for capability in capabilities:
     name = capability.get("name", "")
+    require(required_contract_fields.issubset(capability.keys()), f"complete capability contract fields are present: {name}")
+    require(capability.get("contract_status") in {"PARTIAL_RUNTIME_CONTRACT", "PARTIAL_CONTRACT"}, f"runtime readiness gaps are not hidden: {name}")
+    require(capability.get("action_tier") == capability.get("risk"), f"risk and action tier agree: {name}")
+    require("No separate tenant ID" in capability.get("scope", {}).get("tenant", ""), f"no fictional tenant identity is introduced: {name}")
+    require(capability.get("timeout_contract", {}).get("readiness") == "GAP_RECORDED_NOT_CLOSED", f"timeout gap is disclosed: {name}")
+    require(capability.get("test_vectors", {}).get("acceptance_status", "").startswith("SOURCE_CONTRACT_ONLY"), f"source tests are not misrepresented as live E2E: {name}")
+    require(capability.get("rollback", {}).get("disable_by_registry_flag") is True, f"capability disable behavior is declared: {name}")
     require(bool(name_pattern.fullmatch(name)), f"capability name is API-safe: {name}")
     require(capability.get("risk") in {"A0", "A1", "A2", "A3", "A4"}, f"risk tier is explicit: {name}")
     require(bool(capability.get("domain_owner")), f"domain owner is explicit: {name}")
