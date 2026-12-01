@@ -667,8 +667,16 @@ def main() -> int:
             if marker not in packaged_automation:
                 raise BuildError("Packaged durable automation contract is missing: " + marker)
         packaged_worker = built.read(archive_path("includes/cli/stockland-worker.php")).decode("utf-8", errors="replace")
-        if "SUPERVISED_PHP_CLI_WORKER" not in packaged_worker or "STOCKLAND_WP_ROOT" not in packaged_worker:
-            raise BuildError("Packaged same-host supervised PHP CLI worker is missing its runtime contract.")
+        required_worker_markers = (
+            "SUPERVISED_PHP_CLI_WORKER",
+            "STOCKLAND_WP_ROOT",
+            "pcntl_async_signals( true );",
+            "pcntl_signal( SIGTERM",
+            "pcntl_signal( SIGINT",
+            "'status' => 'STOPPED'",
+        )
+        if any(marker not in packaged_worker for marker in required_worker_markers):
+            raise BuildError("Packaged same-host PHP CLI worker is missing its graceful supervised shutdown contract.")
         packaged_ollama = built.read(archive_path("includes/class-stockland-agent-ollama-provider.php")).decode("utf-8", errors="replace")
         if "Stockland_Agent_Ollama_Responses_Provider" not in packaged_ollama:
             raise BuildError("Packaged local Ollama provider adapter is missing.")
