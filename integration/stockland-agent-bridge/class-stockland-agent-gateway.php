@@ -139,6 +139,15 @@ class Stockland_Agent_Gateway {
 		);
 		register_rest_route(
 			self::NS,
+			'/imports/context',
+			array(
+				'methods' => WP_REST_Server::READABLE,
+				'callback' => array( $this, 'import_context' ),
+				'permission_callback' => array( $this, 'permission' ),
+			)
+		);
+		register_rest_route(
+			self::NS,
 			'/imports/products/preview',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
@@ -216,6 +225,55 @@ class Stockland_Agent_Gateway {
 		return Stockland_Authority::can_product_import()
 			? true
 			: new WP_Error( 'stockland_agent_product_import_forbidden', 'Product Master preview is restricted to authorized Management and Owner users.', array( 'status' => 403 ) );
+	}
+
+	/** Product Master import preview uses the native Product Master import capability. */
+	public function permission_product_import() {
+		$profile = $this->permission();
+		if ( is_wp_error( $profile ) ) {
+			return $profile;
+		}
+		return Stockland_Authority::can_product_import()
+			? true
+			: new WP_Error( 'stockland_agent_product_import_forbidden', 'Product Master preview is restricted to authorized Owner and Management users.', array( 'status' => 403 ) );
+	}
+
+	/** Return only branch locations inside the current user's native scope. */
+	public function import_context() {
+		global $wpdb;
+		$allowed = array_values( array_unique( array_filter( array_map( 'absint', Stockland_Authority::location_ids() ) ) ) );
+		$company_scope = Stockland_Authority::company_scope();
+		$where = "location_type='Branch' AND is_active=1";
+		if ( ! $company_scope ) {
+			if ( empty( $allowed ) ) {
+				return new WP_Error( 'stockland_agent_import_location_unassigned', 'Your Stockland profile has no assigned branch for a Daily POS import.', array( 'status' => 403 ) );
+			}
+			$where .= ' AND id IN (' . implode( ',', $allowed ) . ')';
+		}
+		$locations = Stockland_DB::read_results(
+			$wpdb->prepare( 'SELECT id,location_name,branch_code FROM %i WHERE ' . $where . ' ORDER BY location_name', Stockland_DB::table( 'locations' ) ),
+			ARRAY_A
+		);
+		$locations = is_array( $locations ) ? $locations : array();
+		return rest_ensure_response(
+			array(
+				'role' => $this->current_stockland_role(),
+				'can_product_master_preview' => Stockland_Authority::can_product_import(),
+				'can_daily_pos_preview' => Stockland_Authority::can_daily_import(),
+				'locations' => array_map(
+					static function ( $location ) {
+						return array(
+							'id' => absint( $location['id'] ),
+						'name' => sanitize_text_field( (string) $location['location_name'] ),
+						'code' => sanitize_text_field( (string) ( $location['branch_code'] ?? '' ) ),
+						);
+					},
+					$locations
+				),
+				'requires_location_selection' => count( $locations ) > 1 || $company_scope,
+				'default_location_id' => 1 === count( $locations ) ? absint( $locations[0]['id'] ) : 0,
+			)
+		);
 	}
 
 	/** Daily POS upload uses the same Sales Employee / Branch Manager capability as the ERP intake route. */
