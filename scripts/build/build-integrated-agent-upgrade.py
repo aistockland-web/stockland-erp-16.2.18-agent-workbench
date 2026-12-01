@@ -394,19 +394,6 @@ def main() -> int:
         destination = deployment_root / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         copy_required(source, destination)
-    deployment_root = plugin_out / "deployment"
-    deployment_files = {
-        "systemd/README.md": ROOT / "deploy/systemd/README.md",
-        "systemd/stockland-erp-worker.service": ROOT / "deploy/systemd/stockland-erp-worker.service",
-        "systemd/install-worker.sh": ROOT / "deploy/systemd/install-worker.sh",
-        "systemd/uninstall-worker.sh": ROOT / "deploy/systemd/uninstall-worker.sh",
-        "php/stockland-fpm-pool.conf.example": ROOT / "deploy/php/stockland-fpm-pool.conf.example",
-        "docs/SERVER_CAPACITY_AND_WORKER_DEPLOYMENT_2026-12-01.md": ROOT / "docs/operations/SERVER_CAPACITY_AND_WORKER_DEPLOYMENT_2026-12-01.md",
-    }
-    for relative, source in deployment_files.items():
-        destination = deployment_root / relative
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        copy_required(source, destination)
     copy_required(
         ROOT / "config/capabilities.json",
         plugin_out / "includes/capabilities.json",
@@ -651,11 +638,6 @@ def main() -> int:
             archive_path("deployment/systemd/uninstall-worker.sh"),
             archive_path("deployment/php/stockland-fpm-pool.conf.example"),
             archive_path("deployment/docs/SERVER_CAPACITY_AND_WORKER_DEPLOYMENT_2026-12-01.md"),
-            archive_path("deployment/systemd/README.md"),
-            archive_path("deployment/systemd/stockland-erp-worker.service"),
-            archive_path("deployment/systemd/install-worker.sh"),
-            archive_path("deployment/systemd/uninstall-worker.sh"),
-            archive_path("deployment/php/stockland-fpm-pool.conf.example"),
             archive_path("includes/class-stockland-developer-agent-admin.php"),
             archive_path("assets/agent-panel.js"),
             archive_path("assets/admin-agent.js"),
