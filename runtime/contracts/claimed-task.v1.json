@@ -10,7 +10,7 @@
     "task_id",
     "worker_id",
     "lease_token",
-    "lease_expires_at",
+    "lease_expires_at_ms",
     "idempotency_key",
     "correlation_id",
     "capability_id",
@@ -23,7 +23,7 @@
     "task_id": { "type": "string", "minLength": 1, "maxLength": 160 },
     "worker_id": { "type": "string", "minLength": 1, "maxLength": 200 },
     "lease_token": { "type": "string", "minLength": 16, "maxLength": 256 },
-    "lease_expires_at": { "type": "string", "format": "date-time" },
+    "lease_expires_at_ms": { "type": "integer", "minimum": 1 },
     "idempotency_key": {
       "type": "string",
       "minLength": 16,
