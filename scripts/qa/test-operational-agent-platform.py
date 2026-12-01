@@ -106,7 +106,7 @@ ollama_config = read("integration/stockland-agent-bridge/class-stockland-agent-p
 ollama_provider = read("integration/stockland-agent-bridge/class-stockland-agent-ollama-provider.php")
 require("'ollama_local' => 'Stockland_Agent_Ollama_Responses_Provider'" in ollama_config, "local Ollama provider is registered behind the shared interface")
 require("127.0.0.1" in ollama_config and "11434" in ollama_config and "is_local_ollama" in ollama_config, "Ollama HTTP is restricted to loopback on its default service port")
-require("api_key" in ollama_provider and "parent::run" in ollama_provider, "local provider reuses the common tool-call contract without cloud credentials")
+require("'ollama_local' === self::adapter_id()" in ollama_config and "parent::run" in ollama_provider, "local provider path requires no cloud key and reuses the common tool-call contract")
 require("realtime_audio_input" in ollama_provider and "false" in ollama_provider, "Ollama does not advertise unsupported realtime voice")
 require("provider_capabilities" in gateway and "capabilities()" in gateway, "Gateway reports adapter-declared modality support")
 require("if ( ! empty( $declared['native_video_input'] )" in gateway or "'native_video' => ! empty( $declared['native_video_input'] )" in gateway, "native video is advertised only if the selected adapter declares it")
