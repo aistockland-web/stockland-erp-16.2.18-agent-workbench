@@ -1,0 +1,165 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:stockland:provider-capability-manifest:v1",
+  "title": "Stockland provider capability manifest",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "provider_id",
+    "adapter_version",
+    "model_id",
+    "enabled",
+    "credential_reference",
+    "capabilities",
+    "limits"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "provider_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$"
+    },
+    "adapter_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "model_id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "credential_reference": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "pattern": "^[A-Z][A-Z0-9_]{2,80}$"
+    },
+    "capabilities": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text_input",
+        "text_output",
+        "streaming",
+        "function_calling",
+        "structured_outputs",
+        "image_input",
+        "document_input",
+        "spreadsheet_input",
+        "audio_file_transcription",
+        "realtime_audio_input",
+        "speech_output",
+        "video_file_pipeline",
+        "native_video_input",
+        "live_camera_frames"
+      ],
+      "properties": {
+        "text_input": {
+          "type": "boolean"
+        },
+        "text_output": {
+          "type": "boolean"
+        },
+        "streaming": {
+          "type": "boolean"
+        },
+        "function_calling": {
+          "type": "boolean"
+        },
+        "structured_outputs": {
+          "type": "boolean"
+        },
+        "image_input": {
+          "type": "boolean"
+        },
+        "document_input": {
+          "type": "boolean"
+        },
+        "spreadsheet_input": {
+          "type": "boolean"
+        },
+        "audio_file_transcription": {
+          "type": "boolean"
+        },
+        "realtime_audio_input": {
+          "type": "boolean"
+        },
+        "speech_output": {
+          "type": "boolean"
+        },
+        "video_file_pipeline": {
+          "type": "boolean"
+        },
+        "native_video_input": {
+          "type": "boolean"
+        },
+        "live_camera_frames": {
+          "type": "boolean"
+        }
+      }
+    },
+    "realtime_transport": {
+      "enum": [
+        "none",
+        "webrtc",
+        "websocket",
+        "provider_native"
+      ]
+    },
+    "video_strategy": {
+      "enum": [
+        "none",
+        "timestamped_frames_plus_audio",
+        "provider_native_video"
+      ]
+    },
+    "limits": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "max_request_bytes",
+        "max_attachments",
+        "request_timeout_seconds"
+      ],
+      "properties": {
+        "max_request_bytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 52428800
+        },
+        "max_attachments": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "request_timeout_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 120
+        },
+        "max_audio_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 3600
+        },
+        "max_video_seconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 900
+        },
+        "max_video_sample_frames": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 300
+        }
+      }
+    }
+  }
+}
