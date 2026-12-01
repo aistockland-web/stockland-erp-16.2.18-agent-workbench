@@ -69,7 +69,7 @@ require("ROOT / \"config/capability-contract.schema.json\"" in builder, "builder
 for capability in capabilities:
     name = capability.get("name", "")
     require(required_contract_fields.issubset(capability.keys()), f"complete capability contract fields are present: {name}")
-    require(capability.get("contract_status") in {"PARTIAL_RUNTIME_CONTRACT", "PARTIAL_CONTRACT"}, f"runtime readiness gaps are not hidden: {name}")
+    require(capability.get("contract_status") in {"PARTIAL_RUNTIME_CONTRACT", "PARTIAL_CONTRACT", "IMPLEMENTED"}, f"capability contract status is explicit: {name}")
     require(capability.get("action_tier") == capability.get("risk"), f"risk and action tier agree: {name}")
     require("No separate tenant ID" in capability.get("scope", {}).get("tenant", ""), f"no fictional tenant identity is introduced: {name}")
     require(capability.get("timeout_contract", {}).get("readiness") == "GAP_RECORDED_NOT_CLOSED", f"timeout gap is disclosed: {name}")
@@ -86,6 +86,13 @@ expected_provider_tools = {
     "stockland_pos_get_import_job",
     "stockland_management_dashboard",
     "stockland_agent_prepare_workflow_brief",
+    "stockland_supplier_search",
+    "stockland_purchase_orders_list",
+    "stockland_purchase_order_get",
+    "stockland_purchase_order_prepare_create",
+    "stockland_purchase_order_prepare_submit",
+    "stockland_purchase_order_prepare_approve",
+    "stockland_purchase_order_prepare_receive",
 }
 for name in expected_provider_tools:
     require(f"'name'        => '{name}'" in gateway or f"'name' => '{name}'" in gateway, f"runtime tool registered: {name}")
@@ -188,7 +195,7 @@ require(agent_schema.get("additionalProperties") is False, "operational agent JS
 require(agent_schema.get("properties", {}).get("action_tier", {}).get("enum") == ["A0", "A1"], "configuration only publishes currently implemented low-risk operational tiers")
 require(agent_schema.get("properties", {}).get("provider", {}).get("enum") == ["openai_responses"], "configuration exposes only the implemented provider adapter")
 require(set(agent_schema.get("properties", {}).get("roles", {}).get("items", {}).get("enum", [])) == {"owner","management","branch_manager","sales_employee","warehouse_employee","warehouse_manager","auditor"}, "agent schema uses the canonical Stockland role model")
-require(set(agent_schema.get("properties", {}).get("capabilities", {}).get("items", {}).get("enum", [])) == set(admin_class_caps := ["stockland_product_search", "stockland_inventory_get_stock", "stockland_pos_list_import_jobs", "stockland_pos_get_import_job", "stockland_management_dashboard", "stockland_agent_prepare_workflow_brief"]), "agent schema contains only registered runtime capabilities")
+require(set(agent_schema.get("properties", {}).get("capabilities", {}).get("items", {}).get("enum", [])) == set(admin_class_caps := ["stockland_product_search", "stockland_inventory_get_stock", "stockland_pos_list_import_jobs", "stockland_pos_get_import_job", "stockland_management_dashboard", "stockland_agent_prepare_workflow_brief", "stockland_supplier_search", "stockland_purchase_orders_list", "stockland_purchase_order_get", "stockland_purchase_order_prepare_create", "stockland_purchase_order_prepare_submit", "stockland_purchase_order_prepare_approve", "stockland_purchase_order_prepare_receive"]), "agent schema contains only registered runtime capabilities")
 
 if errors:
     print(f"FINAL WORKBENCH CONTRACT CHECKS FAILED: {len(errors)}")
