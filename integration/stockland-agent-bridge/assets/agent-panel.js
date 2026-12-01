@@ -990,6 +990,8 @@
   root.querySelector('#slAgentNew').addEventListener('click', function () {
     // Starting a new chat never deletes the previous persistent conversation.
     conversationId = '';
+    historyCursor = 0;
+    historyOlderButton.hidden = true;
     messages.replaceChildren();
     status.textContent = 'New conversation.';
     input.focus();
@@ -1092,6 +1094,8 @@
             card.remove();
             if (conversationId === item.conversation_id) {
               conversationId = '';
+              historyCursor = 0;
+              historyOlderButton.hidden = true;
               messages.replaceChildren();
             }
           } catch (error) {
