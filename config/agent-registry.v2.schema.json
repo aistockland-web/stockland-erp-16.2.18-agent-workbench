@@ -1,0 +1,153 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:stockland:agent-registry:v2",
+  "title": "Stockland replaceable operational agent registry",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "registry_id",
+    "revision",
+    "profiles"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "2.0.0"
+    },
+    "registry_id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{1,63}$"
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "profiles": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "version",
+          "display_name",
+          "purpose",
+          "domains",
+          "instructions",
+          "capability_ids",
+          "provider_profile_ref",
+          "modalities",
+          "memory_policy"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]{1,63}$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+          },
+          "display_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1200
+          },
+          "domains": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9_-]{1,64}$"
+            }
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 12000
+          },
+          "capability_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^stockland_[a-z0-9_]{1,55}$"
+            }
+          },
+          "provider_profile_ref": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 80
+          },
+          "modalities": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "text": {
+                "type": "boolean"
+              },
+              "image_input": {
+                "type": "boolean"
+              },
+              "document_input": {
+                "type": "boolean"
+              },
+              "spreadsheet_input": {
+                "type": "boolean"
+              },
+              "audio_upload": {
+                "type": "boolean"
+              },
+              "realtime_audio": {
+                "type": "boolean"
+              },
+              "speech_output": {
+                "type": "boolean"
+              },
+              "video_upload": {
+                "type": "boolean"
+              },
+              "live_camera_frames": {
+                "type": "boolean"
+              }
+            }
+          },
+          "languages": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "maxLength": 35
+            }
+          },
+          "memory_policy": {
+            "enum": [
+              "none",
+              "short_conversation",
+              "approved_knowledge_only"
+            ]
+          },
+          "context_policy": {
+            "enum": [
+              "active_screen_only",
+              "authorized_company_scope",
+              "explicitly_selected_scope"
+            ]
+          },
+          "human_handoff": {
+            "type": "boolean"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  }
+}
