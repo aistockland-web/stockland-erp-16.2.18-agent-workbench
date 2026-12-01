@@ -38,6 +38,8 @@ $reflection = new ReflectionClass( 'Stockland_Agent_Gateway' );
 $gateway = $reflection->newInstanceWithoutConstructor();
 $schema_method = $reflection->getMethod( 'contract_schema_matches_value' );
 $schema_method->setAccessible( true );
+$output_method = $reflection->getMethod( 'capability_output_matches_schema' );
+$output_method->setAccessible( true );
 $registry_method = $reflection->getMethod( 'registered_capability_names' );
 $registry_method->setAccessible( true );
 
@@ -104,6 +106,27 @@ require_capability_test( 'ui_action' === $ui_preview['runtime_binding'], 'Daily 
 require_capability_test(
     'ui_action' === $ui_preview['runtime_binding'] && ! in_array( $ui_preview['name'], $names, true ),
     'no Daily POS release/commit tool is added to the model allow-list'
+);
+
+require_capability_test(
+    true === $output_method->invoke( $gateway, 'stockland_product_search', array( array( 'sku' => 'STK-001', 'product_name' => 'Sample tee' ) ) ),
+    'typed product search output list accepted'
+);
+require_capability_test(
+    true === $output_method->invoke( $gateway, 'stockland_product_search', array( 'truncated' => true, 'message' => 'Narrow the search', 'preview' => '[]' ) ),
+    'bounded output envelope accepted for a large product search'
+);
+require_capability_test(
+    true === $output_method->invoke( $gateway, 'stockland_pos_get_import_job', array( 'job' => array( 'id' => 42 ), 'rows' => array( array( 'row_number' => 1 ) ) ) ),
+    'typed Daily POS job result accepted'
+);
+require_capability_test(
+    false === $output_method->invoke( $gateway, 'stockland_pos_get_import_job', array( 'job' => array( 'id' => 42 ), 'rows' => 'not-an-array' ) ),
+    'malformed Daily POS job output rejected'
+);
+require_capability_test(
+    true === $output_method->invoke( $gateway, 'stockland_agent_prepare_workflow_brief', array( 'ok' => true, 'draft_id' => 'draft-123', 'status' => 'DRAFT_NOT_POSTED', 'message' => 'Saved' ) ),
+    'non-posting workflow draft result accepted'
 );
 
 echo "CAPABILITY REGISTRY RUNTIME TESTS PASS\n";
