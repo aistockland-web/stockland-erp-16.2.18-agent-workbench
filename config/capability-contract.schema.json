@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://stockland.example/schemas/agent-capability-contract-v1.json",
+  "$id": "urn:stockland:erp:agent-capability-contract:v1",
   "title": "Stockland ERP Agent Capability Contract",
   "type": "object",
   "additionalProperties": false,
@@ -27,7 +27,8 @@
     "error_contract",
     "test_vectors",
     "compatibility",
-    "rollback"
+    "rollback",
+    "contract_status"
   ],
   "properties": {
     "name": {
@@ -474,6 +475,13 @@
         }
       },
       "additionalProperties": false
+    },
+    "contract_status": {
+      "enum": [
+        "PARTIAL_RUNTIME_CONTRACT",
+        "PARTIAL_CONTRACT",
+        "IMPLEMENTED"
+      ]
     }
   }
 }
