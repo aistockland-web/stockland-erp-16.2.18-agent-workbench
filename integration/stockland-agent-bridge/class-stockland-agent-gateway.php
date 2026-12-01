@@ -186,27 +186,37 @@ class Stockland_Agent_Gateway {
 	public function capabilities() {
 		$out = array();
 		foreach ( $this->tool_definitions() as $tool ) {
-			if ( $this->tool_allowed( $tool['name'] ) ) {
+			$name = (string) $tool['name'];
+			if ( $this->tool_allowed( $name ) ) {
+				$contract = $this->capability_contract( $name );
 				$out[] = array(
-					'name'        => $tool['name'],
+					'name'        => $name,
 					'description' => $tool['description'],
 					'risk'        => $tool['risk'],
-					'version'     => '1.0.0',
+					'version'     => (string) $contract['version'],
+					'domain'      => (string) ( $contract['domain'] ?? '' ),
 				);
 			}
 		}
-		$out[] = array(
-			'name'        => 'stockland_agent_prepare_workflow_brief',
-			'description' => 'Save a non-posting workflow brief for the current user to review.',
-			'risk'        => 'A1',
-			'version'     => '1.0.0',
-		);
-		if ( Stockland_Authority::can_daily_import() ) {
+		$brief = $this->capability_contract( 'stockland_agent_prepare_workflow_brief' );
+		if ( is_array( $brief ) && in_array( 'stockland_agent_prepare_workflow_brief', $this->registered_capability_names(), true ) && $this->tool_allowed( 'stockland_agent_prepare_workflow_brief' ) ) {
+			$out[] = array(
+				'name'        => 'stockland_agent_prepare_workflow_brief',
+				'description' => $this->workflow_brief_definition()['description'],
+				'risk'        => 'A1',
+				'version'     => (string) $brief['version'],
+				'domain'      => (string) ( $brief['domain'] ?? '' ),
+			);
+		}
+		$preview = $this->capability_contract( 'stockland_pos_preview_daily_sales' );
+		if ( is_array( $preview ) && 'ui_action' === ( $preview['runtime_binding'] ?? '' ) && Stockland_Authority::can_daily_import() ) {
 			$out[] = array(
 				'name'        => 'stockland_pos_preview_daily_sales',
-				'description' => 'Show the separate Daily POS file preview upload. It creates a staged preview only and cannot release or commit.',
+				'description' => (string) $preview['description'],
 				'risk'        => 'A1',
-				'version'     => '1.0.0',
+				'version'     => (string) $preview['version'],
+				'domain'      => (string) ( $preview['domain'] ?? '' ),
+				'interface'   => 'UI_ACTION',
 			);
 		}
 		return rest_ensure_response( $out );
@@ -287,6 +297,81 @@ class Stockland_Agent_Gateway {
 		$agent['roles'] = $roles;
 		$agent['capabilities'] = $capabilities;
 		return $agent;
+	}
+
+	/**
+	 * Read the bundled immutable capability catalogue.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private function capability_registry() {
+		static $registry = null;
+		if ( null !== $registry ) {
+			return $registry;
+		}
+		$registry = array();
+		$path = trailingslashit( STOCKLAND_PLUGIN_DIR ) . 'includes/capabilities.json';
+		if ( ! is_file( $path ) || ! is_readable( $path ) ) {
+			return $registry;
+		}
+		$raw = file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Bundled immutable capability manifest.
+		$decoded = is_string( $raw ) ? json_decode( $raw, true ) : null;
+		if ( ! is_array( $decoded ) || ! isset( $decoded['capabilities'] ) || ! is_array( $decoded['capabilities'] ) ) {
+			return $registry;
+		}
+		$registry = array( 'schema_version' => (string) ( $decoded['schema_version'] ?? '' ), 'capabilities' => array() );
+		foreach ( $decoded['capabilities'] as $contract ) {
+			if ( ! is_array( $contract ) || empty( $contract['name'] ) || ! preg_match( '/^stockland_[a-z0-9_]{1,55}$/', (string) $contract['name'] ) || ! isset( $contract['version'], $contract['enabled'], $contract['runtime_binding'], $contract['status'] ) ) {
+				$registry = array();
+				return $registry;
+			}
+			$name = (string) $contract['name'];
+			if ( isset( $registry['capabilities'][ $name ] ) ) {
+				$registry = array();
+				return $registry;
+			}
+			$registry['capabilities'][ $name ] = $contract;
+		}
+		return $registry;
+	}
+
+	/**
+	 * Intersect the packaged registry with the executable PHP tool allow-list.
+	 * A registry file can suppress an existing tool but cannot create an arbitrary route.
+	 *
+	 * @return string[]
+	 */
+	private function registered_capability_names() {
+		$registry = $this->capability_registry();
+		$hardcoded = array_map(
+			static function ( $tool ) {
+				return isset( $tool['name'] ) ? (string) $tool['name'] : '';
+			},
+			$this->tool_definitions()
+		);
+		$hardcoded[] = 'stockland_agent_prepare_workflow_brief';
+		$known = array();
+		foreach ( (array) ( $registry['capabilities'] ?? array() ) as $name => $contract ) {
+			if ( ! empty( $contract['enabled'] )
+				&& in_array( $contract['runtime_binding'] ?? '', array( 'model_tool', 'local_draft' ), true )
+				&& in_array( $contract['status'] ?? '', array( 'implemented_read', 'implemented_read_scope_checked', 'permission_conditioned_read', 'implemented_non_posting_draft' ), true )
+				&& in_array( $name, $hardcoded, true ) ) {
+				$known[] = $name;
+			}
+		}
+		return array_values( array_unique( $known ) );
+	}
+
+	/**
+	 * Get one enabled, versioned capability contract.
+	 *
+	 * @param string $name Capability identifier.
+	 * @return array<string,mixed>|false
+	 */
+	private function capability_contract( $name ) {
+		$registry = $this->capability_registry();
+		$contract = $registry['capabilities'][ $name ] ?? false;
+		return is_array( $contract ) && ! empty( $contract['enabled'] ) ? $contract : false;
 	}
 
 	/** Derive role from the authenticated Stockland authority service. */
@@ -661,6 +746,10 @@ class Stockland_Agent_Gateway {
 
 	/** Enforce the existing Stockland user and workflow permissions. */
 	private function tool_allowed( $name ) {
+		$contract = $this->capability_contract( $name );
+		if ( ! is_array( $contract ) || ! in_array( $name, $this->registered_capability_names(), true ) ) {
+			return false;
+		}
 		switch ( $name ) {
 			case 'stockland_product_search':
 			case 'stockland_inventory_get_stock':
