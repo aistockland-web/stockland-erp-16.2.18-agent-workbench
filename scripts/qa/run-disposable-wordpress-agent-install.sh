@@ -61,6 +61,19 @@ wp eval-file "$GITHUB_WORKSPACE/scripts/qa/verify-baseline-disposable.php" --pat
 # Apply the additive agent/technology update over the already-installed plugin slug.
 wp plugin install "$INTEGRATED_UPGRADE_ZIP" --path="$WP_PATH" --force --activate
 
+# Verify the standalone PHP CLI worker before HTTP smoke requests can invoke the
+# ordinary request-fallback tick and contend for the same MySQL worker lock.
+STOCKLAND_WP_ROOT="$WP_PATH" STOCKLAND_WORKER_MEMORY_LIMIT=256M php \
+  "$WP_PATH/wp-content/plugins/stockland-erp-app/includes/cli/stockland-worker.php" --once
+wp eval '
+$state = get_option( "stockland_server_automation_state_v1", array() );
+if ( ! is_array( $state ) || "SUPERVISED_PHP_CLI_WORKER" !== ( $state["trigger"] ?? "" ) ) {
+	fwrite( STDERR, "FAIL: supervised PHP CLI worker did not persist its execution heartbeat." . PHP_EOL );
+	exit( 1 );
+}
+echo "PASS: same-host supervised PHP CLI worker executed against the real ERP database." . PHP_EOL;
+' --path="$WP_PATH"
+
 cat > "$WP_PATH/router.php" <<'PHP'
 <?php
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
@@ -93,18 +106,6 @@ for attempt in $(seq 1 30); do
   fi
   sleep 1
 done
-
-# Run the actual integrated PHP CLI worker against this disposable ERP/database.
-STOCKLAND_WP_ROOT="$WP_PATH" STOCKLAND_WORKER_MEMORY_LIMIT=256M php \
-  "$WP_PATH/wp-content/plugins/stockland-erp-app/includes/cli/stockland-worker.php" --once
-wp eval '
-$state = get_option( "stockland_server_automation_state_v1", array() );
-if ( ! is_array( $state ) || "SUPERVISED_PHP_CLI_WORKER" !== ( $state["trigger"] ?? "" ) ) {
-	fwrite( STDERR, "FAIL: supervised PHP CLI worker did not persist its execution heartbeat." . PHP_EOL );
-	exit( 1 );
-}
-echo "PASS: same-host supervised PHP CLI worker executed against the real ERP database." . PHP_EOL;
-' --path="$WP_PATH"
 
 
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/verify-agent-plugin-install.php" --path="$WP_PATH"
