@@ -9,7 +9,7 @@
   root.innerHTML = [
     '<button id="slAgentLauncher" class="sl-agent-launcher" type="button" aria-expanded="false" aria-controls="slAgentPanel">Stockland Agent</button>',
     '<section id="slAgentPanel" class="sl-agent-panel" hidden aria-label="Stockland Agent assistant">',
-    '<header class="sl-agent-header"><div><strong>Stockland Agent</strong><small>ERP workflow assistant</small></div><div class="sl-agent-actions"><label for="slAgentSelect">Specialist <select id="slAgentSelect" aria-label="Choose Stockland specialist"></select></label><button id="slAgentDrafts" type="button">My drafts</button><button id="slAgentNew" type="button">New chat</button><button id="slAgentClose" type="button" aria-label="Close agent">×</button></div></header>',
+    '<header class="sl-agent-header"><div><strong>Stockland Agent</strong><small>ERP workflow assistant</small></div><div class="sl-agent-actions"><label for="slAgentSelect">Specialist <select id="slAgentSelect" aria-label="Choose Stockland specialist"></select></label><button id="slAgentHistory" type="button">History</button><button id="slAgentDrafts" type="button">My drafts</button><button id="slAgentNew" type="button">New chat</button><button id="slAgentClose" type="button" aria-label="Close agent">×</button></div></header>',
     '<div id="slAgentStatus" class="sl-agent-status" role="status">Checking availability…</div>',
     '<details class="sl-agent-device-tools" open>',
     '<summary>Scan item · Create labels</summary>',
@@ -26,9 +26,10 @@
     '<div id="slAgentProductImport" class="sl-agent-pos-upload" hidden><strong>Product Master catalogue preview</strong><p>Use the native XLSX Product Master parser. This prepares a row-level preview only; it does not create or update products.</p><form id="slAgentProductForm"><label for="slAgentProductFile">Product Master workbook (.xlsx)</label><input id="slAgentProductFile" name="file" type="file" accept=".xlsx" required><button id="slAgentProductSubmit" type="submit">Validate Product Master workbook</button></form></div>',
     '<div id="slAgentPosUpload" class="sl-agent-pos-upload" hidden><strong>Daily third-party POS sales preview</strong><p>Uses the native Daily POS CSV/XLSX staging and reconciliation parser. It does not release or post sales; the assigned Branch Manager remains the final and sole release approver.</p><form id="slAgentPosForm"><label for="slAgentBusinessDate">Business date</label><input id="slAgentBusinessDate" name="business_date" type="date" required><label for="slAgentPOSBranch">Branch location</label><select id="slAgentPOSBranch" name="branch_location_id" required><option value="">Choose authorized branch…</option></select><label for="slAgentPosFile">Daily POS file (.csv / .xlsx)</label><input id="slAgentPosFile" name="file" type="file" accept=".csv,.xlsx" required><button id="slAgentPosSubmit" type="submit">Upload and create preview</button></form></div>',
     '<div id="slAgentDraftList" class="sl-agent-drafts" hidden></div>',
+    '<div id="slAgentMediaCapture" class="sl-agent-media-capture" hidden><video id="slAgentMediaPreview" playsinline muted hidden></video><canvas id="slAgentMediaCanvas" hidden></canvas><div id="slAgentMediaStatus" role="status"></div><div class="sl-agent-media-actions"><button id="slAgentTakePhoto" type="button" hidden>Capture photo</button><button id="slAgentRecordAudio" type="button">Record audio</button><button id="slAgentRecordVideo" type="button">Record video</button><button id="slAgentStopRecording" type="button" hidden>Stop recording</button><button id="slAgentStopMedia" type="button" hidden>Stop camera</button></div></div>',
     '<div id="slAgentMessages" class="sl-agent-messages" aria-live="polite"></div>',
     '<div id="slAgentAttachmentTray" class="sl-agent-attachment-tray" aria-live="polite"></div>',
-    '<form id="slAgentForm" class="sl-agent-form"><label class="screen-reader-text" for="slAgentInput">Message Stockland Agent</label><input id="slAgentFiles" type="file" multiple accept=".pdf,.doc,.docx,.rtf,.odt,.ppt,.pptx,.txt,.md,.json,.xml,.csv,.tsv,.xls,.xlsx,image/*,audio/*,video/mp4,video/quicktime,video/webm" hidden><div class="sl-agent-composer-tools"><button id="slAgentAttach" class="sl-agent-tool" type="button">＋ Attach files</button><button id="slAgentVoiceStart" class="sl-agent-tool" type="button" disabled>● Live voice</button><button id="slAgentVoiceStop" class="sl-agent-tool" type="button" hidden>Stop voice</button></div><textarea id="slAgentInput" rows="2" maxlength="1600" placeholder="Ask about a Stockland workflow…"></textarea><button id="slAgentSend" type="submit">Send</button></form>',
+    '<form id="slAgentForm" class="sl-agent-form"><label class="screen-reader-text" for="slAgentInput">Message Stockland Agent</label><input id="slAgentFiles" type="file" multiple accept=".pdf,.doc,.docx,.rtf,.odt,.ppt,.pptx,.txt,.md,.json,.xml,.csv,.tsv,.xls,.xlsx,image/*,audio/*,video/mp4,video/quicktime,video/webm" hidden><div class="sl-agent-composer-tools"><button id="slAgentAttach" class="sl-agent-tool" type="button">＋ Attach files</button><button id="slAgentPhoto" class="sl-agent-tool" type="button">▧ Camera photo</button><button id="slAgentAudio" class="sl-agent-tool" type="button">♫ Record audio</button><button id="slAgentVideo" class="sl-agent-tool" type="button">▣ Record video</button><button id="slAgentVoiceStart" class="sl-agent-tool" type="button" disabled>● Live voice</button><button id="slAgentVoiceStop" class="sl-agent-tool" type="button" hidden>Stop voice</button></div><textarea id="slAgentInput" rows="2" maxlength="8000" placeholder="Ask about a Stockland workflow…"></textarea><button id="slAgentSend" type="submit">Send</button></form>',
     '<p class="sl-agent-notice">Agent answers and drafts are assistance, not approvals or ERP postings.</p>',
     '</section>'
   ].join('');
@@ -55,6 +56,24 @@
   const productForm = root.querySelector('#slAgentProductForm');
   const productSend = root.querySelector('#slAgentProductSubmit');
   const draftsPanel = root.querySelector('#slAgentDraftList');
+  const historyButton = root.querySelector('#slAgentHistory');
+  const mediaPanel = root.querySelector('#slAgentMediaCapture');
+  const mediaVideo = root.querySelector('#slAgentMediaPreview');
+  const mediaCanvas = root.querySelector('#slAgentMediaCanvas');
+  const mediaStatus = root.querySelector('#slAgentMediaStatus');
+  const photoButton = root.querySelector('#slAgentPhoto');
+  const audioButton = root.querySelector('#slAgentAudio');
+  const videoButton = root.querySelector('#slAgentVideo');
+  const takePhotoButton = root.querySelector('#slAgentTakePhoto');
+  const recordAudioButton = root.querySelector('#slAgentRecordAudio');
+  const recordVideoButton = root.querySelector('#slAgentRecordVideo');
+  const stopRecordingButton = root.querySelector('#slAgentStopRecording');
+  const stopMediaButton = root.querySelector('#slAgentStopMedia');
+  let captureStream = null;
+  let mediaRecorder = null;
+  let mediaChunks = [];
+  let mediaRecordingType = '';
+  let mediaRecordingBytes = 0;
   const camera = root.querySelector('#slAgentCamera');
   const scanStatus = root.querySelector('#slAgentScanStatus');
   const scanForm = root.querySelector('#slAgentScanForm');
@@ -807,22 +826,90 @@
     status.textContent = 'Switched to ' + (agentSelect.options[agentSelect.selectedIndex]?.textContent || 'the selected specialist') + '. A new specialist-specific conversation will start.';
   });
 
-  root.querySelector('#slAgentNew').addEventListener('click', async function () {
-    if (conversationId && config.conversations) {
-      try {
-        await fetch(config.conversations + encodeURIComponent(conversationId) + '?agent_id=' + encodeURIComponent(agentSelect.value), {
-          method: 'DELETE',
-          credentials: 'same-origin',
-          headers: { 'X-WP-Nonce': config.nonce }
-        });
-      } catch (error) {
-        // The local reset remains available if the server is temporarily offline.
-      }
-    }
+  root.querySelector('#slAgentNew').addEventListener('click', function () {
+    // Starting a new chat never deletes the previous persistent conversation.
     conversationId = '';
     messages.replaceChildren();
     status.textContent = 'New conversation.';
     input.focus();
+  });
+
+  historyButton.addEventListener('click', async function () {
+    draftsPanel.hidden = false;
+    draftsPanel.textContent = 'Loading saved conversations…';
+    try {
+      const response = await fetch(config.conversation_list + '?page=1&per_page=50', {
+        credentials: 'same-origin',
+        headers: { 'X-WP-Nonce': config.nonce }
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message || 'Saved conversations are unavailable.');
+      draftsPanel.replaceChildren();
+      const items = Array.isArray(payload.items) ? payload.items : [];
+      if (!items.length) {
+        draftsPanel.textContent = 'No saved conversations yet.';
+        return;
+      }
+      items.forEach(function (item) {
+        const card = document.createElement('div');
+        card.className = 'sl-agent-draft-card sl-agent-history-card';
+        const title = document.createElement('strong');
+        title.textContent = String(item.title || 'Stockland conversation');
+        const meta = document.createElement('small');
+        meta.textContent = String(item.agent_id || 'general') + ' · ' + String(item.message_count || 0) + ' messages · ' + String(item.updated_at_gmt || '');
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.textContent = 'Open';
+        open.addEventListener('click', async function () {
+          open.disabled = true;
+          try {
+            const url = config.conversation_messages + encodeURIComponent(item.conversation_id) + '/messages?per_page=100';
+            const response = await fetch(url, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.message || 'Conversation history could not be loaded.');
+            conversationId = String(item.conversation_id);
+            messages.replaceChildren();
+            (Array.isArray(payload.messages) ? payload.messages : []).forEach(function (message) {
+              addMessage(message.role === 'user' ? 'user' : 'assistant', message.content);
+            });
+            status.textContent = 'Opened saved conversation · ' + String(item.message_count || 0) + ' archived messages';
+            draftsPanel.hidden = true;
+          } catch (error) {
+            addMessage('assistant', error.message || 'Conversation history could not be loaded.');
+          } finally {
+            open.disabled = false;
+          }
+        });
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = 'Delete';
+        remove.addEventListener('click', async function () {
+          if (!window.confirm('Permanently delete this conversation and its messages from your Stockland account?')) return;
+          remove.disabled = true;
+          try {
+            const response = await fetch(config.conversations + encodeURIComponent(item.conversation_id), {
+              method: 'DELETE',
+              credentials: 'same-origin',
+              headers: { 'X-WP-Nonce': config.nonce }
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.message || 'Conversation deletion failed.');
+            card.remove();
+            if (conversationId === item.conversation_id) {
+              conversationId = '';
+              messages.replaceChildren();
+            }
+          } catch (error) {
+            meta.textContent = error.message || 'Conversation deletion failed.';
+            remove.disabled = false;
+          }
+        });
+        card.append(title, meta, open, remove);
+        draftsPanel.appendChild(card);
+      });
+    } catch (error) {
+      draftsPanel.textContent = error.message || 'Saved conversations are unavailable.';
+    }
   });
 
   root.querySelector('#slAgentDrafts').addEventListener('click', async function () {
