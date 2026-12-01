@@ -757,7 +757,7 @@ final class Stockland_Server_Automation {
 				'supervised_cli_worker_supported' => true,
 				'worker_command' => 'php wp-content/plugins/stockland-erp-app/includes/cli/stockland-worker.php --daemon',
 				'worker_last_seen_epoch' => absint( $state['last_tick_epoch'] ?? 0 ),
-				'supervised_worker_active' => ( 'SUPERVISED_PHP_CLI_WORKER' === ( $state['trigger'] ?? '' ) ) && ( time() - absint( $state['last_tick_epoch'] ?? 0 ) <= 90 ),
+				'supervised_worker_active' => ( 'supervised_php_cli_worker' === ( $state['trigger'] ?? '' ) ) && ( time() - absint( $state['last_tick_epoch'] ?? 0 ) <= 90 ),
 				'runs_in_real_wordpress_request' => true,
 				'wp_cron_configured' => function_exists( 'wp_next_scheduled' ) ? (bool) wp_next_scheduled( self::CRON_HOOK ) : false,
 				'autonomous_without_any_request_or_trigger' => ( 'SUPERVISED_PHP_CLI_WORKER' === ( $state['trigger'] ?? '' ) ) && ( time() - absint( $state['last_tick_epoch'] ?? 0 ) <= 90 ),
