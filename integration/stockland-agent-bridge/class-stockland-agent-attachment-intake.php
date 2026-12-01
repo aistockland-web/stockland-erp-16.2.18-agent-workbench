@@ -10,9 +10,62 @@
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
 class Stockland_Agent_Attachment_Intake {
-	const MAX_FILES = 6;
-	const MAX_FILE_BYTES = 5 * 1024 * 1024;
-	const MAX_TOTAL_BYTES = 8 * 1024 * 1024;
+	const MAX_FILES = 12;
+	const MAX_FILE_BYTES = 25 * 1024 * 1024;
+	const MAX_TOTAL_BYTES = 50 * 1024 * 1024;
+
+	/** Parse PHP shorthand sizes without assuming a particular host configuration. */
+	private static function ini_bytes( $value ) {
+		$value = trim( (string) $value );
+		if ( '' === $value || '-1' === $value || '0' === $value ) {
+			return 0;
+		}
+		$unit = strtolower( substr( $value, -1 ) );
+		$number = (float) $value;
+		switch ( $unit ) {
+			case 'g': $number *= 1024;
+				// fall through.
+			case 'm': $number *= 1024;
+				// fall through.
+			case 'k': $number *= 1024;
+		}
+		return max( 0, (int) $number );
+	}
+
+	/**
+	 * Derive safe upload limits from PHP, WordPress, memory headroom and the
+	 * model-file API ceiling. This removes the old arbitrary 5/8 MB constants
+	 * where the host can safely accept more, without promising to exceed it.
+	 */
+	public static function limits() {
+		$provider_file = (int) apply_filters( 'stockland_agent_provider_max_file_bytes', self::MAX_FILE_BYTES );
+		$provider_total = (int) apply_filters( 'stockland_agent_provider_max_total_bytes', self::MAX_TOTAL_BYTES );
+		$php_upload = self::ini_bytes( ini_get( 'upload_max_filesize' ) );
+		$php_post = self::ini_bytes( ini_get( 'post_max_size' ) );
+		$php_memory = self::ini_bytes( ini_get( 'memory_limit' ) );
+		$wp_upload = function_exists( 'wp_max_upload_size' ) ? (int) wp_max_upload_size() : 0;
+		$memory_headroom = 0;
+		if ( $php_memory > 0 ) {
+			$memory_headroom = max( 0, $php_memory - memory_get_usage( true ) - ( 24 * 1024 * 1024 ) );
+		}
+		$memory_budget = $memory_headroom > 0 ? (int) floor( $memory_headroom * 0.35 ) : 0;
+		$post_budget = $php_post > 0 ? max( 0, $php_post - ( 1024 * 1024 ) ) : 0;
+		$file_candidates = array_filter( array( $provider_file, $php_upload, $wp_upload, $post_budget, $memory_budget ) );
+		$total_candidates = array_filter( array( $provider_total, $post_budget, $memory_budget ) );
+		$max_file = empty( $file_candidates ) ? self::MAX_FILE_BYTES : min( $file_candidates );
+		$max_total = empty( $total_candidates ) ? self::MAX_TOTAL_BYTES : min( $total_candidates );
+		$max_files = max( 1, min( 20, (int) apply_filters( 'stockland_agent_max_attachments', self::MAX_FILES ) ) );
+		return array(
+			'max_files' => $max_files,
+			'max_file_bytes' => max( 1, $max_file ),
+			'max_total_bytes' => max( 1, $max_total ),
+			'php_upload_bytes' => $php_upload,
+			'php_post_bytes' => $php_post,
+			'php_memory_bytes' => $php_memory,
+			'provider_file_bytes' => $provider_file,
+			'provider_total_bytes' => $provider_total,
+		);
+	}
 
 	private static function extension_mime_map() {
 		return array(
@@ -70,8 +123,9 @@ class Stockland_Agent_Attachment_Intake {
 		$file_params = $request->get_file_params();
 		$files = isset( $file_params['attachments'] ) ? self::normalize_files( $file_params['attachments'] ) : array();
 		if ( empty( $files ) ) { return array(); }
-		if ( count( $files ) > self::MAX_FILES ) {
-			return new WP_Error( 'stockland_agent_too_many_attachments', 'Attach no more than ' . self::MAX_FILES . ' files in one assistant request.', array( 'status' => 413 ) );
+		$limits = self::limits();
+		if ( count( $files ) > $limits['max_files'] ) {
+			return new WP_Error( 'stockland_agent_too_many_attachments', 'The current ERP host accepts up to ' . $limits['max_files'] . ' attachments per request.', array( 'status' => 413 ) );
 		}
 		$accepted = self::extension_mime_map();
 		$total = 0;
@@ -87,12 +141,12 @@ class Stockland_Agent_Attachment_Intake {
 			if ( '' === $filename || '' === $extension || ! isset( $accepted[ $extension ] ) || ! is_file( $tmp_name ) || ! is_readable( $tmp_name ) ) {
 				return new WP_Error( 'stockland_agent_attachment_type_rejected', 'A selected file type is not supported by the Stockland assistant.', array( 'status' => 415 ) );
 			}
-			if ( $size < 1 || $size > self::MAX_FILE_BYTES ) {
-				return new WP_Error( 'stockland_agent_attachment_size_rejected', 'Each assistant attachment must be between 1 byte and 5 MB.', array( 'status' => 413 ) );
+			if ( $size < 1 || $size > $limits['max_file_bytes'] ) {
+				return new WP_Error( 'stockland_agent_attachment_size_rejected', 'This host/provider combination currently accepts each assistant file up to ' . size_format( $limits['max_file_bytes'] ) . '.', array( 'status' => 413 ) );
 			}
 			$total += $size;
-			if ( $total > self::MAX_TOTAL_BYTES ) {
-				return new WP_Error( 'stockland_agent_attachment_total_size_rejected', 'The combined attachment size is limited to 8 MB per assistant request.', array( 'status' => 413 ) );
+			if ( $total > $limits['max_total_bytes'] ) {
+				return new WP_Error( 'stockland_agent_attachment_total_size_rejected', 'The combined files exceed the current safe request budget of ' . size_format( $limits['max_total_bytes'] ) . '.', array( 'status' => 413 ) );
 			}
 			if ( function_exists( 'is_uploaded_file' ) && ! is_uploaded_file( $tmp_name ) ) {
 				return new WP_Error( 'stockland_agent_attachment_not_uploaded', 'The attachment did not arrive through a valid authenticated upload.', array( 'status' => 400 ) );
