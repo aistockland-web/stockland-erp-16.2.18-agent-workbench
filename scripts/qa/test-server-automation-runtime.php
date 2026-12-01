@@ -203,7 +203,7 @@ $state = get_option( Stockland_Server_Automation::STATE_OPTION, array() );
 qa_assert( is_array( $state ) && ! empty( $state['last_tick_epoch'] ), 'a due request records its tick epoch' );
 qa_assert( 'WORDPRESS_MYSQL_DURABLE_QUEUE' === ( $state['execution_mode'] ?? '' ), 'tick identifies WordPress/MySQL durable queue execution' );
 qa_assert( 4000 === (int) ( $state['budget_ms'] ?? 0 ), 'worker uses a multi-second configurable execution budget rather than a tiny metadata-only tick' );
-qa_assert( false === ( $state['external_scheduler_required_for_quiet_site'] ?? false ) ? false : true, 'quiet-site scheduling limitation is reported explicitly' );
+qa_assert( true === ( $state['external_scheduler_required_for_quiet_site'] ?? false ), 'quiet-site scheduling limitation is reported explicitly' );
 qa_assert( false === ( $state['autonomous_without_request'] ?? true ), 'tick does not claim autonomous execution' );
 qa_assert( '' === $wpdb->lock_value, 'successful tick releases only its own lock' );
 
