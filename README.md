@@ -65,7 +65,7 @@ The existing Stockland system remains authoritative for login, role/location sco
 
 ## Engineering agents and isolated development
 
-The four logical Explorer/Implementer/QA/Reviewer roles coordinate with the Admin Developer Agent's isolated Codespace/GitHub Actions runner. They are distinct from operational Stockland agents. The Developer Agent does not receive production business data or production secrets. Codex CLI can be used in the trusted development workspace when the user's ChatGPT plan includes access; no API key is bundled or assumed.
+The four logical Explorer/Implementer/QA/Reviewer roles coordinate with the Admin Developer Agent's isolated private local Codex CLI workspace and optional GitHub Actions model runner. They are distinct from operational Stockland agents. The Developer Agent does not receive production business data or production secrets. The Codex CLI path uses the user's ChatGPT-account sign-in and applicable Codex allowance; the separate API model runner is optional and is not required by the local CLI workflow.
 
 ## Integrated upgrade source
 
