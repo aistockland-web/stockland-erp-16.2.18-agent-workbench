@@ -193,7 +193,7 @@ print("ADMIN DEVELOPER AGENT CONTRACTS PASS")
 agent_schema = load_json("config/operational-agent.schema.json")
 require(agent_schema.get("additionalProperties") is False, "operational agent JSON schema rejects unexpected fields")
 require(agent_schema.get("properties", {}).get("action_tier", {}).get("enum") == ["A0", "A1"], "configuration only publishes currently implemented low-risk operational tiers")
-require(agent_schema.get("properties", {}).get("provider", {}).get("enum") == ["openai_responses"], "configuration exposes only the implemented provider adapter")
+require(agent_schema.get("properties", {}).get("provider", {}).get("type") == "string" and "enum" not in agent_schema.get("properties", {}).get("provider", {}), "agent profiles are not locked to one provider vendor")
 require(set(agent_schema.get("properties", {}).get("roles", {}).get("items", {}).get("enum", [])) == {"owner","management","branch_manager","sales_employee","warehouse_employee","warehouse_manager","auditor"}, "agent schema uses the canonical Stockland role model")
 require(set(agent_schema.get("properties", {}).get("capabilities", {}).get("items", {}).get("enum", [])) == set(admin_class_caps := ["stockland_product_search", "stockland_inventory_get_stock", "stockland_pos_list_import_jobs", "stockland_pos_get_import_job", "stockland_management_dashboard", "stockland_agent_prepare_workflow_brief", "stockland_supplier_search", "stockland_purchase_orders_list", "stockland_purchase_order_get", "stockland_purchase_order_prepare_create", "stockland_purchase_order_prepare_submit", "stockland_purchase_order_prepare_approve", "stockland_purchase_order_prepare_receive"]), "agent schema contains only registered runtime capabilities")
 
