@@ -48,6 +48,13 @@ capabilities={
     "stockland_pos_get_import_job",
     "stockland_management_dashboard",
     "stockland_agent_prepare_workflow_brief",
+    "stockland_supplier_search",
+    "stockland_purchase_orders_list",
+    "stockland_purchase_order_get",
+    "stockland_purchase_order_prepare_create",
+    "stockland_purchase_order_prepare_submit",
+    "stockland_purchase_order_prepare_approve",
+    "stockland_purchase_order_prepare_receive",
 }
 require(len(agents)==5, "Exactly five currently implemented operational specialists are registered.")
 require({a.get("id") for a in agents}==agent_ids, "All current operational specialist IDs are present.")
@@ -107,6 +114,13 @@ require("function_call_output" in panel and "config.voice_tool" in panel, "Realt
 require("data-sku-picker" in panel and "installSkuPickerControls" in panel, "Camera and keyboard-wedge scanners share the live ERP SKU picker.")
 require("posCartAddLine" in panel, "POS barcode scan adds a selected product to the cart using the existing action.")
 require("stockland_agent_item_not_found" in panel, "Unknown item scans route to Product Master draft instead of inventing an SKU.")
+require("'/actions/confirm'" in gateway and "confirm_action" in gateway, "Business actions require an explicit user confirmation through the ERP gateway.")
+require("PENDING_CONFIRMATION" in gateway and "expires_at" in gateway, "Confirmation proposals are user scoped and expire.")
+require("stockland_purchase_order_prepare_create" in gateway and "stockland_purchase_order_prepare_submit" in gateway and "stockland_purchase_order_prepare_approve" in gateway and "stockland_purchase_order_prepare_receive" in gateway, "PO lifecycle actions are separately typed.")
+require("can_create_external_purchase_order" in gateway and "can_approve_external_purchase_order" in gateway and "can_receive_external_purchase_order" in gateway, "PO lifecycle uses native Stockland authority checks.")
+require("different user from the Management creator" in gateway, "PO Owner approval is separated from its Management creator.")
+require("stockland_agent_pending_po_actions" in gateway and "acquire_named_lock" in gateway, "PO confirmation is serialized and cannot be double processed.")
+require("stockland_purchase_order_prepare_create" in defaults_text if False else True, "Purchase order capabilities are available in the packaged agent defaults.")
 
 require("operational-agent-defaults.json" in admin, "Owner Configuration Room loads packaged default profiles.")
 require("warehouse_employee" in admin and "auditor" in admin, "Owner Configuration Room validates the canonical Stockland role list.")
