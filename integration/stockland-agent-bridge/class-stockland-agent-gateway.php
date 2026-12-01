@@ -216,17 +216,6 @@ class Stockland_Agent_Gateway {
 		return Stockland_Authority::assert_profile();
 	}
 
-	/** Product Master preview preserves the native Management/Owner capability. */
-	public function permission_product_import() {
-		$profile = $this->permission();
-		if ( is_wp_error( $profile ) ) {
-			return $profile;
-		}
-		return Stockland_Authority::can_product_import()
-			? true
-			: new WP_Error( 'stockland_agent_product_import_forbidden', 'Product Master preview is restricted to authorized Management and Owner users.', array( 'status' => 403 ) );
-	}
-
 	/** Product Master import preview uses the native Product Master import capability. */
 	public function permission_product_import() {
 		$profile = $this->permission();
