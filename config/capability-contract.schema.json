@@ -1,0 +1,479 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://stockland.example/schemas/agent-capability-contract-v1.json",
+  "title": "Stockland ERP Agent Capability Contract",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "name",
+    "version",
+    "domain_owner",
+    "risk",
+    "data_class",
+    "runtime_binding",
+    "enabled",
+    "status",
+    "input_schema",
+    "output_schema",
+    "scope",
+    "permission_contract",
+    "autonomy",
+    "transaction_contract",
+    "idempotency",
+    "retry_contract",
+    "timeout_contract",
+    "rate_limit_contract",
+    "audit_contract",
+    "error_contract",
+    "test_vectors",
+    "compatibility",
+    "rollback"
+  ],
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^stockland_[a-z0-9_]{1,55}$"
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "contract_version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "domain_owner": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "domain": {
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 64
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+    },
+    "risk": {
+      "enum": [
+        "A0",
+        "A1",
+        "A2",
+        "A3",
+        "A4"
+      ]
+    },
+    "action_tier": {
+      "enum": [
+        "A0",
+        "A1",
+        "A2",
+        "A3",
+        "A4"
+      ]
+    },
+    "data_class": {
+      "enum": [
+        "public",
+        "business_internal",
+        "sensitive_business",
+        "confidential",
+        "restricted"
+      ]
+    },
+    "runtime_binding": {
+      "enum": [
+        "model_tool",
+        "local_draft",
+        "ui_action"
+      ]
+    },
+    "enabled": {
+      "type": "boolean"
+    },
+    "status": {
+      "type": "string"
+    },
+    "required_profile": {
+      "type": "boolean"
+    },
+    "required_helper": {
+      "type": "string"
+    },
+    "required_roles": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string"
+      }
+    },
+    "dispatch": {
+      "type": "object",
+      "additionalProperties": true
+    },
+    "notes": {
+      "type": "string"
+    },
+    "input_schema": {
+      "type": "object",
+      "required": [
+        "type",
+        "properties",
+        "additionalProperties"
+      ],
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "properties": {
+          "type": "object"
+        },
+        "required": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": true
+    },
+    "output_schema": {
+      "type": "object",
+      "required": [
+        "type"
+      ],
+      "properties": {
+        "type": {
+          "type": [
+            "string",
+            "array"
+          ]
+        }
+      },
+      "additionalProperties": true
+    },
+    "scope": {
+      "type": "object",
+      "required": [
+        "actor",
+        "company",
+        "location",
+        "tenant"
+      ],
+      "properties": {
+        "actor": {
+          "type": "string"
+        },
+        "company": {
+          "type": "string"
+        },
+        "location": {
+          "type": "string"
+        },
+        "tenant": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "permission_contract": {
+      "type": "object",
+      "required": [
+        "enforcement",
+        "required_helpers",
+        "roles",
+        "client_can_override",
+        "model_can_supply_identity_or_branch"
+      ],
+      "properties": {
+        "enforcement": {
+          "type": "string"
+        },
+        "required_helpers": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "client_can_override": {
+          "const": false
+        },
+        "model_can_supply_identity_or_branch": {
+          "const": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "autonomy": {
+      "type": "object",
+      "required": [
+        "tier",
+        "approval_required_for_this_capability",
+        "material_business_commit",
+        "note"
+      ],
+      "properties": {
+        "tier": {
+          "enum": [
+            "A0",
+            "A1",
+            "A2",
+            "A3",
+            "A4"
+          ]
+        },
+        "approval_required_for_this_capability": {
+          "type": "boolean"
+        },
+        "material_business_commit": {
+          "type": "boolean"
+        },
+        "note": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "transaction_contract": {
+      "type": "object",
+      "required": [
+        "mode",
+        "business_mutation_by_agent",
+        "owner_of_transaction"
+      ],
+      "properties": {
+        "mode": {
+          "type": "string"
+        },
+        "business_mutation_by_agent": {
+          "const": false
+        },
+        "owner_of_transaction": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "idempotency": {
+      "type": "object",
+      "required": [
+        "mode",
+        "key_required",
+        "guarantee"
+      ],
+      "properties": {
+        "mode": {
+          "type": "string"
+        },
+        "key_required": {
+          "type": "boolean"
+        },
+        "dedup_window_seconds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "guarantee": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "retry_contract": {
+      "type": "object",
+      "required": [
+        "automatic_retry",
+        "retryable_errors",
+        "duplicate_behavior",
+        "concurrency"
+      ],
+      "properties": {
+        "automatic_retry": {
+          "type": "boolean"
+        },
+        "retryable_errors": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "duplicate_behavior": {
+          "type": "string"
+        },
+        "concurrency": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "timeout_contract": {
+      "type": "object",
+      "required": [
+        "capability_timeout_ms",
+        "enforcement",
+        "readiness"
+      ],
+      "properties": {
+        "capability_timeout_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1
+        },
+        "enforcement": {
+          "type": "string"
+        },
+        "readiness": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "rate_limit_contract": {
+      "type": "object",
+      "required": [
+        "chat_requests_per_user",
+        "chat_window_seconds",
+        "provider_tool_rounds_per_turn",
+        "per_capability_limit"
+      ],
+      "properties": {
+        "chat_requests_per_user": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "chat_window_seconds": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "provider_tool_rounds_per_turn": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "per_capability_limit": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "audit_contract": {
+      "type": "object",
+      "required": [
+        "persisted",
+        "event"
+      ],
+      "properties": {
+        "persisted": {
+          "type": "string"
+        },
+        "event": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "error_contract": {
+      "type": "object",
+      "required": [
+        "type",
+        "known_codes",
+        "unknown_error_behavior",
+        "retryable_by_default"
+      ],
+      "properties": {
+        "type": {
+          "type": "string"
+        },
+        "known_codes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "unknown_error_behavior": {
+          "type": "string"
+        },
+        "retryable_by_default": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "test_vectors": {
+      "type": "object",
+      "required": [
+        "source",
+        "required",
+        "acceptance_status"
+      ],
+      "properties": {
+        "source": {
+          "type": "string"
+        },
+        "required": {
+          "type": "object"
+        },
+        "acceptance_status": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "compatibility": {
+      "type": "object",
+      "required": [
+        "semantic_version",
+        "policy",
+        "deprecated"
+      ],
+      "properties": {
+        "semantic_version": {
+          "type": "string"
+        },
+        "policy": {
+          "type": "string"
+        },
+        "deprecated": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "rollback": {
+      "type": "object",
+      "required": [
+        "disable_by_registry_flag",
+        "disable_effect",
+        "data_rollback",
+        "operator"
+      ],
+      "properties": {
+        "disable_by_registry_flag": {
+          "type": "boolean"
+        },
+        "disable_effect": {
+          "type": "string"
+        },
+        "data_rollback": {
+          "type": "string"
+        },
+        "operator": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}
