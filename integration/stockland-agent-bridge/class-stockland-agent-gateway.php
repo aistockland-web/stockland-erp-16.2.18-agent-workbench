@@ -17,6 +17,7 @@ require_once __DIR__ . '/class-stockland-agent-provider-interface.php';
 require_once __DIR__ . '/class-stockland-agent-provider-config.php';
 require_once __DIR__ . '/class-stockland-agent-attachment-intake.php';
 require_once __DIR__ . '/class-stockland-agent-openai-provider.php';
+require_once __DIR__ . '/class-stockland-agent-conversation-store.php';
 
 add_action(
 	'plugins_loaded',
@@ -126,6 +127,32 @@ class Stockland_Agent_Gateway {
 				'methods'             => WP_REST_Server::READABLE,
 				'callback'            => array( $this, 'drafts' ),
 				'permission_callback' => array( $this, 'permission' ),
+			)
+		);
+		register_rest_route(
+			self::NS,
+			'/conversations',
+			array(
+				'methods'             => WP_REST_Server::READABLE,
+				'callback'            => array( $this, 'list_conversations' ),
+				'permission_callback' => array( $this, 'permission' ),
+				'args' => array(
+					'page' => array( 'type' => 'integer', 'minimum' => 1, 'default' => 1 ),
+					'per_page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 100, 'default' => 30 ),
+				),
+			)
+		);
+		register_rest_route(
+			self::NS,
+			'/conversations/(?P<conversation_id>[a-f0-9-]{16,64})/messages',
+			array(
+				'methods' => WP_REST_Server::READABLE,
+				'callback' => array( $this, 'list_conversation_messages' ),
+				'permission_callback' => array( $this, 'permission' ),
+				'args' => array(
+					'before_id' => array( 'type' => 'integer', 'minimum' => 0, 'default' => 0 ),
+					'per_page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 200, 'default' => 100 ),
+				),
 			)
 		);
 		register_rest_route(
@@ -664,31 +691,55 @@ class Stockland_Agent_Gateway {
 			return new WP_Error( 'stockland_agent_specialist_forbidden', 'This assistant profile is not available to your current Stockland role.', array( 'status' => 403 ) );
 		}
 
-		$user_id      = get_current_user_id();
+		$user_id = get_current_user_id();
 		$conversation = $this->conversation_id( $request->get_param( 'conversation_id' ) );
-		$history_key  = 'stockland_agent_history_' . $agent['id'] . '_' . $conversation;
-		$record       = get_user_meta( $user_id, $history_key, true );
-		$history      = array();
-		if ( is_array( $record ) && isset( $record['updated_at'], $record['messages'] ) ) {
-			if ( time() - (int) $record['updated_at'] < DAY_IN_SECONDS ) {
-				$history = array_slice( (array) $record['messages'], -self::HISTORY_LIMIT );
-			} else {
-				delete_user_meta( $user_id, $history_key );
+		$first_message = '' !== $message ? $message : 'Please review the attached material.';
+		$conversation_record = Stockland_Agent_Conversation_Store::create_or_get(
+			$conversation,
+			$user_id,
+			$agent['id'],
+			$first_message
+		);
+		if ( is_wp_error( $conversation_record ) ) {
+			return $conversation_record;
+		}
+
+		// Migrate any still-present legacy user-meta history once. It is not expired
+		// or deleted here; the persistent SQL archive becomes the new source of truth.
+		if ( 0 === (int) ( $conversation_record['message_count'] ?? 0 ) ) {
+			$legacy_key = 'stockland_agent_history_' . $agent['id'] . '_' . $conversation;
+			$legacy = get_user_meta( $user_id, $legacy_key, true );
+			if ( is_array( $legacy ) && ! empty( $legacy['messages'] ) && is_array( $legacy['messages'] ) ) {
+				foreach ( $legacy['messages'] as $legacy_message ) {
+					if ( ! is_array( $legacy_message ) || ! isset( $legacy_message['role'], $legacy_message['content'] ) ) {
+						continue;
+					}
+					Stockland_Agent_Conversation_Store::append_message(
+						$conversation,
+						$user_id,
+						(string) $legacy_message['role'],
+						(string) $legacy_message['content']
+					);
+				}
 			}
 		}
+
 		$attachment_notes = array();
 		foreach ( $attachments as $attachment ) {
 			$attachment_notes[] = (string) $attachment['filename'] . ' [' . (string) $attachment['kind'] . ', SHA-256 ' . (string) $attachment['sha256'] . ']';
 		}
-		$history_message = '' !== $message ? $message : 'Please review the attached material.';
+		$history_message = $first_message;
 		if ( $attachment_notes ) {
 			$history_message .= "\n\nAttachments: " . implode( '; ', $attachment_notes );
 		}
-		$history[] = array(
-			'role'    => 'user',
-			'content' => $history_message,
-		);
-		$history = array_slice( $history, -self::HISTORY_LIMIT );
+		$user_saved = Stockland_Agent_Conversation_Store::append_message( $conversation, $user_id, 'user', $history_message );
+		if ( is_wp_error( $user_saved ) ) {
+			return $user_saved;
+		}
+		$history = Stockland_Agent_Conversation_Store::context_messages( $conversation, $user_id, $agent['id'] );
+		if ( is_wp_error( $history ) ) {
+			return $history;
+		}
 
 		$tools = $this->tools_for_agent( $agent );
 		$provider = Stockland_Agent_Provider_Config::make_adapter( $this );
@@ -706,19 +757,10 @@ class Stockland_Agent_Gateway {
 			$reply = 'The provider returned no readable answer.';
 		}
 		$reply = substr( $reply, 0, self::OUTPUT_LIMIT );
-		$history[] = array(
-			'role'    => 'assistant',
-			'content' => $reply,
-		);
-		$history = array_slice( $history, -self::HISTORY_LIMIT );
-		update_user_meta(
-			$user_id,
-			$history_key,
-			array(
-				'updated_at' => time(),
-				'messages'   => $history,
-			)
-		);
+		$assistant_saved = Stockland_Agent_Conversation_Store::append_message( $conversation, $user_id, 'assistant', $reply );
+		if ( is_wp_error( $assistant_saved ) ) {
+			return $assistant_saved;
+		}
 
 		$attachment_receipts = array();
 		foreach ( $attachments as $attachment ) {
@@ -738,8 +780,9 @@ class Stockland_Agent_Gateway {
 				'reply'           => $reply,
 				'tool_events'     => isset( $result['tool_events'] ) ? $result['tool_events'] : array(),
 				'attachments'     => $attachment_receipts,
-				'retention_hours' => 24,
-				'notice'          => 'Uploaded files are processed within this request and are not stored in public WordPress Media. ERP changes still require the normal Stockland workflow.',
+				'message_count'   => (int) ( Stockland_Agent_Conversation_Store::create_or_get( $conversation, $user_id, $agent['id'] )['message_count'] ?? 0 ),
+				'context_budget_bytes' => (int) apply_filters( 'stockland_agent_context_budget_bytes', 262144, $user_id, $agent['id'] ),
+				'notice'          => 'Conversation history is stored in the private Stockland account archive until the user deletes it. The provider receives a bounded recent context; uploaded file bytes are request-scoped and are not stored in public WordPress Media.',
 			)
 		);
 	}
@@ -818,14 +861,41 @@ class Stockland_Agent_Gateway {
 	}
 
 	/** Delete the current user's specified conversation history. */
+	public function list_conversations( WP_REST_Request $request ) {
+		$rows = Stockland_Agent_Conversation_Store::list_conversations(
+			get_current_user_id(),
+			$request->get_param( 'page' ),
+			$request->get_param( 'per_page' )
+		);
+		return is_wp_error( $rows ) ? $rows : rest_ensure_response( array( 'items' => $rows, 'page' => max( 1, absint( $request->get_param( 'page' ) ) ), 'per_page' => max( 1, min( 100, absint( $request->get_param( 'per_page' ) ?: 30 ) ) ) ) );
+	}
+
+	public function list_conversation_messages( WP_REST_Request $request ) {
+		$id = $this->conversation_id( $request->get_param( 'conversation_id' ) );
+		$messages = Stockland_Agent_Conversation_Store::list_messages(
+			$id,
+			get_current_user_id(),
+			$request->get_param( 'before_id' ),
+			$request->get_param( 'per_page' )
+		);
+		if ( is_wp_error( $messages ) ) {
+			return $messages;
+		}
+		$next_before = ! empty( $messages ) ? (int) $messages[0]['id'] : 0;
+		return rest_ensure_response( array( 'conversation_id' => $id, 'messages' => $messages, 'next_before_id' => $next_before ) );
+	}
+
 	public function delete_conversation( WP_REST_Request $request ) {
 		$id = $this->conversation_id( $request->get_param( 'conversation_id' ) );
-		$agent_id = sanitize_key( (string) $request->get_param( 'agent_id' ) );
-		$agent = $this->resolve_agent_for_user( $agent_id );
-		if ( ! is_array( $agent ) ) {
-			return new WP_Error( 'stockland_agent_specialist_forbidden', 'This specialist history is not available to your current Stockland role.', array( 'status' => 403 ) );
+		$deleted = Stockland_Agent_Conversation_Store::delete_conversation( $id, get_current_user_id() );
+		if ( is_wp_error( $deleted ) ) {
+			return $deleted;
 		}
-		delete_user_meta( get_current_user_id(), 'stockland_agent_history_' . $agent_id . '_' . $id );
+		// Remove any legacy user-meta copy only after the persistent owner check passed.
+		$agent_id = sanitize_key( (string) $request->get_param( 'agent_id' ) );
+		if ( '' !== $agent_id ) {
+			delete_user_meta( get_current_user_id(), 'stockland_agent_history_' . $agent_id . '_' . $id );
+		}
 		return rest_ensure_response( array( 'deleted' => true ) );
 	}
 
@@ -1721,6 +1791,8 @@ class Stockland_Agent_Gateway {
 				'pos_preview'   => esc_url_raw( rest_url( self::NS . '/pos-preview' ) ),
 				'drafts'        => esc_url_raw( rest_url( self::NS . '/drafts' ) ),
 				'conversations' => esc_url_raw( rest_url( self::NS . '/conversations/' ) ),
+				'conversation_list' => esc_url_raw( rest_url( self::NS . '/conversations' ) ),
+				'conversation_messages' => esc_url_raw( rest_url( self::NS . '/conversations/' ) ),
 				'voice_session'  => esc_url_raw( rest_url( self::NS . '/voice/session' ) ),
 				'voice_tool'     => esc_url_raw( rest_url( self::NS . '/voice/tool' ) ),
 				'action_confirm' => esc_url_raw( rest_url( self::NS . '/actions/confirm' ) ),
