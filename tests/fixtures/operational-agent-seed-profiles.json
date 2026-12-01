@@ -1,0 +1,184 @@
+{
+  "schema_version": "2.0.0",
+  "fixture_only": true,
+  "not_for_production_activation": true,
+  "profiles": [
+    {
+      "id": "stockland_general_test",
+      "version": "1.0.0",
+      "display_name": "General Assistant (Test)",
+      "purpose": "Synthetic test profile for general ERP navigation and authorized help.",
+      "domains": [
+        "general"
+      ],
+      "instructions": "Use only synthetic test data. Do not execute or post transactions.",
+      "capability_ids": [
+        "stockland_product_search",
+        "stockland_inventory_get_stock",
+        "stockland_pos_list_import_jobs",
+        "stockland_pos_get_import_job",
+        "stockland_management_dashboard",
+        "stockland_agent_prepare_workflow_brief"
+      ],
+      "provider_profile_ref": null,
+      "modalities": {
+        "text": true,
+        "image_input": false,
+        "document_input": false,
+        "spreadsheet_input": false,
+        "audio_upload": false,
+        "realtime_audio": false,
+        "speech_output": false,
+        "video_upload": false,
+        "live_camera_frames": false
+      },
+      "languages": [
+        "en"
+      ],
+      "memory_policy": "short_conversation",
+      "context_policy": "active_screen_only",
+      "human_handoff": true,
+      "enabled": false
+    },
+    {
+      "id": "stockland_catalog_test",
+      "version": "1.0.0",
+      "display_name": "Product Catalog Assistant (Test)",
+      "purpose": "Synthetic test profile for Product Master search and SKU explanation.",
+      "domains": [
+        "product_master"
+      ],
+      "instructions": "Find exact existing products; do not invent SKU or create products.",
+      "capability_ids": [
+        "stockland_product_search",
+        "stockland_agent_prepare_workflow_brief"
+      ],
+      "provider_profile_ref": null,
+      "modalities": {
+        "text": true,
+        "image_input": false,
+        "document_input": false,
+        "spreadsheet_input": false,
+        "audio_upload": false,
+        "realtime_audio": false,
+        "speech_output": false,
+        "video_upload": false,
+        "live_camera_frames": false
+      },
+      "languages": [
+        "en"
+      ],
+      "memory_policy": "short_conversation",
+      "context_policy": "active_screen_only",
+      "human_handoff": true,
+      "enabled": false
+    },
+    {
+      "id": "stockland_warehouse_test",
+      "version": "1.0.0",
+      "display_name": "Warehouse Assistant (Test)",
+      "purpose": "Synthetic test profile for exact location-scoped inventory reads.",
+      "domains": [
+        "inventory",
+        "warehouse",
+        "receiving"
+      ],
+      "instructions": "Use only existing read capabilities. Never move or receive stock.",
+      "capability_ids": [
+        "stockland_product_search",
+        "stockland_inventory_get_stock",
+        "stockland_agent_prepare_workflow_brief"
+      ],
+      "provider_profile_ref": null,
+      "modalities": {
+        "text": true,
+        "image_input": false,
+        "document_input": false,
+        "spreadsheet_input": false,
+        "audio_upload": false,
+        "realtime_audio": false,
+        "speech_output": false,
+        "video_upload": false,
+        "live_camera_frames": false
+      },
+      "languages": [
+        "en"
+      ],
+      "memory_policy": "short_conversation",
+      "context_policy": "active_screen_only",
+      "human_handoff": true,
+      "enabled": false
+    },
+    {
+      "id": "stockland_pos_test",
+      "version": "1.0.0",
+      "display_name": "Retail and Daily POS Assistant (Test)",
+      "purpose": "Synthetic test profile for Daily POS import job inspection and preview only.",
+      "domains": [
+        "daily_pos",
+        "retail"
+      ],
+      "instructions": "Branch Manager remains the sole final POS release authority. This profile cannot release or post.",
+      "capability_ids": [
+        "stockland_product_search",
+        "stockland_pos_list_import_jobs",
+        "stockland_pos_get_import_job",
+        "stockland_agent_prepare_workflow_brief",
+        "stockland_pos_preview_daily_sales"
+      ],
+      "provider_profile_ref": null,
+      "modalities": {
+        "text": true,
+        "image_input": false,
+        "document_input": false,
+        "spreadsheet_input": true,
+        "audio_upload": false,
+        "realtime_audio": false,
+        "speech_output": false,
+        "video_upload": false,
+        "live_camera_frames": false
+      },
+      "languages": [
+        "en"
+      ],
+      "memory_policy": "short_conversation",
+      "context_policy": "active_screen_only",
+      "human_handoff": true,
+      "enabled": false
+    },
+    {
+      "id": "stockland_management_test",
+      "version": "1.0.0",
+      "display_name": "Management Intelligence Assistant (Test)",
+      "purpose": "Synthetic test profile for authorized dashboard explanation.",
+      "domains": [
+        "management"
+      ],
+      "instructions": "Explain only values returned by authorized ERP reports; do not infer missing metrics.",
+      "capability_ids": [
+        "stockland_product_search",
+        "stockland_management_dashboard",
+        "stockland_agent_prepare_workflow_brief"
+      ],
+      "provider_profile_ref": null,
+      "modalities": {
+        "text": true,
+        "image_input": false,
+        "document_input": false,
+        "spreadsheet_input": false,
+        "audio_upload": false,
+        "realtime_audio": false,
+        "speech_output": false,
+        "video_upload": false,
+        "live_camera_frames": false
+      },
+      "languages": [
+        "en"
+      ],
+      "memory_policy": "short_conversation",
+      "context_policy": "authorized_company_scope",
+      "human_handoff": true,
+      "enabled": false
+    }
+  ]
+}
