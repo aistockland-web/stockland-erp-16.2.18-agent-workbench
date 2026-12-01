@@ -47,7 +47,7 @@ required_contract_fields = {
     "action_tier", "scope", "permission_contract", "output_schema", "error_contract",
     "autonomy", "transaction_contract", "idempotency", "retry_contract",
     "timeout_contract", "rate_limit_contract", "audit_contract", "test_vectors",
-    "compatibility", "rollback"
+    "compatibility", "rollback", "contract_status"
 }
 require(capability_schema.get("title") == "Stockland ERP Agent Capability Contract", "typed capability contract schema is present")
 require("private function registered_capability_names()" in gateway, "runtime defines the capability registry lookup")
