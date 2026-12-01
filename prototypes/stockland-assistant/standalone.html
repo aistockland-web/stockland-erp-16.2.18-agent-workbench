@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stockland ERP Assistant — Standalone Prototype</title>
+<style>
+:root{color-scheme:light;--navy:#183b65;--ink:#172437;--muted:#69788c;--line:#dce4ed;--soft:#f5f8fc;--blue:#e9f2ff;--teal:#e8f7f4;--amber:#fff5df;--surface:#fff;--shadow:0 18px 54px rgba(15,30,52,.22)}
+*{box-sizing:border-box}body{margin:0;background:#eef2f7;color:var(--ink);font:15px/1.45 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif}
+button,input,select,textarea{font:inherit}button{cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}
+.topbar{height:64px;background:#122c4b;color:#fff;display:flex;align-items:center;justify-content:space-between;padding:0 clamp(16px,4vw,42px);gap:14px}
+.brand{font-weight:800;letter-spacing:.08em}.brand small{display:block;font-size:10px;font-weight:600;opacity:.72;letter-spacing:.16em}
+.topbar .demo{font-size:12px;background:#294d74;padding:7px 10px;border-radius:99px}
+main{max-width:1100px;margin:30px auto;padding:0 20px}
+h1{font-size:clamp(25px,4vw,38px);margin:0 0 6px}.lead{color:var(--muted);margin:0 0 22px;max-width:760px}
+.surface{background:#fff;border:1px solid var(--line);border-radius:16px;padding:22px;box-shadow:0 5px 20px rgba(25,47,76,.05)}
+.module-head{display:flex;align-items:center;justify-content:space-between;gap:15px;flex-wrap:wrap;border-bottom:1px solid var(--line);padding-bottom:16px;margin-bottom:18px}
+.module-head p{margin:4px 0 0;color:var(--muted);font-size:13px}
+.context-fields{display:flex;gap:10px;flex-wrap:wrap}.field{display:grid;gap:5px}.field label{font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+select,input{min-width:0;border:1px solid #cad5e2;border-radius:9px;padding:9px 11px;background:#fff;color:var(--ink)}
+.module-area{min-height:210px}.module-area h2{font-size:19px;margin:0 0 7px}.module-area p{color:var(--muted);margin:0 0 14px}
+.module-card{border:1px solid var(--line);border-radius:12px;padding:14px;background:#fbfcfe;margin-top:12px}
+.row{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.row input{flex:1;min-width:220px}
+.btn{border:1px solid #c9d5e3;border-radius:9px;padding:9px 13px;background:#fff;color:#28425f;font-weight:650}
+.btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}.btn.soft{background:var(--soft)}.btn.warn{background:#fff8e8;border-color:#edd8a6;color:#745111}
+.help{font-size:12px;color:var(--muted);margin-top:8px}.result{margin-top:10px;border-radius:10px;padding:10px 12px;background:var(--teal);font-size:13px;display:none}.result.show{display:block}
+.po-line,.cart-line{display:flex;justify-content:space-between;gap:12px;padding:9px 0;border-top:1px solid var(--line);font-size:13px}.po-line span:last-child,.cart-line span:last-child{font-variant-numeric:tabular-nums}
+.launcher{position:fixed;right:22px;bottom:22px;z-index:50;border:0;border-radius:999px;padding:14px 19px;background:var(--navy);color:white;box-shadow:var(--shadow);font-weight:750;display:flex;align-items:center;gap:9px}
+.launcher .spark{font-size:18px}
+.panel{position:fixed;right:20px;bottom:86px;z-index:60;width:min(470px,calc(100vw - 22px));height:min(760px,calc(100dvh - 108px));background:var(--surface);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);display:flex;flex-direction:column;overflow:hidden}
+.panel[hidden]{display:none}
+.panel-header{display:flex;justify-content:space-between;align-items:center;padding:13px 15px;background:#f7f9fc;border-bottom:1px solid var(--line);gap:12px}
+.panel-title{font-weight:800}.panel-sub{font-size:11px;color:var(--muted);margin-top:2px}
+.icon-btn{border:1px solid var(--line);background:#fff;border-radius:8px;width:34px;height:34px;font-size:19px;color:#42566f}
+.header-tools{display:flex;gap:6px;align-items:center}.mini{font-size:11px;padding:6px 8px;border-radius:99px;background:#edf3fa;color:#46617c}
+.status{padding:7px 14px;font-size:11px;color:#52657c;border-bottom:1px solid #edf1f5;display:flex;justify-content:space-between;gap:6px}
+.context{padding:8px 14px;display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid #edf1f5}
+.chip{font-size:10px;border-radius:99px;background:#f0f4f8;color:#52657c;padding:5px 8px}
+.profilebar{padding:9px 13px;display:flex;gap:8px;align-items:center;border-bottom:1px solid #edf1f5}
+.profilebar label{font-size:11px;color:var(--muted);white-space:nowrap}.profilebar select{flex:1;padding:7px 8px;font-size:12px}
+.tiny{font-size:11px;padding:6px 8px}
+.messages{flex:1;overflow-y:auto;padding:14px;display:flex;flex-direction:column;gap:10px;background:#fff}
+.message{max-width:92%;border-radius:13px;padding:10px 12px;background:#f0f4f8;font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+.message.user{align-self:flex-end;background:var(--blue)}.message.assistant{align-self:flex-start}.message .who{font-size:10px;font-weight:800;color:#60738a;margin-bottom:4px;text-transform:uppercase;letter-spacing:.05em}
+.message .body{color:#1d2b3d}.message .note{font-size:10px;color:#7a8898;margin-top:6px}
+.attachment-tray{padding:7px 12px;border-top:1px solid #edf1f5;display:flex;flex-wrap:wrap;gap:6px;min-height:0}
+.file-chip{display:flex;align-items:center;gap:7px;border:1px solid var(--line);background:#fbfcfe;border-radius:9px;padding:5px 7px;font-size:10px;max-width:100%}
+.file-chip button{border:0;background:none;color:#8b4b4b;font-size:13px;padding:0 2px}
+.composer{padding:10px 11px 8px;border-top:1px solid var(--line);background:#fbfcfe}
+.composer textarea{width:100%;resize:none;min-height:48px;max-height:130px;border:1px solid #cbd6e2;border-radius:11px;padding:10px 11px;outline:none}
+.composer textarea:focus,input:focus,select:focus{border-color:#6588b4;box-shadow:0 0 0 3px rgba(45,100,160,.11)}
+.toolbar{display:flex;align-items:center;gap:5px;overflow-x:auto;padding:8px 0 2px}
+.tool{white-space:nowrap;border:1px solid #d5dee8;background:#fff;border-radius:8px;padding:6px 8px;font-size:11px;color:#425a75}
+.sendrow{display:flex;justify-content:space-between;align-items:center;gap:8px;padding-top:8px}
+.disclaimer{font-size:10px;color:#788699}.send{background:var(--navy);border:0;color:#fff;font-weight:750;border-radius:9px;padding:9px 15px}
+.scanbox{border-top:1px solid #e8edf3;padding:8px 12px;background:#fbfcfe}
+.scanbox summary{font-size:11px;color:#4d637c;font-weight:700;cursor:pointer}
+.scanrow{display:flex;gap:6px;margin-top:8px}.scanrow input{flex:1;width:30px;padding:8px;font-size:12px}.scanrow button{padding:7px 9px}
+.scan-result{font-size:11px;color:#40566f;margin-top:6px;min-height:14px}
+.media-preview{padding:8px 12px;background:#f6f9fc;border-top:1px solid #e7edf4;display:none}
+.media-preview.show{display:block}.media-preview video{width:100%;max-height:180px;border-radius:8px;background:#111}
+.media-tools{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}
+.mode-note{font-size:10px;color:#7a8798;padding:0 13px 9px;background:#fbfcfe}
+#hiddenInputs{display:none}
+@media(max-width:620px){
+ main{margin:18px auto;padding:0 12px}.surface{padding:15px}.launcher{right:12px;bottom:12px;padding:12px 15px}
+ .panel{right:6px;bottom:62px;width:calc(100vw - 12px);height:calc(100dvh - 72px);max-height:none;border-radius:16px}
+ .profilebar{flex-wrap:wrap}.profilebar select{min-width:55%}
+ .toolbar{scrollbar-width:thin}.field select{max-width:100%}
+}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">STOCKLAND <small>ETHIOPIA · ERP ASSISTANT EXPERIENCE</small></div>
+  <span class="demo">Standalone prototype · Local mock mode</span>
+</header>
+<main>
+  <h1>Stockland ERP Assistant</h1>
+  <p class="lead">A single contextual assistant embedded across the ERP. Switch the sample business screen below, open the assistant, test a barcode flow, attach demo files, and import a replacement agent registry JSON.</p>
+  <section class="surface">
+    <div class="module-head">
+      <div><strong>ERP screen preview</strong><p>This is synthetic UI data for interaction testing only.</p></div>
+      <div class="context-fields">
+        <div class="field"><label for="screenContext">Active module</label>
+          <select id="screenContext">
+            <option value="purchase_order">Purchase Order</option>
+            <option value="receiving">Receiving / New Arrival</option>
+            <option value="pos">Retail POS</option>
+            <option value="product_master">Product Master</option>
+            <option value="daily_pos">Daily POS Import</option>
+            <option value="management">Management Intelligence</option>
+          </select>
+        </div>
+        <div class="field"><label for="locationContext">Location</label>
+          <select id="locationContext">
+            <option>Central Warehouse</option><option>Goro Branch</option><option>Gerji Branch</option><option>Mexico Branch</option><option>Megenagna Branch</option>
+          </select>
+        </div>
+      </div>
+    </div>
+    <div id="moduleArea" class="module-area"></div>
+    <div class="help">The global assistant is fixed at the lower-right corner. In a real ERP it would receive authorized context from the active screen, not trust browser-supplied roles or record data.</div>
+  </section>
+</main>
+
+<button id="launcher" class="launcher" type="button" aria-expanded="false" aria-controls="assistantPanel"><span class="spark">✦</span> Ask Stockland</button>
+
+<aside id="assistantPanel" class="panel" role="dialog" aria-modal="false" aria-label="Stockland Assistant" hidden>
+  <header class="panel-header">
+    <div><div class="panel-title">Stockland Assistant</div><div class="panel-sub">Store-aware help · multimodal composer</div></div>
+    <div class="header-tools"><span class="mini">LOCAL DEMO</span><button class="icon-btn" id="closePanel" aria-label="Close assistant">×</button></div>
+  </header>
+  <div class="status"><span id="providerStatus">Demo mode · no provider connection</span><span id="mediaStatus">Media idle</span></div>
+  <div class="context"><span class="chip" id="moduleChip">Purchase Order</span><span class="chip" id="locationChip">Central Warehouse</span><span class="chip">Permissions: simulated only</span></div>
+  <div class="profilebar">
+    <label for="agentSelect">Assistant profile</label>
+    <select id="agentSelect"><option value="generic">Generic Stockland Assistant</option></select>
+    <button class="btn tiny" id="importRegistry">Import JSON</button>
+    <button class="btn tiny" id="exportRegistry">Export</button>
+  </div>
+  <div id="messages" class="messages" aria-live="polite">
+    <div class="message assistant"><div class="who">Stockland Assistant · Demo</div><div class="body">Hello. This is the standalone local prototype. I can demonstrate the interface and sample business flows, but I am not connected to a live model, Stockland database, camera processor or import service.</div><div class="note">No data leaves this browser in this mockup.</div></div>
+  </div>
+  <div class="scanbox">
+    <details open>
+      <summary>Scan or enter barcode · exact Product Master lookup demo</summary>
+      <div class="scanrow"><input id="scanCode" placeholder="Try DEMO-STK-001" autocomplete="off"><button class="btn primary" id="resolveScan">Resolve</button></div>
+      <div id="scanResult" class="scan-result">Synthetic examples only: DEMO-STK-001, DEMO-STK-002, DEMO-STK-003.</div>
+    </details>
+  </div>
+  <div id="mediaPreview" class="media-preview">
+    <video id="cameraPreview" muted playsinline controls hidden></video>
+    <canvas id="captureCanvas" hidden></canvas>
+    <div id="mediaCaption" class="help"></div>
+    <div class="media-tools">
+      <button class="btn tiny" id="capturePhoto" hidden>Capture photo</button>
+      <button class="btn tiny" id="stopMedia" hidden>Stop camera / recording</button>
+    </div>
+  </div>
+  <div id="attachmentTray" class="attachment-tray"></div>
+  <div class="composer">
+    <textarea id="prompt" rows="2" placeholder="Ask about this screen, attach a file, or use voice…"></textarea>
+    <div class="toolbar">
+      <button class="tool" id="attachFile">＋ File</button>
+      <button class="tool" id="attachPhoto">▧ Photo</button>
+      <button class="tool" id="attachAudio">♫ Audio</button>
+      <button class="tool" id="attachVideo">▣ Video</button>
+      <button class="tool" id="recordVoice">● Record voice</button>
+      <button class="tool" id="openCamera">◎ Camera</button>
+      <button class="tool" id="recordVideo">◉ Record video</button>
+      <button class="tool" id="speakReply">🔊 Voice reply off</button>
+    </div>
+    <div class="sendrow"><span class="disclaimer">Mock responses only · never posts or changes ERP data</span><button class="send" id="sendMessage">Send</button></div>
+  </div>
+  <div class="mode-note">LOCAL MOCK MODE · importable demo JSON · no API key · no network request</div>
+</aside>
+
+<div id="hiddenInputs">
+ <input id="fileAny" type="file" multiple accept=".pdf,.doc,.docx,.odt,.rtf,.txt,.md,.csv,.tsv,.xls,.xlsx,.ppt,.pptx,.json,.xml,.jpg,.jpeg,.png,.webp,.gif,.mp3,.m4a,.wav,.ogg,.flac,.mp4,.mov,.webm">
+ <input id="fileImage" type="file" accept="image/*" capture="environment">
+ <input id="fileAudio" type="file" accept="audio/*">
+ <input id="fileVideo" type="file" accept="video/*">
+ <input id="registryFile" type="file" accept=".json,application/json">
+</div>
+
+<script id="initialRegistry" type="application/json">{"schema_version":"2.0.0","registry_id":"stockland-operational-agents","revision":0,"profiles":[]}</script>
+<script>
+(function(){
+"use strict";
+var $ = function(id){return document.getElementById(id);};
+var registry = JSON.parse($("initialRegistry").textContent);
+var attachments = [];
+var stream = null;
+var recorder = null;
+var recordingChunks = [];
+var recordingKind = "";
+var voiceReply = false;
+var lastAssistantText = "";
+var products = [
+ {barcode:"DEMO-STK-001",sku:"STK-DEMO-001",name:"Sample Apparel T-Shirt",brand:"Sample Brand",color:"Navy",size:"M",price:850},
+ {barcode:"DEMO-STK-002",sku:"STK-DEMO-002",name:"Sample Denim Jeans",brand:"Sample Brand",color:"Blue",size:"32",price:2200},
+ {barcode:"DEMO-STK-003",sku:"STK-DEMO-003",name:"Sample Kids Top",brand:"Sample Brand",color:"Red",size:"6Y",price:550}
+];
+var purchaseLines = {};
+var receivedLines = {};
+var posCart = {};
+var supplierName = "Sample Supplier (separate PO header field)";
+var moduleNames = {
+ purchase_order:"Purchase Order",
+ receiving:"Receiving / New Arrival",
+ pos:"Retail POS",
+ product_master:"Product Master",
+ daily_pos:"Daily POS Import",
+ management:"Management Intelligence"
+};
+var area = $("moduleArea");
+
+function addMessage(role,text,note){
+ var wrap=document.createElement("div");wrap.className="message "+role;
+ var who=document.createElement("div");who.className="who";who.textContent=role==="user"?"You":"Stockland Assistant";
+ var body=document.createElement("div");body.className="body";body.textContent=text;
+ wrap.appendChild(who);wrap.appendChild(body);
+ if(note){var n=document.createElement("div");n.className="note";n.textContent=note;wrap.appendChild(n);}
+ $("messages").appendChild(wrap);$("messages").scrollTop=$("messages").scrollHeight;
+}
+function updateContext(){
+ var key=$("screenContext").value;
+ $("moduleChip").textContent=moduleNames[key];
+ $("locationChip").textContent=$("locationContext").value;
+ renderModule();
+}
+function renderModule(){
+ var key=$("screenContext").value;
+ var html="";
+ if(key==="purchase_order"){
+  html='<h2>Purchase Order · PO-DEMO-014</h2><p>Supplier selection is separate from item lookup. Purchase lines select products that already exist in Product Master.</p><div class="module-card"><div class="field"><label>Supplier</label><input value="'+supplierName+'" readonly></div><div class="field" style="margin-top:10px"><label>Search existing Product Master item</label><input id="poSearch" placeholder="Search by SKU, barcode, brand, size or colour"></div><div id="poOptions" class="result"></div><div id="poLines"></div><div class="help">Scan a known barcode or select an existing product. An unknown item is referred to Product Master; the PO does not silently create a duplicate product.</div></div>';
+ }else if(key==="receiving"){
+  html='<h2>Receiving / New Arrival · GRN-DEMO-005</h2><p>Expected PO lines are matched to existing Product Master SKUs. A scan records a candidate receipt line, not stock posting.</p><div class="module-card"><strong>Expected purchase order lines</strong><div class="po-line"><span>STK-DEMO-001 · Sample Apparel T-Shirt · expected 12</span><span>0 received</span></div><div class="po-line"><span>STK-DEMO-002 · Sample Denim Jeans · expected 8</span><span>0 received</span></div><div id="receivingLines"></div><div class="help">Unknown product codes become exceptions for Product Master review. Accepted receiving quantities are posted only by the normal authorized receiving transaction.</div></div>';
+ }else if(key==="pos"){
+  html='<h2>Retail POS · Sale DEMO-0008</h2><p>Scan adds the exact Product Master variant to the cart. Scanning again increases the item count; it does not take payment or post a sale.</p><div class="module-card"><strong>Cart</strong><div id="cartLines"></div><div id="cartTotal" style="text-align:right;font-weight:800;margin-top:10px">Total: 0.00 ETB</div><button class="btn warn" style="margin-top:10px" id="demoCheckout">Demo checkout (not posted)</button><div class="help">Payment, receipt completion and posting remain separate authorized POS steps.</div></div>';
+ }else if(key==="product_master"){
+  html='<h2>Product Master · Catalogue</h2><p>Scan a known barcode to open the existing SKU. New catalogue identity is created here only after a duplicate check.</p><div class="module-card"><div id="masterResult" class="help">No product selected.</div><button class="btn" id="prepareProductDraft" style="margin-top:8px">Prepare new product draft (demo)</button><div class="help">A real next SKU is reserved by the server with a database lock and unique constraint. This prototype never invents a production SKU.</div></div>';
+ }else if(key==="daily_pos"){
+  html='<h2>Daily third-party POS import</h2><p>Upload → validate → stage → reconcile → assigned Branch Manager release → final posting. The import stays separate from Product Master and Receiving.</p><div class="module-card"><button class="btn" id="dailyFile">Choose synthetic POS file</button><div id="dailyFileResult" class="help">No file selected.</div><div class="help">This prototype does not parse or post files. The real importer uses its own row validation, reconciliation and Branch Manager release.</div></div>';
+ }else{
+  html='<h2>Management Intelligence</h2><p>Authorized company/branch reports, data freshness and source drill-downs. A conversational assistant can explain only the values returned by the ERP reporting service.</p><div class="module-card"><strong>Demo snapshot</strong><div class="po-line"><span>Locations in demo</span><span>5</span></div><div class="po-line"><span>Current period</span><span>Synthetic data</span></div></div>';
+ }
+ area.innerHTML=html;
+ bindModuleActions();
+}
+function bindModuleActions(){
+ var search=$("poSearch");
+ if(search){
+  search.addEventListener("input",function(){
+   var q=search.value.trim().toLowerCase();var box=$("poOptions");
+   var found=products.filter(function(p){return (p.sku+" "+p.name+" "+p.barcode+" "+p.color+" "+p.size).toLowerCase().indexOf(q)>=0;});
+   box.innerHTML="";
+   if(!q){box.classList.remove("show");return;}
+   if(!found.length){box.textContent="No exact existing Product Master match. Route to Product Master review.";box.classList.add("show");return;}
+   found.forEach(function(p){var b=document.createElement("button");b.className="btn tiny";b.style.margin="4px";b.textContent=p.sku+" · "+p.name+" · "+p.color+" / "+p.size;b.addEventListener("click",function(){addPoLine(p);search.value="";box.classList.remove("show");});box.appendChild(b);});
+   box.classList.add("show");
+  });
+ }
+ var draft=$("prepareProductDraft");
+ if(draft)draft.addEventListener("click",function(){var result=$("masterResult");result.textContent="Synthetic draft prepared. Production SKU allocation must be requested from the ERP server only after duplicate-barcode/variant validation.";});
+ var checkout=$("demoCheckout");
+ if(checkout)checkout.addEventListener("click",function(){addMessage("assistant","Demo checkout stopped before payment/posting. In the real POS, the authorized cashier follows the payment and sale-completion service; a scan is never a sale posting.");});
+ var daily=$("dailyFile");
+ if(daily)daily.addEventListener("click",function(){$("fileAny").click();});
+}
+function addPoLine(p){
+ purchaseLines[p.sku]=(purchaseLines[p.sku]||0)+1;
+ var container=$("poLines");if(!container)return;
+ drawLines(container,purchaseLines);
+ addMessage("assistant","Added existing Product Master item "+p.sku+" to the PO preview. Supplier remains selected separately. No product record or stock was created.");
+}
+function drawLines(container,source){
+ container.innerHTML="";
+ Object.keys(source).forEach(function(sku){var p=products.find(function(x){return x.sku===sku;});if(!p)return;var d=document.createElement("div");d.className="po-line";var a=document.createElement("span");a.textContent=sku+" · "+p.name;var b=document.createElement("span");b.textContent="Qty "+source[sku];d.append(a,b);container.appendChild(d);});
+}
+function updatePosCart(){
+ var host=$("cartLines");if(!host)return;host.innerHTML="";var total=0;
+ Object.keys(posCart).forEach(function(sku){var p=products.find(function(x){return x.sku===sku;});if(!p)return;total+=p.price*posCart[sku];var d=document.createElement("div");d.className="cart-line";var a=document.createElement("span");a.textContent=p.name+" · "+p.color+"/"+p.size+" × "+posCart[sku];var b=document.createElement("span");b.textContent=(p.price*posCart[sku]).toLocaleString()+" ETB";d.append(a,b);host.appendChild(d);});
+ $("cartTotal").textContent="Total: "+total.toLocaleString()+" ETB (demo)";
+}
+function resolveBarcode(raw){
+ var code=String(raw||"").trim();var p=products.find(function(x){return x.barcode===code||x.sku===code;});
+ var result=$("scanResult");
+ if(!p){
+  var message="No exact demo Product Master match. Do not guess. In a live system the module would show a controlled exception or route to Product Master.";
+  result.textContent=message;addMessage("assistant",message);return;
+ }
+ result.textContent="Exact demo match: "+p.sku+" · "+p.name+" · "+p.color+" / "+p.size;
+ var key=$("screenContext").value;
+ if(key==="purchase_order"){addPoLine(p);}
+ else if(key==="receiving"){
+  if(p.sku!=="STK-DEMO-001"&&p.sku!=="STK-DEMO-002"){
+   addMessage("assistant","The exact SKU exists, but it is not an expected line on this demo PO. Record a receiving exception; do not silently add it to the receipt.");
+  }else{
+   receivedLines[p.sku]=(receivedLines[p.sku]||0)+1;
+   var host=$("receivingLines");host.innerHTML="";
+   Object.keys(receivedLines).forEach(function(sku){var d=document.createElement("div");d.className="po-line";d.textContent=sku+" · scanned candidate received quantity "+receivedLines[sku]+" (not posted)";host.appendChild(d);});
+   addMessage("assistant","Matched "+p.sku+" to the existing PO line. Candidate receipt quantity updated in the preview only. Warehouse receipt still requires its normal authorized acceptance.");
+  }
+ }else if(key==="pos"){
+  posCart[p.sku]=(posCart[p.sku]||0)+1;updatePosCart();
+  addMessage("assistant","Added "+p.sku+" to the POS cart. Repeated scans increase quantity. Payment and final posting have not occurred.");
+ }else if(key==="product_master"){
+  $("masterResult").textContent="Loaded existing catalogue product: "+p.sku+" · "+p.name+". This is a lookup, not a new product create.";
+  addMessage("assistant","Found existing Product Master identity "+p.sku+". Reuse the existing SKU and variant; do not create a duplicate.");
+ }else if(key==="daily_pos"){
+  addMessage("assistant","Barcode lookup is separate from the third-party Daily POS file importer. Use the Daily POS upload and reconciliation workflow.");
+ }else{
+  addMessage("assistant","Found existing SKU "+p.sku+". A management report does not create or move stock.");
+ }
+}
+function fileSize(n){if(n<1024)return n+" B";if(n<1048576)return (n/1024).toFixed(1)+" KB";return (n/1048576).toFixed(2)+" MB";}
+function addAttachment(file,kind){
+ if(!file)return;attachments.push({file:file,kind:kind||"file",name:file.name||kind,size:file.size||0,type:file.type||"unknown"});
+ renderAttachments();
+ var label=(file.name||kind)+" ("+fileSize(file.size||0)+")";
+ addMessage("assistant","Attached locally: "+label+". The mockup reads only the browser file metadata; it does not upload, parse or send the file to a model.");
+}
+function renderAttachments(){
+ var tray=$("attachmentTray");tray.innerHTML="";
+ attachments.forEach(function(a,index){
+  var chip=document.createElement("span");chip.className="file-chip";
+  var t=document.createElement("span");t.textContent=(a.kind||"file").toUpperCase()+" · "+a.name+" · "+fileSize(a.size);
+  var x=document.createElement("button");x.type="button";x.textContent="×";x.setAttribute("aria-label","Remove "+a.name);x.addEventListener("click",function(){attachments.splice(index,1);renderAttachments();});
+  chip.append(t,x);tray.appendChild(chip);
+ });
+}
+function chooseFile(inputId,kind){
+ $(inputId).onchange=function(){
+  Array.from($(inputId).files||[]).forEach(function(f){addAttachment(f,kind);});
+  if($("screenContext").value==="daily_pos")$("dailyFileResult").textContent="Local file selected for demo only. No POS parsing or posting occurred.";
+  $(inputId).value="";
+ };
+ $(inputId).click();
+}
+function showMedia(text){
+ var preview=$("mediaPreview");preview.classList.add("show");$("mediaCaption").textContent=text;
+}
+async function requestMedia(options){
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){showMedia("This browser does not expose camera/microphone capture. Use file upload or text.");return null;}
+ if(!window.isSecureContext){showMedia("Camera/microphone access requires HTTPS or localhost. This standalone file may need to be opened from a secure development server.");return null;}
+ try{stream=await navigator.mediaDevices.getUserMedia(options);$("cameraPreview").srcObject=stream;$("cameraPreview").hidden=false;await $("cameraPreview").play();$("stopMedia").hidden=false;showMedia("Media is active locally. No stream is sent to a model in this prototype.");return stream;}
+ catch(e){showMedia("Media permission was not granted or the device is unavailable. Text and file upload remain available.");return null;}
+}
+function stopStream(){
+ if(recorder&&recorder.state!=="inactive"){recorder.stop();}
+ if(stream){stream.getTracks().forEach(function(t){t.stop();});stream=null;}
+ $("cameraPreview").pause();$("cameraPreview").srcObject=null;$("cameraPreview").hidden=true;$("stopMedia").hidden=true;$("capturePhoto").hidden=true;
+ $("mediaStatus").textContent="Media idle";
+}
+function beginRecording(kind){
+ var opts=kind==="audio"?{audio:true}:{audio:true,video:{facingMode:{ideal:"environment"}}};
+ requestMedia(opts).then(function(s){
+  if(!s)return;
+  if(!window.MediaRecorder){showMedia("MediaRecorder is unavailable in this browser.");return;}
+  recordingKind=kind;recordingChunks=[];
+  try{recorder=new MediaRecorder(s);}catch(e){showMedia("This browser cannot record this media format.");return;}
+  recorder.ondataavailable=function(e){if(e.data&&e.data.size)recordingChunks.push(e.data);};
+  recorder.onstop=function(){
+   var mime=recordingChunks[0]&&recordingChunks[0].type?recordingChunks[0].type:(kind==="audio"?"audio/webm":"video/webm");
+   var blob=new Blob(recordingChunks,{type:mime});var ext=kind==="audio"?"webm":"webm";
+   var file=new File([blob],"stockland-demo-"+kind+"-"+Date.now()+"."+ext,{type:mime});
+   addAttachment(file,kind+" recording");stopStream();
+   showMedia("Recording saved locally as an attachment. It has not been transcribed, analysed or sent to a provider.");
+  };
+  recorder.start();$("mediaStatus").textContent=kind==="audio"?"Recording audio":"Recording video";
+  $("mediaCaption").textContent="Recording locally. Use Stop recording when finished.";
+ });
+}
+$("launcher").addEventListener("click",function(){var hidden=$("assistantPanel").hidden;$("assistantPanel").hidden=!hidden;$("launcher").setAttribute("aria-expanded",String(hidden));if(hidden)$("prompt").focus();});
+$("closePanel").addEventListener("click",function(){$("assistantPanel").hidden=true;$("launcher").setAttribute("aria-expanded","false");});
+$("screenContext").addEventListener("change",updateContext);
+$("locationContext").addEventListener("change",function(){$("locationChip").textContent=$("locationContext").value;});
+$("resolveScan").addEventListener("click",function(){resolveBarcode($("scanCode").value);});
+$("scanCode").addEventListener("keydown",function(e){if(e.key==="Enter"){e.preventDefault();resolveBarcode($("scanCode").value);}});
+$("attachFile").addEventListener("click",function(){chooseFile("fileAny","file");});
+$("attachPhoto").addEventListener("click",function(){chooseFile("fileImage","image");});
+$("attachAudio").addEventListener("click",function(){chooseFile("fileAudio","audio");});
+$("attachVideo").addEventListener("click",function(){chooseFile("fileVideo","video");});
+$("importRegistry").addEventListener("click",function(){chooseFile("registryFile","registry");});
+$("registryFile").onchange=function(){
+ var file=$("registryFile").files[0];if(!file)return;
+ var reader=new FileReader();
+ reader.onload=function(){
+  try{
+   var next=JSON.parse(String(reader.result||""));
+   if(next.schema_version!=="2.0.0"||!Array.isArray(next.profiles))throw new Error("Expected schema_version 2.0.0 and a profiles array.");
+   var ids={};
+   next.profiles.forEach(function(p){
+    if(!p.id||!p.display_name||!Array.isArray(p.capability_ids))throw new Error("A profile is missing its ID, display name or capability list.");
+    if(ids[p.id])throw new Error("Duplicate profile ID: "+p.id);ids[p.id]=true;
+   });
+   registry=next;loadProfiles();
+   addMessage("assistant","Replacement agent JSON loaded into this browser demo. No production registry was changed. A real ERP must run full JSON Schema and server capability/role validation, display a diff and require authorized activation.");
+  }catch(e){addMessage("assistant","Registry import rejected: "+e.message);}
+ };
+ reader.readAsText(file);$("registryFile").value="";
+};
+function loadProfiles(){
+ var select=$("agentSelect");select.innerHTML="";
+ var generic=document.createElement("option");generic.value="generic";generic.textContent="Generic Stockland Assistant";select.appendChild(generic);
+ (registry.profiles||[]).filter(function(p){return p.enabled!==false;}).forEach(function(p){
+  var o=document.createElement("option");o.value=p.id;o.textContent=p.display_name;select.appendChild(o);
+ });
+ select.value="generic";
+}
+$("exportRegistry").addEventListener("click",function(){
+ var blob=new Blob([JSON.stringify(registry,null,2)],{type:"application/json"});
+ var a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="stockland-agent-registry-demo.json";a.click();URL.revokeObjectURL(a.href);
+});
+$("recordVoice").addEventListener("click",function(){if(recorder&&recorder.state==="recording"){recorder.stop();return;}beginRecording("audio");});
+$("recordVideo").addEventListener("click",function(){if(recorder&&recorder.state==="recording"){recorder.stop();return;}beginRecording("video");});
+$("openCamera").addEventListener("click",async function(){
+ var s=await requestMedia({audio:false,video:{facingMode:{ideal:"environment"}}});
+ if(s){$("capturePhoto").hidden=false;$("mediaStatus").textContent="Camera preview";}
+});
+$("capturePhoto").addEventListener("click",function(){
+ var video=$("cameraPreview");var canvas=$("captureCanvas");
+ if(!video.videoWidth)return;
+ canvas.width=video.videoWidth;canvas.height=video.videoHeight;canvas.getContext("2d").drawImage(video,0,0);
+ canvas.toBlob(function(blob){if(blob){var f=new File([blob],"stockland-camera-photo-"+Date.now()+".jpg",{type:"image/jpeg"});addAttachment(f,"camera photo");}stopStream();},"image/jpeg",.88);
+});
+$("stopMedia").addEventListener("click",function(){if(recorder&&recorder.state==="recording"){recorder.stop();}else{stopStream();showMedia("Camera/microphone stopped.");}});
+$("speakReply").addEventListener("click",function(){
+ voiceReply=!voiceReply;$("speakReply").textContent=voiceReply?"🔊 Voice reply on":"🔊 Voice reply off";
+ addMessage("assistant",voiceReply?"Browser speech synthesis enabled for demo responses where this device supports it. This is not a live model voice session.":"Browser speech output disabled.");
+});
+function makeReply(text){
+ var module=$("screenContext").value;
+ var profile=$("agentSelect").selectedOptions[0].textContent;
+ if(module==="purchase_order")return "Purchase Order guidance: select the supplier in the PO header. Search or scan an existing Product Master SKU to add a line. If the barcode is unknown, do not create a product inside the PO; route it to Product Master review. This demo has not changed a real order.";
+ if(module==="receiving")return "Receiving guidance: scan the existing SKU and match it to an expected PO line. Record received quantity or a discrepancy in the receiving preview. An unknown product is an exception for Product Master review. This demo has not accepted or posted stock.";
+ if(module==="pos")return "POS guidance: the scan resolves the exact SKU/variant and adds a cart line. Repeated scans increment quantity. Payment, sale completion and posting are separate authorized steps. This demo has not charged or posted anything.";
+ if(module==="product_master")return "Product Master guidance: search the exact barcode/SKU first. Reuse an existing match. For a genuinely new item, the server should reserve the next SKU atomically after duplicate checks; the browser must not guess the next sequence.";
+ if(module==="daily_pos")return "Daily POS import guidance: keep the third-party sales import separate from Product Master and Receiving. Validate, stage and reconcile the source file; only the assigned Branch Manager's verified release unlocks final posting.";
+ if(module==="management")return "Management guidance: I would retrieve the permitted ERP report for the current user and location scope, show its period and freshness, and link back to source records. This local demo does not access management data.";
+ return "I am the generic Stockland assistant in local mock mode. The selected profile is "+profile+". A live implementation would send your request and authorized screen context to the configured provider adapter; all ERP tools would still execute server-side.";
+}
+$("sendMessage").addEventListener("click",function(){
+ var text=$("prompt").value.trim();
+ if(!text&&attachments.length===0)return;
+ var display=text||"Please review the attached material.";
+ addMessage("user",display,attachments.length?attachments.length+" local attachment(s) · metadata only in this prototype":"");
+ $("prompt").value="";
+ var reply=makeReply(display);
+ setTimeout(function(){addMessage("assistant",reply,"LOCAL MOCK RESPONSE · no API request · no ERP transaction");lastAssistantText=reply;if(voiceReply&&window.speechSynthesis){window.speechSynthesis.cancel();window.speechSynthesis.speak(new SpeechSynthesisUtterance(reply));}},240);
+});
+$("prompt").addEventListener("keydown",function(e){if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("sendMessage").click();}});
+loadProfiles();updateContext();
+})();
+</script>
+</body>
+</html>
