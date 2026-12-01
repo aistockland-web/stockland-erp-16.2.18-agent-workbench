@@ -26,4 +26,16 @@ interface Stockland_Agent_Provider_Interface {
 	 * @return array
 	 */
 	public function run( $history, $tools, $instructions, $attachments = array() );
+
+	/**
+	 * Create a short-lived browser Realtime session through this adapter.
+	 *
+	 * Implementations that do not support live voice return a WP_Error and
+	 * declare realtime_audio_input=false/speech_output=false in capabilities().
+	 *
+	 * @param array  $tools Authorized Stockland tools for the signed-in actor.
+	 * @param string $instructions Server-owned agent instructions.
+	 * @return array|WP_Error Normalized ephemeral_key/model/calls_endpoint/expires_at contract.
+	 */
+	public function create_realtime_session( $tools, $instructions );
 }
