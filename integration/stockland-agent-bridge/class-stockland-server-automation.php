@@ -1,11 +1,11 @@
 <?php
 /**
- * Request-driven, server-side automation for Stockland ERP 16.2.18.
+ * Native WordPress scheduled automation and committed domain-event triggers
+ * for Stockland ERP 16.2.18.
  *
- * This is not a daemon and does not create background HTTP requests. A due
- * maintenance tick runs inside the current legitimate WordPress/ERP PHP
- * request. Business events are emitted by the existing ERP controllers after
- * their own transactions have committed.
+ * Uses WordPress's built-in recurring scheduler plus a legitimate-request
+ * fallback. It requires no external agent server, vendor cron service, daemon
+ * or browser timer. Business events are emitted after ERP transactions commit.
  *
  * @package Stockland_ERP
  */
@@ -21,15 +21,38 @@ final class Stockland_Server_Automation {
 	const STATE_OPTION = 'stockland_server_automation_state_v1';
 	const LOCK_OPTION  = 'stockland_server_automation_lock_v1';
 	const EVENTS_OPTION = 'stockland_server_automation_events_v1';
-	const TICK_INTERVAL = 900;
-	const LOCK_TTL = 30;
+	const TICK_INTERVAL = 60;
+	const LOCK_TTL = 50;
 	const MAX_EVENTS = 25;
-	const MEMORY_SKIP_RATIO = 0.82;
 
-	/** Register the scheduler and read-only status endpoint inside WordPress PHP. */
+	/** Register WordPress-native scheduling, request fallback and event routes. */
 	public static function boot() {
+		add_filter( 'cron_schedules', array( __CLASS__, 'cron_schedules' ) );
+		add_action( 'init', array( __CLASS__, 'ensure_schedule' ), 1 );
+		add_action( 'stockland_server_automation_tick', array( __CLASS__, 'scheduled_tick' ), 10 );
 		add_action( 'init', array( __CLASS__, 'request_tick' ), 99 );
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ), 40 );
+	}
+
+	/** Register a minute recurrence using the native WordPress scheduler. */
+	public static function cron_schedules( $schedules ) {
+		$schedules['stockland_minute'] = array(
+			'interval' => self::TICK_INTERVAL,
+			'display' => 'Stockland ERP every minute',
+		);
+		return $schedules;
+	}
+
+	/** Ensure the recurring event exists; do not overwrite an existing schedule. */
+	public static function ensure_schedule() {
+		if ( function_exists( 'wp_next_scheduled' ) && ! wp_next_scheduled( 'stockland_server_automation_tick' ) ) {
+			wp_schedule_event( time() + 15, 'stockland_minute', 'stockland_server_automation_tick' );
+		}
+	}
+
+	/** WordPress scheduled event entry point. */
+	public static function scheduled_tick() {
+		self::run_tick( 'WORDPRESS_CRON' );
 	}
 
 	/**
@@ -40,14 +63,25 @@ final class Stockland_Server_Automation {
 	 *
 	 * @return void
 	 */
+	/**
+	 * Fallback for sites where the native WordPress scheduler has not run yet.
+	 * The recurring WP-Cron hook and this fallback share the same atomic lock.
+	 */
 	public static function request_tick() {
-		if ( defined( 'WP_CLI' ) && WP_CLI ) {
+		if ( function_exists( 'wp_doing_cron' ) && wp_doing_cron() ) {
 			return;
 		}
-		if ( defined( 'DOING_CRON' ) && DOING_CRON ) {
-			return;
-		}
+		self::run_tick( 'REQUEST_FALLBACK' );
+	}
 
+	/**
+	 * Execute one due tick. The host's PHP memory_limit and execution-time
+	 * settings are observed, never raised or replaced by plugin configuration.
+	 *
+	 * @param string $trigger Trigger source.
+	 * @return void
+	 */
+	private static function run_tick( $trigger ) {
 		$now = time();
 		$state = get_option( self::STATE_OPTION, array() );
 		$last_tick = is_array( $state ) ? absint( $state['last_tick_epoch'] ?? 0 ) : 0;
@@ -62,25 +96,18 @@ final class Stockland_Server_Automation {
 
 		$started = microtime( true );
 		$memory = self::memory_snapshot();
-		$limit_bytes = (int) ( $memory['limit_bytes'] ?? 0 );
-		$peak_bytes = (int) ( $memory['peak_bytes'] ?? 0 );
-		$over_memory_budget = $limit_bytes > 0 && $peak_bytes >= (int) floor( $limit_bytes * self::MEMORY_SKIP_RATIO );
-		$status = $over_memory_budget ? 'SKIPPED_MEMORY_BUDGET' : 'COMPLETED';
+		$status = 'COMPLETED';
 		$error_code = '';
 
 		try {
-			if ( ! $over_memory_budget ) {
-				// These are intentionally lightweight metadata-only tasks. Additional
-				// listeners must be code-reviewed, bounded and must never post ERP data.
-				self::compact_event_history();
-				$context = array(
-					'trigger' => 'REQUEST_DUE_TICK',
-					'current_time_gmt' => gmdate( 'c', $now ),
-					'memory' => $memory,
-					'budget_ms' => 150,
-				);
-				do_action( 'stockland_server_automation_tick', $context );
-			}
+			self::compact_event_history();
+			$context = array(
+				'trigger' => sanitize_key( (string) $trigger ),
+				'current_time_gmt' => gmdate( 'c', $now ),
+				'memory' => $memory,
+				'job_execution' => 'BOUNDED_BY_HOST_PHP_LIMITS',
+			);
+			do_action( 'stockland_server_automation_tick', $context );
 
 			$elapsed_ms = (int) round( ( microtime( true ) - $started ) * 1000 );
 			$state = array(
@@ -90,8 +117,9 @@ final class Stockland_Server_Automation {
 				'status' => $status,
 				'elapsed_ms' => $elapsed_ms,
 				'memory' => $memory,
-				'execution_mode' => 'SERVER_SIDE_CURRENT_REQUEST',
-				'autonomous_without_request' => false,
+				'execution_mode' => 'SERVER_SIDE_WORDPRESS_SCHEDULER_WITH_REQUEST_FALLBACK',
+				'trigger' => sanitize_key( (string) $trigger ),
+				'host_php_limits_respected' => true,
 				'external_scheduler_required' => false,
 				'error_code' => $error_code,
 			);
@@ -107,8 +135,9 @@ final class Stockland_Server_Automation {
 				'status' => $status,
 				'elapsed_ms' => $elapsed_ms,
 				'memory' => $memory,
-				'execution_mode' => 'SERVER_SIDE_CURRENT_REQUEST',
-				'autonomous_without_request' => false,
+				'execution_mode' => 'SERVER_SIDE_WORDPRESS_SCHEDULER_WITH_REQUEST_FALLBACK',
+				'trigger' => sanitize_key( (string) $trigger ),
+				'host_php_limits_respected' => true,
 				'external_scheduler_required' => false,
 				'error_code' => $error_code,
 			);
@@ -294,13 +323,15 @@ final class Stockland_Server_Automation {
 				'status' => is_array( $state ) ? $state : array(),
 				'events' => is_array( $events ) ? array_slice( $events, 0, 10 ) : array(),
 				'scheduler' => array(
-					'mode' => 'SERVER_SIDE_REQUEST_DRIVEN',
+					'mode' => 'SERVER_SIDE_WORDPRESS_SCHEDULER_WITH_REQUEST_FALLBACK',
 					'tick_interval_seconds' => self::TICK_INTERVAL,
-					'runs_only_inside_real_requests' => true,
-					'autonomous_without_request' => false,
-					'external_cron_or_worker_required' => false,
+					'wordpress_cron_hook' => 'stockland_server_automation_tick',
+					'wordpress_cron_scheduled' => function_exists( 'wp_next_scheduled' ) && (bool) wp_next_scheduled( 'stockland_server_automation_tick' ),
+					'request_fallback_enabled' => true,
+					'external_scheduler_required' => false,
 					'browser_timer_used' => false,
-					'wp_cron_loopback_used' => false,
+					'provider_scheduler_dependency' => false,
+					'host_php_memory_and_execution_limits_overridden' => false,
 				),
 			)
 		);
