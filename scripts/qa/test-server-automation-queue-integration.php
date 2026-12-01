@@ -65,6 +65,19 @@ $duplicate = Stockland_Server_Automation::enqueue_task(
 );
 stockland_queue_assert( is_array( $duplicate ) && ! empty( $duplicate['duplicate'] ) && $duplicate['job_id'] === $job['job_id'], 'idempotency key returns the same job instead of inserting a duplicate' );
 
+$conflicting_duplicate = Stockland_Server_Automation::enqueue_task(
+	'qa_queue_increment',
+	array( 'fixture_id' => 999 ),
+	'stockland-qa-idempotency-key-16218',
+	3,
+	0
+);
+stockland_queue_assert(
+	is_wp_error( $conflicting_duplicate )
+	&& 'stockland_automation_idempotency_conflict' === $conflicting_duplicate->get_error_code(),
+	'reusing an idempotency key for a different payload is rejected without creating a second job'
+);
+
 $first_tick = Stockland_Server_Automation::run_tick( 'DISPOSABLE_QUEUE_QA', true );
 stockland_queue_assert( 'COMPLETED' === ( $first_tick['status'] ?? '' ) || 'YIELDED' === ( $first_tick['status'] ?? '' ), 'worker executes a bounded queue tick' );
 stockland_queue_assert( 1 === $processed, 'idempotent job invokes its handler exactly once' );
