@@ -1,7 +1,7 @@
 /**
  * Provider-neutral Stockland task worker.
  *
- * All persistence, authentication and ERP business operations are adapter-owned.
+ * Persistence, authentication and ERP business operations are adapter-owned.
  * This module has no cloud SDK, database client, model SDK or provider dependency.
  */
 
@@ -10,9 +10,24 @@ const DEFAULTS = Object.freeze({
   maxAttempts: 5,
   retryBaseMs: 5_000,
   retryMaxMs: 300_000,
+  executionTimeoutMs: 30_000,
+});
+
+const LIMITS = Object.freeze({
+  maxLeaseSeconds: 900,
+  maxAttempts: 10,
+  maxRetryBaseMs: 600_000,
+  maxRetryMaxMs: 3_600_000,
+  maxExecutionTimeoutMs: 300_000,
+  maxPayloadBytes: 65_536,
+  maxPayloadProperties: 64,
+  maxPayloadDepth: 8,
 });
 
 const SAFE_CODE = /^[a-z0-9][a-z0-9_.-]{0,63}$/i;
+const SAFE_CAPABILITY = /^[a-z][a-z0-9_.-]{1,79}$/;
+const SAFE_VERSION = /^[1-9][0-9]{0,11}$/;
+const SAFE_IDEMPOTENCY = /^[A-Za-z0-9][A-Za-z0-9_.:-]{15,199}$/;
 
 export class WorkerConfigurationError extends Error {
   constructor(message) {
@@ -21,19 +36,29 @@ export class WorkerConfigurationError extends Error {
   }
 }
 
+export class WorkerExecutionTimeoutError extends Error {
+  constructor() {
+    super("Capability execution exceeded its configured time limit");
+    this.name = "WorkerExecutionTimeoutError";
+    this.code = "execution_timeout";
+    this.retryable = true;
+  }
+}
+
 /**
  * Claim and execute at most one task.
  *
- * Adapter contracts:
- * - taskStore.claim({ workerId, leaseSeconds, nowMs }) -> task | null
- * - taskStore.complete/awaitApproval/retry/fail(...) must enforce the lease token
- * - erp.resolveExecutionContext({ taskId, capabilityId, idempotencyKey }) reloads
- *   the actor, active role, branch/location scope and permission from the ERP
- * - capabilities.resolve({ capabilityId, version }) returns an allow-listed
- *   capability with authorize(context, payload) and execute(input)
+ * taskStore.claim({ workerId, leaseSeconds, nowMs }) must atomically return a
+ * task whose workerId and lease token match the claim, or null when idle.
+ * Every status mutation must enforce taskId + workerId + leaseToken.
  *
- * Domain APIs must independently re-check authorization and idempotency. This
- * worker is an execution coordinator, not an approval authority or ERP ledger.
+ * erp.resolveExecutionContext reloads the real actor, current role, current
+ * branch/location permissions and record access from the ERP. It must never
+ * trust identity or approval information carried in task.payload.
+ *
+ * capabilities.resolve returns an allow-listed, immutable capability version
+ * with authorize() and execute(). Domain APIs must independently enforce
+ * authorization and idempotency.
  */
 export async function runOne({
   taskStore,
@@ -45,6 +70,7 @@ export async function runOne({
   maxAttempts = DEFAULTS.maxAttempts,
   retryBaseMs = DEFAULTS.retryBaseMs,
   retryMaxMs = DEFAULTS.retryMaxMs,
+  executionTimeoutMs = DEFAULTS.executionTimeoutMs,
 } = {}) {
   requireMethod(taskStore, "claim", "taskStore");
   for (const method of ["complete", "awaitApproval", "retry", "fail"]) {
@@ -57,22 +83,40 @@ export async function runOne({
   requirePositiveInteger(maxAttempts, "maxAttempts");
   requirePositiveInteger(retryBaseMs, "retryBaseMs");
   requirePositiveInteger(retryMaxMs, "retryMaxMs");
+  requirePositiveInteger(executionTimeoutMs, "executionTimeoutMs");
   if (typeof now !== "function") {
     throw new WorkerConfigurationError("now must be a function");
   }
+  if (leaseSeconds > LIMITS.maxLeaseSeconds) {
+    throw new WorkerConfigurationError("leaseSeconds exceeds the worker safety limit");
+  }
+  if (maxAttempts > LIMITS.maxAttempts) {
+    throw new WorkerConfigurationError("maxAttempts exceeds the worker safety limit");
+  }
+  if (retryBaseMs > LIMITS.maxRetryBaseMs || retryMaxMs > LIMITS.maxRetryMaxMs || retryMaxMs < retryBaseMs) {
+    throw new WorkerConfigurationError("retry bounds are invalid or exceed the worker safety limits");
+  }
+  if (executionTimeoutMs > LIMITS.maxExecutionTimeoutMs || executionTimeoutMs >= (leaseSeconds * 1_000) - 1_000) {
+    throw new WorkerConfigurationError("executionTimeoutMs must fit safely inside the task lease");
+  }
 
+  const claimNowMs = safeNow(now);
   const claimed = await taskStore.claim({
     workerId,
     leaseSeconds,
-    nowMs: safeNow(now),
+    nowMs: claimNowMs,
   });
   if (claimed == null) return { status: "idle" };
 
-  const task = normalizeTask(claimed);
+  const task = normalizeTask(claimed, {
+    workerId,
+    nowMs: claimNowMs,
+    leaseSeconds,
+  });
   if (!task.ok) {
-    // The task store must return a valid lease token for every claimed task.
-    // Without it the worker cannot safely mutate the claim, so fail closed.
-    throw new WorkerConfigurationError("taskStore.claim returned an invalid task envelope");
+    // Without a trustworthy worker/lease identity the worker cannot safely
+    // mutate the claim. The store must recover it after lease expiry.
+    throw new WorkerConfigurationError("taskStore.claim returned an invalid or expired claim");
   }
 
   try {
@@ -80,6 +124,7 @@ export async function runOne({
       taskId: task.taskId,
       capabilityId: task.capabilityId,
       idempotencyKey: task.idempotencyKey,
+      correlationId: task.correlationId,
     });
 
     if (!executionContext || executionContext.allowed !== true) {
@@ -90,37 +135,45 @@ export async function runOne({
       capabilityId: task.capabilityId,
       version: task.capabilityVersion,
     });
-    if (!capability || typeof capability.execute !== "function") {
+    if (!capability || typeof capability.execute !== "function" || typeof capability.authorize !== "function") {
       return await failTask(taskStore, task, "capability_not_registered", safeNow(now));
     }
 
-    if (typeof capability.authorize === "function") {
-      const allowed = await capability.authorize({
-        executionContext,
-        payload: task.payload,
-      });
-      if (allowed !== true) {
-        return await failTask(taskStore, task, "capability_scope_denied", safeNow(now));
-      }
+    const authorized = await capability.authorize({
+      executionContext,
+      payload: task.payload,
+    });
+    if (authorized !== true) {
+      return await failTask(taskStore, task, "capability_scope_denied", safeNow(now));
     }
 
-    const result = await capability.execute({
+    const result = await executeWithTimeout(capability, {
       erp,
       executionContext,
       task: {
         taskId: task.taskId,
         capabilityId: task.capabilityId,
         capabilityVersion: task.capabilityVersion,
+        correlationId: task.correlationId,
         payload: task.payload,
       },
       idempotencyKey: task.idempotencyKey,
-    });
+    }, executionTimeoutMs);
 
     if (result && result.status === "awaiting_approval") {
+      const approvalRef = safeReference(result.approvalRef);
+      if (!approvalRef) {
+        const invalidResult = new Error("Approval result requires a valid approval reference");
+        invalidResult.code = "invalid_capability_result";
+        invalidResult.retryable = false;
+        throw invalidResult;
+      }
       await taskStore.awaitApproval({
         taskId: task.taskId,
+        workerId,
         leaseToken: task.leaseToken,
-        approvalRef: safeReference(result.approvalRef),
+        correlationId: task.correlationId,
+        approvalRef,
         reasonCode: safeCode(result.reasonCode, "approval_required"),
         nowMs: safeNow(now),
       });
@@ -130,8 +183,10 @@ export async function runOne({
     if (result && result.status === "completed") {
       await taskStore.complete({
         taskId: task.taskId,
+        workerId,
         leaseToken: task.leaseToken,
         idempotencyKey: task.idempotencyKey,
+        correlationId: task.correlationId,
         resultRef: safeReference(result.resultRef),
         resultCode: safeCode(result.resultCode, "completed"),
         nowMs: safeNow(now),
@@ -145,30 +200,55 @@ export async function runOne({
     throw invalidResult;
   } catch (error) {
     const code = safeCode(error && error.code, "execution_failed");
-    const attempt = task.attempt;
     const retryable = Boolean(error && error.retryable === true);
+    const nowMs = safeNow(now);
 
-    if (retryable && attempt < maxAttempts) {
-      const exponent = Math.min(attempt - 1, 30);
+    if (retryable && task.attempt < maxAttempts) {
+      const exponent = Math.min(task.attempt - 1, 30);
       const delayMs = Math.min(retryBaseMs * (2 ** exponent), retryMaxMs);
       await taskStore.retry({
         taskId: task.taskId,
+        workerId,
         leaseToken: task.leaseToken,
+        correlationId: task.correlationId,
         reasonCode: code,
-        nextAttemptAtMs: safeNow(now) + delayMs,
-        nowMs: safeNow(now),
+        nextAttemptAtMs: nowMs + delayMs,
+        nowMs,
       });
       return { status: "retry_scheduled", taskId: task.taskId, reasonCode: code };
     }
 
-    return await failTask(taskStore, task, code, safeNow(now));
+    return await failTask(taskStore, task, code, nowMs);
+  }
+}
+
+async function executeWithTimeout(capability, input, timeoutMs) {
+  const controller = new AbortController();
+  let timer;
+  try {
+    return await Promise.race([
+      Promise.resolve().then(() => capability.execute({
+        ...input,
+        signal: controller.signal,
+      })),
+      new Promise((resolve, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new WorkerExecutionTimeoutError());
+        }, timeoutMs);
+      }),
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
   }
 }
 
 async function failTask(taskStore, task, reasonCode, nowMs) {
   await taskStore.fail({
     taskId: task.taskId,
+    workerId: task.workerId,
     leaseToken: task.leaseToken,
+    correlationId: task.correlationId,
     reasonCode: safeCode(reasonCode, "execution_failed"),
     nowMs,
   });
@@ -179,29 +259,60 @@ async function failTask(taskStore, task, reasonCode, nowMs) {
   };
 }
 
-function normalizeTask(value) {
+function normalizeTask(value, { workerId, nowMs, leaseSeconds }) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return { ok: false };
-  const required = ["taskId", "leaseToken", "idempotencyKey", "capabilityId", "capabilityVersion"];
+  const required = ["taskId", "leaseToken", "idempotencyKey", "correlationId", "capabilityId", "capabilityVersion"];
   if (required.some((key) => !isNonEmptyString(value[key]))) return { ok: false };
-  if (!Number.isSafeInteger(value.attempt) || value.attempt < 1) return { ok: false };
-  if (value.payload !== undefined && (value.payload === null || typeof value.payload !== "object" || Array.isArray(value.payload))) {
+  if (value.taskId.length > 160 || value.leaseToken.length > 256 || value.correlationId.length > 160) return { ok: false };
+  if (value.workerId !== workerId) return { ok: false };
+  if (!SAFE_IDEMPOTENCY.test(value.idempotencyKey)) return { ok: false };
+  if (!SAFE_CAPABILITY.test(value.capabilityId) || !SAFE_VERSION.test(value.capabilityVersion)) return { ok: false };
+  if (!Number.isSafeInteger(value.attempt) || value.attempt < 1 || value.attempt > LIMITS.maxAttempts) return { ok: false };
+  if (!Number.isSafeInteger(value.leaseExpiresAtMs) || value.leaseExpiresAtMs <= nowMs) return { ok: false };
+  if (value.leaseExpiresAtMs > nowMs + (leaseSeconds * 1_000) + 15_000) return { ok: false };
+
+  const payload = value.payload ?? {};
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) return { ok: false };
+  if (!isSafeJsonPayload(payload)) return { ok: false };
+  let serialized;
+  try {
+    serialized = JSON.stringify(payload);
+  } catch {
     return { ok: false };
   }
+  if (new TextEncoder().encode(serialized).byteLength > LIMITS.maxPayloadBytes) return { ok: false };
+
   return {
     ok: true,
     taskId: value.taskId,
+    workerId,
     leaseToken: value.leaseToken,
+    leaseExpiresAtMs: value.leaseExpiresAtMs,
     idempotencyKey: value.idempotencyKey,
+    correlationId: value.correlationId,
     capabilityId: value.capabilityId,
     capabilityVersion: value.capabilityVersion,
     attempt: value.attempt,
-    payload: value.payload ?? {},
+    payload,
   };
 }
 
+function isSafeJsonPayload(value, depth = 0) {
+  if (depth > LIMITS.maxPayloadDepth) return false;
+  if (value === null || typeof value === "string" || typeof value === "boolean") return true;
+  if (typeof value === "number") return Number.isFinite(value);
+  if (Array.isArray(value)) return value.every((item) => isSafeJsonPayload(item, depth + 1));
+  if (typeof value !== "object") return false;
+  const keys = Object.keys(value);
+  if (keys.length > LIMITS.maxPayloadProperties) return false;
+  if (keys.some((key) => ["__proto__", "prototype", "constructor"].includes(key))) return false;
+  return keys.every((key) => isSafeJsonPayload(value[key], depth + 1));
+}
+
 function safeReference(value) {
-  if (typeof value !== "string" || value.length > 160) return null;
-  return value;
+  return typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9_.:/-]{0,159}$/.test(value)
+    ? value
+    : null;
 }
 
 function safeCode(value, fallback) {
@@ -209,7 +320,7 @@ function safeCode(value, fallback) {
 }
 
 function isNonEmptyString(value) {
-  return typeof value === "string" && value.trim().length > 0 && value.length <= 200;
+  return typeof value === "string" && value.trim().length > 0 && value.length <= 256;
 }
 
 function requireNonEmpty(value, name) {
