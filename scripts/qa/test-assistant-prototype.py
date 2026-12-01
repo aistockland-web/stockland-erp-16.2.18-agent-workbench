@@ -97,7 +97,7 @@ require("DEMO-STK-001" in html and "purchase_order" in html and "receiving" in h
 script_blocks = re.findall(r"<script([^>]*)>(.*?)</script\s*>", html, flags=re.I | re.S)
 inline_scripts = []
 for attrs, contents in script_blocks:
-    if re.search(r'type=["\\']application/json["\\']', attrs, flags=re.I):
+    if re.search("type=[\\"\']application/json[\\"\']", attrs, flags=re.I):
         continue
     if contents.strip():
         inline_scripts.append(contents)
