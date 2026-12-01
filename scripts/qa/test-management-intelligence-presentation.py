@@ -39,7 +39,7 @@ def main() -> None:
             "modules": module_names,
         }), encoding="utf-8")
         for name in module_names:
-            (css_root / name).write_text("/* fixture " + name + " */\\n.fixture-" + name[:2] + "{display:block}\\n", encoding="utf-8")
+            (css_root / name).write_text("/* fixture " + name + " */\n.fixture-" + name[:2] + "{display:block}\n", encoding="utf-8")
         (assets / "app.css").write_text("stale", encoding="utf-8")
         (assets / "app.min.css").write_text("stale", encoding="utf-8")
 
@@ -59,10 +59,10 @@ def main() -> None:
         ):
             require(selector in module, "responsive selector/override exists: " + selector)
 
-        expected_css = "\\n\\n".join(
+        expected_css = "\n\n".join(
             (css_root / name).read_text(encoding="utf-8").strip()
             for name in module_names
-        ) + "\\n"
+        ) + "\n"
         actual_css = (assets / "app.css").read_text(encoding="utf-8")
         actual_min = (assets / "app.min.css").read_text(encoding="utf-8")
         require(actual_css == expected_css, "app.css is rebuilt from all 14 ordered source modules")
