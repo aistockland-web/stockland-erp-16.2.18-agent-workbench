@@ -71,7 +71,16 @@ if ( ! is_array( $state ) || "supervised_php_cli_worker" !== ( $state["trigger"]
 	fwrite( STDERR, "FAIL: supervised PHP CLI worker did not persist its execution heartbeat." . PHP_EOL );
 	exit( 1 );
 }
-echo "PASS: same-host supervised PHP CLI worker executed against the real ERP database." . PHP_EOL;
+$response = Stockland_Server_Automation::read_status();
+$data = is_object( $response ) && method_exists( $response, "get_data" ) ? $response->get_data() : array();
+$scheduler = is_array( $data ) && is_array( $data["scheduler"] ?? null ) ? $data["scheduler"] : array();
+if ( empty( $scheduler["supervised_worker_active"] )
+	|| empty( $scheduler["autonomous_without_any_request_or_trigger"] )
+	|| ! empty( $scheduler["external_scheduler_required_for_quiet_site"] ) ) {
+	fwrite( STDERR, "FAIL: ERP worker health endpoint does not recognize the active supervised CLI worker." . PHP_EOL );
+	exit( 1 );
+}
+echo "PASS: same-host supervised PHP CLI worker and ERP health endpoint report an active autonomous worker." . PHP_EOL;
 ' --path="$WP_PATH"
 
 WORKER_PID=""
