@@ -87,6 +87,9 @@ class Stockland_Agent_Responses_Provider implements Stockland_Agent_Provider_Con
 		if ( ! $this->is_ready() ) {
 			throw new RuntimeException( 'Provider is disabled or missing server-side configuration.' );
 		}
+		if ( ! is_string( $url ) || ( function_exists( 'wp_http_validate_url' ) && false === wp_http_validate_url( $url ) ) ) {
+			throw new RuntimeException( 'Provider endpoint is not a valid HTTP destination.' );
+		}
 		$body = wp_json_encode( $payload );
 		if ( ! is_string( $body ) || strlen( $body ) > self::MAX_RESPONSE_BYTES ) {
 			throw new RuntimeException( 'Provider request payload is invalid or exceeds the configured limit.' );
@@ -315,7 +318,7 @@ class Stockland_Agent_Responses_Provider implements Stockland_Agent_Provider_Con
 			$data = $this->request_json(
 				$endpoint,
 				array(
-					'expires_after' => array( 'anchor' => 'created_at', ' seconds' => 600 ),
+					'expires_after' => array( 'anchor' => 'created_at', 'seconds' => 600 ),
 					'session' => $session,
 				),
 				20
