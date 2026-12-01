@@ -49,7 +49,7 @@ for ( $i = 1; $i <= 35; $i++ ) {
 		$conversation_id,
 		$user_a,
 		$i % 2 ? 'user' : 'assistant',
-		sprintf( 'Persistent Stockland conversation message %02d · %s', $i, str_repeat( 'context ', 30 ) )
+		sprintf( 'Persistent Stockland conversation message %02d · %s', $i, str_repeat( 'context ', 300 ) )
 	);
 	stockland_conversation_assert( ! is_wp_error( $result ), 'conversation message ' . $i . ' is stored' );
 }
@@ -59,7 +59,7 @@ stockland_conversation_assert( 35 === (int) $summary['message_count'], 'all 35 m
 
 $page_one = Stockland_Agent_Conversation_Store::list_messages( $conversation_id, $user_a, 0, 10 );
 stockland_conversation_assert( is_array( $page_one ) && 10 === count( $page_one ), 'conversation history returns a ten-message page' );
-stockland_conversation_assert( 'Persistent Stockland conversation message 26' === substr( $page_one[0]['content'], 0, 48 ), 'history page is in chronological order' );
+stockland_conversation_assert( false !== strpos( $page_one[0]['content'], 'message 26' ), 'history page is in chronological order' );
 
 $before_id = (int) $page_one[0]['id'];
 $older = Stockland_Agent_Conversation_Store::list_messages( $conversation_id, $user_a, $before_id, 10 );
