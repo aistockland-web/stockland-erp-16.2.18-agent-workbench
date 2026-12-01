@@ -100,3 +100,8 @@
 .sl-agent-confirm-action{border:0;border-radius:8px;background:#173e67;color:#fff;font-size:12px;font-weight:700;padding:8px 12px;cursor:pointer}
 .sl-agent-confirm-action:disabled{opacity:.55;cursor:wait}
 .sl-agent-confirm-result{font-size:11px;color:#506176;margin-top:7px}
+
+
+.sl-agent-pos-upload form{display:grid;grid-template-columns:1fr;gap:6px}
+.sl-agent-pos-upload select,.sl-agent-pos-upload input{width:100%;min-width:0}
+.sl-agent-pos-upload button{justify-self:start}
