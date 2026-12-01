@@ -1285,7 +1285,7 @@ class Stockland_Agent_Gateway {
 			array(
 				'name' => 'stockland_purchase_orders_list',
 				'risk' => 'A0',
-				'description' => 'List external-supply POs in the current user's authorized scope. Read-only.',
+				"description" => "List external-supply POs in the current user's authorized scope. Read-only.",
 				'parameters' => array( 'type' => 'object', 'properties' => array( 'status' => array( 'type' => array( 'string', 'null' ), 'maxLength' => 32 ) ), 'required' => array( 'status' ), 'additionalProperties' => false ),
 			),
 			array(
