@@ -335,9 +335,6 @@ class Stockland_Agent_Gateway {
 					$capabilities[] = $capability;
 				}
 			}
-			if ( empty( $capabilities ) ) {
-				return false;
-			}
 			return array(
 				'id' => 'stockland_general_runtime',
 				'name' => 'Stockland Assistant',
