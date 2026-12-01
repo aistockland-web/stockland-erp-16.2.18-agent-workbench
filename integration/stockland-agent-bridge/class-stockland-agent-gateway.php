@@ -99,7 +99,7 @@ class Stockland_Agent_Gateway {
 				'args'                => array(
 					'message'        => array(
 						'type'              => 'string',
-						'required'          => true,
+						'required'          => false,
 						'maxLength'         => self::MESSAGE_LIMIT,
 						'sanitize_callback' => 'sanitize_textarea_field',
 					),
