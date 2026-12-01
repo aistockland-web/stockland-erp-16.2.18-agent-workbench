@@ -9,6 +9,55 @@
  */
 
 define( 'ABSPATH', __DIR__ );
+define( 'ARRAY_A', 'ARRAY_A' );
+
+class WP_Error {
+	private $code;
+	private $message;
+	private $data;
+
+	public function __construct( $code = '', $message = '', $data = null ) {
+		$this->code = (string) $code;
+		$this->message = (string) $message;
+		$this->data = $data;
+	}
+
+	public function get_error_code() {
+		return $this->code;
+	}
+
+	public function get_error_message() {
+		return $this->message;
+	}
+}
+
+class WP_REST_Request {
+	private $method;
+	private $route;
+	private $body = '';
+	private $headers = array();
+
+	public function __construct( $method = 'GET', $route = '/' ) {
+		$this->method = $method;
+		$this->route = $route;
+	}
+
+	public function set_body( $body ) {
+		$this->body = (string) $body;
+	}
+
+	public function get_body() {
+		return $this->body;
+	}
+
+	public function set_header( $name, $value ) {
+		$this->headers[ strtolower( (string) $name ) ] = (string) $value;
+	}
+
+	public function get_header( $name ) {
+		return $this->headers[ strtolower( (string) $name ) ] ?? '';
+	}
+}
 
 class WP_REST_Server {
 	const READABLE = 'GET';
@@ -22,6 +71,30 @@ $GLOBALS['qa_fired'] = array();
 $GLOBALS['qa_routes'] = array();
 $GLOBALS['qa_caps'] = array();
 $GLOBALS['qa_throw_event_listener'] = false;
+
+function is_wp_error( $value ) {
+	return $value instanceof WP_Error;
+}
+
+function wp_json_encode( $value, $flags = 0, $depth = 512 ) {
+	return json_encode( $value, $flags, $depth );
+}
+
+function sanitize_text_field( $value ) {
+	$value = strip_tags( (string) $value );
+	return trim( preg_replace( '/[\\r\\n\\t ]+/', ' ', $value ) );
+}
+
+function wp_generate_password( $length = 12, $special_chars = true, $extra_special_chars = false ) {
+	static $sequence = 0;
+	++$sequence;
+	$alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+	$value = '';
+	for ( $index = 0; $index < max( 1, (int) $length ); $index++ ) {
+		$value .= $alphabet[ ( $sequence + $index * 7 ) % strlen( $alphabet ) ];
+	}
+	return $value;
+}
 
 function qa_assert( $condition, $message ) {
 	if ( ! $condition ) {
@@ -121,8 +194,10 @@ function rest_ensure_response( $value ) {
 
 final class Stockland_Automation_QA_Fake_DB {
 	public $options = 'wp_options';
+	public $prefix = 'wp_';
 	public $lock_value = '';
 	public $queries = array();
+	public $inserted_rows = array();
 
 	public function get_charset_collate() {
 		return 'DEFAULT CHARACTER SET utf8mb4';
@@ -137,6 +212,51 @@ final class Stockland_Automation_QA_Fake_DB {
 
 	public function get_results( $statement, $format = null ) {
 		return array();
+	}
+
+	public function get_row( $statement, $format = null ) {
+		if ( ! is_array( $statement ) || empty( $statement['query'] ) || empty( $statement['args'] ) ) {
+			return null;
+		}
+		if ( false !== strpos( $statement['query'], 'WHERE idempotency_key=%s' ) ) {
+			$key = (string) $statement['args'][0];
+			foreach ( $this->inserted_rows as $rows ) {
+				foreach ( $rows as $row ) {
+					if ( isset( $row['idempotency_key'] ) && $key === $row['idempotency_key'] ) {
+						return array(
+							'job_id' => $row['job_id'] ?? '',
+							'status' => $row['status'] ?? '',
+							'attempts' => $row['attempts'] ?? 0,
+							'created_at_gmt' => $row['created_at_gmt'] ?? '',
+						);
+					}
+				}
+			}
+		}
+		return null;
+	}
+
+	public function insert( $table, $data, $format = null ) {
+		if ( ! is_array( $data ) ) {
+			return false;
+		}
+		foreach ( array( 'job_id', 'idempotency_key', 'nonce_hash' ) as $unique_column ) {
+			if ( ! isset( $data[ $unique_column ] ) ) {
+				continue;
+			}
+			$unique_value = (string) $data[ $unique_column ];
+			foreach ( $this->inserted_rows[ $table ] ?? array() as $existing ) {
+				if ( isset( $existing[ $unique_column ] ) && $unique_value === (string) $existing[ $unique_column ] ) {
+					return false;
+				}
+			}
+		}
+		$this->inserted_rows[ $table ][] = $data;
+		return 1;
+	}
+
+	public function update( $table, $data, $where, $format = null, $where_format = null ) {
+		return 1;
 	}
 
 	public function prepare( $query, ...$args ) {
@@ -174,10 +294,7 @@ final class Stockland_Automation_QA_Fake_DB {
 		}
 
 		if ( 0 === strpos( $sql, 'DELETE FROM' ) ) {
-			if ( 3 !== count( $args ) ) {
-				return false;
-			}
-			if ( $this->lock_value === (string) $args[2] ) {
+			if ( 3 === count( $args ) && $this->lock_value === (string) $args[2] ) {
 				$this->lock_value = '';
 				return 1;
 			}
@@ -197,12 +314,29 @@ Stockland_Server_Automation::ensure_scheduled();
 qa_assert( isset( $GLOBALS['qa_actions']['init'] ), 'scheduler registers the current-request fallback hook' );
 qa_assert( isset( $GLOBALS['qa_actions'][ Stockland_Server_Automation::CRON_HOOK ] ), 'native WP-Cron worker hook is registered' );
 qa_assert( isset( $GLOBALS['qa_scheduled'][ Stockland_Server_Automation::CRON_HOOK ] ), 'native one-minute recurring job is scheduled' );
-qa_assert( ! empty( $GLOBALS['qa_dbdelta'] ), 'durable MySQL queue and replay-protection tables are created' );
 qa_assert( isset( $GLOBALS['qa_actions']['rest_api_init'] ), 'read-only status route registers through WordPress REST' );
 
+// Mirror the real init lifecycle: ensure_scheduled() runs at priority 20 and
+// request_tick() runs at priority 99, where the first due tick installs schema.
 Stockland_Server_Automation::request_tick();
+
+qa_assert(
+	2 === count( $GLOBALS['qa_dbdelta'] ),
+	'first due request tick installs both durable MySQL table definitions'
+);
+qa_assert(
+	false !== strpos( $GLOBALS['qa_dbdelta'][0], 'CREATE TABLE wp_stockland_agent_jobs' )
+	&& false !== strpos( $GLOBALS['qa_dbdelta'][1], 'CREATE TABLE wp_stockland_agent_trigger_nonces' ),
+	'queue and replay-protection schemas use the active WordPress table prefix'
+);
+qa_assert(
+	'1.0.0' === get_option( Stockland_Server_Automation::QUEUE_SCHEMA_OPTION, '' ),
+	'successful schema installation records its version without autoload'
+);
+
 $state = get_option( Stockland_Server_Automation::STATE_OPTION, array() );
 qa_assert( is_array( $state ) && ! empty( $state['last_tick_epoch'] ), 'a due request records its tick epoch' );
+qa_assert( 'COMPLETED' === ( $state['status'] ?? '' ), 'a request tick completes without runtime errors' );
 qa_assert( 'WORDPRESS_MYSQL_DURABLE_QUEUE' === ( $state['execution_mode'] ?? '' ), 'tick identifies WordPress/MySQL durable queue execution' );
 qa_assert( 30000 === (int) ( $state['budget_ms'] ?? 0 ), 'worker uses a multi-second configurable execution budget rather than a tiny metadata-only tick' );
 qa_assert( true === ( $state['external_scheduler_required_for_quiet_site'] ?? false ), 'quiet-site scheduling limitation is reported explicitly' );
