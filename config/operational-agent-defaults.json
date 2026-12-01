@@ -30,7 +30,7 @@
         "stockland_purchase_order_prepare_approve",
         "stockland_purchase_order_prepare_receive"
       ],
-      "provider": "openai_responses",
+      "provider": "primary",
       "action_tier": "A1",
       "enabled": true
     },
@@ -52,7 +52,7 @@
         "stockland_product_search",
         "stockland_agent_prepare_workflow_brief"
       ],
-      "provider": "openai_responses",
+      "provider": "primary",
       "action_tier": "A1",
       "enabled": true
     },
@@ -77,7 +77,7 @@
         "stockland_purchase_order_get",
         "stockland_purchase_order_prepare_receive"
       ],
-      "provider": "openai_responses",
+      "provider": "primary",
       "action_tier": "A1",
       "enabled": true
     },
@@ -97,7 +97,7 @@
         "stockland_pos_get_import_job",
         "stockland_agent_prepare_workflow_brief"
       ],
-      "provider": "openai_responses",
+      "provider": "primary",
       "action_tier": "A1",
       "enabled": true
     },
@@ -122,7 +122,7 @@
         "stockland_purchase_order_prepare_submit",
         "stockland_purchase_order_prepare_approve"
       ],
-      "provider": "openai_responses",
+      "provider": "primary",
       "action_tier": "A1",
       "enabled": true
     }
