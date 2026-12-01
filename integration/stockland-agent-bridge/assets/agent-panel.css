@@ -76,3 +76,25 @@
  @page{size:62mm 38mm;margin:0}
 }
 @media(max-width:560px){.sl-agent-device-tools{max-height:420px}.sl-agent-camera{max-height:170px}.sl-agent-header{flex-wrap:wrap}}
+
+
+/* Global multimodal assistant composer and real-time voice controls. */
+.sl-agent-composer-tools{display:flex;gap:6px;flex-wrap:wrap;padding:8px 12px 2px;border-top:1px solid #e5eaf0;background:#fbfcfe}
+.sl-agent-composer-tools button{border:1px solid #cbd5e1;background:#fff;color:#24364b;border-radius:8px;padding:7px 9px;font-size:12px;font-weight:650;cursor:pointer}
+.sl-agent-composer-tools button:hover{background:#f1f5f9}
+.sl-agent-composer-tools button[aria-pressed=true]{background:#e8f1fb;border-color:#6d91bc;color:#183b65}
+.sl-agent-hidden-input{display:none!important}
+.sl-agent-attachment-list{display:flex;flex-wrap:wrap;gap:6px;padding:5px 12px;background:#fbfcfe;border-top:1px solid #edf1f5}
+.sl-agent-attachment-list[hidden]{display:none}
+.sl-agent-attachment-chip{display:flex;align-items:center;gap:7px;max-width:100%;padding:5px 7px;border:1px solid #dbe3ec;border-radius:8px;background:#fff;color:#40546d;font-size:11px}
+.sl-agent-attachment-chip span{overflow-wrap:anywhere}
+.sl-agent-attachment-chip button{border:0;background:transparent;color:#8b3d3d;font-size:16px;cursor:pointer}
+.sl-agent-voice-status{padding:7px 12px;background:#edf5ff;color:#264f7d;border-top:1px solid #d8e7f7;font-size:11px}
+.sl-agent-voice-status[hidden]{display:none}
+.sl-agent-form{padding-top:8px}
+.sl-agent-form textarea{min-height:48px}
+@media(max-width:560px){
+ .sl-agent-composer-tools{gap:5px}
+ .sl-agent-composer-tools button{padding:7px 8px;font-size:11px}
+ .sl-agent-attachment-chip{font-size:10px}
+}
