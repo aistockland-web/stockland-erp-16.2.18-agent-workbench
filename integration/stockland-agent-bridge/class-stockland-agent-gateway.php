@@ -1286,6 +1286,9 @@ class Stockland_Agent_Gateway {
 			}
 			$request->set_query_params( $params );
 		}
+		if ( 'stockland_purchase_orders_list' === $name && null !== $arguments['status'] && '' !== $arguments['status'] ) {
+			$request->set_query_params( array( 'status' => sanitize_text_field( $arguments['status'] ) ) );
+		}
 
 		$response = rest_do_request( $request );
 		if ( is_wp_error( $response ) ) {
@@ -1296,6 +1299,25 @@ class Stockland_Agent_Gateway {
 			return array( 'ok' => false, 'status' => $status, 'error' => 'erp_permission_or_workflow_rejected' );
 		}
 		$data = $response->get_data();
+		if ( 'stockland_supplier_search' === $name ) {
+			$needle = strtolower( trim( (string) $arguments['q'] ) );
+			$filtered_suppliers = array();
+			foreach ( (array) $data as $supplier ) {
+				if ( ! is_array( $supplier ) ) { continue; }
+				$name_match = false !== strpos( strtolower( (string) ( $supplier['supplier_name'] ?? '' ) ), $needle );
+				$code_match = false !== strpos( strtolower( (string) ( $supplier['supplier_code'] ?? '' ) ), $needle );
+				if ( '' !== $needle && ! $name_match && ! $code_match ) { continue; }
+				$filtered_suppliers[] = array(
+					'id' => absint( $supplier['id'] ?? 0 ),
+					'supplier_code' => sanitize_text_field( (string) ( $supplier['supplier_code'] ?? '' ) ),
+					'supplier_name' => sanitize_text_field( (string) ( $supplier['supplier_name'] ?? '' ) ),
+					'currency' => sanitize_text_field( (string) ( $supplier['currency'] ?? 'ETB' ) ),
+					'phone' => sanitize_text_field( (string) ( $supplier['phone'] ?? '' ) ),
+				);
+				if ( count( $filtered_suppliers ) >= 25 ) { break; }
+			}
+			$data = $filtered_suppliers;
+		}
 		if ( ! $this->capability_output_matches_schema( $name, $data ) ) {
 			return array( 'ok' => false, 'status' => 502, 'error' => 'invalid_capability_output' );
 		}
