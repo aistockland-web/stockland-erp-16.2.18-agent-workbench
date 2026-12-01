@@ -251,7 +251,21 @@ final class Stockland_Agent_Registry_Store {
 			if ( self::SCHEMA_VERSION !== ( $registry['schema_version'] ?? '' ) || ! isset( $registry['profiles'] ) || ! is_array( $registry['profiles'] ) ) {
 				return new WP_Error( 'stockland_agent_registry_corrupt', 'The stored agent registry is invalid. Use the Owner rollback function to restore a valid revision.', array( 'status' => 500 ) );
 			}
-			return $registry;
+			$validated = self::validate_registry( $registry, $known_capabilities );
+			if ( is_wp_error( $validated ) ) {
+				return new WP_Error(
+					'stockland_agent_registry_corrupt',
+					'The stored agent registry no longer matches installed Stockland roles/capabilities. Restore an Owner-reviewed compatible revision.',
+					array( 'status' => 500, 'validation_code' => $validated->get_error_code() )
+				);
+			}
+			$validated['revision'] = absint( $registry['revision'] ?? 0 );
+			foreach ( array( 'updated_at_gmt', 'updated_by', 'rollback_from_revision' ) as $metadata ) {
+				if ( isset( $registry[ $metadata ] ) ) {
+					$validated[ $metadata ] = $registry[ $metadata ];
+				}
+			}
+			return $validated;
 		}
 		if ( null !== $registry ) {
 			return new WP_Error( 'stockland_agent_registry_corrupt', 'The stored agent registry is invalid.', array( 'status' => 500 ) );
