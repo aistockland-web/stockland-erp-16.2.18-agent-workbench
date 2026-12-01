@@ -269,6 +269,14 @@ def main() -> int:
     for source_rel, destination in overlay.items():
         copy_required(bridge / source_rel, destination)
     copy_required(
+        ROOT / "config/capabilities.json",
+        plugin_out / "includes/capabilities.json",
+    )
+    copy_required(
+        ROOT / "config/capability-contract.schema.json",
+        plugin_out / "includes/capability-contract.schema.json",
+    )
+    copy_required(
         ROOT / "config/operational-agent.schema.json",
         plugin_out / "includes/operational-agent.schema.json",
     )
@@ -401,6 +409,7 @@ def main() -> int:
             "openai-responses-provider-adapter-disabled-until-owner-configuration",
             "camera-barcode-qr-device-kit",
             "versioned-operational-agent-defaults-and-json-schema",
+            "typed-versioned-permission-aware-capability-registry",
             "lockfile-derived-software-bill-of-materials",
             "owner-configuration-and-rollback-guides",
         ],
