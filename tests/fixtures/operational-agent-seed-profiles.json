@@ -1,7 +1,5 @@
 {
   "schema_version": "2.0.0",
-  "fixture_only": true,
-  "not_for_production_activation": true,
   "profiles": [
     {
       "id": "stockland_general_test",
@@ -180,5 +178,6 @@
       "human_handoff": true,
       "enabled": false
     }
-  ]
+  ],
+  "description": "TEST FIXTURE ONLY. Five disabled example profiles for local QA and standalone prototype review; never auto-activate these profiles in production."
 }
