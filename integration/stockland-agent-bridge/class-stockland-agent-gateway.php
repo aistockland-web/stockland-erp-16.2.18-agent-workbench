@@ -800,8 +800,8 @@ class Stockland_Agent_Gateway {
 
 	/** Create a short-lived voice session with the same authorized ERP tool list. */
 	public function voice_session( WP_REST_Request $request ) {
-		if ( ! $this->provider_ready() || ! Stockland_Agent_Provider_Config::realtime_ready() ) {
-			return new WP_Error( 'stockland_agent_voice_unavailable', 'Live voice is not enabled for the selected provider/model.', array( 'status' => 503 ) );
+		if ( ! $this->provider_ready() ) {
+			return new WP_Error( 'stockland_agent_voice_unavailable', 'The selected server-side model provider is not configured.', array( 'status' => 503 ) );
 		}
 		if ( ! $this->consume_rate_limit() ) {
 			return new WP_Error( 'stockland_agent_rate_limited', 'Voice session limit reached. Wait briefly before retrying.', array( 'status' => 429 ) );
@@ -813,18 +813,29 @@ class Stockland_Agent_Gateway {
 			return new WP_Error( 'stockland_agent_specialist_forbidden', 'This assistant profile is not available to your Stockland role.', array( 'status' => 403 ) );
 		}
 		$provider = Stockland_Agent_Provider_Config::make_adapter( $this );
-		if ( is_wp_error( $provider ) || ! method_exists( $provider, 'create_realtime_session' ) ) {
-			return new WP_Error( 'stockland_agent_voice_adapter_unavailable', 'The selected provider has no Realtime voice adapter.', array( 'status' => 503 ) );
+		if ( is_wp_error( $provider ) ) {
+			return $provider;
+		}
+		$declared = method_exists( $provider, 'capabilities' ) ? (array) $provider->capabilities() : array();
+		if ( empty( $declared['realtime_audio_input'] ) || empty( $declared['speech_output'] ) || ! method_exists( $provider, 'create_realtime_session' ) ) {
+			return new WP_Error( 'stockland_agent_voice_adapter_unavailable', 'The selected provider adapter has not declared a complete live voice session.', array( 'status' => 503 ) );
 		}
 		$result = $provider->create_realtime_session( $this->tools_for_agent( $agent ), $this->instructions( $agent ) );
 		if ( is_wp_error( $result ) ) { return $result; }
+		foreach ( array( 'ephemeral_key', 'model', 'calls_endpoint', 'expires_at' ) as $required ) {
+			if ( empty( $result[ $required ] ) ) {
+				return new WP_Error( 'stockland_agent_voice_session_contract', 'The provider adapter returned an incomplete Realtime session contract.', array( 'status' => 502 ) );
+			}
+		}
 		return rest_ensure_response(
 			array(
 				'agent_id' => $agent['id'],
 				'ephemeral_key' => $result['ephemeral_key'],
 				'model' => $result['model'],
-				'calls_endpoint' => $result['calls_endpoint'],
+				'calls_endpoint' => Stockland_Agent_Provider_Config::safe_endpoint( $result['calls_endpoint'] ),
 				'expires_at' => $result['expires_at'],
+				'provider' => Stockland_Agent_Provider_Config::provider_id(),
+				'adapter' => Stockland_Agent_Provider_Config::adapter_id(),
 			)
 		);
 	}
