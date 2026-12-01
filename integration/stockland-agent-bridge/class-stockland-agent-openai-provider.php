@@ -14,15 +14,41 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 /** Provider adapter for the OpenAI Responses and Realtime APIs. */
 class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provider_Interface {
-	const MAX_ROUNDS = 5;
+	const MAX_ROUNDS = 8;
 	const RESPONSE_TIMEOUT = 55;
-	const TRANSCRIPTION_TIMEOUT = 45;
+	const TRANSCRIPTION_TIMEOUT = 60;
 
 	/** @var Stockland_Agent_Gateway */
 	private $gateway;
 
 	public function __construct( $gateway ) {
 		$this->gateway = $gateway;
+	}
+
+	/**
+	 * Capabilities for this concrete Responses/Realtime adapter configuration.
+	 * Video is an upload/frame-plus-audio pipeline; native live video is not advertised.
+	 *
+	 * @return array<string,bool>
+	 */
+	public function capabilities() {
+		return array(
+			'text_input' => true,
+			'text_output' => true,
+			'streaming' => false,
+			'function_calling' => true,
+			'structured_outputs' => true,
+			'image_input' => true,
+			'document_input' => true,
+			'spreadsheet_input' => true,
+			'audio_file_transcription' => '' !== Stockland_Agent_Provider_Config::transcription_endpoint(),
+			'realtime_audio_input' => Stockland_Agent_Provider_Config::realtime_ready(),
+			'speech_output' => Stockland_Agent_Provider_Config::realtime_ready(),
+			'audio_interruption' => Stockland_Agent_Provider_Config::realtime_ready(),
+			'video_file_pipeline' => '' !== Stockland_Agent_Provider_Config::transcription_endpoint(),
+			'native_video_input' => false,
+			'live_camera_frames' => false,
+		);
 	}
 
 	/**
@@ -265,7 +291,7 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 						'tools'               => $functions,
 						'parallel_tool_calls' => false,
 						'store'               => false,
-						'max_output_tokens'   => 1400,
+						'max_output_tokens'   => max( 512, min( 8192, (int) apply_filters( 'stockland_agent_max_output_tokens', 4096 ) ) ),
 					)
 				),
 			)
