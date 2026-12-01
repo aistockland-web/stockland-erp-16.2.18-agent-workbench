@@ -95,4 +95,5 @@ for attempt in $(seq 1 30); do
 done
 
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/verify-agent-plugin-install.php" --path="$WP_PATH"
+wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-role-e2e.php" --path="$WP_PATH"
 wp plugin list --path="$WP_PATH" --status=active --format=table
