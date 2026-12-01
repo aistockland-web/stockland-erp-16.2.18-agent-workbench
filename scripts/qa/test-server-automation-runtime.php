@@ -204,7 +204,7 @@ Stockland_Server_Automation::request_tick();
 $state = get_option( Stockland_Server_Automation::STATE_OPTION, array() );
 qa_assert( is_array( $state ) && ! empty( $state['last_tick_epoch'] ), 'a due request records its tick epoch' );
 qa_assert( 'WORDPRESS_MYSQL_DURABLE_QUEUE' === ( $state['execution_mode'] ?? '' ), 'tick identifies WordPress/MySQL durable queue execution' );
-qa_assert( 4000 === (int) ( $state['budget_ms'] ?? 0 ), 'worker uses a multi-second configurable execution budget rather than a tiny metadata-only tick' );
+qa_assert( 30000 === (int) ( $state['budget_ms'] ?? 0 ), 'worker uses a multi-second configurable execution budget rather than a tiny metadata-only tick' );
 qa_assert( true === ( $state['external_scheduler_required_for_quiet_site'] ?? false ), 'quiet-site scheduling limitation is reported explicitly' );
 qa_assert( false === ( $state['autonomous_without_request'] ?? true ), 'tick does not claim autonomous execution' );
 qa_assert( '' === $wpdb->lock_value, 'successful tick releases only its own lock' );
@@ -285,7 +285,7 @@ qa_assert( false === Stockland_Server_Automation::can_read_status(), 'status rou
 $GLOBALS['qa_caps'] = array( 'stockland_manage_settings' );
 qa_assert( true === Stockland_Server_Automation::can_read_status(), 'status route allows existing settings administrators' );
 $status = Stockland_Server_Automation::read_status();
-qa_assert( isset( $status['scheduler']['mode'] ) && 'WORDPRESS_CRON_WITH_REQUEST_FALLBACK' === $status['scheduler']['mode'], 'status reports native WP-Cron plus request fallback mode' );
+qa_assert( isset( $status['scheduler']['mode'] ) && 'SUPERVISED_SAME_HOST_PHP_CLI_WORKER_WITH_WP_CRON_AND_REQUEST_FALLBACK' === $status['scheduler']['mode'], 'status reports native WP-Cron plus request fallback mode' );
 qa_assert( true === ( $status['scheduler']['signed_external_trigger_available'] ?? false ), 'signed external trigger is available as an optional quiet-site scheduler adapter' );
 qa_assert( 'wp stockland-automation-run' === ( $status['scheduler']['wp_cli_command'] ?? '' ), 'WP-CLI run command is documented' );
 qa_assert( 10 === count( $status['events'] ), 'status route exposes at most ten recent metadata events' );

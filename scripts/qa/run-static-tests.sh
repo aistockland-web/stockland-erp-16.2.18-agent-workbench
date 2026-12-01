@@ -17,6 +17,7 @@ fi
 echo "== Shell/Python syntax =="
 bash -n scripts/qa/*.sh
 bash -n scripts/codex/*.sh
+bash -n deploy/systemd/*.sh
 python3 -m py_compile scripts/developer-agent/run_task.py
 python3 -m py_compile scripts/build/build-integrated-agent-upgrade.py
 python3 -m py_compile scripts/qa/test-integrated-agent-upgrade-contract.py

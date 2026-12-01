@@ -19,13 +19,19 @@ $required_classes = array(
 	'Stockland_Agent_OpenAI_Responses_Provider',
 	'Stockland_Developer_Agent_Admin',
 	'Stockland_Server_Automation',
+	'Stockland_Capacity',
+	'Stockland_Agent_Ollama_Responses_Provider',
 );
 foreach ( $required_classes as $class_name ) {
 	if ( ! class_exists( $class_name ) ) {
 		$fail( 'Embedded class not loaded: ' . $class_name );
 	}
 }
-$pass( 'both operational and developer agent planes load from the installed ERP plugin' );
+$worker_file = STOCKLAND_PLUGIN_DIR . 'includes/cli/stockland-worker.php';
+if ( ! is_file( $worker_file ) || ! is_readable( $worker_file ) ) {
+	$fail( 'same-host PHP CLI worker was not packaged with the integrated plugin' );
+}
+$pass( 'operational and developer agents, capacity, local provider and supervised worker load from the ERP plugin' );
 
 $server = rest_get_server();
 do_action( 'rest_api_init', $server );

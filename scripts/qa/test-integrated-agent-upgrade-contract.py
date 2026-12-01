@@ -9,8 +9,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-EXPECTED_SOURCE_SHA = "75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da"
-EXPECTED_ARTIFACT_ID = "erp-delivery-471bfc5"
+EXPECTED_SOURCE_SHA = "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6"
+EXPECTED_ARTIFACT_ID = "erp-installer-22b63464"
 errors: list[str] = []
 
 
@@ -38,7 +38,7 @@ require(f'BASE_REF!="{TARGET_BRANCH}"' in developer_runner, "isolated Developer 
 require(f'test "$BASE_REF" = "{TARGET_BRANCH}"' in developer_workflow, "Developer Agent workflow validates the exact integrated task base")
 require("STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN" not in developer_workflow and "STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN" not in workflow, "CI needs no cross-repository token; the base installer is pinned in-repo")
 require("installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" in developer_workflow, "Developer Agent verifies the in-repo pinned installer")
-require("75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da" in developer_workflow, "Developer Agent source retrieval pins the exact Owner installer hash")
+require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" in developer_workflow, "Developer Agent source retrieval pins the exact Owner installer hash")
 require("build-integrated-agent-upgrade.py" in developer_runner, "Developer Agent invokes the integrated 16.2.18 builder")
 require("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip" in developer_runner, "Developer Agent publishes the distinct integrated upgrade artifact")
 require('git","add","--","integration","config","docs","tests","scripts/qa' in developer_runner, "Developer Agent stages only approved source paths, not generated build outputs")
@@ -95,7 +95,7 @@ for token, message in [
     ("add_filter( 'cron_schedules'", "native WordPress schedule is registered"),
     ("add_action( self::CRON_HOOK, array( __CLASS__, 'scheduled_tick' ) )", "scheduled job runs through the native WordPress cron hook"),
     ("add_action( 'init', array( __CLASS__, 'request_tick' ), 99 )", "server request fallback is registered"),
-    ("WORDPRESS_CRON_WITH_REQUEST_FALLBACK", "automation status identifies the native scheduler mode"),
+    ("SUPERVISED_SAME_HOST_PHP_CLI_WORKER_WITH_WP_CRON_AND_REQUEST_FALLBACK", "automation status identifies the native scheduler mode"),
     ("external_scheduler_required_for_quiet_site", "quiet-site execution limits are reported explicitly"),
     ("LOCK_TTL = 40", "scheduler uses a short-lived atomic lock"),
     ("ON DUPLICATE KEY UPDATE option_value=IF", "scheduler lock acquisition is an atomic conditional MySQL upsert"),
@@ -160,19 +160,26 @@ require('archive_path("includes/class-stockland-server-automation.php")' in buil
 require("class-stockland-agent-readonly-bridge.php" not in builder_text and "bridge_include" not in builder_text, "provider-specific signed bridge is not packaged")
 require("runtime_source" not in builder_text and 'plugin_out / "agent-runtime/cloudflare/stockland-agent-runtime"' not in builder_text, "provider-specific Worker source is not copied into the installer")
 require("build_sbom(ROOT)" in builder_text and "build_sbom(ROOT, runtime_source)" not in builder_text, "SBOM covers only installer build dependencies, not a cloud runtime")
-require("PHP_REQUEST_DRIVEN_INTERNAL_ONLY" in builder_text, "manifest and receipt identify native PHP automation")
+require("SAME_HOST_SYSTEMD_PHP_CLI_WORKER_WITH_DURABLE_MYSQL_QUEUE" in builder_text, "manifest identifies same-host systemd worker and durable queue")
+require("includes/cli/stockland-worker.php" in builder_text, "installer packages the same-host CLI worker")
+require("class-stockland-capacity.php" in builder_text, "installer packages the full capacity profile")
+require("deployment/systemd/install-worker.sh" in builder_text and "stockland-erp-worker.service" in builder_text, "installer packages systemd worker deployment scripts")
+require("deployment/docs/SERVER_CAPACITY_AND_WORKER_DEPLOYMENT_2026-12-01.md" in builder_text, "installer packages full server requirements")
+require("class-stockland-agent-ollama-provider.php" in builder_text, "installer packages the local no-cloud-key provider")
 runtime_harness = ROOT / "scripts/qa/test-server-automation-runtime.php"
 static_runner = (ROOT / "scripts/qa/run-static-tests.sh").read_text(encoding="utf-8")
 developer_runner = (ROOT / "scripts/developer-agent/run_task.py").read_text(encoding="utf-8")
 require(runtime_harness.is_file(), "standalone request-scheduler runtime harness is present")
 require("test-server-automation-runtime.php" in static_runner, "static CI invokes the request-scheduler runtime harness")
 require('"scripts/qa/test-server-automation-runtime.php"' in developer_runner, "Developer Agent cannot edit its mandatory automation runtime harness")
-require("INFINITYFREE_SHARED_HOST_PHP_MYSQL" in builder_text, "manifest identifies the shared-host deployment target")
+require("SELF_MANAGED_LINUX_WORDPRESS_PHP_MYSQL_SERVER" in builder_text, "manifest identifies the self-managed Linux deployment target")
 require("external_cron_or_n8n_dependency" in builder_text, "manifest states external cron/n8n are not required")
+require("local_worker_must_be_installed_for_quiet_site_execution" in builder_text, "installer clearly requires the local worker for unattended quiet-site execution")
+require("systemd" in builder_text and "same_host_systemd_worker" in builder_text, "installer manifest declares local systemd supervision")
 require('agent-runtime/cloudflare/' in builder_text, "builder rejects any accidental Cloudflare runtime files in the output archive")
 
 intake_manifest = json.loads((ROOT / "intake/SOURCE_MANIFEST.json").read_text(encoding="utf-8"))
-require(intake_manifest["target"]["automation_mode"] == "PHP_REQUEST_DRIVEN_INTERNAL_ONLY", "intake manifest records the native server-side automation choice")
+require(intake_manifest["target"]["automation_mode"] == "PHP_REQUEST_DRIVEN_INTERNAL_ONLY", "historical intake manifest preserves the former request-only hosting record")
 require(intake_manifest["target"]["external_scheduler_dependency"] is False, "intake manifest records no external scheduler dependency")
 require(intake_manifest["target"]["oracle_docker_n8n_runtime_in_installer"] is False, "intake manifest records Oracle/Docker/n8n as reference only")
 require((ROOT / "intake/reference/oracle-free/config/cron-loop.sh").is_file(), "original Oracle cron loop is preserved as reference")

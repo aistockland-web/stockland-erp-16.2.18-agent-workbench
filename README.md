@@ -36,32 +36,40 @@ When a requested business capability does not exist, the Developer Agent builds 
 - The supplied Ethiopian payroll/legal evidence is used as the authoritative source for payroll implementation and tests.
 - No secrets or real customer/employee/transaction data are committed.
 
-## 16.2.18 server-side automation target
+## 16.2.18 full-capacity server-side runtime
 
-> Updated 2 Dec 2026: the shared-host framing in this section is superseded by *Independence and capacity* below. The `compact` profile reproduces it.
+The development target is a self-managed Linux host running the existing WordPress/PHP/MySQL ERP. The ERP does not depend on Oracle, n8n, Docker, Cloudflare, a remote queue vendor or a second database.
 
-The deployable target is the existing InfinityFree-compatible WordPress/PHP/MySQL ERP—not an Oracle VM, Docker stack, n8n instance, Cloudflare Worker/D1 service or second always-on runtime. The plugin's PHP scheduler checks a 15-minute due interval only during a real ERP/WordPress request and uses bounded work, a short lock and a PHP memory guard. Import triggers are internal PHP events emitted after the existing database transaction commits. Daily POS remains Branch Manager released; Product Master and Receiving remain separate. Daily POS/Product Master chunks stay at 50/100 rows per request.
+The integrated PHP CLI worker runs on the same host as WordPress and MySQL, using the ERP's own durable MySQL queue. A systemd service supervises the worker and restarts it after failures. Native WordPress Cron and ordinary PHP requests remain fallback execution paths; they do not guarantee clock-time work on an idle site without the local worker.
 
-InfinityFree free hosting cannot run an autonomous cron daemon or guarantee a clock-time task when the site receives no requests. The PHP tick is server-side, but delayed until the next legitimate request during quiet periods. No browser timer, external cron, WP-Cron loopback, WP-CLI or shell loop is used. Oracle and n8n files are retained in `intake/reference/oracle-free/` for provenance only; Cloudflare source is retained under `intake/reference/cloudflare-worker/` and is not included in the installer.
+The queue has unique idempotency keys, atomic job claims, expiring leases, retry/backoff, completed/dead-letter states and HMAC-signed trigger replay protection. Four ERP events enter this queue after their owning transactions: Daily POS staged, Daily POS released only after verified POSTED, Product Master staged and Product Master imported only after POSTED. Trusted PHP listeners can subscribe to the asynchronous event hooks. They cannot approve or post business records by themselves.
 
-## Agent and technology architecture
-- docs/architecture/PROVIDER_NEUTRAL_SERVER_SIDE_EXECUTION_ARCHITECTURE_2026-11-30.md defines the provider-neutral scheduler, event, worker, four-engineering-agent, ERP connector, memory and recovery contracts.
-- docs/engineering/BRANCH_TECHNOLOGY_ADOPTION_REGISTER_2026-11-30.md records the selected source branches, exact code provenance, adoption decisions and intentionally deferred capabilities.
-- docs/engineering/DEVELOPER_AGENT_SANDBOX_POLICY_2026-11-30.md defines the real GitHub Actions task-runner boundary; it does not claim a persistent container or a live production agent.
-- The in-ERP operational agent set currently contains five role-filtered A0/A1 profiles. The Explorer/Implementer/QA/Reviewer concepts in the provider-neutral design are a separate engineering-agent model; neither set implies four deployed resident processes.
-- The installable package contains the native PHP server-automation component; provider-specific Cloudflare source is reference-only and excluded from the plugin ZIP.
+## Agent architecture and providers
+
+- The ERP has a provider-neutral gateway/adapter interface, typed capability contracts, persistent owner-scoped conversation history, a replaceable versioned agent registry, and the Admin Developer Agent workspace.
+- The OpenAI Responses adapter is optional and disabled until server-side credentials are configured.
+- The built-in local Ollama adapter uses an OpenAI-compatible local Responses endpoint at http://127.0.0.1:11434/v1/responses. It requires no cloud API key and is restricted to loopback port 11434. Text and function calling are declared; image input remains off unless STOCKLAND_OLLAMA_VISION_ENABLED=1 and the selected model is verified. Document, spreadsheet, audio, realtime voice and video are not advertised by this adapter.
+- The Ollama engine is MIT-licensed. Each model's license and distribution terms are separate and must be checked individually. Other providers can be added behind the PHP adapter interface without rewriting Stockland domain services.
+- Codex CLI is a development tool, not an ERP runtime provider. ChatGPT sign-in entitlements depend on the user's actual plan/workspace; API-key use is separately usage-billed. The ERP local-model path does not depend on Codex or an API key.
+- The generic Stockland assistant is available within live role/location authorization. Optional named specialists are stored in Agent Registry v2 and can be imported, previewed, replaced or rolled back by Owner. Registry data cannot create PHP code or arbitrary routes.
+
+## Capacity profiles
+
+Stockland_Capacity defaults to full for a dedicated/self-managed ERP server. Standard and compact remain available for smaller machines. The full profile raises the old shared-host limits to 5,000 Daily POS rows and 10,000 Product Master rows per chunk, up to 1,000,000 import rows and 512 MiB per upload, 50 queued jobs and a 30-second request tick budget. The same-host CLI worker can request memory_limit=-1; OS/cgroup and physical memory remain the real limit. PHP-FPM upload/post/memory limits must also be configured on the target host.
+
+Detailed server and service configuration is in docs/operations/SERVER_CAPACITY_AND_WORKER_DEPLOYMENT_2026-12-01.md. The deployment examples are included in the generated integrated installer under deployment/.
+
+## Preserved business authority
+
+The existing Stockland system remains authoritative for login, role/location scope, inventory, procurement, POS, receiving, finance, payroll, audit and ledgers. The assigned Branch Manager remains the final and sole Daily POS release approver. Product Master, Daily POS and Receiving remain separate workflows. The currently implemented operational agent actions remain A0/A1 reads, previews and non-posting proposals; no model or worker has generic SQL/CRUD access or permission to bypass maker/checker controls.
+
+## Engineering agents and isolated development
+
+The four logical Explorer/Implementer/QA/Reviewer roles coordinate with the Admin Developer Agent's isolated Codespace/GitHub Actions runner. They are distinct from operational Stockland agents. The Developer Agent does not receive production business data or production secrets. Codex CLI can be used in the trusted development workspace when the user's ChatGPT plan includes access; no API key is bundled or assumed.
 
 ## Integrated upgrade source
-The dedicated build branch is `upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30`. Every integrated build starts from the base installer committed at `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip` (SHA-256 `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6`, built from ERP delivery HEAD 471bfc5), pinned in `config/source-package.json`. CI needs no cross-repository token. The output remains ERP 16.2.18 and is a distinct additive upgrade ZIP.
 
-## Independence and capacity (Owner decision, 2 Dec 2026)
-The ERP is a standalone, self-contained system, comparable in intent to a SaaS or Odoo deployment. It depends on no external host, server, app, scheduler or AI service. The earlier 510 MB shared-host limits belonged to a hosting environment that is not part of this ERP and no longer shape it.
-
-- **Capacity profile** (`Stockland_Capacity`, setting `stockland_capacity_profile`): `full` is the default (60-second internal scheduler on the ERP's own WordPress cron, Daily POS chunks of 1000, Product Master chunks of 2000, up to 100,000 rows and 64 MB per import, PHP memory raised to the host's administrative limit where permitted). `standard` suits a VPS. `compact` keeps the old small-host limits and is chosen only by an administrator. The ERP's own limits are floors that a profile can raise and never lower.
-- **Automation** runs inside the ERP (internal scheduler plus the request-driven tick as a fallback). Nothing needs Oracle, n8n, Docker, Cloudflare or an outside cron.
-- **Safety kept on purpose:** Branch Manager release of Daily POS, locks, audit chain, role scope and maker/checker. These are business controls, not capacity limits.
-- The Oracle/n8n/Cloudflare files under `deploy/` and `intake/reference/` are examples only. The ERP never connects to them.
-- Reconciliation of every related PR: `docs/engineering/PR_RECONCILIATION_LEDGER_2026-12-01.md`.
+The protected 16.2.18 source installer is pinned at SHA-256 22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6 (ERP delivery lineage HEAD 471bfc5). The build creates a separate additive plugin upgrade and verifies that the original source bytes remain unchanged.
 
 ## Latest engineering verification
 
