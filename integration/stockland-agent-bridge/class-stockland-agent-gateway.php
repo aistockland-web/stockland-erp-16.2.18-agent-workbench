@@ -186,27 +186,37 @@ class Stockland_Agent_Gateway {
 	public function capabilities() {
 		$out = array();
 		foreach ( $this->tool_definitions() as $tool ) {
-			if ( $this->tool_allowed( $tool['name'] ) ) {
+			$name = (string) $tool['name'];
+			if ( $this->tool_allowed( $name ) ) {
+				$contract = $this->capability_contract( $name );
 				$out[] = array(
-					'name'        => $tool['name'],
+					'name'        => $name,
 					'description' => $tool['description'],
 					'risk'        => $tool['risk'],
-					'version'     => '1.0.0',
+					'version'     => (string) $contract['version'],
+					'domain'      => (string) ( $contract['domain'] ?? '' ),
 				);
 			}
 		}
-		$out[] = array(
-			'name'        => 'stockland_agent_prepare_workflow_brief',
-			'description' => 'Save a non-posting workflow brief for the current user to review.',
-			'risk'        => 'A1',
-			'version'     => '1.0.0',
-		);
-		if ( Stockland_Authority::can_daily_import() ) {
+		$brief = $this->capability_contract( 'stockland_agent_prepare_workflow_brief' );
+		if ( is_array( $brief ) && in_array( 'stockland_agent_prepare_workflow_brief', $this->registered_capability_names(), true ) && $this->tool_allowed( 'stockland_agent_prepare_workflow_brief' ) ) {
+			$out[] = array(
+				'name'        => 'stockland_agent_prepare_workflow_brief',
+				'description' => $this->workflow_brief_definition()['description'],
+				'risk'        => 'A1',
+				'version'     => (string) $brief['version'],
+				'domain'      => (string) ( $brief['domain'] ?? '' ),
+			);
+		}
+		$preview = $this->capability_contract( 'stockland_pos_preview_daily_sales' );
+		if ( is_array( $preview ) && 'ui_action' === ( $preview['runtime_binding'] ?? '' ) && Stockland_Authority::can_daily_import() ) {
 			$out[] = array(
 				'name'        => 'stockland_pos_preview_daily_sales',
-				'description' => 'Show the separate Daily POS file preview upload. It creates a staged preview only and cannot release or commit.',
+				'description' => (string) $preview['description'],
 				'risk'        => 'A1',
-				'version'     => '1.0.0',
+				'version'     => (string) $preview['version'],
+				'domain'      => (string) ( $preview['domain'] ?? '' ),
+				'interface'   => 'UI_ACTION',
 			);
 		}
 		return rest_ensure_response( $out );
@@ -287,6 +297,81 @@ class Stockland_Agent_Gateway {
 		$agent['roles'] = $roles;
 		$agent['capabilities'] = $capabilities;
 		return $agent;
+	}
+
+	/**
+	 * Read the bundled immutable capability catalogue.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private function capability_registry() {
+		static $registry = null;
+		if ( null !== $registry ) {
+			return $registry;
+		}
+		$registry = array();
+		$path = trailingslashit( STOCKLAND_PLUGIN_DIR ) . 'includes/capabilities.json';
+		if ( ! is_file( $path ) || ! is_readable( $path ) ) {
+			return $registry;
+		}
+		$raw = file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Bundled immutable capability manifest.
+		$decoded = is_string( $raw ) ? json_decode( $raw, true ) : null;
+		if ( ! is_array( $decoded ) || ! isset( $decoded['capabilities'] ) || ! is_array( $decoded['capabilities'] ) ) {
+			return $registry;
+		}
+		$registry = array( 'schema_version' => (string) ( $decoded['schema_version'] ?? '' ), 'capabilities' => array() );
+		foreach ( $decoded['capabilities'] as $contract ) {
+			if ( ! is_array( $contract ) || empty( $contract['name'] ) || ! preg_match( '/^stockland_[a-z0-9_]{1,55}$/', (string) $contract['name'] ) || ! isset( $contract['version'], $contract['enabled'], $contract['runtime_binding'], $contract['status'] ) ) {
+				$registry = array();
+				return $registry;
+			}
+			$name = (string) $contract['name'];
+			if ( isset( $registry['capabilities'][ $name ] ) ) {
+				$registry = array();
+				return $registry;
+			}
+			$registry['capabilities'][ $name ] = $contract;
+		}
+		return $registry;
+	}
+
+	/**
+	 * Intersect the packaged registry with the executable PHP tool allow-list.
+	 * A registry file can suppress an existing tool but cannot create an arbitrary route.
+	 *
+	 * @return string[]
+	 */
+	private function registered_capability_names() {
+		$registry = $this->capability_registry();
+		$hardcoded = array_map(
+			static function ( $tool ) {
+				return isset( $tool['name'] ) ? (string) $tool['name'] : '';
+			},
+			$this->tool_definitions()
+		);
+		$hardcoded[] = 'stockland_agent_prepare_workflow_brief';
+		$known = array();
+		foreach ( (array) ( $registry['capabilities'] ?? array() ) as $name => $contract ) {
+			if ( ! empty( $contract['enabled'] )
+				&& in_array( $contract['runtime_binding'] ?? '', array( 'model_tool', 'local_draft' ), true )
+				&& in_array( $contract['status'] ?? '', array( 'implemented_read', 'implemented_read_scope_checked', 'permission_conditioned_read', 'implemented_non_posting_draft' ), true )
+				&& in_array( $name, $hardcoded, true ) ) {
+				$known[] = $name;
+			}
+		}
+		return array_values( array_unique( $known ) );
+	}
+
+	/**
+	 * Get one enabled, versioned capability contract.
+	 *
+	 * @param string $name Capability identifier.
+	 * @return array<string,mixed>|false
+	 */
+	private function capability_contract( $name ) {
+		$registry = $this->capability_registry();
+		$contract = $registry['capabilities'][ $name ] ?? false;
+		return is_array( $contract ) && ! empty( $contract['enabled'] ) ? $contract : false;
 	}
 
 	/** Derive role from the authenticated Stockland authority service. */
@@ -661,6 +746,10 @@ class Stockland_Agent_Gateway {
 
 	/** Enforce the existing Stockland user and workflow permissions. */
 	private function tool_allowed( $name ) {
+		$contract = $this->capability_contract( $name );
+		if ( ! is_array( $contract ) || ! in_array( $name, $this->registered_capability_names(), true ) ) {
+			return false;
+		}
 		switch ( $name ) {
 			case 'stockland_product_search':
 			case 'stockland_inventory_get_stock':
@@ -687,11 +776,18 @@ class Stockland_Agent_Gateway {
 		if ( ! is_string( $name ) || ! is_array( $arguments ) ) {
 			return array( 'ok' => false, 'error' => 'invalid_tool_call' );
 		}
+		if ( ! $this->capability_input_matches_schema( $name, $arguments ) ) {
+			return array( 'ok' => false, 'error' => 'invalid_capability_arguments' );
+		}
 		if ( 'stockland_agent_prepare_workflow_brief' === $name ) {
 			if ( ! $this->tool_allowed( $name ) ) {
 				return array( 'ok' => false, 'error' => 'not_authorized' );
 			}
-			return $this->save_workflow_brief( $arguments );
+			$result = $this->save_workflow_brief( $arguments );
+			if ( ! empty( $result['ok'] ) && ! $this->capability_output_matches_schema( $name, $result ) ) {
+				return array( 'ok' => false, 'error' => 'invalid_capability_output' );
+			}
+			return $result;
 		}
 		$validated = $this->validate_tool_arguments( $name, $arguments );
 		if ( is_wp_error( $validated ) ) {
@@ -739,11 +835,157 @@ class Stockland_Agent_Gateway {
 		if ( $status < 200 || $status >= 300 ) {
 			return array( 'ok' => false, 'status' => $status, 'error' => 'erp_permission_or_workflow_rejected' );
 		}
+		$data = $response->get_data();
+		if ( ! $this->capability_output_matches_schema( $name, $data ) ) {
+			return array( 'ok' => false, 'status' => 502, 'error' => 'invalid_capability_output' );
+		}
 		return array(
 			'ok'     => true,
 			'status' => $status,
-			'data'   => $this->bound_output( $response->get_data() ),
+			'data'   => $this->bound_output( $data ),
 		);
+	}
+
+	/**
+	 * Validate one capability result against its registered output contract.
+	 *
+	 * @param string $name Capability identifier.
+	 * @param mixed  $data Existing ERP route data.
+	 * @return bool
+	 */
+	private function capability_output_matches_schema( $name, $data ) {
+		$contract = $this->capability_contract( $name );
+		if ( ! is_array( $contract ) || empty( $contract['output_schema'] ) || ! is_array( $contract['output_schema'] ) ) {
+			return false;
+		}
+		return $this->contract_schema_matches_value( $contract['output_schema'], $data );
+	}
+
+	/**
+	 * Validate a tool payload against the registered capability input schema.
+	 * The following hand-written business validators remain additional guards.
+	 *
+	 * @param string $name Capability identifier.
+	 * @param array  $arguments Tool argument object.
+	 * @return bool
+	 */
+	private function capability_input_matches_schema( $name, $arguments ) {
+		$contract = $this->capability_contract( $name );
+		if ( ! is_array( $contract ) || empty( $contract['input_schema'] ) || ! is_array( $contract['input_schema'] ) ) {
+			return false;
+		}
+		return $this->contract_schema_matches_value( $contract['input_schema'], $arguments );
+	}
+
+	/**
+	 * Validate the supported JSON Schema subset used by the bundled input contracts.
+	 *
+	 * @param array $schema JSON Schema node.
+	 * @param mixed $value Candidate value.
+	 * @return bool
+	 */
+	private function contract_schema_matches_value( $schema, $value ) {
+		if ( ! is_array( $schema ) ) {
+			return false;
+		}
+		if ( array_key_exists( 'const', $schema ) && $value !== $schema['const'] ) {
+			return false;
+		}
+		if ( ! isset( $schema['type'] ) ) {
+			return array_key_exists( 'const', $schema );
+		}
+		$types = is_array( $schema['type'] ) ? $schema['type'] : array( $schema['type'] );
+		$type_ok = false;
+		foreach ( $types as $type ) {
+			switch ( $type ) {
+				case 'null':
+					$type_ok = null === $value;
+					break;
+				case 'object':
+					$type_ok = is_array( $value ) && ( array() === $value || array_keys( $value ) !== range( 0, count( $value ) - 1 ) );
+					break;
+				case 'array':
+					$type_ok = is_array( $value ) && ( array() === $value || array_keys( $value ) === range( 0, count( $value ) - 1 ) );
+					break;
+				case 'string':
+					$type_ok = is_string( $value );
+					break;
+				case 'integer':
+					$type_ok = is_int( $value );
+					break;
+				case 'number':
+					$type_ok = ( is_int( $value ) || is_float( $value ) ) && is_finite( (float) $value );
+					break;
+				case 'boolean':
+					$type_ok = is_bool( $value );
+					break;
+			}
+			if ( $type_ok ) {
+				break;
+			}
+		}
+		if ( ! $type_ok ) {
+			return false;
+		}
+		if ( null === $value ) {
+			return in_array( 'null', $types, true );
+		}
+		if ( isset( $schema['enum'] ) && is_array( $schema['enum'] ) && ! in_array( $value, $schema['enum'], true ) ) {
+			return false;
+		}
+		if ( is_string( $value ) ) {
+			$length = strlen( $value );
+			if ( isset( $schema['minLength'] ) && $length < (int) $schema['minLength'] ) {
+				return false;
+			}
+			if ( isset( $schema['maxLength'] ) && $length > (int) $schema['maxLength'] ) {
+				return false;
+			}
+		}
+		if ( is_int( $value ) || is_float( $value ) ) {
+			if ( isset( $schema['minimum'] ) && $value < $schema['minimum'] ) {
+				return false;
+			}
+			if ( isset( $schema['maximum'] ) && $value > $schema['maximum'] ) {
+				return false;
+			}
+		}
+		if ( is_array( $value ) && ( array() === $value || array_keys( $value ) === range( 0, count( $value ) - 1 ) ) ) {
+			if ( isset( $schema['minItems'] ) && count( $value ) < (int) $schema['minItems'] ) {
+				return false;
+			}
+			if ( isset( $schema['maxItems'] ) && count( $value ) > (int) $schema['maxItems'] ) {
+				return false;
+			}
+			if ( isset( $schema['items'] ) && is_array( $schema['items'] ) ) {
+				foreach ( $value as $item ) {
+					if ( ! $this->contract_schema_matches_value( $schema['items'], $item ) ) {
+						return false;
+					}
+				}
+			}
+		}
+		if ( is_array( $value ) && ( array() === $value || array_keys( $value ) !== range( 0, count( $value ) - 1 ) ) ) {
+			$properties = isset( $schema['properties'] ) && is_array( $schema['properties'] ) ? $schema['properties'] : array();
+			$required = isset( $schema['required'] ) && is_array( $schema['required'] ) ? $schema['required'] : array();
+			foreach ( $required as $key ) {
+				if ( ! array_key_exists( $key, $value ) ) {
+					return false;
+				}
+			}
+			foreach ( $value as $key => $item ) {
+				if ( ! array_key_exists( $key, $properties ) ) {
+					if ( false === ( $schema['additionalProperties'] ?? true ) ) {
+						return false;
+					}
+					continue;
+				}
+				if ( ! $this->contract_schema_matches_value( $properties[ $key ], $item ) ) {
+					return false;
+				}
+			}
+		}
+		return true;
 	}
 
 	/** Reject extra/missing keys and malformed arguments even if provider JSON mode misbehaves. */
