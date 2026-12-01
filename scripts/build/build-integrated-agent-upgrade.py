@@ -365,6 +365,7 @@ def main() -> int:
         "class-stockland-agent-attachment-intake.php": plugin_out / "includes/class-stockland-agent-attachment-intake.php",
         "class-stockland-agent-openai-provider.php": plugin_out / "includes/class-stockland-agent-openai-provider.php",
         "class-stockland-agent-conversation-store.php": plugin_out / "includes/class-stockland-agent-conversation-store.php",
+        "class-stockland-agent-registry-store.php": plugin_out / "includes/class-stockland-agent-registry-store.php",
         "class-stockland-server-automation.php": plugin_out / "includes/class-stockland-server-automation.php",
         "class-stockland-developer-agent-admin.php": plugin_out / "includes/class-stockland-developer-agent-admin.php",
         "assets/agent-panel.js": plugin_out / "assets/agent-panel.js",
@@ -389,6 +390,10 @@ def main() -> int:
     copy_required(
         ROOT / "config/operational-agent-defaults.json",
         plugin_out / "includes/operational-agent-defaults.json",
+    )
+    copy_required(
+        ROOT / "config/operational-agent-registry.v2.schema.json",
+        plugin_out / "includes/operational-agent-registry.v2.schema.json",
     )
     copy_required(
         ROOT / "config/providers.json",
@@ -513,14 +518,14 @@ def main() -> int:
         "included_components": [
             "existing-stockland-erp-plugin-and-domain-services",
             "operational-specialist-gateway-and-role-scoped-chat-panel",
-            "native-php-request-driven-server-side-scheduler",
-            "native-php-internal-import-event-triggers",
+            "native-wordpress-cron-request-fallback-and-durable-mysql-worker-queue",
+            "native-php-internal-import-event-triggers-and-signed-hmac-trigger",
             "bounded-memory-and-import-chunk-controls",
             "agent-configuration-room",
             "admin-developer-agent-control-surface",
             "openai-responses-provider-adapter-disabled-until-owner-configuration",
             "camera-barcode-qr-device-kit",
-            "versioned-operational-agent-defaults-and-json-schema",
+            "replaceable-operational-agent-registry-v2-import-diff-rollback",
             "management-intelligence-responsive-presentation-overlay",
             "typed-versioned-permission-aware-capability-registry",
             "lockfile-derived-software-bill-of-materials",
@@ -537,14 +542,15 @@ def main() -> int:
         "activation": {
             "provider_enabled_by_default": False,
             "developer_runner_connected_by_default": False,
-            "server_automation": "PHP_REQUEST_DRIVEN_INTERNAL_ONLY",
-            "external_scheduler_required": False,
+            "server_automation": "WORDPRESS_CRON_WITH_REQUEST_FALLBACK_AND_DURABLE_MYSQL_QUEUE",
+            "external_scheduler_required_for_quiet_site": True,
+            "unattended_without_any_request_or_trigger": False,
             "autonomous_clock_without_a_real_request": False,
             "secrets_included": False,
         },
         "hosting_model": {
             "target": "INFINITYFREE_SHARED_HOST_PHP_MYSQL",
-            "execution": "CURRENT_SERVER_SIDE_PHP_REQUEST",
+            "execution": "NATIVE_WORDPRESS_CRON_OR_REAL_PHP_REQUEST_OR_SIGNED_TRIGGER",
             "browser_scheduler": False,
             "wp_cron_loopback_dependency": False,
             "external_cron_or_n8n_dependency": False,
@@ -674,6 +680,9 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/class-stockland-agent-provider-config.php"),
             archive_path("includes/class-stockland-agent-attachment-intake.php"),
             archive_path("includes/class-stockland-agent-openai-provider.php"),
+            archive_path("includes/class-stockland-agent-conversation-store.php"),
+            archive_path("includes/class-stockland-agent-registry-store.php"),
+            archive_path("includes/operational-agent-registry.v2.schema.json"),
             archive_path("includes/providers.json"),
             archive_path("includes/class-stockland-server-automation.php"),
             archive_path("includes/class-stockland-developer-agent-admin.php"),
@@ -703,6 +712,24 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         packaged_automation = built.read(archive_path("includes/class-stockland-server-automation.php")).decode("utf-8", errors="replace")
         if "SERVER_SIDE_REQUEST_DRIVEN" not in packaged_automation or "stockland_server_automation_event" not in packaged_automation:
             raise BuildError("Packaged PHP server scheduler/event contract is missing.")
+        registry_defaults = json.loads(built.read(archive_path("includes/operational-agent-defaults.json")).decode("utf-8"))
+        registry_schema = json.loads(built.read(archive_path("includes/operational-agent-registry.v2.schema.json")).decode("utf-8"))
+        packaged_registry_store = built.read(archive_path("includes/class-stockland-agent-registry-store.php")).decode("utf-8", errors="replace")
+        packaged_admin = built.read(archive_path("includes/class-stockland-developer-agent-admin.php")).decode("utf-8", errors="replace")
+        packaged_gateway_for_registry = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
+        if registry_defaults.get("schema_version") != "2.0.0" or registry_defaults.get("profiles") != []:
+            raise BuildError("Operational-agent defaults must be an empty v2 registry; specialist profiles are Owner-imported.")
+        if registry_schema.get("$id") != "urn:stockland:operational-agent-registry:v2":
+            raise BuildError("The packaged replaceable operational-agent registry v2 schema is missing.")
+        for marker in ("public static function preview(", "public static function replace(", "public static function rollback(", "public static function history()"):
+            if marker not in packaged_registry_store:
+                raise BuildError("The packaged agent registry lacks replacement/rollback behavior: " + marker)
+        for marker in ("public function get_agent_registry()", "public function preview_agent_registry(", "public function replace_agent_registry(", "public function rollback_agent_registry("):
+            if marker not in packaged_admin:
+                raise BuildError("The packaged Owner Configuration Room lacks registry APIs: " + marker)
+        if "class-stockland-agent-registry-store.php" not in packaged_gateway_for_registry:
+            raise BuildError("The packaged Gateway does not load the Owner-replaceable agent registry.")
+
         packaged_modules = json.loads(built.read(archive_path("assets/css/modules.json")).decode("utf-8"))
         packaged_module_names = packaged_modules.get("modules", [])
         packaged_css_chunks = [
