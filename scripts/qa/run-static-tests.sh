@@ -19,6 +19,7 @@ bash -n scripts/qa/*.sh
 python3 -m py_compile scripts/developer-agent/run_task.py
 python3 -m py_compile scripts/build/build-integrated-agent-upgrade.py
 python3 -m py_compile scripts/qa/test-integrated-agent-upgrade-contract.py
+python3 -m py_compile scripts/qa/test-management-intelligence-presentation.py
 
 echo "== JSON syntax =="
 python3 - <<'PY'
@@ -33,6 +34,7 @@ echo "== Native PHP server automation and agent/installer contracts =="
 python3 scripts/qa/validate-agent-contracts.py
 python3 scripts/qa/test-operational-agent-platform.py
 python3 scripts/qa/test-integrated-agent-upgrade-contract.py
+python3 scripts/qa/test-management-intelligence-presentation.py
 php scripts/qa/test-server-automation-runtime.php
 
 echo "STATIC SOURCE AND INTEGRATED UPGRADE CONTRACT TESTS PASS"

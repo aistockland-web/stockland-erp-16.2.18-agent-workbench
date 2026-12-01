@@ -124,6 +124,106 @@ def write_text(path: Path, content: str) -> None:
     path.write_text(content, encoding="utf-8", newline="\n")
 
 
+MANAGEMENT_INTELLIGENCE_UI_CSS = r"""/* Stockland ERP 16.2.18 — Management Intelligence responsive workspace. */
+#stockland-app .sl-management-intelligence{min-width:0;width:100%}
+#stockland-app .sl-management-intelligence .sl-dashboard-workspace-grid{grid-template-columns:minmax(0,1fr) minmax(275px,320px);gap:14px;align-items:start}
+#stockland-app .sl-management-intelligence .sl-dashboard-main,
+#stockland-app .sl-management-intelligence .sl-dashboard-side{min-width:0;align-content:start}
+#stockland-app .sl-management-intelligence .sl-dashboard-chart-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,.92fr);gap:12px;align-items:stretch}
+#stockland-app .sl-management-intelligence .sl-dashboard-quick-grid{grid-template-columns:minmax(0,1fr);gap:8px;padding:12px}
+#stockland-app .sl-management-intelligence .sl-dashboard-action{grid-template-columns:32px minmax(0,1fr) 12px;min-height:70px;align-items:center;gap:9px;padding:11px}
+#stockland-app .sl-management-intelligence .sl-dashboard-action .sl-control-arrow{display:block;align-self:center;color:#8297ad;font-size:15px}
+#stockland-app .sl-management-intelligence .sl-dashboard-action b{font-size:10px;line-height:1.35}
+#stockland-app .sl-management-intelligence .sl-dashboard-action small{font-size:9px;line-height:1.4}
+#stockland-app .sl-management-intelligence .sl-dashboard-side>.sl-dashboard-card{min-width:0;height:auto}
+#stockland-app .sl-management-intelligence #slMiSocial{min-width:0}
+#stockland-app .sl-management-intelligence #slMiSocialBody{min-width:0;padding:14px}
+#stockland-app .sl-management-intelligence #slMiSocialBody .sl-hrlc-social-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#stockland-app .sl-management-intelligence #slMiSocialBody .sl-hrlc-social-card{min-width:0;overflow-wrap:anywhere}
+@media(max-width:1199.98px){
+ #stockland-app .sl-management-intelligence .sl-dashboard-workspace-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+ #stockland-app .sl-management-intelligence .sl-dashboard-side{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ #stockland-app .sl-management-intelligence .sl-dashboard-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:767px){
+ #stockland-app .sl-management-intelligence .sl-dashboard-workspace-grid{grid-template-columns:minmax(0,1fr)}
+ #stockland-app .sl-management-intelligence .sl-dashboard-side{grid-template-columns:minmax(0,1fr)}
+ #stockland-app .sl-management-intelligence .sl-dashboard-chart-grid{grid-template-columns:minmax(0,1fr)}
+ #stockland-app .sl-management-intelligence .sl-dashboard-chart-grid>.sl-dashboard-card{height:auto;min-width:0}
+ #stockland-app .sl-management-intelligence .sl-dashboard-quick-grid{grid-template-columns:minmax(0,1fr);padding:10px}
+ #stockland-app .sl-management-intelligence .sl-dashboard-action{min-height:64px}
+ #stockland-app .sl-management-intelligence .sl-dashboard-head-actions{justify-content:flex-start}
+ #stockland-app .sl-management-intelligence #slDashboardTransactions .sl-responsive-cards{min-width:0!important;width:100%!important}
+ #stockland-app .sl-management-intelligence #slMiSocialBody{padding:10px}
+ #stockland-app .sl-management-intelligence #slMiSocialBody .sl-hrlc-social-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:390px){
+ #stockland-app .sl-management-intelligence>.sl-dashboard-kpis{grid-template-columns:minmax(0,1fr)}
+ #stockland-app .sl-management-intelligence .sl-dashboard-action{grid-template-columns:30px minmax(0,1fr) 10px;padding:9px}
+ #stockland-app .sl-management-intelligence .sl-dashboard-kpi-card{min-width:0}
+}"""
+
+
+def normalize_css(source: str) -> str:
+    """Match Stockland's established deterministic 16.2.x CSS bundle normalizer."""
+    value = re.sub(r"/\*[\s\S]*?\*/", " ", source)
+    value = re.sub(r"\s+", " ", value).strip()
+    value = re.sub(r"\s*([{}:;,])\s*", r"\1", value)
+    return value.replace(";}", "}")
+
+
+def apply_management_intelligence_presentation(plugin_root: Path) -> dict:
+    """Apply the isolated Management Intelligence layout correction to the copied plugin only."""
+    assets = plugin_root / "assets"
+    css_root = assets / "css"
+    module_manifest_path = css_root / "modules.json"
+    module_path = css_root / "14-table-holders-legacy-colors.css"
+    app_css_path = assets / "app.css"
+    min_css_path = assets / "app.min.css"
+    if not all(path.is_file() for path in (module_manifest_path, module_path, app_css_path, min_css_path)):
+        raise BuildError("Management Intelligence presentation patch requires the complete ordered CSS source bundle.")
+
+    module_manifest = read_json(module_manifest_path)
+    modules = module_manifest.get("modules")
+    if module_manifest.get("release") != "16.2.18" or not isinstance(modules, list):
+        raise BuildError("Management Intelligence presentation patch requires the 16.2.18 ordered CSS module manifest.")
+    module_names = [str(name) for name in modules]
+    if module_names.count("14-table-holders-legacy-colors.css") != 1:
+        raise BuildError("The expected final CSS source module must be present exactly once.")
+
+    module_text = module_path.read_text(encoding="utf-8")
+    marker = "/* Stockland ERP 16.2.18 — Management Intelligence responsive workspace. */"
+    if marker in module_text:
+        raise BuildError("Management Intelligence presentation patch marker already exists; refusing a duplicate application.")
+    module_text = module_text.rstrip() + "\n\n" + MANAGEMENT_INTELLIGENCE_UI_CSS.strip() + "\n"
+    write_text(module_path, module_text)
+
+    ordered_chunks = []
+    for name in module_names:
+        path = css_root / name
+        if not path.is_file():
+            raise BuildError(f"CSS manifest references a missing source module: {name}")
+        ordered_chunks.append(path.read_text(encoding="utf-8").strip())
+    app_css = "\n\n".join(ordered_chunks) + "\n"
+    app_min_css = normalize_css(app_css)
+    write_text(app_css_path, app_css)
+    write_text(min_css_path, app_min_css)
+
+    if app_css_path.read_text(encoding="utf-8") != app_css:
+        raise BuildError("Management Intelligence CSS rebuild did not persist app.css exactly.")
+    if min_css_path.read_text(encoding="utf-8") != normalize_css(app_css):
+        raise BuildError("Management Intelligence CSS rebuild did not preserve app.min.css normalization.")
+    return {
+        "status": "PASS",
+        "scope": "presentation_only",
+        "changed_source_module": "assets/css/14-table-holders-legacy-colors.css",
+        "compiled_css": "assets/app.css",
+        "minified_css": "assets/app.min.css",
+        "ordered_module_count": len(module_names),
+        "marker": marker,
+    }
+
+
 
 def build_sbom(root: Path) -> dict:
     packages = []
@@ -328,6 +428,8 @@ def main() -> int:
     )
     write_text(import_controller, import_text)
 
+    management_intelligence_ui = apply_management_intelligence_presentation(plugin_out)
+
     # Preserve the exact root device-kit dependency resolution inside the upgrade.
     device_build_dependencies = plugin_out / "agent-runtime/build-dependencies/device-kit"
     copy_required(ROOT / "package.json", device_build_dependencies / "package.json")
@@ -401,6 +503,7 @@ def main() -> int:
             "openai-responses-provider-adapter-disabled-until-owner-configuration",
             "camera-barcode-qr-device-kit",
             "versioned-operational-agent-defaults-and-json-schema",
+            "management-intelligence-responsive-presentation-overlay",
             "lockfile-derived-software-bill-of-materials",
             "owner-configuration-and-rollback-guides",
         ],
@@ -554,6 +657,28 @@ Install only after reviewing the exact build receipt, checksum, PHP compatibilit
         packaged_automation = built.read(archive_path("includes/class-stockland-server-automation.php")).decode("utf-8", errors="replace")
         if "SERVER_SIDE_REQUEST_DRIVEN" not in packaged_automation or "stockland_server_automation_event" not in packaged_automation:
             raise BuildError("Packaged PHP server scheduler/event contract is missing.")
+        packaged_modules = json.loads(built.read(archive_path("assets/css/modules.json")).decode("utf-8"))
+        packaged_module_names = packaged_modules.get("modules", [])
+        packaged_css_chunks = [
+            built.read(archive_path("assets/css/" + name)).decode("utf-8").strip()
+            for name in packaged_module_names
+        ]
+        packaged_app_css = "\n\n".join(packaged_css_chunks) + "\n"
+        packaged_app_min_css = normalize_css(packaged_app_css)
+        if built.read(archive_path("assets/app.css")).decode("utf-8") != packaged_app_css:
+            raise BuildError("Packaged app.css does not match its ordered source modules.")
+        if built.read(archive_path("assets/app.min.css")).decode("utf-8") != packaged_app_min_css:
+            raise BuildError("Packaged app.min.css does not match deterministic source normalization.")
+        mi_module = built.read(archive_path("assets/css/14-table-holders-legacy-colors.css")).decode("utf-8")
+        for selector in (
+            ".sl-management-intelligence .sl-dashboard-quick-grid",
+            ".sl-management-intelligence .sl-dashboard-chart-grid",
+            "@media(max-width:767px)",
+            "@media(max-width:390px)",
+        ):
+            if selector not in mi_module:
+                raise BuildError("Packaged Management Intelligence responsive CSS is missing: " + selector)
+
         if any("agent-runtime/cloudflare/" in name for name in names):
             raise BuildError("Provider-specific Cloudflare runtime must not be shipped in the InfinityFree 16.2.18 installer.")
         packaged_frontend = built.read(archive_path("includes/class-stockland-frontend.php")).decode("utf-8", errors="replace")
@@ -579,6 +704,7 @@ Install only after reviewing the exact build receipt, checksum, PHP compatibilit
         "zip_crc": "PASS",
         "embedded_manifest": "PASS",
         "required_agent_components": "PASS",
+        "management_intelligence_ui": "PASS",
         "production_install_or_deployment": "NOT RUN",
     }
     write_text(output_dir / "STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json", json.dumps(receipt, indent=2, sort_keys=True) + "\n")
