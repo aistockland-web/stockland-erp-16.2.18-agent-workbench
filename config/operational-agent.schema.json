@@ -71,9 +71,10 @@
       }
     },
     "provider": {
-      "enum": [
-        "openai_responses"
-      ]
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "description": "Optional provider profile reference. The active adapter and secret remain server-managed."
     },
     "action_tier": {
       "enum": [
