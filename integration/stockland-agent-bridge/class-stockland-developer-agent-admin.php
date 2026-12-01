@@ -1,4 +1,5 @@
 <?php
+require_once __DIR__ . '/class-stockland-agent-registry-store.php';
 /**
  * Stockland Admin Developer Agent and Agent Configuration Room.
  * @package Stockland_ERP
@@ -44,6 +45,9 @@ class Stockland_Developer_Agent_Admin {
 			'data-status-url' => esc_url( rest_url( self::NS . '/developer/status' ) ),
 			'data-tasks-url' => esc_url( rest_url( self::NS . '/developer/tasks' ) ),
 			'data-configuration-url' => esc_url( rest_url( self::NS . '/configuration/agents' ) ),
+			'data-registry-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry' ) ),
+			'data-registry-preview-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry/preview' ) ),
+			'data-registry-rollback-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry/rollback' ) ),
 			'data-nonce' => wp_create_nonce( 'wp_rest' ),
 			'data-repository' => self::REPOSITORY,
 			'data-base-ref' => self::BASE_REF,
@@ -79,8 +83,31 @@ class Stockland_Developer_Agent_Admin {
 				</section>
 				<section class="sl-admin-agent-view" data-agent-view="configuration" hidden>
 					<h3>Configure operational specialists</h3>
-					<p class="description">Create and maintain business-agent definitions using validated JSON. Only capabilities implemented and registered in Stockland ERP can be assigned.</p>
-					<section class="sl-admin-agent-card"><h4>Agent definition</h4>
+					<p class="description">The generic Stockland assistant does not depend on named profiles. Import a complete v2 JSON registry to replace all optional specialists. Profiles may select implemented capabilities but cannot create permissions, routes, SQL or provider credentials.</p>
+					<section class="sl-admin-agent-card sl-agent-registry-card">
+						<h4>Complete replaceable agent registry · v2</h4>
+						<p class="description">Export the current configuration, let Codex prepare a replacement JSON, import it here, preview the exact changes, then replace the complete set or restore an earlier revision.</p>
+						<div class="sl-agent-registry-toolbar">
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentRegistryRefresh">Load current registry</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentRegistryImportButton">Import JSON file</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentRegistryExport">Export current JSON</button>
+							<input type="file" id="slAgentRegistryFile" accept=".json,application/json" hidden />
+						</div>
+						<div class="sl-agent-registry-meta" id="slAgentRegistryMeta" aria-live="polite">Loading current registry…</div>
+						<label for="slAgentRegistryJson"><strong>Complete registry JSON</strong></label>
+						<textarea id="slAgentRegistryJson" rows="18" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder='{"schema_version":"2.0.0","registry_id":"stockland-operational-agents","revision":0,"profiles":[]}'></textarea>
+						<div class="sl-agent-registry-toolbar">
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentRegistryPreview">Validate and preview changes</button>
+							<button type="button" class="sl-admin-agent-primary" id="slAgentRegistryReplace" disabled>Replace complete agent set</button>
+						</div>
+						<pre class="sl-agent-registry-diff" id="slAgentRegistryDiff" aria-live="polite">Load the current registry, then import or edit a complete JSON replacement.</pre>
+						<p><label for="slAgentRegistryRollbackRevision"><strong>Rollback to saved revision</strong></label>
+							<select id="slAgentRegistryRollbackRevision"><option value="">No saved revision selected</option></select>
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentRegistryRollback">Restore selected revision</button>
+						</p>
+						<span id="slAgentRegistryStatus" aria-live="polite"></span>
+					</section>
+					<section class="sl-admin-agent-card"><h4>Single specialist editor</h4>
 						<textarea id="slAgentDefinition" rows="16" spellcheck="false"></textarea>
 						<p><button type="button" class="sl-admin-agent-primary" id="slAgentSave">Validate and save agent</button> <button type="button" class="sl-admin-agent-secondary" id="slAgentLoadExample">Load example</button> <span id="slAgentSaveStatus" aria-live="polite"></span></p>
 					</section>
@@ -128,6 +155,20 @@ class Stockland_Developer_Agent_Admin {
 		register_rest_route( self::NS, '/configuration/agents', array(
 			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'list_agents' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
 			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'save_agent' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+		) );
+		register_rest_route( self::NS, '/configuration/agents/registry', array(
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'get_agent_registry' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'replace_agent_registry' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+		) );
+		register_rest_route( self::NS, '/configuration/agents/registry/preview', array(
+			'methods' => WP_REST_Server::CREATABLE,
+			'callback' => array( $this, 'preview_agent_registry' ),
+			'permission_callback' => array( $this, 'admin_permission' ),
+		) );
+		register_rest_route( self::NS, '/configuration/agents/registry/rollback', array(
+			'methods' => WP_REST_Server::CREATABLE,
+			'callback' => array( $this, 'rollback_agent_registry' ),
+			'permission_callback' => array( $this, 'admin_permission' ),
 		) );
 		register_rest_route( self::NS, '/developer/callback', array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'runner_callback' ), 'permission_callback' => '__return_true' ) );
 	}
@@ -227,51 +268,150 @@ class Stockland_Developer_Agent_Admin {
 	}
 
 	public function list_agents() {
-		return rest_ensure_response( array( 'agents' => $this->agent_definitions(), 'capabilities' => $this->registered_capability_names() ) );
+		$registry = Stockland_Agent_Registry_Store::load( $this->registered_capability_names() );
+		if ( is_wp_error( $registry ) ) {
+			return $registry;
+		}
+		$agents = array();
+		foreach ( (array) $registry['profiles'] as $profile ) {
+			if ( is_array( $profile ) && ! empty( $profile['id'] ) ) {
+				$agents[ sanitize_key( $profile['id'] ) ] = $profile;
+			}
+		}
+		return rest_ensure_response( array(
+			'agents' => $agents,
+			'capabilities' => $this->registered_capability_names(),
+			'registry_revision' => (int) $registry['revision'],
+		) );
+	}
+
+	/** Return the exact live registry and its complete rollback metadata. */
+	public function get_agent_registry() {
+		$registry = Stockland_Agent_Registry_Store::load( $this->registered_capability_names() );
+		if ( is_wp_error( $registry ) ) {
+			return $registry;
+		}
+		$encoded = wp_json_encode( $registry );
+		return rest_ensure_response( array(
+			'registry' => $registry,
+			'revision' => (int) $registry['revision'],
+			'sha256' => hash( 'sha256', is_string( $encoded ) ? $encoded : '' ),
+			'history' => Stockland_Agent_Registry_Store::history(),
+			'capabilities' => $this->registered_capability_names(),
+		) );
+	}
+
+	/** Validate a whole registry and return the Owner-visible diff without writing. */
+	public function preview_agent_registry( WP_REST_Request $request ) {
+		$body = $request->get_json_params();
+		if ( ! is_array( $body ) || ! isset( $body['registry'], $body['expected_revision'] ) || ! is_array( $body['registry'] ) ) {
+			return new WP_Error( 'stockland_agent_registry_preview_invalid', 'Submit registry JSON and expected_revision.', array( 'status' => 400 ) );
+		}
+		$result = Stockland_Agent_Registry_Store::preview(
+			$body['registry'],
+			absint( $body['expected_revision'] ),
+			$this->registered_capability_names()
+		);
+		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
+	}
+
+	/** Replace the entire named-agent set after preview and explicit Owner confirmation. */
+	public function replace_agent_registry( WP_REST_Request $request ) {
+		$body = $request->get_json_params();
+		if ( ! is_array( $body ) || ! isset( $body['registry'], $body['expected_revision'] ) || ! is_array( $body['registry'] ) ) {
+			return new WP_Error( 'stockland_agent_registry_replace_invalid', 'Submit registry JSON and expected_revision.', array( 'status' => 400 ) );
+		}
+		$result = Stockland_Agent_Registry_Store::replace(
+			$body['registry'],
+			absint( $body['expected_revision'] ),
+			$this->registered_capability_names(),
+			get_current_user_id()
+		);
+		return is_wp_error( $result ) ? $result : rest_ensure_response( array_merge( $result, array( 'message' => 'The complete Stockland operational-agent registry was atomically replaced. The generic assistant remains available.' ) ) );
+	}
+
+	/** Restore a recorded previous registry as a new revision, never rewrite history. */
+	public function rollback_agent_registry( WP_REST_Request $request ) {
+		$body = $request->get_json_params();
+		if ( ! is_array( $body ) || ! isset( $body['target_revision'], $body['expected_revision'] ) ) {
+			return new WP_Error( 'stockland_agent_registry_rollback_invalid', 'Submit target_revision and expected_revision.', array( 'status' => 400 ) );
+		}
+		$result = Stockland_Agent_Registry_Store::rollback(
+			absint( $body['target_revision'] ),
+			absint( $body['expected_revision'] ),
+			$this->registered_capability_names(),
+			get_current_user_id()
+		);
+		return is_wp_error( $result ) ? $result : rest_ensure_response( array_merge( $result, array( 'message' => 'The previous registry revision was restored as a new current revision.' ) ) );
 	}
 
 	public function save_agent( WP_REST_Request $request ) {
 		$agent = $request->get_json_params();
-		if ( ! is_array( $agent ) ) { return new WP_Error( 'stockland_agent_config_invalid', 'Submit one JSON agent object.', array( 'status' => 400 ) ); }
-		$allowed_fields = array( 'id', 'name', 'purpose', 'domain', 'roles', 'capabilities', 'provider', 'action_tier', 'enabled' );
+		if ( ! is_array( $agent ) ) {
+			return new WP_Error( 'stockland_agent_config_invalid', 'Submit one JSON agent object.', array( 'status' => 400 ) );
+		}
+		$allowed_fields = array( 'id', 'name', 'purpose', 'domain', 'roles', 'capabilities', 'provider', 'action_tier', 'enabled', 'instructions', 'language_preferences', 'modality_preferences' );
 		$unexpected_fields = array_diff( array_keys( $agent ), $allowed_fields );
 		if ( ! empty( $unexpected_fields ) ) {
-			return new WP_Error( 'stockland_agent_config_unknown_fields', 'The agent definition contains unsupported fields: ' . implode( ', ', array_map( 'sanitize_key', $unexpected_fields ) ), array( 'status' => 400 ) );
+			return new WP_Error( 'stockland_agent_config_unknown_fields', 'Unsupported agent fields: ' . implode( ', ', array_map( 'sanitize_key', $unexpected_fields ) ), array( 'status' => 400 ) );
 		}
-		$id = isset( $agent['id'] ) ? sanitize_key( (string) $agent['id'] ) : '';
-		$name = isset( $agent['name'] ) ? sanitize_text_field( (string) $agent['name'] ) : '';
-		$purpose = isset( $agent['purpose'] ) ? sanitize_textarea_field( (string) $agent['purpose'] ) : '';
-		$domain = isset( $agent['domain'] ) ? sanitize_key( (string) $agent['domain'] ) : '';
-		$roles = isset( $agent['roles'] ) && is_array( $agent['roles'] ) ? array_values( array_unique( array_map( 'sanitize_key', $agent['roles'] ) ) ) : array();
-		$caps = isset( $agent['capabilities'] ) && is_array( $agent['capabilities'] ) ? array_values( array_unique( array_map( 'sanitize_key', $agent['capabilities'] ) ) ) : array();
-		$provider = isset( $agent['provider'] ) ? sanitize_key( (string) $agent['provider'] ) : 'openai_responses';
-		$tier = isset( $agent['action_tier'] ) ? strtoupper( sanitize_text_field( (string) $agent['action_tier'] ) ) : 'A0';
-		$enabled = isset( $agent['enabled'] ) ? rest_sanitize_boolean( $agent['enabled'] ) : false;
-		if ( ! preg_match( '/^[a-z0-9][a-z0-9_-]{1,47}$/', $id ) || '' === $name || strlen( $name ) > 80 || '' === $purpose || strlen( $purpose ) > 1200 || '' === $domain || ! in_array( $tier, array( 'A0', 'A1' ), true ) ) {
-			return new WP_Error( 'stockland_agent_config_invalid_fields', 'The agent needs a valid id, name, purpose, domain and a currently supported A0/A1 action tier.', array( 'status' => 400 ) );
+		$provider = isset( $agent['provider'] ) ? sanitize_key( (string) $agent['provider'] ) : '';
+		if ( '' !== $provider && $provider !== Stockland_Agent_Provider_Config::adapter_id() ) {
+			return new WP_Error( 'stockland_agent_config_provider_invalid', 'Select a server-installed provider adapter. Agent JSON cannot install or redirect a provider.', array( 'status' => 400 ) );
 		}
-		$allowed_roles = array( 'owner', 'management', 'branch_manager', 'sales_employee', 'warehouse_employee', 'warehouse_manager', 'auditor' );
-		foreach ( $roles as $role ) {
-			if ( ! in_array( $role, $allowed_roles, true ) ) { return new WP_Error( 'stockland_agent_config_invalid_role', 'One or more roles are not in the Stockland agent role allowlist.', array( 'status' => 400 ) ); }
+		$current = Stockland_Agent_Registry_Store::load( $this->registered_capability_names() );
+		if ( is_wp_error( $current ) ) {
+			return $current;
 		}
-		$known = $this->registered_capability_names();
-		foreach ( $caps as $capability ) {
-			if ( ! in_array( $capability, $known, true ) ) { return new WP_Error( 'stockland_agent_config_unknown_capability', 'Unknown capability: ' . $capability . '. Implement and register it before assigning it to an agent.', array( 'status' => 400 ) ); }
+		$id = sanitize_key( (string) ( $agent['id'] ?? '' ) );
+		$profiles = array();
+		$existing = false;
+		foreach ( (array) $current['profiles'] as $profile ) {
+			if ( isset( $profile['id'] ) && $profile['id'] === $id ) {
+				$existing = $profile;
+				continue;
+			}
+			$profiles[] = $profile;
 		}
-		if ( ! in_array( $provider, array( 'openai_responses' ), true ) ) {
-			return new WP_Error( 'stockland_agent_config_provider_invalid', 'Select a registered provider adapter.', array( 'status' => 400 ) );
-		}
-		$agents = $this->agent_definitions();
-		$version = isset( $agents[ $id ]['version'] ) ? (int) $agents[ $id ]['version'] + 1 : 1;
-		$agents[ $id ] = array(
-			'id' => $id, 'name' => $name, 'purpose' => $purpose, 'domain' => $domain,
-			'roles' => $roles, 'capabilities' => $caps, 'provider' => $provider,
-			'action_tier' => $tier, 'enabled' => $enabled, 'version' => $version,
-			'updated_at' => current_time( 'mysql', true ), 'updated_by' => get_current_user_id(),
-			'status' => $enabled ? 'active' : 'paused',
+		$old_version = isset( $existing['version'] ) ? (string) $existing['version'] : '0.0.0';
+		$version_parts = array_map( 'absint', explode( '.', $old_version ) );
+		$patch = isset( $version_parts[2] ) ? $version_parts[2] + 1 : 1;
+		$version = ( $version_parts[0] ?? 1 ) . '.' . ( $version_parts[1] ?? 0 ) . '.' . $patch;
+		$profile = array(
+			'id' => $id,
+			'version' => $version,
+			'name' => (string) ( $agent['name'] ?? '' ),
+			'purpose' => (string) ( $agent['purpose'] ?? '' ),
+			'domain' => (string) ( $agent['domain'] ?? '' ),
+			'roles' => (array) ( $agent['roles'] ?? array() ),
+			'capabilities' => (array) ( $agent['capabilities'] ?? array() ),
+			'action_tier' => (string) ( $agent['action_tier'] ?? 'A1' ),
+			'enabled' => rest_sanitize_boolean( $agent['enabled'] ?? false ),
+			'instructions' => (string) ( $agent['instructions'] ?? '' ),
 		);
-		update_option( self::AGENT_OPTION, $agents, false );
-		return rest_ensure_response( array( 'agent' => $agents[ $id ], 'message' => $enabled ? 'Validated and saved as an active operational-agent definition.' : 'Validated and saved as a paused operational-agent definition.' ) );
+		foreach ( array( 'language_preferences', 'modality_preferences' ) as $optional ) {
+			if ( isset( $agent[ $optional ] ) ) {
+				$profile[ $optional ] = $agent[ $optional ];
+			}
+		}
+		$profiles[] = $profile;
+		$next = $current;
+		$next['profiles'] = $profiles;
+		$result = Stockland_Agent_Registry_Store::replace(
+			$next,
+			(int) $current['revision'],
+			$this->registered_capability_names(),
+			get_current_user_id()
+		);
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		return rest_ensure_response( array(
+			'agent' => $profile,
+			'registry' => $result['registry'],
+			'diff' => $result['diff'],
+			'message' => 'Validated and saved this specialist as a new revision of the replaceable registry. The generic Stockland assistant remains independent.',
+		) );
 	}
 
 	public function runner_callback( WP_REST_Request $request ) {
@@ -324,38 +464,26 @@ class Stockland_Developer_Agent_Admin {
 	}
 
 	private function agent_definitions() {
-		$agents = array();
-		$defaults_path = trailingslashit( STOCKLAND_PLUGIN_DIR ) . 'includes/operational-agent-defaults.json';
-		if ( is_file( $defaults_path ) && is_readable( $defaults_path ) ) {
-			$raw = file_get_contents( $defaults_path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Bundled read-only defaults.
-			$decoded = is_string( $raw ) ? json_decode( $raw, true ) : null;
-			if ( is_array( $decoded ) && isset( $decoded['agents'] ) && is_array( $decoded['agents'] ) ) {
-				foreach ( $decoded['agents'] as $definition ) {
-					if ( ! is_array( $definition ) || empty( $definition['id'] ) ) { continue; }
-					$id = sanitize_key( $definition['id'] );
-					if ( '' !== $id ) { $agents[ $id ] = $definition; }
-				}
-			}
+		$registry = Stockland_Agent_Registry_Store::load( $this->registered_capability_names() );
+		if ( is_wp_error( $registry ) ) {
+			return array();
 		}
-		$overrides = get_option( self::AGENT_OPTION, array() );
-		if ( is_array( $overrides ) ) {
-			foreach ( $overrides as $id => $definition ) {
-				if ( ! is_array( $definition ) || empty( $definition['id'] ) || sanitize_key( $definition['id'] ) !== $id ) { continue; }
-				$agents[ $id ] = array_merge( isset( $agents[ $id ] ) ? $agents[ $id ] : array(), $definition );
+		$agents = array();
+		foreach ( (array) $registry['profiles'] as $profile ) {
+			if ( ! is_array( $profile ) || empty( $profile['id'] ) ) {
+				continue;
 			}
+			$agents[ sanitize_key( $profile['id'] ) ] = $profile;
 		}
 		return $agents;
 	}
 
 	private function registered_capability_names() {
-		return array(
-			'stockland_product_search',
-			'stockland_inventory_get_stock',
-			'stockland_pos_list_import_jobs',
-			'stockland_pos_get_import_job',
-			'stockland_management_dashboard',
-			'stockland_agent_prepare_workflow_brief',
-		);
+		if ( class_exists( 'Stockland_Agent_Gateway' ) ) {
+			$gateway = new Stockland_Agent_Gateway();
+			return $gateway->registered_capability_names();
+		}
+		return array();
 	}
 
 

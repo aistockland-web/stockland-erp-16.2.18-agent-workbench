@@ -33,8 +33,23 @@ if ( ! mkdir( $output_dir, 0775, true ) ) { fwrite( STDERR, "Cannot create outpu
 $plugin_out = $output_dir . '/stockland-erp-agent';
 copy_tree( $source_dir, $plugin_out );
 $bridge = $root . '/integration/stockland-agent-bridge';
-copy( $bridge . '/class-stockland-agent-gateway.php', $plugin_out . '/includes/class-stockland-agent-gateway.php' );
-copy( $bridge . '/class-stockland-agent-openai-provider.php', $plugin_out . '/includes/class-stockland-agent-openai-provider.php' );
+$provider_files = array(
+	'class-stockland-agent-gateway.php',
+	'class-stockland-agent-provider-interface.php',
+	'class-stockland-agent-provider-config.php',
+	'class-stockland-agent-attachment-intake.php',
+	'class-stockland-agent-openai-provider.php',
+);
+foreach ( $provider_files as $provider_file ) {
+	if ( ! copy( $bridge . '/' . $provider_file, $plugin_out . '/includes/' . $provider_file ) ) {
+		fwrite( STDERR, "Missing required agent runtime source: " . $provider_file . PHP_EOL );
+		exit( 4 );
+	}
+}
+if ( ! copy( $root . '/config/providers.json', $plugin_out . '/includes/providers.json' ) ) {
+	fwrite( STDERR, "Provider manifest copy failed." . PHP_EOL );
+	exit( 4 );
+}
 copy( $bridge . '/assets/agent-panel.js', $plugin_out . '/assets/agent-panel.js' );
 copy( $bridge . '/assets/agent-panel.css', $plugin_out . '/assets/agent-panel.css' );
 copy( $bridge . '/class-stockland-developer-agent-admin.php', $plugin_out . '/includes/class-stockland-developer-agent-admin.php' );

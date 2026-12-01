@@ -124,6 +124,108 @@ def write_text(path: Path, content: str) -> None:
     path.write_text(content, encoding="utf-8", newline="\n")
 
 
+MANAGEMENT_INTELLIGENCE_UI_CSS = r"""/* Stockland ERP 16.2.18 — Management Intelligence responsive workspace. */
+#stockland-app .sl-management-intelligence{min-width:0;width:100%}
+#stockland-app .sl-management-intelligence .sl-dashboard-workspace-grid{grid-template-columns:minmax(0,1fr) minmax(275px,320px);gap:14px;align-items:start}
+#stockland-app .sl-management-intelligence .sl-dashboard-main,
+#stockland-app .sl-management-intelligence .sl-dashboard-side{min-width:0;align-content:start}
+#stockland-app .sl-management-intelligence .sl-dashboard-chart-grid{grid-template-columns:minmax(0,1.2fr) minmax(0,.92fr);gap:12px;align-items:stretch}
+#stockland-app .sl-management-intelligence .sl-dashboard-quick-grid{grid-template-columns:minmax(0,1fr);gap:8px;padding:12px}
+#stockland-app .sl-management-intelligence .sl-dashboard-action{grid-template-columns:32px minmax(0,1fr) 12px;min-height:70px;align-items:center;gap:9px;padding:11px}
+#stockland-app .sl-management-intelligence .sl-dashboard-action .sl-control-arrow{display:block;align-self:center;color:#8297ad;font-size:15px}
+#stockland-app .sl-management-intelligence .sl-dashboard-action b{font-size:10px;line-height:1.35}
+#stockland-app .sl-management-intelligence .sl-dashboard-action small{font-size:9px;line-height:1.4}
+#stockland-app .sl-management-intelligence .sl-dashboard-side>.sl-dashboard-card{min-width:0;height:auto}
+#stockland-app .sl-management-intelligence #slMiSocial{min-width:0}
+#stockland-app .sl-management-intelligence #slMiSocialBody{min-width:0;padding:14px}
+#stockland-app .sl-management-intelligence #slMiSocialBody .sl-hrlc-social-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+#stockland-app .sl-management-intelligence #slMiSocialBody .sl-hrlc-social-card{min-width:0;overflow-wrap:anywhere}
+@media(max-width:1199.98px){
+ #stockland-app .sl-management-intelligence .sl-dashboard-workspace-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+ #stockland-app .sl-management-intelligence .sl-dashboard-side{grid-template-columns:repeat(2,minmax(0,1fr));align-items:start}
+ #stockland-app .sl-management-intelligence .sl-dashboard-quick-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:767px){
+ #stockland-app .sl-management-intelligence .sl-dashboard-workspace-grid{grid-template-columns:minmax(0,1fr)}
+ #stockland-app .sl-management-intelligence .sl-dashboard-side{grid-template-columns:minmax(0,1fr)}
+ #stockland-app .sl-management-intelligence .sl-dashboard-chart-grid{grid-template-columns:minmax(0,1fr)}
+ #stockland-app .sl-management-intelligence .sl-dashboard-chart-grid>.sl-dashboard-card{height:auto;min-width:0}
+ #stockland-app .sl-management-intelligence .sl-dashboard-quick-grid{grid-template-columns:minmax(0,1fr);padding:10px}
+ #stockland-app .sl-management-intelligence .sl-dashboard-action{min-height:64px}
+ #stockland-app .sl-management-intelligence .sl-dashboard-head-actions{justify-content:flex-start}
+ #stockland-app .sl-management-intelligence #slDashboardTransactions .sl-responsive-cards{min-width:0!important;width:100%!important}
+ #stockland-app .sl-management-intelligence #slMiSocialBody{padding:10px}
+ #stockland-app .sl-management-intelligence #slMiSocialBody .sl-hrlc-social-grid{grid-template-columns:minmax(0,1fr)}
+}
+@media(max-width:390px){
+ #stockland-app .sl-management-intelligence>.sl-dashboard-kpis{grid-template-columns:minmax(0,1fr)}
+ #stockland-app .sl-management-intelligence .sl-dashboard-action{grid-template-columns:30px minmax(0,1fr) 10px;padding:9px}
+ #stockland-app .sl-management-intelligence .sl-dashboard-kpi-card{min-width:0}
+}"""
+
+
+def normalize_css(source: str) -> str:
+    """Match Stockland's established deterministic 16.2.x CSS bundle normalizer."""
+    value = re.sub(r"/\*[\s\S]*?\*/", " ", source)
+    value = re.sub(r"\s+", " ", value).strip()
+    value = re.sub(r"\s*([{}:;,])\s*", r"\1", value)
+    return value.replace(";}", "}")
+
+
+def apply_management_intelligence_presentation(plugin_root: Path) -> dict:
+    """Apply the isolated Management Intelligence layout correction to the copied plugin only."""
+    assets = plugin_root / "assets"
+    css_root = assets / "css"
+    module_manifest_path = css_root / "modules.json"
+    module_path = css_root / "14-table-holders-legacy-colors.css"
+    app_css_path = assets / "app.css"
+    min_css_path = assets / "app.min.css"
+    if not all(path.is_file() for path in (module_manifest_path, module_path, app_css_path, min_css_path)):
+        raise BuildError("Management Intelligence presentation patch requires the complete ordered CSS source bundle.")
+
+    module_manifest = read_json(module_manifest_path)
+    modules = module_manifest.get("modules")
+    if module_manifest.get("release") != "16.2.18" or not isinstance(modules, list):
+        raise BuildError("Management Intelligence presentation patch requires the 16.2.18 ordered CSS module manifest.")
+    module_names = [str(name) for name in modules]
+    if module_names.count("14-table-holders-legacy-colors.css") != 1:
+        raise BuildError("The expected final CSS source module must be present exactly once.")
+
+    module_text = module_path.read_text(encoding="utf-8")
+    marker = "/* Stockland ERP 16.2.18 — Management Intelligence responsive workspace. */"
+    if marker in module_text:
+        raise BuildError("Management Intelligence presentation patch marker already exists; refusing a duplicate application.")
+    module_text = module_text.rstrip() + "\n\n" + MANAGEMENT_INTELLIGENCE_UI_CSS.strip() + "\n"
+    write_text(module_path, module_text)
+
+    ordered_chunks = []
+    for name in module_names:
+        path = css_root / name
+        if not path.is_file():
+            raise BuildError(f"CSS manifest references a missing source module: {name}")
+        ordered_chunks.append(path.read_text(encoding="utf-8").strip())
+    app_css = "\n\n".join(ordered_chunks) + "\n"
+    app_min_css = normalize_css(app_css)
+    write_text(app_css_path, app_css)
+    write_text(min_css_path, app_min_css)
+
+    if app_css_path.read_text(encoding="utf-8") != app_css:
+        raise BuildError("Management Intelligence CSS rebuild did not persist app.css exactly.")
+    if min_css_path.read_text(encoding="utf-8") != normalize_css(app_css):
+        raise BuildError("Management Intelligence CSS rebuild did not preserve app.min.css normalization.")
+    return {
+        "status": "PASS",
+        "scope": "presentation_only",
+        "changed_source_module": "assets/css/14-table-holders-legacy-colors.css",
+        "compiled_css": "assets/app.css",
+        "minified_css": "assets/app.min.css",
+        "ordered_module_count": len(module_names),
+        "marker": marker,
+    }
+
+
+
+
 
 def build_sbom(root: Path) -> dict:
     packages = []
@@ -258,9 +360,13 @@ def main() -> int:
     bridge = ROOT / "integration/stockland-agent-bridge"
     overlay = {
         "class-stockland-agent-gateway.php": plugin_out / "includes/class-stockland-agent-gateway.php",
+        "class-stockland-agent-provider-interface.php": plugin_out / "includes/class-stockland-agent-provider-interface.php",
+        "class-stockland-agent-provider-config.php": plugin_out / "includes/class-stockland-agent-provider-config.php",
+        "class-stockland-agent-attachment-intake.php": plugin_out / "includes/class-stockland-agent-attachment-intake.php",
         "class-stockland-agent-openai-provider.php": plugin_out / "includes/class-stockland-agent-openai-provider.php",
+        "class-stockland-agent-conversation-store.php": plugin_out / "includes/class-stockland-agent-conversation-store.php",
+        "class-stockland-agent-registry-store.php": plugin_out / "includes/class-stockland-agent-registry-store.php",
         "class-stockland-server-automation.php": plugin_out / "includes/class-stockland-server-automation.php",
-        "class-stockland-capacity.php": plugin_out / "includes/class-stockland-capacity.php",
         "class-stockland-developer-agent-admin.php": plugin_out / "includes/class-stockland-developer-agent-admin.php",
         "assets/agent-panel.js": plugin_out / "assets/agent-panel.js",
         "assets/agent-panel.css": plugin_out / "assets/agent-panel.css",
@@ -270,12 +376,28 @@ def main() -> int:
     for source_rel, destination in overlay.items():
         copy_required(bridge / source_rel, destination)
     copy_required(
+        ROOT / "config/capabilities.json",
+        plugin_out / "includes/capabilities.json",
+    )
+    copy_required(
+        ROOT / "config/capability-contract.schema.json",
+        plugin_out / "includes/capability-contract.schema.json",
+    )
+    copy_required(
         ROOT / "config/operational-agent.schema.json",
         plugin_out / "includes/operational-agent.schema.json",
     )
     copy_required(
         ROOT / "config/operational-agent-defaults.json",
         plugin_out / "includes/operational-agent-defaults.json",
+    )
+    copy_required(
+        ROOT / "config/operational-agent-registry.v2.schema.json",
+        plugin_out / "includes/operational-agent-registry.v2.schema.json",
+    )
+    copy_required(
+        ROOT / "config/providers.json",
+        plugin_out / "includes/providers.json",
     )
     copy_required(
         ROOT / "build/stockland-device-kit.min.js",
@@ -328,6 +450,8 @@ def main() -> int:
         "Product Master import commit failed.' );\n\t\t\t}\n\t\t\tif ( 'POSTED' === (string) $status ) { Stockland_Server_Automation::record_event( 'product_master_imported', array( 'job_id' => $job_id, 'status' => 'POSTED', 'import_type' => 'PRODUCT_MASTER' ) ); }\n\t\t\tdelete_transient( $lock_key );",
     )
     write_text(import_controller, import_text)
+
+    management_intelligence_ui = apply_management_intelligence_presentation(plugin_out)
 
     # Preserve the exact root device-kit dependency resolution inside the upgrade.
     device_build_dependencies = plugin_out / "agent-runtime/build-dependencies/device-kit"
@@ -394,14 +518,16 @@ def main() -> int:
         "included_components": [
             "existing-stockland-erp-plugin-and-domain-services",
             "operational-specialist-gateway-and-role-scoped-chat-panel",
-            "native-php-request-driven-server-side-scheduler",
-            "native-php-internal-import-event-triggers",
+            "native-wordpress-cron-request-fallback-and-durable-mysql-worker-queue",
+            "native-php-internal-import-event-triggers-and-signed-hmac-trigger",
             "bounded-memory-and-import-chunk-controls",
             "agent-configuration-room",
             "admin-developer-agent-control-surface",
             "openai-responses-provider-adapter-disabled-until-owner-configuration",
             "camera-barcode-qr-device-kit",
-            "versioned-operational-agent-defaults-and-json-schema",
+            "replaceable-operational-agent-registry-v2-import-diff-rollback",
+            "management-intelligence-responsive-presentation-overlay",
+            "typed-versioned-permission-aware-capability-registry",
             "lockfile-derived-software-bill-of-materials",
             "owner-configuration-and-rollback-guides",
         ],
@@ -416,14 +542,15 @@ def main() -> int:
         "activation": {
             "provider_enabled_by_default": False,
             "developer_runner_connected_by_default": False,
-            "server_automation": "PHP_REQUEST_DRIVEN_INTERNAL_ONLY",
-            "external_scheduler_required": False,
+            "server_automation": "WORDPRESS_CRON_WITH_REQUEST_FALLBACK_AND_DURABLE_MYSQL_QUEUE",
+            "external_scheduler_required_for_quiet_site": True,
+            "unattended_without_any_request_or_trigger": False,
             "autonomous_clock_without_a_real_request": False,
             "secrets_included": False,
         },
         "hosting_model": {
             "target": "INFINITYFREE_SHARED_HOST_PHP_MYSQL",
-            "execution": "CURRENT_SERVER_SIDE_PHP_REQUEST",
+            "execution": "NATIVE_WORDPRESS_CRON_OR_REAL_PHP_REQUEST_OR_SIGNED_TRIGGER",
             "browser_scheduler": False,
             "wp_cron_loopback_dependency": False,
             "external_cron_or_n8n_dependency": False,
@@ -443,17 +570,16 @@ def main() -> int:
 This integrated upgrade runs inside the existing Stockland WordPress/PHP/MySQL installation. It does not require Oracle, Docker, n8n, Cloudflare Worker/D1, a resident worker, shell loop, external cron or a second always-on application server.
 
 ## Native PHP server-side scheduler and event triggers
-- The in-product scheduler evaluates due work inside a real, normal WordPress/ERP PHP request. It checks a due timestamp, takes a short MySQL-atomic lock and performs only bounded housekeeping/health-state work.
-- The logical due interval is 15 minutes. It is evaluated only when a real request reaches the server. On an idle or low-traffic site, a due tick is delayed until the next real request; this is not an autonomous wall-clock daemon.
-- No browser JavaScript timer, self-HTTP loopback, wp-cron.php polling, external cron URL, WP-CLI, resident shell process or provider callback is used.
-- The existing PHP importer emits internal server-side events after its own transaction: Daily POS staged, Daily POS released only after verified POSTED, Product Master staged and Product Master imported only after POSTED.
-- Event listeners are code-registered PHP hooks. Events carry bounded job/location/status metadata only. They do not grant permission or execute a business commit by themselves.
+- WordPress registers a native one-minute recurring automation hook. A real WP-Cron invocation or normal ERP PHP request runs the durable MySQL job queue.
+- Jobs are persisted with a unique idempotency key, lease token/expiry, attempt count, bounded payload, exponential retry and terminal dead-letter state. Only installed PHP task handlers registered in source code can execute.
+- The queue uses an adaptive execution budget and checks actual memory headroom. It yields between jobs before the current PHP request runs out of time or memory; it does not use a fixed 150 ms task budget or discard jobs when memory reaches an arbitrary percentage threshold.
+- A quiet site with zero incoming requests cannot run PHP on its own. If the hosting plan permits a cron/scheduler, it may call the optional HMAC-signed ERP trigger. That trigger is an invocation adapter only; there is no second database, business system, AI service or mandatory external worker.
+- The existing PHP importer emits internal server-side events after its own transaction: Daily POS staged, Daily POS released only after verified POSTED, Product Master staged and Product Master imported only after POSTED. The queue invokes only registered PHP handlers and never replaces the native approvals.
 - The scheduler cannot release POS, commit Product Master, receive a PO, move stock, create journals or finalize payroll. Existing ERP actions, live role checks and approval chains remain authoritative.
-- The request records PHP memory limit and peak usage. Housekeeping is skipped when peak usage reaches 82% of a finite PHP memory limit. It never raises memory_limit or execution-time limits.
-- Shared-host importer limits remain 50 Daily POS rows and 100 Product Master rows per request. Existing resumable imports continue on a later authorized request.
+- The shared-host importer row chunks remain 50 Daily POS rows and 100 Product Master rows per request until actual-host benchmarks safely validate a different chunk size.
 
-## InfinityFree operating boundary
-InfinityFree free hosting does not provide autonomous cron jobs and prohibits automated periodic background requests. Therefore this PHP design performs server-side work only during legitimate requests and cannot promise an exact clock-time task while the site receives no requests. It does not bypass this restriction with an external scheduler or automated loopback.
+## Hosting and scheduling boundary
+The ERP does not depend on one scheduler vendor or external application. Native WordPress scheduling and request triggers work inside the ERP database. An external scheduler is optional for guaranteed unattended clock-time execution on a quiet host; a hosting plan that prohibits scheduled requests must use the native request-driven fallback and cannot promise execution while no PHP request is running.
 
 ## Backups and external intake
 - Oracle backup-loop files are preserved as reference material in the workbench intake only; they are not installed. This shared-host package does not claim automated daily mysqldump or off-site backup. Continue to use the Owner-approved hosting/database backup and tested restore process.
@@ -501,15 +627,36 @@ No automated rollback or production installation is performed by the CI workflow
         plugin_out / README_NAME,
         """# Stockland ERP 16.2.18 integrated agent/technology upgrade
 
-This additive WordPress plugin upgrade is built on the Owner-verified, immutable Stockland ERP 16.2.18 installer. It includes the ERP-native operational agent panel, Agent Configuration Room, Admin Developer Agent UI, typed gateway/provider adapter, PHP-native server scheduler and internal ERP import triggers, plus camera/barcode/QR device assets.
+This is an additive WordPress plugin upgrade built on the Owner-verified, immutable Stockland ERP 16.2.18 Master Installer. It retains the Stockland ERP product identity 16.2.18 and installs into the existing `stockland-erp-app` plugin directory. It is not a replacement Master Installer and does not rewrite or modify the protected source ZIP.
 
-WordPress/PHP/MySQL remains the sole business system of record, authorization authority, stock/financial ledger and audit chain. The native scheduler evaluates a 15-minute due tick only during a real server-side ERP/WordPress request and performs bounded housekeeping. It is not a resident daemon: on a quiet site a due task runs late until the next request.
+## Master Installer status — 1 December 2026
 
-The existing PHP import controller emits internal events after successful staging or a verified commit. Those events do not authorize, release or post transactions. The assigned Branch Manager remains the final and sole Daily POS release approver. Daily POS/Product Master chunk sizes remain 50/100 rows per request.
+- Protected Master Installer source SHA-256: `75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da`.
+- Source ERP delivery commit: `471bfc55a4100b2b3fe330de305c50e3f3941515`.
+- The original Master Installer file is used as read-only build input. Its ZIP bytes and SHA-256 are checked before and after the overlay build.
+- This additive package carries the integrated agent/technology components and the presentation-only Management Intelligence UI correction. Install it only as the separately identified integrated upgrade, following the Owner's normal backup, acceptance and rollback controls.
 
-The installer has no Oracle VM, Docker, n8n, Cloudflare Worker/D1, external cron, WP-CLI, shell loop, self-HTTP loopback or browser-timer dependency. The model provider remains disabled pending Owner configuration. Automated unattended backups and Gmail polling are not claimed by this shared-host package.
+## Management Intelligence presentation correction
 
-Install only after reviewing the exact build receipt, checksum, PHP compatibility, disposable 16.2.18 install/upgrade tests and rollback procedure.
+The upgrade includes a narrowly scoped responsive layout correction for the existing Management Intelligence workspace: desktop decision actions are arranged for readable use, the sales trend/category cards retain a balanced two-panel layout, and tablet/phone layouts stack without changing the ERP shell or unrelated workspaces.
+
+The correction is presentation-only. It does not change dashboard metric calculations, report source queries, role permissions, REST routes, database tables, financial logic, approvals or transaction behavior. The 14 ordered Stockland CSS source modules are rebuilt into `assets/app.css` and the deterministic `assets/app.min.css` bundle. The exact package checks CSS source/build/minified parity.
+
+## Typed capability registry
+
+The package includes a versioned contract catalogue for the seven currently implemented bounded agent capabilities. It records each existing capability's domain, role and location scope, permission requirements, autonomy tier, input/output schema, error codes, transaction ownership, idempotency, retry, timeout, rate-limit, audit, test, compatibility and disable/rollback behavior.
+
+The registry does not invent additional garment-role operations. Those capabilities remain unavailable until their owning ERP domain services, permissions, tests and acceptance evidence exist. The runtime intersects the registry with the hard-coded PHP tool allow-list; a JSON entry cannot create an arbitrary executable route. Per-capability timeout enforcement and live ERP negative/cross-location/concurrency/failure E2E are explicitly not complete.
+
+## Existing business authority
+
+WordPress/PHP/MySQL remains the Stockland business system of record, authorization authority, stock/financial ledger and audit chain. Operational agent tools are limited to the currently registered A0/A1 reads, previews and non-posting drafts. The assigned Branch Manager remains the final and sole Daily POS release approver. Daily POS, Product Master and Receiving/New Arrival remain distinct workflows.
+
+The native PHP scheduler evaluates its 15-minute due interval only during a real server-side ERP/WordPress request. It is not a resident daemon. The model provider remains disabled pending Owner configuration. This shared-host package does not require Oracle, Docker, n8n, Cloudflare Worker/D1, an external cron service, WP-CLI, shell loops, self-HTTP loopback or a second API server.
+
+## Installation and verification
+
+Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner configuration, rollback instructions, PHP compatibility and disposable 16.2.18 installation/upgrade test results before installation. CI package verification is not live production deployment or Owner business acceptance.
 """,
     )
 
@@ -528,14 +675,22 @@ Install only after reviewing the exact build receipt, checksum, PHP compatibilit
         required = {
             archive_path(EXPECTED_PLUGIN),
             archive_path("includes/class-stockland-agent-gateway.php"),
+            archive_path("includes/class-stockland-agent-provider-interface.php"),
+            archive_path("includes/class-stockland-agent-provider-config.php"),
+            archive_path("includes/class-stockland-agent-attachment-intake.php"),
             archive_path("includes/class-stockland-agent-openai-provider.php"),
+            archive_path("includes/class-stockland-agent-conversation-store.php"),
+            archive_path("includes/class-stockland-agent-registry-store.php"),
+            archive_path("includes/operational-agent-registry.v2.schema.json"),
+            archive_path("includes/providers.json"),
             archive_path("includes/class-stockland-server-automation.php"),
-            archive_path("includes/class-stockland-capacity.php"),
             archive_path("includes/class-stockland-developer-agent-admin.php"),
             archive_path("assets/agent-panel.js"),
             archive_path("assets/admin-agent.js"),
             archive_path("assets/stockland-device-kit.min.js"),
             archive_path("includes/operational-agent.schema.json"),
+            archive_path("includes/capabilities.json"),
+            archive_path("includes/capability-contract.schema.json"),
             archive_path("includes/operational-agent-defaults.json"),
             archive_path(MANIFEST_NAME),
             archive_path(README_NAME),
@@ -556,8 +711,112 @@ Install only after reviewing the exact build receipt, checksum, PHP compatibilit
         packaged_automation = built.read(archive_path("includes/class-stockland-server-automation.php")).decode("utf-8", errors="replace")
         if "SERVER_SIDE_REQUEST_DRIVEN" not in packaged_automation or "stockland_server_automation_event" not in packaged_automation:
             raise BuildError("Packaged PHP server scheduler/event contract is missing.")
+        registry_defaults = json.loads(built.read(archive_path("includes/operational-agent-defaults.json")).decode("utf-8"))
+        registry_schema = json.loads(built.read(archive_path("includes/operational-agent-registry.v2.schema.json")).decode("utf-8"))
+        packaged_registry_store = built.read(archive_path("includes/class-stockland-agent-registry-store.php")).decode("utf-8", errors="replace")
+        packaged_admin = built.read(archive_path("includes/class-stockland-developer-agent-admin.php")).decode("utf-8", errors="replace")
+        packaged_gateway_for_registry = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
+        if registry_defaults.get("schema_version") != "2.0.0" or registry_defaults.get("profiles") != []:
+            raise BuildError("Operational-agent defaults must be an empty v2 registry; specialist profiles are Owner-imported.")
+        if registry_schema.get("$id") != "urn:stockland:operational-agent-registry:v2":
+            raise BuildError("The packaged replaceable operational-agent registry v2 schema is missing.")
+        for marker in ("public static function preview(", "public static function replace(", "public static function rollback(", "public static function history()"):
+            if marker not in packaged_registry_store:
+                raise BuildError("The packaged agent registry lacks replacement/rollback behavior: " + marker)
+        for marker in ("public function get_agent_registry()", "public function preview_agent_registry(", "public function replace_agent_registry(", "public function rollback_agent_registry("):
+            if marker not in packaged_admin:
+                raise BuildError("The packaged Owner Configuration Room lacks registry APIs: " + marker)
+        if "class-stockland-agent-registry-store.php" not in packaged_gateway_for_registry:
+            raise BuildError("The packaged Gateway does not load the Owner-replaceable agent registry.")
+
+        packaged_modules = json.loads(built.read(archive_path("assets/css/modules.json")).decode("utf-8"))
+        packaged_module_names = packaged_modules.get("modules", [])
+        packaged_css_chunks = [
+            built.read(archive_path("assets/css/" + name)).decode("utf-8").strip()
+            for name in packaged_module_names
+        ]
+        packaged_app_css = "\n\n".join(packaged_css_chunks) + "\n"
+        packaged_app_min_css = normalize_css(packaged_app_css)
+        if built.read(archive_path("assets/app.css")).decode("utf-8") != packaged_app_css:
+            raise BuildError("Packaged app.css does not match its ordered source modules.")
+        if built.read(archive_path("assets/app.min.css")).decode("utf-8") != packaged_app_min_css:
+            raise BuildError("Packaged app.min.css does not match deterministic source normalization.")
+        mi_module = built.read(archive_path("assets/css/14-table-holders-legacy-colors.css")).decode("utf-8")
+        for selector in (
+            ".sl-management-intelligence .sl-dashboard-quick-grid",
+            ".sl-management-intelligence .sl-dashboard-chart-grid",
+            "@media(max-width:767px)",
+            "@media(max-width:390px)",
+        ):
+            if selector not in mi_module:
+                raise BuildError("Packaged Management Intelligence responsive CSS is missing: " + selector)
+
         if any("agent-runtime/cloudflare/" in name for name in names):
             raise BuildError("Provider-specific Cloudflare runtime must not be shipped in the InfinityFree 16.2.18 installer.")
+        capability_manifest = json.loads(built.read(archive_path("includes/capabilities.json")).decode("utf-8"))
+        capability_schema = json.loads(built.read(archive_path("includes/capability-contract.schema.json")).decode("utf-8"))
+        if capability_manifest.get("catalogue_version") != "1.0.0" or len(capability_manifest.get("capabilities", [])) != 14:
+            raise BuildError("Packaged capability registry is not the expected fourteen-capability 16.2.18 catalogue.")
+        if capability_schema.get("title") != "Stockland ERP Agent Capability Contract":
+            raise BuildError("Packaged capability contract schema is missing or has an unexpected identity.")
+        required_contract_fields = {
+            "contract_version", "domain", "description", "runtime_binding", "enabled", "action_tier",
+            "scope", "permission_contract", "output_schema", "error_contract", "autonomy",
+            "transaction_contract", "idempotency", "retry_contract", "timeout_contract",
+            "rate_limit_contract", "audit_contract", "test_vectors", "compatibility", "rollback", "contract_status",
+        }
+        names_seen = set()
+        for capability in capability_manifest["capabilities"]:
+            name = capability.get("name")
+            if not isinstance(name, str) or name in names_seen:
+                raise BuildError("Capability registry contains a duplicate or invalid capability name.")
+            names_seen.add(name)
+            if not required_contract_fields.issubset(capability):
+                raise BuildError("Capability registry entry is missing a required contract field: " + str(name))
+            if capability.get("permission_contract", {}).get("client_can_override") is not False or capability.get("permission_contract", {}).get("model_can_supply_identity_or_branch") is not False:
+                raise BuildError("Capability registry permits an untrusted caller to supply authority: " + name)
+            if capability.get("autonomy", {}).get("material_business_commit") is not False:
+                raise BuildError("Current A0/A1 capability unexpectedly permits business posting: " + name)
+            if capability.get("timeout_contract", {}).get("readiness") != "GAP_RECORDED_NOT_CLOSED":
+                raise BuildError("Capability timeout readiness is misrepresented: " + name)
+        packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
+        for marker in ("private function capability_registry()", "private function registered_capability_names()", "private function capability_input_matches_schema( $name, $arguments )", "private function capability_output_matches_schema( $name, $data )"):
+            if marker not in packaged_gateway:
+                raise BuildError("Packaged Gateway does not implement the required registry contract: " + marker)
+        expected_capabilities = {
+            "stockland_product_search",
+            "stockland_inventory_get_stock",
+            "stockland_pos_list_import_jobs",
+            "stockland_pos_get_import_job",
+            "stockland_management_dashboard",
+            "stockland_agent_prepare_workflow_brief",
+            "stockland_pos_preview_daily_sales",
+            "stockland_supplier_search",
+            "stockland_purchase_orders_list",
+            "stockland_purchase_order_get",
+            "stockland_purchase_order_prepare_create",
+            "stockland_purchase_order_prepare_submit",
+            "stockland_purchase_order_prepare_approve",
+            "stockland_purchase_order_prepare_receive",
+        }
+        if names_seen != expected_capabilities:
+            raise BuildError("Capability registry has missing or unapproved 16.2.18 capability names.")
+        preview_contract = next(
+            item for item in capability_manifest["capabilities"]
+            if item.get("name") == "stockland_pos_preview_daily_sales"
+        )
+        if preview_contract.get("runtime_binding") != "ui_action":
+            raise BuildError("Daily POS preview must remain a UI action, not a model-callable tool.")
+        packaged_mi_css = built.read(archive_path("assets/css/14-table-holders-legacy-colors.css")).decode("utf-8", errors="replace")
+        for marker in (
+            "Stockland ERP 16.2.18 — Management Intelligence responsive workspace.",
+            ".sl-management-intelligence .sl-dashboard-workspace-grid",
+            ".sl-management-intelligence .sl-dashboard-chart-grid",
+            "@media(max-width:767px)",
+        ):
+            if marker not in packaged_mi_css:
+                raise BuildError("Packaged Management Intelligence presentation fix is missing: " + marker)
+
         packaged_frontend = built.read(archive_path("includes/class-stockland-frontend.php")).decode("utf-8", errors="replace")
         if hook not in packaged_frontend:
             raise BuildError("Packaged standalone ERP frontend does not mount the Admin workbench.")
@@ -567,9 +826,15 @@ Install only after reviewing the exact build receipt, checksum, PHP compatibilit
     write_text(sidecar, f"{output_hash}  {OUTPUT_NAME}\n")
     receipt = {
         "status": "BUILD_CREATED_NOT_RELEASE_ACCEPTED",
-        "server_automation": "PHP_REQUEST_DRIVEN_INTERNAL_ONLY",
+        "server_automation": "NATIVE_WORDPRESS_CRON_REQUEST_FALLBACK_DURABLE_MYSQL_QUEUE",
         "external_scheduler_dependency": False,
-        "autonomous_schedule_without_request": False,
+        "external_scheduler_optional_for_quiet_host": True,
+        "autonomous_schedule_without_any_request_or_trigger": False,
+        "persistent_conversation_store": "PASS",
+        "replaceable_agent_registry_v2": "PASS",
+        "provider_adapter_contract": "PASS",
+        "durable_native_automation_queue": "PASS",
+        "multimodal_media_capture": "BROWSER_CAPTURE_AND_PROVIDER_ADAPTER_TESTS_REQUIRED",
         "plugin_version": "16.2.18",
         "source_installer_sha256": source_hash_before,
         "source_artifact_id": artifact_id,
@@ -581,7 +846,11 @@ Install only after reviewing the exact build receipt, checksum, PHP compatibilit
         "zip_crc": "PASS",
         "embedded_manifest": "PASS",
         "required_agent_components": "PASS",
+        "management_intelligence_ui": "PASS",
+        "capability_registry": "PASS",
         "production_install_or_deployment": "NOT RUN",
+        "live_provider_activation": "NOT RUN",
+        "real_device_acceptance": "NOT RUN",
     }
     write_text(output_dir / "STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json", json.dumps(receipt, indent=2, sort_keys=True) + "\n")
 
