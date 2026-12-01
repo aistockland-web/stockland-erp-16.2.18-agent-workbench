@@ -6,7 +6,6 @@
  */
 
 define( 'ABSPATH', __DIR__ . '/' );
-define( 'STOCKLAND_AGENT_GATEWAY_LOADED', false );
 define( 'STOCKLAND_PLUGIN_DIR', sys_get_temp_dir() . '/stockland-capability-registry-fixture' );
 
 function add_action() { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound
