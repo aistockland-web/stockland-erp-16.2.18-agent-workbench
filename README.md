@@ -38,6 +38,8 @@ When a requested business capability does not exist, the Developer Agent builds 
 
 ## 16.2.18 server-side automation target
 
+> Updated 2 Dec 2026: the shared-host framing in this section is superseded by *Independence and capacity* below. The `compact` profile reproduces it.
+
 The deployable target is the existing InfinityFree-compatible WordPress/PHP/MySQL ERP—not an Oracle VM, Docker stack, n8n instance, Cloudflare Worker/D1 service or second always-on runtime. The plugin's PHP scheduler checks a 15-minute due interval only during a real ERP/WordPress request and uses bounded work, a short lock and a PHP memory guard. Import triggers are internal PHP events emitted after the existing database transaction commits. Daily POS remains Branch Manager released; Product Master and Receiving remain separate. Daily POS/Product Master chunks stay at 50/100 rows per request.
 
 InfinityFree free hosting cannot run an autonomous cron daemon or guarantee a clock-time task when the site receives no requests. The PHP tick is server-side, but delayed until the next legitimate request during quiet periods. No browser timer, external cron, WP-Cron loopback, WP-CLI or shell loop is used. Oracle and n8n files are retained in `intake/reference/oracle-free/` for provenance only; Cloudflare source is retained under `intake/reference/cloudflare-worker/` and is not included in the installer.
@@ -50,10 +52,16 @@ InfinityFree free hosting cannot run an autonomous cron daemon or guarantee a cl
 - The installable package contains the native PHP server-automation component; provider-specific Cloudflare source is reference-only and excluded from the plugin ZIP.
 
 ## Integrated upgrade source
-The dedicated build branch is `upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30`. Every integrated build starts from the base installer committed at `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip` (SHA-256 `75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da`, built from ERP delivery HEAD 471bfc5), pinned in `config/source-package.json`. CI needs no cross-repository token. The output remains ERP 16.2.18 and is a distinct additive upgrade ZIP.
+The dedicated build branch is `upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30`. Every integrated build starts from the base installer committed at `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip` (SHA-256 `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6`, built from ERP delivery HEAD 471bfc5), pinned in `config/source-package.json`. CI needs no cross-repository token. The output remains ERP 16.2.18 and is a distinct additive upgrade ZIP.
 
-## Independence rule
-The ERP is a self-contained shared-host (about 510 MB) WordPress plugin. It does not depend on, connect to or call any server, Oracle VM, n8n, Cloudflare service or this repository at run time. Heavy cron, trigger and agent work belongs to the separate optional execution plane (PR #3) and to the Oracle reference kit, which are examples only. Reconciliation of every related PR: `docs/engineering/PR_RECONCILIATION_LEDGER_2026-12-01.md`.
+## Independence and capacity (Owner decision, 2 Dec 2026)
+The ERP is a standalone, self-contained system, comparable in intent to a SaaS or Odoo deployment. It depends on no external host, server, app, scheduler or AI service. The earlier 510 MB shared-host limits belonged to a hosting environment that is not part of this ERP and no longer shape it.
+
+- **Capacity profile** (`Stockland_Capacity`, setting `stockland_capacity_profile`): `full` is the default (60-second internal scheduler on the ERP's own WordPress cron, Daily POS chunks of 1000, Product Master chunks of 2000, up to 100,000 rows and 64 MB per import, PHP memory raised to the host's administrative limit where permitted). `standard` suits a VPS. `compact` keeps the old small-host limits and is chosen only by an administrator. The ERP's own limits are floors that a profile can raise and never lower.
+- **Automation** runs inside the ERP (internal scheduler plus the request-driven tick as a fallback). Nothing needs Oracle, n8n, Docker, Cloudflare or an outside cron.
+- **Safety kept on purpose:** Branch Manager release of Daily POS, locks, audit chain, role scope and maker/checker. These are business controls, not capacity limits.
+- The Oracle/n8n/Cloudflare files under `deploy/` and `intake/reference/` are examples only. The ERP never connects to them.
+- Reconciliation of every related PR: `docs/engineering/PR_RECONCILIATION_LEDGER_2026-12-01.md`.
 
 ## Latest engineering verification
 

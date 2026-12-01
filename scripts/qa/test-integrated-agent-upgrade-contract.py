@@ -9,8 +9,8 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-EXPECTED_SOURCE_SHA = "75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da"
-EXPECTED_ARTIFACT_ID = "erp-delivery-471bfc5"
+EXPECTED_SOURCE_SHA = "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6"
+EXPECTED_ARTIFACT_ID = "erp-installer-22b63464"
 errors: list[str] = []
 
 
@@ -38,7 +38,7 @@ require(f'BASE_REF!="{TARGET_BRANCH}"' in developer_runner, "isolated Developer 
 require(f'test "$BASE_REF" = "{TARGET_BRANCH}"' in developer_workflow, "Developer Agent workflow validates the exact integrated task base")
 require("STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN" not in developer_workflow and "STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN" not in workflow, "CI needs no cross-repository token; the base installer is pinned in-repo")
 require("installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" in developer_workflow, "Developer Agent verifies the in-repo pinned installer")
-require("75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da" in developer_workflow, "Developer Agent source retrieval pins the exact Owner installer hash")
+require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" in developer_workflow, "Developer Agent source retrieval pins the exact Owner installer hash")
 require("build-integrated-agent-upgrade.py" in developer_runner, "Developer Agent invokes the integrated 16.2.18 builder")
 require("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip" in developer_runner, "Developer Agent publishes the distinct integrated upgrade artifact")
 require('git","add","--","integration","config","docs","tests","scripts/qa' in developer_runner, "Developer Agent stages only approved source paths, not generated build outputs")
