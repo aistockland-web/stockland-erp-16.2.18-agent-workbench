@@ -570,17 +570,16 @@ def main() -> int:
 This integrated upgrade runs inside the existing Stockland WordPress/PHP/MySQL installation. It does not require Oracle, Docker, n8n, Cloudflare Worker/D1, a resident worker, shell loop, external cron or a second always-on application server.
 
 ## Native PHP server-side scheduler and event triggers
-- The in-product scheduler evaluates due work inside a real, normal WordPress/ERP PHP request. It checks a due timestamp, takes a short MySQL-atomic lock and performs only bounded housekeeping/health-state work.
-- The logical due interval is 15 minutes. It is evaluated only when a real request reaches the server. On an idle or low-traffic site, a due tick is delayed until the next real request; this is not an autonomous wall-clock daemon.
-- No browser JavaScript timer, self-HTTP loopback, wp-cron.php polling, external cron URL, WP-CLI, resident shell process or provider callback is used.
-- The existing PHP importer emits internal server-side events after its own transaction: Daily POS staged, Daily POS released only after verified POSTED, Product Master staged and Product Master imported only after POSTED.
-- Event listeners are code-registered PHP hooks. Events carry bounded job/location/status metadata only. They do not grant permission or execute a business commit by themselves.
+- WordPress registers a native one-minute recurring automation hook. A real WP-Cron invocation or normal ERP PHP request runs the durable MySQL job queue.
+- Jobs are persisted with a unique idempotency key, lease token/expiry, attempt count, bounded payload, exponential retry and terminal dead-letter state. Only installed PHP task handlers registered in source code can execute.
+- The queue uses an adaptive execution budget and checks actual memory headroom. It yields between jobs before the current PHP request runs out of time or memory; it does not use a fixed 150 ms task budget or discard jobs when memory reaches an arbitrary percentage threshold.
+- A quiet site with zero incoming requests cannot run PHP on its own. If the hosting plan permits a cron/scheduler, it may call the optional HMAC-signed ERP trigger. That trigger is an invocation adapter only; there is no second database, business system, AI service or mandatory external worker.
+- The existing PHP importer emits internal server-side events after its own transaction: Daily POS staged, Daily POS released only after verified POSTED, Product Master staged and Product Master imported only after POSTED. The queue invokes only registered PHP handlers and never replaces the native approvals.
 - The scheduler cannot release POS, commit Product Master, receive a PO, move stock, create journals or finalize payroll. Existing ERP actions, live role checks and approval chains remain authoritative.
-- The request records PHP memory limit and peak usage. Housekeeping is skipped when peak usage reaches 82% of a finite PHP memory limit. It never raises memory_limit or execution-time limits.
-- Shared-host importer limits remain 50 Daily POS rows and 100 Product Master rows per request. Existing resumable imports continue on a later authorized request.
+- The shared-host importer row chunks remain 50 Daily POS rows and 100 Product Master rows per request until actual-host benchmarks safely validate a different chunk size.
 
-## InfinityFree operating boundary
-InfinityFree free hosting does not provide autonomous cron jobs and prohibits automated periodic background requests. Therefore this PHP design performs server-side work only during legitimate requests and cannot promise an exact clock-time task while the site receives no requests. It does not bypass this restriction with an external scheduler or automated loopback.
+## Hosting and scheduling boundary
+The ERP does not depend on one scheduler vendor or external application. Native WordPress scheduling and request triggers work inside the ERP database. An external scheduler is optional for guaranteed unattended clock-time execution on a quiet host; a hosting plan that prohibits scheduled requests must use the native request-driven fallback and cannot promise execution while no PHP request is running.
 
 ## Backups and external intake
 - Oracle backup-loop files are preserved as reference material in the workbench intake only; they are not installed. This shared-host package does not claim automated daily mysqldump or off-site backup. Continue to use the Owner-approved hosting/database backup and tested restore process.
@@ -827,9 +826,15 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
     write_text(sidecar, f"{output_hash}  {OUTPUT_NAME}\n")
     receipt = {
         "status": "BUILD_CREATED_NOT_RELEASE_ACCEPTED",
-        "server_automation": "PHP_REQUEST_DRIVEN_INTERNAL_ONLY",
+        "server_automation": "NATIVE_WORDPRESS_CRON_REQUEST_FALLBACK_DURABLE_MYSQL_QUEUE",
         "external_scheduler_dependency": False,
-        "autonomous_schedule_without_request": False,
+        "external_scheduler_optional_for_quiet_host": True,
+        "autonomous_schedule_without_any_request_or_trigger": False,
+        "persistent_conversation_store": "PASS",
+        "replaceable_agent_registry_v2": "PASS",
+        "provider_adapter_contract": "PASS",
+        "durable_native_automation_queue": "PASS",
+        "multimodal_media_capture": "BROWSER_CAPTURE_AND_PROVIDER_ADAPTER_TESTS_REQUIRED",
         "plugin_version": "16.2.18",
         "source_installer_sha256": source_hash_before,
         "source_artifact_id": artifact_id,
@@ -843,8 +848,9 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "required_agent_components": "PASS",
         "management_intelligence_ui": "PASS",
         "capability_registry": "PASS",
-        "management_intelligence_ui": "PASS",
         "production_install_or_deployment": "NOT RUN",
+        "live_provider_activation": "NOT RUN",
+        "real_device_acceptance": "NOT RUN",
     }
     write_text(output_dir / "STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json", json.dumps(receipt, indent=2, sort_keys=True) + "\n")
 
