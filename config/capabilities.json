@@ -1204,7 +1204,7 @@
           "concurrent": "MySQL-advisory-lock-and-native-PO-locks",
           "failure_injection": "CI-route-and-provider-outage-tests"
         },
-        "acceptance_status": "SOURCE_CONTRACT; confirm automated role E2E before product acceptance"
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; authenticated per-role, location, concurrency and failure-injection E2E must pass in the disposable ERP pipeline before the workflow is marked complete."
       },
       "compatibility": {
         "semantic_version": "1.0.0",
@@ -1217,7 +1217,8 @@
         "data_rollback": "Read and proposal paths create no business transaction. Confirmed PO/GRN ledger commits follow the native ERP correction/adjustment process; never delete posted stock or accounting rows.",
         "operator": "Stockland Owner or ERP administrator"
       },
-      "contract_status": "IMPLEMENTED"
+      "contract_status": "IMPLEMENTED",
+      "action_tier": "A0"
     },
     {
       "name": "stockland_purchase_orders_list",
@@ -1348,7 +1349,7 @@
           "concurrent": "MySQL-advisory-lock-and-native-PO-locks",
           "failure_injection": "CI-route-and-provider-outage-tests"
         },
-        "acceptance_status": "SOURCE_CONTRACT; confirm automated role E2E before product acceptance"
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; authenticated per-role, location, concurrency and failure-injection E2E must pass in the disposable ERP pipeline before the workflow is marked complete."
       },
       "compatibility": {
         "semantic_version": "1.0.0",
@@ -1361,7 +1362,8 @@
         "data_rollback": "Read and proposal paths create no business transaction. Confirmed PO/GRN ledger commits follow the native ERP correction/adjustment process; never delete posted stock or accounting rows.",
         "operator": "Stockland Owner or ERP administrator"
       },
-      "contract_status": "IMPLEMENTED"
+      "contract_status": "IMPLEMENTED",
+      "action_tier": "A0"
     },
     {
       "name": "stockland_purchase_order_get",
@@ -1486,7 +1488,7 @@
           "concurrent": "MySQL-advisory-lock-and-native-PO-locks",
           "failure_injection": "CI-route-and-provider-outage-tests"
         },
-        "acceptance_status": "SOURCE_CONTRACT; confirm automated role E2E before product acceptance"
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; authenticated per-role, location, concurrency and failure-injection E2E must pass in the disposable ERP pipeline before the workflow is marked complete."
       },
       "compatibility": {
         "semantic_version": "1.0.0",
@@ -1499,7 +1501,8 @@
         "data_rollback": "Read and proposal paths create no business transaction. Confirmed PO/GRN ledger commits follow the native ERP correction/adjustment process; never delete posted stock or accounting rows.",
         "operator": "Stockland Owner or ERP administrator"
       },
-      "contract_status": "IMPLEMENTED"
+      "contract_status": "IMPLEMENTED",
+      "action_tier": "A0"
     },
     {
       "name": "stockland_purchase_order_prepare_create",
@@ -1723,7 +1726,7 @@
           "concurrent": "MySQL-advisory-lock-and-native-PO-locks",
           "failure_injection": "CI-route-and-provider-outage-tests"
         },
-        "acceptance_status": "SOURCE_CONTRACT; confirm automated role E2E before product acceptance"
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; authenticated per-role, location, concurrency and failure-injection E2E must pass in the disposable ERP pipeline before the workflow is marked complete."
       },
       "compatibility": {
         "semantic_version": "1.0.0",
@@ -1736,7 +1739,8 @@
         "data_rollback": "Read and proposal paths create no business transaction. Confirmed PO/GRN ledger commits follow the native ERP correction/adjustment process; never delete posted stock or accounting rows.",
         "operator": "Stockland Owner or ERP administrator"
       },
-      "contract_status": "IMPLEMENTED"
+      "contract_status": "IMPLEMENTED",
+      "action_tier": "A1"
     },
     {
       "name": "stockland_purchase_order_prepare_submit",
@@ -1909,7 +1913,7 @@
           "concurrent": "MySQL-advisory-lock-and-native-PO-locks",
           "failure_injection": "CI-route-and-provider-outage-tests"
         },
-        "acceptance_status": "SOURCE_CONTRACT; confirm automated role E2E before product acceptance"
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; authenticated per-role, location, concurrency and failure-injection E2E must pass in the disposable ERP pipeline before the workflow is marked complete."
       },
       "compatibility": {
         "semantic_version": "1.0.0",
@@ -1922,7 +1926,8 @@
         "data_rollback": "Read and proposal paths create no business transaction. Confirmed PO/GRN ledger commits follow the native ERP correction/adjustment process; never delete posted stock or accounting rows.",
         "operator": "Stockland Owner or ERP administrator"
       },
-      "contract_status": "IMPLEMENTED"
+      "contract_status": "IMPLEMENTED",
+      "action_tier": "A1"
     },
     {
       "name": "stockland_purchase_order_prepare_approve",
@@ -2095,7 +2100,7 @@
           "concurrent": "MySQL-advisory-lock-and-native-PO-locks",
           "failure_injection": "CI-route-and-provider-outage-tests"
         },
-        "acceptance_status": "SOURCE_CONTRACT; confirm automated role E2E before product acceptance"
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; authenticated per-role, location, concurrency and failure-injection E2E must pass in the disposable ERP pipeline before the workflow is marked complete."
       },
       "compatibility": {
         "semantic_version": "1.0.0",
@@ -2108,7 +2113,8 @@
         "data_rollback": "Read and proposal paths create no business transaction. Confirmed PO/GRN ledger commits follow the native ERP correction/adjustment process; never delete posted stock or accounting rows.",
         "operator": "Stockland Owner or ERP administrator"
       },
-      "contract_status": "IMPLEMENTED"
+      "contract_status": "IMPLEMENTED",
+      "action_tier": "A1"
     },
     {
       "name": "stockland_purchase_order_prepare_receive",
@@ -2311,7 +2317,7 @@
           "concurrent": "MySQL-advisory-lock-and-native-PO-locks",
           "failure_injection": "CI-route-and-provider-outage-tests"
         },
-        "acceptance_status": "SOURCE_CONTRACT; confirm automated role E2E before product acceptance"
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; authenticated per-role, location, concurrency and failure-injection E2E must pass in the disposable ERP pipeline before the workflow is marked complete."
       },
       "compatibility": {
         "semantic_version": "1.0.0",
@@ -2324,7 +2330,8 @@
         "data_rollback": "Read and proposal paths create no business transaction. Confirmed PO/GRN ledger commits follow the native ERP correction/adjustment process; never delete posted stock or accounting rows.",
         "operator": "Stockland Owner or ERP administrator"
       },
-      "contract_status": "IMPLEMENTED"
+      "contract_status": "IMPLEMENTED",
+      "action_tier": "A1"
     }
   ],
   "prohibited_capability_classes": [
