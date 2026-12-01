@@ -179,5 +179,7 @@
       "enabled": false
     }
   ],
-  "description": "TEST FIXTURE ONLY. Five disabled example profiles for local QA and standalone prototype review; never auto-activate these profiles in production."
+  "description": "TEST FIXTURE ONLY. Five disabled example profiles for local QA and standalone prototype review; never auto-activate these profiles in production.",
+  "registry_id": "stockland-test-seed-profiles",
+  "revision": 1
 }
