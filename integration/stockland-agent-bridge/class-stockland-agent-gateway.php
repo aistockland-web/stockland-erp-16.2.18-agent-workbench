@@ -13,6 +13,9 @@ if ( defined( 'STOCKLAND_AGENT_GATEWAY_LOADED' ) ) {
 	return;
 }
 define( 'STOCKLAND_AGENT_GATEWAY_LOADED', true );
+require_once __DIR__ . '/class-stockland-agent-provider-interface.php';
+require_once __DIR__ . '/class-stockland-agent-provider-config.php';
+require_once __DIR__ . '/class-stockland-agent-attachment-intake.php';
 require_once __DIR__ . '/class-stockland-agent-openai-provider.php';
 
 add_action(
@@ -97,7 +100,7 @@ class Stockland_Agent_Gateway {
 				'args'                => array(
 					'message'        => array(
 						'type'              => 'string',
-						'required'          => true,
+						'required'          => false,
 						'maxLength'         => self::MESSAGE_LIMIT,
 						'sanitize_callback' => 'sanitize_textarea_field',
 					),
@@ -143,6 +146,31 @@ class Stockland_Agent_Gateway {
 				'permission_callback' => array( $this, 'permission_daily_import' ),
 			)
 		);
+		register_rest_route(
+			self::NS,
+			'/voice/session',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'voice_session' ),
+				'permission_callback' => array( $this, 'permission' ),
+				'args'                => array(
+					'agent_id' => array( 'type' => 'string', 'required' => false, 'maxLength' => 48, 'sanitize_callback' => 'sanitize_key' ),
+				),
+			)
+		);
+		register_rest_route(
+			self::NS,
+			'/voice/tool',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'voice_tool' ),
+				'permission_callback' => array( $this, 'permission' ),
+				'args'                => array(
+					'agent_id' => array( 'type' => 'string', 'required' => true, 'maxLength' => 48, 'sanitize_callback' => 'sanitize_key' ),
+					'name' => array( 'type' => 'string', 'required' => true, 'maxLength' => 64, 'sanitize_callback' => 'sanitize_key' ),
+				),
+			)
+		);
 	}
 
 	/** Require an active Stockland profile for agent access. */
@@ -173,11 +201,21 @@ class Stockland_Agent_Gateway {
 		return rest_ensure_response(
 			array(
 				'available'         => $ready,
-				'provider'          => $ready ? 'openai_responses' : 'not_configured',
+				'provider'          => $ready ? Stockland_Agent_Provider_Config::provider_id() : 'not_configured',
+				'adapter'           => Stockland_Agent_Provider_Config::adapter_id(),
+				'modalities'        => array(
+					'text' => $ready,
+					'image' => $ready,
+					'document' => $ready,
+					'spreadsheet' => $ready,
+					'recorded_audio' => $ready,
+					'recorded_video_frames' => $ready,
+					'live_voice' => $ready && Stockland_Agent_Provider_Config::realtime_ready(),
+				),
 				'erp_version'       => defined( 'STOCKLAND_VERSION' ) ? STOCKLAND_VERSION : 'unknown',
-				'agent_version'     => '0.2.0',
+				'agent_version'     => '0.4.0',
 				'normal_erp_online' => true,
-				'message'           => $ready ? 'Agent provider configured.' : 'AI provider is not enabled or configured. Normal ERP functions remain available.',
+				'message'           => $ready ? 'Provider adapter is configured.' : 'Configure the selected provider on the server to enable AI. The regular ERP remains available.',
 			)
 		);
 	}
@@ -232,7 +270,16 @@ class Stockland_Agent_Gateway {
 			return new WP_Error( 'stockland_agent_role_unavailable', 'The current Stockland role could not be resolved.', array( 'status' => 403 ) );
 		}
 
-		$available = array();
+		$available = array(
+			array(
+				'id' => 'stockland_general_runtime',
+				'name' => 'Stockland Assistant',
+				'purpose' => 'General ERP assistant for your authorized Stockland role and active module.',
+				'domain' => 'general',
+				'capabilities' => array_values( array_filter( $this->registered_capability_names(), array( $this, 'tool_allowed' ) ) ),
+				'action_tier' => 'A1',
+			)
+		);
 		foreach ( $this->load_agent_definitions() as $id => $definition ) {
 			$agent = $this->resolve_agent_for_user( $id );
 			if ( ! is_array( $agent ) ) {
@@ -278,6 +325,31 @@ class Stockland_Agent_Gateway {
 		if ( '' === $role || ! in_array( $role, $allowed_roles, true ) ) {
 			return false;
 		}
+
+		// The generic assistant is a runtime, not a bundled agent profile. It
+		// remains available when the Owner removes or replaces every specialist.
+		if ( in_array( $agent_id, array( 'stockland_general_runtime', 'stockland_general' ), true ) ) {
+			$capabilities = array();
+			foreach ( $this->registered_capability_names() as $capability ) {
+				if ( $this->tool_allowed( $capability ) ) {
+					$capabilities[] = $capability;
+				}
+			}
+			if ( empty( $capabilities ) ) {
+				return false;
+			}
+			return array(
+				'id' => 'stockland_general_runtime',
+				'name' => 'Stockland Assistant',
+				'purpose' => 'Assist the authenticated Stockland user with authorized work in the active ERP module and location.',
+				'domain' => 'general',
+				'roles' => array( $role ),
+				'capabilities' => $capabilities,
+				'action_tier' => 'A1',
+				'provider' => Stockland_Agent_Provider_Config::adapter_id(),
+			);
+		}
+
 		$agents = $this->load_agent_definitions();
 		if ( ! isset( $agents[ $agent_id ] ) || ! is_array( $agents[ $agent_id ] ) ) {
 			return false;
@@ -287,7 +359,6 @@ class Stockland_Agent_Gateway {
 		$capabilities = isset( $agent['capabilities'] ) && is_array( $agent['capabilities'] ) ? array_values( array_unique( array_map( 'sanitize_key', $agent['capabilities'] ) ) ) : array();
 		$known_capabilities = $this->registered_capability_names();
 		if ( empty( $agent['enabled'] ) || ! in_array( $role, $roles, true )
-			|| ! in_array( $agent['provider'] ?? '', array( 'openai_responses' ), true )
 			|| ! in_array( $agent['action_tier'] ?? '', array( 'A0', 'A1' ), true )
 			|| empty( $agent['name'] ) || empty( $agent['purpose'] ) || empty( $agent['domain'] )
 			|| empty( $capabilities ) || array_diff( $capabilities, $known_capabilities ) ) {
@@ -296,6 +367,7 @@ class Stockland_Agent_Gateway {
 		$agent['id'] = $agent_id;
 		$agent['roles'] = $roles;
 		$agent['capabilities'] = $capabilities;
+		$agent['provider'] = Stockland_Agent_Provider_Config::adapter_id();
 		return $agent;
 	}
 
@@ -486,29 +558,36 @@ class Stockland_Agent_Gateway {
 	/** Run one bounded, per-user conversation turn. */
 	public function chat( WP_REST_Request $request ) {
 		if ( ! $this->provider_ready() ) {
-			return new WP_Error( 'stockland_agent_provider_unconfigured', 'The agent provider is disabled or not configured. The ERP remains available without AI.', array( 'status' => 503 ) );
+			return new WP_Error( 'stockland_agent_provider_unconfigured', 'The selected AI provider is not enabled or configured on the server.', array( 'status' => 503 ) );
 		}
 		if ( ! $this->consume_rate_limit() ) {
 			return new WP_Error( 'stockland_agent_rate_limited', 'Agent request limit reached. Wait briefly before sending another request.', array( 'status' => 429 ) );
 		}
 
 		$message = trim( (string) $request->get_param( 'message' ) );
-		if ( '' === $message || strlen( $message ) > self::MESSAGE_LIMIT ) {
+		if ( strlen( $message ) > self::MESSAGE_LIMIT ) {
 			return new WP_Error( 'stockland_agent_invalid_message', 'Enter a message up to ' . self::MESSAGE_LIMIT . ' characters.', array( 'status' => 400 ) );
+		}
+		$attachments = Stockland_Agent_Attachment_Intake::receive( $request );
+		if ( is_wp_error( $attachments ) ) {
+			return $attachments;
+		}
+		if ( '' === $message && empty( $attachments ) ) {
+			return new WP_Error( 'stockland_agent_empty_request', 'Enter a message or attach a supported file.', array( 'status' => 400 ) );
 		}
 
 		$agent_id = sanitize_key( (string) $request->get_param( 'agent_id' ) );
 		if ( '' === $agent_id ) {
-			$agent_id = 'stockland_general';
+			$agent_id = 'stockland_general_runtime';
 		}
 		$agent = $this->resolve_agent_for_user( $agent_id );
 		if ( ! is_array( $agent ) ) {
-			return new WP_Error( 'stockland_agent_specialist_forbidden', 'This specialist is not available to your current Stockland role.', array( 'status' => 403 ) );
+			return new WP_Error( 'stockland_agent_specialist_forbidden', 'This assistant profile is not available to your current Stockland role.', array( 'status' => 403 ) );
 		}
 
 		$user_id      = get_current_user_id();
 		$conversation = $this->conversation_id( $request->get_param( 'conversation_id' ) );
-		$history_key  = 'stockland_agent_history_' . $agent_id . '_' . $conversation;
+		$history_key  = 'stockland_agent_history_' . $agent['id'] . '_' . $conversation;
 		$record       = get_user_meta( $user_id, $history_key, true );
 		$history      = array();
 		if ( is_array( $record ) && isset( $record['updated_at'], $record['messages'] ) ) {
@@ -518,33 +597,34 @@ class Stockland_Agent_Gateway {
 				delete_user_meta( $user_id, $history_key );
 			}
 		}
+		$attachment_notes = array();
+		foreach ( $attachments as $attachment ) {
+			$attachment_notes[] = (string) $attachment['filename'] . ' [' . (string) $attachment['kind'] . ', SHA-256 ' . (string) $attachment['sha256'] . ']';
+		}
+		$history_message = '' !== $message ? $message : 'Please review the attached material.';
+		if ( $attachment_notes ) {
+			$history_message .= "\n\nAttachments: " . implode( '; ', $attachment_notes );
+		}
 		$history[] = array(
 			'role'    => 'user',
-			'content' => $message,
+			'content' => $history_message,
 		);
 		$history = array_slice( $history, -self::HISTORY_LIMIT );
 
-		$assigned = (array) $agent['capabilities'];
-		$tools = array();
-		foreach ( $this->tool_definitions() as $tool ) {
-			if ( in_array( $tool['name'], $assigned, true ) && $this->tool_allowed( $tool['name'] ) ) {
-				$tools[] = $tool;
-			}
+		$tools = $this->tools_for_agent( $agent );
+		$provider = Stockland_Agent_Provider_Config::make_adapter( $this );
+		if ( is_wp_error( $provider ) ) {
+			return $provider;
 		}
-		if ( in_array( 'stockland_agent_prepare_workflow_brief', $assigned, true ) && $this->tool_allowed( 'stockland_agent_prepare_workflow_brief' ) ) {
-			$tools[] = $this->workflow_brief_definition();
-		}
-
 		try {
-			$provider = new Stockland_Agent_OpenAI_Responses_Provider( $this );
-			$result   = $provider->run( $history, $tools, $this->instructions( $agent ) );
+			$result = $provider->run( $history, $tools, $this->instructions( $agent ), $attachments );
 		} catch ( Throwable $error ) {
-			return new WP_Error( 'stockland_agent_provider_error', 'The agent could not complete this request. Normal ERP functions are unaffected.', array( 'status' => 502 ) );
+			return new WP_Error( 'stockland_agent_provider_error', 'The provider could not complete the request. No ERP transaction was posted.', array( 'status' => 502 ) );
 		}
 
 		$reply = isset( $result['text'] ) ? trim( (string) $result['text'] ) : '';
 		if ( '' === $reply ) {
-			$reply = 'The provider returned no readable answer. Please retry or continue in the regular ERP screen.';
+			$reply = 'The provider returned no readable answer.';
 		}
 		$reply = substr( $reply, 0, self::OUTPUT_LIMIT );
 		$history[] = array(
@@ -561,16 +641,95 @@ class Stockland_Agent_Gateway {
 			)
 		);
 
+		$attachment_receipts = array();
+		foreach ( $attachments as $attachment ) {
+			$attachment_receipts[] = array(
+				'filename' => $attachment['filename'],
+				'kind' => $attachment['kind'],
+				'size' => (int) $attachment['size'],
+				'sha256' => $attachment['sha256'],
+				'timestamp_ms' => $attachment['timestamp_ms'],
+			);
+		}
+
 		return rest_ensure_response(
 			array(
 				'conversation_id' => $conversation,
-				'agent_id'        => $agent_id,
+				'agent_id'        => $agent['id'],
 				'reply'           => $reply,
 				'tool_events'     => isset( $result['tool_events'] ) ? $result['tool_events'] : array(),
+				'attachments'     => $attachment_receipts,
 				'retention_hours' => 24,
-				'notice'          => 'Agent responses and drafts are assistance, not ERP approvals or postings.',
+				'notice'          => 'Uploaded files are processed within this request and are not stored in public WordPress Media. ERP changes still require the normal Stockland workflow.',
 			)
 		);
+	}
+
+	/** Build only the current user's authorized server-side tool surface. */
+	private function tools_for_agent( $agent ) {
+		$assigned = isset( $agent['capabilities'] ) && is_array( $agent['capabilities'] ) ? $agent['capabilities'] : array();
+		$tools = array();
+		foreach ( $this->tool_definitions() as $tool ) {
+			if ( in_array( $tool['name'], $assigned, true ) && $this->tool_allowed( $tool['name'] ) ) {
+				$tools[] = $tool;
+			}
+		}
+		if ( in_array( 'stockland_agent_prepare_workflow_brief', $assigned, true ) && $this->tool_allowed( 'stockland_agent_prepare_workflow_brief' ) ) {
+			$tools[] = $this->workflow_brief_definition();
+		}
+		return $tools;
+	}
+
+	/** Create a short-lived voice session with the same authorized ERP tool list. */
+	public function voice_session( WP_REST_Request $request ) {
+		if ( ! $this->provider_ready() || ! Stockland_Agent_Provider_Config::realtime_ready() ) {
+			return new WP_Error( 'stockland_agent_voice_unavailable', 'Live voice is not enabled for the selected provider/model.', array( 'status' => 503 ) );
+		}
+		if ( ! $this->consume_rate_limit() ) {
+			return new WP_Error( 'stockland_agent_rate_limited', 'Voice session limit reached. Wait briefly before retrying.', array( 'status' => 429 ) );
+		}
+		$agent_id = sanitize_key( (string) $request->get_param( 'agent_id' ) );
+		if ( '' === $agent_id ) { $agent_id = 'stockland_general_runtime'; }
+		$agent = $this->resolve_agent_for_user( $agent_id );
+		if ( ! is_array( $agent ) ) {
+			return new WP_Error( 'stockland_agent_specialist_forbidden', 'This assistant profile is not available to your Stockland role.', array( 'status' => 403 ) );
+		}
+		$provider = Stockland_Agent_Provider_Config::make_adapter( $this );
+		if ( is_wp_error( $provider ) || ! method_exists( $provider, 'create_realtime_session' ) ) {
+			return new WP_Error( 'stockland_agent_voice_adapter_unavailable', 'The selected provider has no Realtime voice adapter.', array( 'status' => 503 ) );
+		}
+		$result = $provider->create_realtime_session( $this->tools_for_agent( $agent ), $this->instructions( $agent ) );
+		if ( is_wp_error( $result ) ) { return $result; }
+		return rest_ensure_response(
+			array(
+				'agent_id' => $agent['id'],
+				'ephemeral_key' => $result['ephemeral_key'],
+				'model' => $result['model'],
+				'calls_endpoint' => $result['calls_endpoint'],
+				'expires_at' => $result['expires_at'],
+			)
+		);
+	}
+
+	/** Execute one Realtime function call only after rechecking Stockland actor and tool policy. */
+	public function voice_tool( WP_REST_Request $request ) {
+		$agent_id = sanitize_key( (string) $request->get_param( 'agent_id' ) );
+		$agent = $this->resolve_agent_for_user( $agent_id );
+		if ( ! is_array( $agent ) ) {
+			return new WP_Error( 'stockland_agent_voice_tool_forbidden', 'This voice tool is not assigned to your current Stockland role.', array( 'status' => 403 ) );
+		}
+		$name = sanitize_key( (string) $request->get_param( 'name' ) );
+		if ( ! preg_match( '/^stockland_[a-z0-9_]{1,55}$/', $name )
+			|| ! in_array( $name, (array) $agent['capabilities'], true )
+			|| ! $this->tool_allowed( $name ) ) {
+			return new WP_Error( 'stockland_agent_voice_tool_rejected', 'The requested voice tool is not available for this Stockland role.', array( 'status' => 403 ) );
+		}
+		$args = $request->get_param( 'arguments' );
+		if ( is_string( $args ) ) { $args = json_decode( $args, true ); }
+		if ( ! is_array( $args ) ) {
+			return new WP_Error( 'stockland_agent_voice_tool_arguments_invalid', 'The voice tool arguments are invalid.', array( 'status' => 400 ) );
+		}
+		return rest_ensure_response( $this->invoke_capability( $name, $args ) );
 	}
 
 	/** Return only the current user's last ten non-posting workflow briefs. */
@@ -629,10 +788,7 @@ class Stockland_Agent_Gateway {
 
 	/** Explicit server-side enable flag plus model and secret are all required. */
 	private function provider_ready() {
-		return defined( 'STOCKLAND_AGENT_ENABLED' ) && true === STOCKLAND_AGENT_ENABLED
-			&& defined( 'STOCKLAND_AGENT_API_KEY' ) && STOCKLAND_AGENT_API_KEY
-			&& defined( 'STOCKLAND_AGENT_MODEL' ) && STOCKLAND_AGENT_MODEL
-			&& function_exists( 'wp_remote_post' );
+		return Stockland_Agent_Provider_Config::ready();
 	}
 
 	/** Bound chat rate: 30 requests per user per five minutes. */
@@ -1115,6 +1271,8 @@ class Stockland_Agent_Gateway {
 				'pos_preview'   => esc_url_raw( rest_url( self::NS . '/pos-preview' ) ),
 				'drafts'        => esc_url_raw( rest_url( self::NS . '/drafts' ) ),
 				'conversations' => esc_url_raw( rest_url( self::NS . '/conversations/' ) ),
+				'voice_session'  => esc_url_raw( rest_url( self::NS . '/voice/session' ) ),
+				'voice_tool'     => esc_url_raw( rest_url( self::NS . '/voice/tool' ) ),
 				'nonce'         => wp_create_nonce( 'wp_rest' ),
 				'version'       => '0.3.0',
 			)
