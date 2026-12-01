@@ -89,12 +89,49 @@ if ( ! $daemon ) {
 	exit( 0 );
 }
 
-while ( true ) {
+if (
+	! function_exists( 'pcntl_async_signals' )
+	|| ! function_exists( 'pcntl_signal' )
+	|| ! defined( 'SIGTERM' )
+	|| ! defined( 'SIGINT' )
+) {
+	fwrite( STDERR, "Stockland daemon worker requires PHP CLI pcntl signal support for graceful systemd shutdown.\n" );
+	exit( 4 );
+}
+
+$shutdown_requested = false;
+$shutdown_signal = 0;
+pcntl_async_signals( true );
+$handle_shutdown = static function ( $signal ) use ( &$shutdown_requested, &$shutdown_signal ) {
+	$shutdown_requested = true;
+	$shutdown_signal = (int) $signal;
+};
+pcntl_signal( SIGTERM, $handle_shutdown );
+pcntl_signal( SIGINT, $handle_shutdown );
+
+while ( ! $shutdown_requested ) {
 	try {
 		$state = Stockland_Server_Automation::run_tick( 'SUPERVISED_PHP_CLI_WORKER', true );
 		$emit( $state );
 	} catch ( Throwable $error ) {
 		fwrite( STDERR, wp_json_encode( array( 'time_gmt' => gmdate( 'c' ), 'status' => 'FAILED', 'error_code' => sanitize_key( get_class( $error ) ) ) ) . PHP_EOL );
 	}
-	sleep( $poll_seconds );
+	if ( ! $shutdown_requested ) {
+		sleep( $poll_seconds );
+	}
+}
+
+fwrite(
+	STDOUT,
+	wp_json_encode(
+		array(
+			'time_gmt' => gmdate( 'c' ),
+			'status' => 'STOPPED',
+			'trigger' => 'SUPERVISED_PHP_CLI_WORKER',
+			'signal' => SIGTERM === $shutdown_signal ? 'SIGTERM' : 'SIGINT',
+		)
+	) . PHP_EOL
+);
+if ( function_exists( 'flush' ) ) {
+	flush();
 }
