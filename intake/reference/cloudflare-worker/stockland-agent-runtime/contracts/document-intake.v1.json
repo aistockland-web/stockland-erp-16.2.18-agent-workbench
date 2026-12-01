@@ -1,0 +1,142 @@
+{
+  "contract_id": "stockland.document-intake",
+  "contract_version": 1,
+  "product_version": "16.2.18",
+  "enabled": false,
+  "status": "CONTRACT_ONLY_NOT_ENABLED",
+  "source_connectors": {
+    "gmail": {
+      "runtime_status": "NOT_CONFIGURED",
+      "chatgpt_connector_status": "AVAILABLE_BUT_NOT_USED",
+      "access_mode": "READ_ONLY",
+      "scope": "OWNER_APPROVED_LABELS_ONLY",
+      "allowed_operations": [
+        "LIST_MESSAGES_IN_APPROVED_LABELS",
+        "READ_MESSAGE_METADATA",
+        "READ_ATTACHMENT_METADATA"
+      ],
+      "forbidden_operations": [
+        "READ_UNSCOPED_MAIL",
+        "MARK_READ",
+        "MODIFY_LABELS",
+        "MOVE",
+        "DELETE",
+        "SEND",
+        "REPLY",
+        "FORWARD",
+        "CREATE_DRAFT"
+      ]
+    },
+    "google_drive": {
+      "runtime_status": "BLOCKED_NO_SUPPORTED_CONNECTOR",
+      "access_mode": "READ_ONLY",
+      "scope": "OWNER_APPROVED_FOLDER_IDS_ONLY",
+      "allowed_operations": [
+        "LIST_FILES_IN_APPROVED_FOLDERS",
+        "READ_FILE_METADATA"
+      ],
+      "forbidden_operations": [
+        "READ_UNSCOPED_FILES",
+        "DOWNLOAD",
+        "CREATE",
+        "UPDATE",
+        "MOVE",
+        "TRASH",
+        "DELETE",
+        "SHARE"
+      ]
+    }
+  },
+  "destination_selection": {
+    "required": true,
+    "selected_by": "AUTHORIZED_ERP_USER",
+    "model_may_suggest": true,
+    "model_may_infer_or_select": false,
+    "allowed_destinations": [
+      "DAILY_SALES",
+      "PRODUCT_MASTER",
+      "RECEIVING"
+    ],
+    "missing_destination": "REJECT_CLOSED",
+    "ambiguous_destination": "REJECT_CLOSED",
+    "unsupported_destination": "REJECT_CLOSED",
+    "default_destination": null,
+    "must_validate_active_user_and_location_scope": true
+  },
+  "content_handling": {
+    "download_enabled": false,
+    "attachment_bytes_to_worker": false,
+    "attachment_bytes_to_d1": false,
+    "message_or_document_content_to_model_prompt": false,
+    "content_to_execution_logs": false,
+    "unapproved_storage_allowed": false,
+    "storage_status": "BLOCKED_UNTIL_OWNER_APPROVED_ENCRYPTED_PRIVATE_STORAGE_AND_RECOVERY",
+    "source_identity_storage": "ERP_CONTROLLED_AUDIT_ONLY_AFTER_APPROVED_IMPLEMENTATION",
+    "content_sha256_storage": "ERP_CONTROLLED_AUDIT_ONLY_AFTER_APPROVED_IMPLEMENTATION",
+    "deduplication_authority": "ERP_CONTROLLED_AUDIT_ONLY",
+    "d1_may_store_source_ids_or_content_hashes": false
+  },
+  "worker_dispatch": {
+    "operation": "INTAKE_VALIDATE",
+    "status": "WAITING_FOR_ERP_BRIDGE",
+    "enabled": false,
+    "payload_fields": [
+      "erp_job_id",
+      "operation"
+    ],
+    "source_metadata_allowed": false,
+    "file_content_allowed": false,
+    "may_call_wordpress_import_routes": false,
+    "may_call_business_posting_routes": false,
+    "may_access_mysql": false,
+    "generic_sql_or_crud_endpoint": false
+  },
+  "destinations": {
+    "DAILY_SALES": {
+      "preview_route": "/wp-json/stockland/v16/import/daily-sales/preview",
+      "release_route": "/wp-json/stockland/v16/import/daily-sales/commit",
+      "external_action": "PREVIEW_ONLY",
+      "external_release_allowed": false,
+      "final_release_authority": "ASSIGNED_BRANCH_MANAGER_ONLY",
+      "upload_or_validation_is_release": false
+    },
+    "PRODUCT_MASTER": {
+      "preview_route": "/wp-json/stockland/v16/import/products/preview",
+      "commit_route": "/wp-json/stockland/v16/import/products/commit",
+      "external_action": "PREVIEW_ONLY",
+      "external_commit_allowed": false,
+      "commit_authority": "EXISTING_MANAGEMENT_OWNER_AUTHORITY",
+      "physical_stock_quantities_allowed": false,
+      "physical_stock_owner": "WAREHOUSE_RECEIVING"
+    },
+    "RECEIVING": {
+      "receive_route": "/wp-json/stockland/v16/accounting/purchase-orders/{id}/receive",
+      "external_action": "NO_RECEIVE_ACTION",
+      "external_receive_allowed": false,
+      "requires_approved_purchase_order": true,
+      "approval_sequence": [
+        "MANAGEMENT_ENTRY",
+        "SEPARATE_OWNER_APPROVAL",
+        "ACTIVE_WAREHOUSE_MANAGER_ACCEPTS_ACTUAL_QUANTITIES"
+      ],
+      "legacy_free_form_receipt_response": "purchase_order_required_HTTP_409"
+    }
+  },
+  "enablement_gates": [
+    "OWNER_APPROVED_GMAIL_LABEL_SCOPE_AND_RUNTIME_OAUTH",
+    "SUPPORTED_GOOGLE_DRIVE_CONNECTOR_AND_OWNER_APPROVED_FOLDER_SCOPE",
+    "OWNER_APPROVED_ENCRYPTED_PRIVATE_FILE_STORAGE",
+    "KEY_ROTATION_RECOVERY_AND_ENCRYPTED_BACKUP_PROOF",
+    "EXPLICIT_DESTINATION_SELECTION_AND_EXISTING_ERP_AUTHORIZATION",
+    "ERP_CONTROLLED_SOURCE_ID_AND_SHA256_AUDIT_IMPLEMENTATION",
+    "SEPARATE_SECURITY_AND_EXACT_HEAD_TESTS"
+  ],
+  "invariants": [
+    "WORDPRESS_PHP_MYSQL_IS_THE_ONLY_ERP_SYSTEM_OF_RECORD",
+    "DAILY_POS_PRODUCT_MASTER_AND_RECEIVING_REMAIN_SEPARATE",
+    "NO_AUTOMATIC_APPROVAL_RELEASE_COMMIT_RECEIPT_OR_POSTING",
+    "ASSIGNED_BRANCH_MANAGER_IS_FINAL_AND_SOLE_DAILY_POS_RELEASE_APPROVER",
+    "NO_ATTACHMENT_BYTES_OR_PII_IN_WORKER_D1_LOGS_OR_MODEL_PROMPTS",
+    "NO_GENERIC_SQL_CRUD_OR_DIRECT_MYSQL_ACCESS"
+  ]
+}

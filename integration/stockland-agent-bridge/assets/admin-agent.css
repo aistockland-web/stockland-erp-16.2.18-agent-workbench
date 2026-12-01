@@ -1,0 +1,42 @@
+.sl-admin-agent{max-width:1100px}.sl-admin-agent-card{background:#fff;border:1px solid #dcdcde;border-radius:10px;padding:20px;margin:18px 0;box-shadow:0 1px 2px rgba(0,0,0,.04)}.sl-admin-agent-card h2{margin-top:0}.sl-admin-agent textarea{display:block;width:100%;max-width:980px;margin:8px 0 16px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.sl-admin-agent-status{border-left:4px solid #8c8f94;background:#fff;padding:12px 16px;margin:16px 0}.sl-admin-agent-status.is-ready{border-color:#16834a}.sl-admin-agent-status.is-blocked{border-color:#b32d2e}.sl-agent-task{border:1px solid #dcdcde;border-radius:8px;padding:14px;margin:12px 0;background:#fff}.sl-agent-task-header{display:flex;justify-content:space-between;gap:12px;text-transform:capitalize}.sl-agent-task-date{color:#646970;font-size:12px}.sl-agent-task-message{color:#50575e}.sl-agent-hash{display:block;overflow-wrap:anywhere;background:#f6f7f7;padding:8px}.sl-admin-agent .description{max-width:950px}.sl-admin-agent button[disabled]{opacity:.6}
+
+.sl-admin-agent-overlay{position:fixed;inset:0;z-index:999999;display:flex;align-items:center;justify-content:center;padding:clamp(8px,2vw,28px);background:rgba(10,20,38,.68);backdrop-filter:blur(7px);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#17243b}
+.sl-admin-agent-overlay[hidden]{display:none!important}
+.sl-admin-agent-dialog{width:min(1120px,100%);max-height:min(92dvh,980px);overflow:auto;background:#f7f9fc;border:1px solid rgba(255,255,255,.65);border-radius:18px;box-shadow:0 30px 100px rgba(0,0,0,.35);padding:clamp(14px,2vw,26px)}
+.sl-admin-agent-header{display:flex;align-items:center;justify-content:space-between;gap:18px;padding:2px 2px 18px;border-bottom:1px solid #e1e8f2}
+.sl-admin-agent-header span{display:block;color:#65738c;font-size:10px;font-weight:800;letter-spacing:.13em}
+.sl-admin-agent-header h2{margin:5px 0 0;font-size:clamp(21px,3vw,29px);font-weight:800;color:#15233b}
+.sl-admin-agent-close{width:40px;height:40px;border:0;border-radius:12px;background:#e8edf5;color:#263753;font-size:26px;cursor:pointer}
+.sl-admin-agent-tabs{display:flex;gap:8px;padding:16px 0;border-bottom:1px solid #e1e8f2}
+.sl-admin-agent-tabs button{border:1px solid #d5deea;border-radius:10px;background:#fff;color:#45546c;padding:10px 15px;font-size:13px;font-weight:750;cursor:pointer}
+.sl-admin-agent-tabs button.active{background:#172f56;border-color:#172f56;color:#fff}
+.sl-admin-agent-view{padding:18px 0}
+.sl-admin-agent-view[hidden]{display:none!important}
+.sl-admin-agent-view h3{margin:0 0 6px;color:#172842;font-size:20px;font-weight:800}
+.sl-admin-agent-view .description{max-width:900px;color:#60708a;font-size:13px;line-height:1.55}
+.sl-admin-agent-card{margin:16px 0;padding:18px;background:#fff;border:1px solid #e0e7f0;border-radius:14px;box-shadow:0 3px 12px rgba(24,43,75,.035)}
+.sl-admin-agent-card h4{margin:0 0 14px;color:#1c2e4b;font-size:15px;font-weight:800}
+.sl-admin-agent-card label{display:block;margin:12px 0 6px;color:#33435d;font-size:13px}
+.sl-admin-agent-card textarea{display:block;width:100%;min-height:78px;box-sizing:border-box;border:1px solid #ced8e6;border-radius:10px;padding:12px;background:#fbfcfe;color:#16243a;font:13px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;resize:vertical}
+.sl-admin-agent-primary,.sl-admin-agent-secondary{display:inline-flex;align-items:center;justify-content:center;min-height:38px;border-radius:9px;padding:8px 14px;font-weight:750;font-size:13px;cursor:pointer}
+.sl-admin-agent-primary{border:1px solid #1c4f94;background:#245ca8;color:#fff}
+.sl-admin-agent-secondary{border:1px solid #d5deea;background:#fff;color:#354760}
+.sl-admin-agent-primary:disabled,.sl-admin-agent-secondary:disabled{opacity:.55;cursor:wait}
+.sl-admin-agent-status{margin:13px 0;padding:12px 14px;border-left:4px solid #8796aa;border-radius:7px;background:#fff;color:#40516b;font-size:13px;line-height:1.5}
+.sl-admin-agent-status.is-ready{border-color:#16834a}
+.sl-admin-agent-status.is-blocked{border-color:#bb3434}
+.sl-agent-task{margin:10px 0;padding:13px;background:#fff;border:1px solid #e0e7f0;border-radius:10px}
+.sl-agent-task-header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sl-agent-task-date{color:#8491a4;font-size:11px}
+.sl-agent-task-message{color:#52617a;font-size:13px}
+.sl-agent-hash{display:block;padding:9px;overflow-wrap:anywhere;background:#f0f3f8;border-radius:7px}
+.sl-agent-admin-launcher{display:flex!important;width:100%;align-items:center;gap:9px;border:0!important;padding:10px 14px!important;background:transparent!important;color:inherit!important;text-align:left;cursor:pointer;font:inherit}
+.sl-agent-admin-launcher:hover{background:#edf3fc!important;color:#1c4f94!important}
+body.sl-admin-agent-open{overflow:hidden}
+@media(max-width:650px){
+ .sl-admin-agent-overlay{padding:0;align-items:stretch}
+ .sl-admin-agent-dialog{width:100%;max-height:100dvh;min-height:100dvh;border-radius:0;padding:14px;box-sizing:border-box}
+ .sl-admin-agent-tabs{display:grid;grid-template-columns:1fr 1fr}
+ .sl-admin-agent-tabs button{padding:9px 7px;font-size:12px}
+ .sl-admin-agent-card{padding:12px}
+}

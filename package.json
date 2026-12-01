@@ -1,0 +1,19 @@
+{
+  "name": "stockland-erp-agent-workbench",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Isolated agent-native integration workbench for Stockland ERP 16.2.18",
+  "scripts": {
+    "check:js": "node --check integration/stockland-agent-bridge/assets/agent-panel.js",
+    "check:static": "bash scripts/qa/run-static-tests.sh",
+    "build:devices": "node scripts/build/bundle-device-libs.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.12",
+    "jsbarcode": "3.12.3",
+    "qr": "0.7.2"
+  }
+}

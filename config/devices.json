@@ -1,0 +1,73 @@
+{
+  "schema_version": "1.1.0",
+  "adapters": [
+    {
+      "id": "camera_capture",
+      "status": "implemented_pending_device_acceptance",
+      "browser_api": "MediaDevices.getUserMedia",
+      "guard": "HTTPS and explicit user gesture; rear camera preferred; camera stops after detection or page navigation."
+    },
+    {
+      "id": "barcode_reader",
+      "status": "implemented_pending_device_acceptance",
+      "preferred": "BarcodeDetector when supported",
+      "formats": [
+        "qr_code",
+        "code_128",
+        "ean_13",
+        "ean_8",
+        "upc_a",
+        "upc_e"
+      ],
+      "fallbacks": [
+        "QR image-data decoder from pinned qr@0.7.2 bundle",
+        "keyboard-wedge scanner",
+        "manual code entry"
+      ],
+      "security": "Decoded text is untrusted; exact Product Master match is required; no mutation."
+    },
+    {
+      "id": "barcode_generator",
+      "status": "implemented_pending_device_acceptance",
+      "library": "jsbarcode@3.12.3",
+      "symbologies": [
+        "CODE128 for Stockland internal SKU"
+      ],
+      "security": "Internal SKU labels only. EAN/UPC/GS1 GTIN is not generated or altered."
+    },
+    {
+      "id": "qr_reader_generator",
+      "status": "implemented_pending_device_acceptance",
+      "library": "qr@0.7.2",
+      "payload": "STKSKU:<exact Product Master SKU>",
+      "security": "QR payload is a lookup token, never an authorization credential."
+    },
+    {
+      "id": "label_print",
+      "status": "implemented_pending_device_acceptance",
+      "fallback": "Browser print/PDF with compact label template",
+      "security": "Label is generated only after exact Product Master match."
+    },
+    {
+      "id": "rfid",
+      "status": "future_adapter",
+      "notes": "Requires site economics, reader-zone, custody, device protocol and operational tests."
+    },
+    {
+      "id": "payment_terminal_cash_drawer",
+      "status": "future_adapter",
+      "notes": "No pairing assumed; needs vendor protocol and separate payment/security tests."
+    },
+    {
+      "id": "voice",
+      "status": "future_adapter",
+      "notes": "HTTPS, explicit permission and short-lived server-issued credentials; explicit confirmation for material actions."
+    },
+    {
+      "id": "offline_safe_draft_queue",
+      "status": "future_adapter",
+      "notes": "Only drafts/scans may queue after encryption, expiry, revocation, reconciliation and replay tests."
+    }
+  ],
+  "offline_policy": "No offline stock movement, POS release, payment, payroll or journal posting. Server revalidates user, scope, item identity, expiry and idempotency on any supported replay."
+}
