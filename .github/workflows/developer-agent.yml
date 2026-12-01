@@ -67,11 +67,11 @@ jobs:
         run: |
           set -euo pipefail
           F="installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
-          test "$(sha256sum "$F" | awk '{print $1}')" = "75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da"
+          test "$(sha256sum "$F" | awk '{print $1}')" = "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6"
           unzip -tq "$F"
           mkdir -p build/source
           cp "$F" build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
-          echo "## Base installer: PASS (75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da)" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Base installer: PASS (22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6)" >> "$GITHUB_STEP_SUMMARY"
       - name: Create isolated task branch
         env:
           TASK_ID: ${{ inputs.task_id }}

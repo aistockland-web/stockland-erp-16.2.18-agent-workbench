@@ -12,6 +12,8 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+
+require_once __DIR__ . '/class-stockland-capacity.php';
 if ( defined( 'STOCKLAND_SERVER_AUTOMATION_LOADED' ) ) {
 	return;
 }
@@ -21,15 +23,49 @@ final class Stockland_Server_Automation {
 	const STATE_OPTION = 'stockland_server_automation_state_v1';
 	const LOCK_OPTION  = 'stockland_server_automation_lock_v1';
 	const EVENTS_OPTION = 'stockland_server_automation_events_v1';
-	const TICK_INTERVAL = 900;
+	const TICK_INTERVAL = 900; // Compact-profile default; the active capacity profile decides.
+	const CRON_HOOK = 'stockland_server_automation_cron';
 	const LOCK_TTL = 30;
 	const MAX_EVENTS = 25;
-	const MEMORY_SKIP_RATIO = 0.82;
+	const MEMORY_SKIP_RATIO = 0.82; // Compact-profile guard; the active capacity profile decides.
 
 	/** Register the scheduler and read-only status endpoint inside WordPress PHP. */
+	/** Seconds between ticks for the active capacity profile. */
+	private static function tick_interval() {
+		return class_exists( 'Stockland_Capacity' ) ? max( 30, (int) Stockland_Capacity::value( 'tick_interval' ) ) : self::TICK_INTERVAL;
+	}
+
+	/** Memory share above which a tick is deferred to avoid a fatal out-of-memory error. */
+	private static function memory_guard() {
+		return class_exists( 'Stockland_Capacity' ) ? (float) Stockland_Capacity::value( 'memory_guard' ) : self::MEMORY_SKIP_RATIO;
+	}
+
 	public static function boot() {
+		add_filter( 'cron_schedules', array( __CLASS__, 'cron_schedules' ) );
+		add_action( self::CRON_HOOK, array( __CLASS__, 'request_tick' ) );
+		add_action( 'init', array( __CLASS__, 'ensure_cron' ), 98 );
 		add_action( 'init', array( __CLASS__, 'request_tick' ), 99 );
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ), 40 );
+	}
+
+	/** One-minute schedule used by the ERP's own WordPress cron when the profile enables it. */
+	public static function cron_schedules( $schedules ) {
+		$schedules['stockland_minute'] = array( 'interval' => 60, 'display' => 'Stockland ERP automation (every minute)' );
+		return $schedules;
+	}
+
+	/** Schedule or remove the ERP's own cron event according to the capacity profile. No external service is involved. */
+	public static function ensure_cron() {
+		if ( ! function_exists( 'wp_next_scheduled' ) ) {
+			return;
+		}
+		$wanted = class_exists( 'Stockland_Capacity' ) && Stockland_Capacity::value( 'use_wp_cron' );
+		$next   = wp_next_scheduled( self::CRON_HOOK );
+		if ( $wanted && ! $next ) {
+			wp_schedule_event( time() + 60, 'stockland_minute', self::CRON_HOOK );
+		} elseif ( ! $wanted && $next ) {
+			wp_clear_scheduled_hook( self::CRON_HOOK );
+		}
 	}
 
 	/**
@@ -44,14 +80,10 @@ final class Stockland_Server_Automation {
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
 			return;
 		}
-		if ( defined( 'DOING_CRON' ) && DOING_CRON ) {
-			return;
-		}
-
 		$now = time();
 		$state = get_option( self::STATE_OPTION, array() );
 		$last_tick = is_array( $state ) ? absint( $state['last_tick_epoch'] ?? 0 ) : 0;
-		if ( $last_tick > 0 && ( $now - $last_tick ) < self::TICK_INTERVAL ) {
+		if ( $last_tick > 0 && ( $now - $last_tick ) < self::tick_interval() ) {
 			return;
 		}
 
@@ -64,7 +96,7 @@ final class Stockland_Server_Automation {
 		$memory = self::memory_snapshot();
 		$limit_bytes = (int) ( $memory['limit_bytes'] ?? 0 );
 		$peak_bytes = (int) ( $memory['peak_bytes'] ?? 0 );
-		$over_memory_budget = $limit_bytes > 0 && $peak_bytes >= (int) floor( $limit_bytes * self::MEMORY_SKIP_RATIO );
+		$over_memory_budget = $limit_bytes > 0 && $peak_bytes >= (int) floor( $limit_bytes * self::memory_guard() );
 		$status = $over_memory_budget ? 'SKIPPED_MEMORY_BUDGET' : 'COMPLETED';
 		$error_code = '';
 
@@ -77,7 +109,8 @@ final class Stockland_Server_Automation {
 					'trigger' => 'REQUEST_DUE_TICK',
 					'current_time_gmt' => gmdate( 'c', $now ),
 					'memory' => $memory,
-					'budget_ms' => 150,
+					'budget_ms' => class_exists( 'Stockland_Capacity' ) ? (int) Stockland_Capacity::value( 'tick_budget_ms' ) : 150,
+					'capacity_profile' => class_exists( 'Stockland_Capacity' ) ? Stockland_Capacity::profile_key() : 'compact',
 				);
 				do_action( 'stockland_server_automation_tick', $context );
 			}
@@ -86,7 +119,7 @@ final class Stockland_Server_Automation {
 			$state = array(
 				'last_tick_epoch' => $now,
 				'last_tick_gmt' => gmdate( 'c', $now ),
-				'next_due_after_epoch' => $now + self::TICK_INTERVAL,
+				'next_due_after_epoch' => $now + self::tick_interval(),
 				'status' => $status,
 				'elapsed_ms' => $elapsed_ms,
 				'memory' => $memory,
@@ -103,7 +136,7 @@ final class Stockland_Server_Automation {
 			$state = array(
 				'last_tick_epoch' => $now,
 				'last_tick_gmt' => gmdate( 'c', $now ),
-				'next_due_after_epoch' => $now + self::TICK_INTERVAL,
+				'next_due_after_epoch' => $now + self::tick_interval(),
 				'status' => $status,
 				'elapsed_ms' => $elapsed_ms,
 				'memory' => $memory,
@@ -295,9 +328,10 @@ final class Stockland_Server_Automation {
 				'events' => is_array( $events ) ? array_slice( $events, 0, 10 ) : array(),
 				'scheduler' => array(
 					'mode' => 'SERVER_SIDE_REQUEST_DRIVEN',
-					'tick_interval_seconds' => self::TICK_INTERVAL,
-					'runs_only_inside_real_requests' => true,
-					'autonomous_without_request' => false,
+					'capacity_profile' => class_exists( 'Stockland_Capacity' ) ? Stockland_Capacity::profile_key() : 'compact',
+					'tick_interval_seconds' => self::tick_interval(),
+					'runs_only_inside_real_requests' => ! ( class_exists( 'Stockland_Capacity' ) && Stockland_Capacity::value( 'use_wp_cron' ) ),
+					'autonomous_without_request' => (bool) ( class_exists( 'Stockland_Capacity' ) && Stockland_Capacity::value( 'use_wp_cron' ) ),
 					'external_cron_or_worker_required' => false,
 					'browser_timer_used' => false,
 					'wp_cron_loopback_used' => false,

@@ -113,8 +113,8 @@ def build_integrated_upgrade():
         "python3",
         "scripts/build/build-integrated-agent-upgrade.py",
         "--installer", str(source.relative_to(ROOT)),
-        "--expected-sha256", "75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da",
-        "--source-artifact-id", "erp-delivery-471bfc5",
+        "--expected-sha256", "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6",
+        "--source-artifact-id", "erp-installer-22b63464",
         "--output", "build/integrated-output",
     ], 900)
 

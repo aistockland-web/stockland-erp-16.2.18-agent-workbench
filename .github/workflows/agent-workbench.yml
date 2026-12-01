@@ -3,6 +3,7 @@ name: Stockland ERP 16.2.18 Integrated Agent Installer
 on:
   pull_request:
     branches:
+      - "main"
       - "work/agent-native-integration"
       - "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"
   workflow_dispatch:
@@ -72,12 +73,12 @@ jobs:
         run: |
           set -euo pipefail
           F="installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
-          test "$(sha256sum "$F" | awk '{print $1}')" = "75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da"
+          test "$(sha256sum "$F" | awk '{print $1}')" = "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6"
           unzip -tq "$F"
           mkdir -p build/source
           cp "$F" build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
           echo "ready=true" >> "$GITHUB_OUTPUT"
-          echo "## Base installer: PASS (75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da)" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Base installer: PASS (22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6)" >> "$GITHUB_STEP_SUMMARY"
       - name: Run source and security contract tests
         run: bash scripts/qa/run-static-tests.sh
 
@@ -88,8 +89,8 @@ jobs:
         run: |
           python3 scripts/build/build-integrated-agent-upgrade.py \
             --installer "build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" \
-            --expected-sha256 "75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da" \
-            --source-artifact-id "erp-delivery-471bfc5" \
+            --expected-sha256 "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" \
+            --source-artifact-id "erp-installer-22b63464" \
             --output "build/integrated-output"
 
       - name: Lint every PHP file in the built plugin
