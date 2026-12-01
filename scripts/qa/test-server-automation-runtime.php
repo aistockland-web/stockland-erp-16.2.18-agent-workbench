@@ -225,6 +225,8 @@ final class Stockland_Automation_QA_Fake_DB {
 					if ( isset( $row['idempotency_key'] ) && $key === $row['idempotency_key'] ) {
 						return array(
 							'job_id' => $row['job_id'] ?? '',
+							'task_type' => $row['task_type'] ?? '',
+							'payload_json' => $row['payload_json'] ?? '',
 							'status' => $row['status'] ?? '',
 							'attempts' => $row['attempts'] ?? 0,
 							'created_at_gmt' => $row['created_at_gmt'] ?? '',
@@ -273,6 +275,32 @@ final class Stockland_Automation_QA_Fake_DB {
 		$this->queries[] = $statement['query'];
 		$sql = ltrim( $statement['query'] );
 		$args = $statement['args'];
+
+		if ( 0 === strpos( $sql, 'INSERT IGNORE INTO' ) ) {
+			if ( 11 !== count( $args ) ) {
+				return false;
+			}
+			$table = (string) $args[0];
+			$row = array(
+				'job_id' => (string) $args[1],
+				'task_type' => (string) $args[2],
+				'payload_json' => (string) $args[3],
+				'idempotency_key' => (string) $args[4],
+				'status' => (string) $args[5],
+				'attempts' => (int) $args[6],
+				'max_attempts' => (int) $args[7],
+				'run_after_gmt' => (string) $args[8],
+				'created_at_gmt' => (string) $args[9],
+				'updated_at_gmt' => (string) $args[10],
+			);
+			foreach ( $this->inserted_rows[ $table ] ?? array() as $existing ) {
+				if ( isset( $existing['idempotency_key'] ) && $row['idempotency_key'] === $existing['idempotency_key'] ) {
+					return 0;
+				}
+			}
+			$this->inserted_rows[ $table ][] = $row;
+			return 1;
+		}
 
 		if ( 0 === strpos( $sql, 'INSERT INTO' ) ) {
 			if ( 4 !== count( $args ) ) {
