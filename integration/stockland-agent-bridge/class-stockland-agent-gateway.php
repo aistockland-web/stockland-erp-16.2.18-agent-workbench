@@ -1201,6 +1201,7 @@ class Stockland_Agent_Gateway {
 			case 'stockland_agent_prepare_workflow_brief':
 				return ! is_wp_error( Stockland_Authority::assert_profile() );
 			case 'stockland_supplier_search':
+				return Stockland_Authority::can_manage_external_supplier_finance( 'stockland_view_financials' );
 			case 'stockland_purchase_orders_list':
 			case 'stockland_purchase_order_get':
 				return Stockland_Authority::can_view_external_purchase_orders();
