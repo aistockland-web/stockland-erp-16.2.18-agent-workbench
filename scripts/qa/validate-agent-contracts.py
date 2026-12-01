@@ -58,7 +58,7 @@ required_contract_fields = {
     "compatibility", "rollback", "contract_status"
 }
 require(capability_schema.get("title") == "Stockland ERP Agent Capability Contract", "typed capability contract schema is present")
-require("private function registered_capability_names()" in gateway, "runtime defines the capability registry lookup")
+require("public function registered_capability_names()" in gateway, "runtime exposes its server-derived capability catalogue to Owner configuration")
 require("private function capability_registry()" in gateway and "includes/capabilities.json" in gateway, "gateway reads the packaged capability registry")
 require("private function capability_contract( $name )" in gateway, "gateway resolves one enabled capability contract")
 require("private function capability_input_matches_schema( $name, $arguments )" in gateway, "dispatch validates typed registry input schemas")
@@ -102,7 +102,7 @@ require("preg_match( '/^stockland_[a-z0-9_]{1,55}$/'" in provider, "provider val
 require("sanitize_key( $name )" not in provider, "provider does not strip namespace characters from tool names")
 require("'store'               => false" in provider or "'store'                => false" in provider or "'store' => false" in provider, "Responses API request disables provider-side conversation storage")
 require("'parallel_tool_calls' => false" in provider, "tool calls execute sequentially")
-require("MAX_ROUNDS = 5" in provider, "tool-call loop has a fixed bounded turn limit")
+require("MAX_ROUNDS = 8" in provider, "tool-call loop supports multi-step ERP tasks within a bounded turn limit")
 
 # The tool catalogue cannot offer high-impact ERP transactions.
 tool_section = gateway.split("private function workflow_brief_definition", 1)[0]
@@ -122,7 +122,7 @@ require("installSkuPickerControls" in panel and "data-sku-picker" in panel and "
 require("activeBarcodeInput" in panel and "stockland_agent_item_not_found" in panel, "unknown barcodes stage a Product Master field and never generate a client SKU")
 require("new FormData(posForm)" in panel, "Daily POS upload uses multipart form data")
 require("'X-WP-Nonce': config.nonce" in panel, "browser requests carry the current WordPress REST nonce")
-require("8 * 1024 * 1024" in panel, "client blocks files larger than the ERP 8 MB intake limit")
+require("attachmentBudget()" in panel and "config.attachment_limits" in panel, "client uses server-derived upload budgets rather than a disconnected hard-coded file limit")
 require("'/items/resolve'" in gateway, "scan resolution endpoint is registered")
 require("STOCKLAND_PRODUCT_MASTER_EXACT_MATCH" in gateway, "scan lookup requires exact Product Master identifier match")
 require("BarcodeDetector" in panel, "camera reader feature-detects native BarcodeDetector")
@@ -190,12 +190,25 @@ if errors:
     sys.exit(1)
 print("ADMIN DEVELOPER AGENT CONTRACTS PASS")
 
-agent_schema = load_json("config/operational-agent.schema.json")
-require(agent_schema.get("additionalProperties") is False, "operational agent JSON schema rejects unexpected fields")
-require(agent_schema.get("properties", {}).get("action_tier", {}).get("enum") == ["A0", "A1"], "configuration only publishes currently implemented low-risk operational tiers")
-require(agent_schema.get("properties", {}).get("provider", {}).get("type") == "string" and "enum" not in agent_schema.get("properties", {}).get("provider", {}), "agent profiles are not locked to one provider vendor")
-require(set(agent_schema.get("properties", {}).get("roles", {}).get("items", {}).get("enum", [])) == {"owner","management","branch_manager","sales_employee","warehouse_employee","warehouse_manager","auditor"}, "agent schema uses the canonical Stockland role model")
-require(set(agent_schema.get("properties", {}).get("capabilities", {}).get("items", {}).get("enum", [])) == set(admin_class_caps := ["stockland_product_search", "stockland_inventory_get_stock", "stockland_pos_list_import_jobs", "stockland_pos_get_import_job", "stockland_management_dashboard", "stockland_agent_prepare_workflow_brief", "stockland_supplier_search", "stockland_purchase_orders_list", "stockland_purchase_order_get", "stockland_purchase_order_prepare_create", "stockland_purchase_order_prepare_submit", "stockland_purchase_order_prepare_approve", "stockland_purchase_order_prepare_receive"]), "agent schema contains only registered runtime capabilities")
+agent_schema = load_json("config/operational-agent-registry.v2.schema.json")
+agent_defaults = load_json("config/operational-agent-defaults.json")
+registry_store = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-registry-store.php").read_text(encoding="utf-8")
+require(agent_schema.get("$id") == "urn:stockland:operational-agent-registry:v2", "operational-agent registry uses the versioned replaceable v2 contract")
+require(agent_schema.get("additionalProperties") is False and agent_schema.get("properties", {}).get("profiles", {}).get("items", {}).get("additionalProperties") is False, "registry and individual agent JSON reject unknown configuration fields")
+profile_schema = agent_schema.get("properties", {}).get("profiles", {}).get("items", {}).get("properties", {})
+require(profile_schema.get("action_tier", {}).get("enum") == ["A0", "A1"], "agent profiles select only implemented A0/A1 capabilities")
+require("provider" not in profile_schema and "endpoint" not in profile_schema, "agent profiles are provider-neutral and cannot redirect API endpoints")
+require(set(profile_schema.get("roles", {}).get("items", {}).get("enum", [])) == {"owner","management","branch_manager","sales_employee","warehouse_employee","warehouse_manager","auditor"}, "agent registry uses the canonical Stockland role model")
+require(profile_schema.get("capabilities", {}).get("items", {}).get("pattern") == "^stockland_[a-z0-9_]{1,55}$", "agent profiles reference typed Stockland capability IDs")
+known_capabilities = {item.get("name") for item in capabilities}
+require(agent_defaults.get("schema_version") == "2.0.0" and agent_defaults.get("profiles") == [], "operational-agent runtime starts without preconfigured named specialists")
+require("public static function validate_registry(" in registry_store and "public static function replace(" in registry_store and "public static function rollback(" in registry_store, "server registry validates, atomically replaces and rolls back complete profile sets")
+require("revision_conflict" in registry_store and "unknown_capabilities" in registry_store, "registry rejects stale revisions and unregistered business capabilities")
+require("public function get_agent_registry()" in admin and "public function preview_agent_registry(" in admin and "public function replace_agent_registry(" in admin and "public function rollback_agent_registry(" in admin, "Owner Configuration Room exposes whole-registry import preview replace and rollback endpoints")
+require("slAgentRegistryImportButton" in admin and "slAgentRegistryPreview" in admin and "slAgentRegistryReplace" in admin and "slAgentRegistryRollback" in admin_js, "Owner UI exposes import preview complete replacement and rollback controls")
+require("class-stockland-agent-registry-store.php" in builder and "operational-agent-registry.v2.schema.json" in builder, "integrated installer packages the registry implementation and v2 schema")
+require("registered_capability_names()" in admin and "new Stockland_Agent_Gateway()" in admin, "Owner capability selector is derived from the installed Gateway rather than a hard-coded six-capability list")
+require("stockland_agent_registry_v2_history" in registry_store and "sha256" in registry_store, "registry replacement revisions have auditable rollback snapshots")
 
 if errors:
     print(f"FINAL WORKBENCH CONTRACT CHECKS FAILED: {len(errors)}")
