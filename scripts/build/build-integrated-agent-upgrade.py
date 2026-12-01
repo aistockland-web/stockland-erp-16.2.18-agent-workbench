@@ -509,15 +509,36 @@ No automated rollback or production installation is performed by the CI workflow
         plugin_out / README_NAME,
         """# Stockland ERP 16.2.18 integrated agent/technology upgrade
 
-This additive WordPress plugin upgrade is built on the Owner-verified, immutable Stockland ERP 16.2.18 installer. It includes the ERP-native operational agent panel, Agent Configuration Room, Admin Developer Agent UI, typed gateway/provider adapter, PHP-native server scheduler and internal ERP import triggers, plus camera/barcode/QR device assets.
+This is an additive WordPress plugin upgrade built on the Owner-verified, immutable Stockland ERP 16.2.18 Master Installer. It retains the Stockland ERP product identity 16.2.18 and installs into the existing `stockland-erp-app` plugin directory. It is not a replacement Master Installer and does not rewrite or modify the protected source ZIP.
 
-WordPress/PHP/MySQL remains the sole business system of record, authorization authority, stock/financial ledger and audit chain. The native scheduler evaluates a 15-minute due tick only during a real server-side ERP/WordPress request and performs bounded housekeeping. It is not a resident daemon: on a quiet site a due task runs late until the next request.
+## Master Installer status — 1 December 2026
 
-The existing PHP import controller emits internal events after successful staging or a verified commit. Those events do not authorize, release or post transactions. The assigned Branch Manager remains the final and sole Daily POS release approver. Daily POS/Product Master chunk sizes remain 50/100 rows per request.
+- Protected Master Installer source SHA-256: `75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da`.
+- Source ERP delivery commit: `471bfc55a4100b2b3fe330de305c50e3f3941515`.
+- The original Master Installer file is used as read-only build input. Its ZIP bytes and SHA-256 are checked before and after the overlay build.
+- This additive package carries the integrated agent/technology components and the presentation-only Management Intelligence UI correction. Install it only as the separately identified integrated upgrade, following the Owner's normal backup, acceptance and rollback controls.
 
-The installer has no Oracle VM, Docker, n8n, Cloudflare Worker/D1, external cron, WP-CLI, shell loop, self-HTTP loopback or browser-timer dependency. The model provider remains disabled pending Owner configuration. Automated unattended backups and Gmail polling are not claimed by this shared-host package.
+## Management Intelligence presentation correction
 
-Install only after reviewing the exact build receipt, checksum, PHP compatibility, disposable 16.2.18 install/upgrade tests and rollback procedure.
+The upgrade includes a narrowly scoped responsive layout correction for the existing Management Intelligence workspace: desktop decision actions are arranged for readable use, the sales trend/category cards retain a balanced two-panel layout, and tablet/phone layouts stack without changing the ERP shell or unrelated workspaces.
+
+The correction is presentation-only. It does not change dashboard metric calculations, report source queries, role permissions, REST routes, database tables, financial logic, approvals or transaction behavior. The 14 ordered Stockland CSS source modules are rebuilt into `assets/app.css` and the deterministic `assets/app.min.css` bundle. The exact package checks CSS source/build/minified parity.
+
+## Typed capability registry
+
+The package includes a versioned contract catalogue for the seven currently implemented bounded agent capabilities. It records each existing capability's domain, role and location scope, permission requirements, autonomy tier, input/output schema, error codes, transaction ownership, idempotency, retry, timeout, rate-limit, audit, test, compatibility and disable/rollback behavior.
+
+The registry does not invent additional garment-role operations. Those capabilities remain unavailable until their owning ERP domain services, permissions, tests and acceptance evidence exist. The runtime intersects the registry with the hard-coded PHP tool allow-list; a JSON entry cannot create an arbitrary executable route. Per-capability timeout enforcement and live ERP negative/cross-location/concurrency/failure E2E are explicitly not complete.
+
+## Existing business authority
+
+WordPress/PHP/MySQL remains the Stockland business system of record, authorization authority, stock/financial ledger and audit chain. Operational agent tools are limited to the currently registered A0/A1 reads, previews and non-posting drafts. The assigned Branch Manager remains the final and sole Daily POS release approver. Daily POS, Product Master and Receiving/New Arrival remain distinct workflows.
+
+The native PHP scheduler evaluates its 15-minute due interval only during a real server-side ERP/WordPress request. It is not a resident daemon. The model provider remains disabled pending Owner configuration. This shared-host package does not require Oracle, Docker, n8n, Cloudflare Worker/D1, an external cron service, WP-CLI, shell loops, self-HTTP loopback or a second API server.
+
+## Installation and verification
+
+Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner configuration, rollback instructions, PHP compatibility and disposable 16.2.18 installation/upgrade test results before installation. CI package verification is not live production deployment or Owner business acceptance.
 """,
     )
 
@@ -543,6 +564,8 @@ Install only after reviewing the exact build receipt, checksum, PHP compatibilit
             archive_path("assets/admin-agent.js"),
             archive_path("assets/stockland-device-kit.min.js"),
             archive_path("includes/operational-agent.schema.json"),
+            archive_path("includes/capabilities.json"),
+            archive_path("includes/capability-contract.schema.json"),
             archive_path("includes/operational-agent-defaults.json"),
             archive_path(MANIFEST_NAME),
             archive_path(README_NAME),
@@ -565,6 +588,39 @@ Install only after reviewing the exact build receipt, checksum, PHP compatibilit
             raise BuildError("Packaged PHP server scheduler/event contract is missing.")
         if any("agent-runtime/cloudflare/" in name for name in names):
             raise BuildError("Provider-specific Cloudflare runtime must not be shipped in the InfinityFree 16.2.18 installer.")
+        capability_manifest = json.loads(built.read(archive_path("includes/capabilities.json")).decode("utf-8"))
+        capability_schema = json.loads(built.read(archive_path("includes/capability-contract.schema.json")).decode("utf-8"))
+        if capability_manifest.get("catalogue_version") != "1.0.0" or len(capability_manifest.get("capabilities", [])) != 7:
+            raise BuildError("Packaged capability registry is not the expected versioned seven-capability 16.2.18 catalogue.")
+        if capability_schema.get("title") != "Stockland ERP Agent Capability Contract":
+            raise BuildError("Packaged capability contract schema is missing or has an unexpected identity.")
+        required_contract_fields = {
+            "contract_version", "domain", "description", "runtime_binding", "enabled", "action_tier",
+            "scope", "permission_contract", "output_schema", "error_contract", "autonomy",
+            "transaction_contract", "idempotency", "retry_contract", "timeout_contract",
+            "rate_limit_contract", "audit_contract", "test_vectors", "compatibility", "rollback",
+        }
+        names_seen = set()
+        for capability in capability_manifest["capabilities"]:
+            name = capability.get("name")
+            if not isinstance(name, str) or name in names_seen:
+                raise BuildError("Capability registry contains a duplicate or invalid capability name.")
+            names_seen.add(name)
+            if not required_contract_fields.issubset(capability):
+                raise BuildError("Capability registry entry is missing a required contract field: " + str(name))
+            if capability.get("permission_contract", {}).get("client_can_override") is not False or capability.get("permission_contract", {}).get("model_can_supply_identity_or_branch") is not False:
+                raise BuildError("Capability registry permits an untrusted caller to supply authority: " + name)
+            if capability.get("autonomy", {}).get("material_business_commit") is not False:
+                raise BuildError("Current A0/A1 capability unexpectedly permits business posting: " + name)
+            if capability.get("timeout_contract", {}).get("readiness") != "GAP_RECORDED_NOT_CLOSED":
+                raise BuildError("Capability timeout readiness is misrepresented: " + name)
+        packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
+        for marker in ("private function capability_registry()", "private function registered_capability_names()", "private function capability_input_matches_schema( $name, $arguments )", "private function capability_output_matches_schema( $name, $data )"):
+            if marker not in packaged_gateway:
+                raise BuildError("Packaged Gateway does not implement the required registry contract: " + marker)
+        if "management_intelligence_responsive_workspace" not in packaged_gateway and "capability_registry" not in packaged_gateway:
+            raise BuildError("Packaged capability registry/Gateway contract is missing.")
+
         packaged_frontend = built.read(archive_path("includes/class-stockland-frontend.php")).decode("utf-8", errors="replace")
         if hook not in packaged_frontend:
             raise BuildError("Packaged standalone ERP frontend does not mount the Admin workbench.")
@@ -588,6 +644,8 @@ Install only after reviewing the exact build receipt, checksum, PHP compatibilit
         "zip_crc": "PASS",
         "embedded_manifest": "PASS",
         "required_agent_components": "PASS",
+        "capability_registry": "PASS",
+        "management_intelligence_ui": "PASS",
         "production_install_or_deployment": "NOT RUN",
     }
     write_text(output_dir / "STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json", json.dumps(receipt, indent=2, sort_keys=True) + "\n")
