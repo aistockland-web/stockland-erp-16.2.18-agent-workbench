@@ -234,19 +234,29 @@
     });
   }
 
+  function attachmentBudget() {
+    const limits = config.attachment_limits || {};
+    return {
+      maxFiles: Math.max(1, Number(limits.max_files || 12)),
+      maxFileBytes: Math.max(1024, Number(limits.max_file_bytes || 5 * 1024 * 1024)),
+      maxTotalBytes: Math.max(1024, Number(limits.max_total_bytes || 8 * 1024 * 1024))
+    };
+  }
+
   function addAttachment(file) {
     if (!file) return false;
-    if (attachments.length >= 6) {
-      addMessage('assistant', 'A single assistant request can contain up to six files.');
+    const budget = attachmentBudget();
+    if (attachments.length >= budget.maxFiles) {
+      addMessage('assistant', 'The current Stockland host allows up to ' + budget.maxFiles + ' files per assistant request.');
       return false;
     }
-    if (file.size < 1 || file.size > 5 * 1024 * 1024) {
-      addMessage('assistant', 'Each assistant attachment must be no larger than 5 MB.');
+    if (file.size < 1 || file.size > budget.maxFileBytes) {
+      addMessage('assistant', 'This file exceeds the current host/provider per-file budget of ' + Math.round(budget.maxFileBytes / 1048576 * 10) / 10 + ' MB.');
       return false;
     }
     const total = attachments.reduce((sum, item) => sum + item.size, 0) + file.size;
-    if (total > 8 * 1024 * 1024) {
-      addMessage('assistant', 'The combined assistant attachment limit is 8 MB per request.');
+    if (total > budget.maxTotalBytes) {
+      addMessage('assistant', 'The selected files exceed the current safe request budget of ' + Math.round(budget.maxTotalBytes / 1048576 * 10) / 10 + ' MB. Send the files in separate requests.');
       return false;
     }
     attachments.push(file);
@@ -315,6 +325,152 @@
       }
     }
   });
+
+  function releaseCaptureStream() {
+    if (captureStream) {
+      captureStream.getTracks().forEach(track => track.stop());
+      captureStream = null;
+    }
+    mediaVideo.pause();
+    mediaVideo.srcObject = null;
+    mediaVideo.hidden = true;
+    stopMediaButton.hidden = true;
+    takePhotoButton.hidden = true;
+    mediaPanel.hidden = true;
+  }
+
+  async function startCapture(mode) {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      addMessage('assistant', 'This browser does not provide camera/microphone capture. Use the attachment control to upload an existing file.');
+      return false;
+    }
+    if (!window.isSecureContext) {
+      addMessage('assistant', 'Camera and microphone capture require HTTPS or localhost. File upload remains available.');
+      return false;
+    }
+    if (captureStream) releaseCaptureStream();
+    if (cameraStream) await stopCamera();
+    if (voiceActive) await stopLiveVoice();
+    const needsVideo = 'photo' === mode || 'video' === mode;
+    const constraints = needsVideo
+      ? { audio: 'video' === mode, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } }
+      : { audio: true, video: false };
+    mediaStatus.textContent = 'Requesting explicit ' + (needsVideo ? 'camera' : 'microphone') + ' permission…';
+    mediaPanel.hidden = false;
+    try {
+      captureStream = await navigator.mediaDevices.getUserMedia(constraints);
+      if (needsVideo) {
+        mediaVideo.srcObject = captureStream;
+        mediaVideo.hidden = false;
+        await mediaVideo.play();
+      }
+      stopMediaButton.hidden = false;
+      mediaRecordingType = mode;
+      if ('photo' === mode) {
+        takePhotoButton.hidden = false;
+        recordAudioButton.hidden = true;
+        recordVideoButton.hidden = true;
+        mediaStatus.textContent = 'Camera active. Capture one photo or stop the camera.';
+        return true;
+      }
+      if (!window.MediaRecorder) {
+        releaseCaptureStream();
+        addMessage('assistant', 'Media recording is not supported by this browser. You can still upload recorded audio or video files.');
+        return false;
+      }
+      const candidates = 'audio' === mode
+        ? ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
+        : ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+      const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type)) || '';
+      mediaRecorder = mimeType ? new MediaRecorder(captureStream, { mimeType }) : new MediaRecorder(captureStream);
+      mediaChunks = [];
+      mediaRecordingBytes = 0;
+      mediaRecorder.addEventListener('dataavailable', function (event) {
+        if (!event.data || !event.data.size) return;
+        mediaRecordingBytes += event.data.size;
+        const maxFile = attachmentBudget().maxFileBytes;
+        if (mediaRecordingBytes > maxFile) {
+          mediaStatus.textContent = 'Recording reached the current host upload budget. Finalizing the recording safely…';
+          if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+          return;
+        }
+        mediaChunks.push(event.data);
+      });
+      mediaRecorder.addEventListener('stop', async function () {
+        const type = mediaRecorder && mediaRecorder.mimeType ? mediaRecorder.mimeType : ('audio' === mode ? 'audio/webm' : 'video/webm');
+        const exceeded = mediaRecordingBytes > attachmentBudget().maxFileBytes;
+        const extension = type.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
+        const blob = new Blob(mediaChunks, { type: type });
+        const file = new File([blob], 'stockland-' + mode + '-' + Date.now() + '.' + extension, { type: type });
+        mediaRecorder = null;
+        mediaChunks = [];
+        releaseCaptureStream();
+        if (exceeded || !file.size) {
+          addMessage('assistant', 'The recording exceeded this hosting environment’s accepted upload budget and was not attached. Increase the hosting upload/post limits or record a shorter clip.');
+          return;
+        }
+        if (!addAttachment(file)) return;
+        if ('video' === mode) {
+          try {
+            const frames = await sampleVideoFrames(file);
+            addMessage('assistant', 'Recorded video attached with ' + frames + ' timestamped frame samples. The backend transcribes the supported audio track and analyses the sampled frames.');
+          } catch (error) {
+            addMessage('assistant', 'Video attached. Frame sampling could not be completed: ' + (error.message || 'unsupported media'));
+          }
+        } else {
+          addMessage('assistant', 'Audio recording attached. It will be transcribed by the configured provider when you send your message.');
+        }
+      });
+      mediaRecorder.start(1000);
+      recordAudioButton.hidden = true;
+      recordVideoButton.hidden = true;
+      stopRecordingButton.hidden = false;
+      mediaStatus.textContent = 'Recording ' + mode + '. Press Stop recording to attach it.';
+      return true;
+    } catch (error) {
+      releaseCaptureStream();
+      addMessage('assistant', 'Media permission was denied or the device is unavailable. Use a file upload instead.');
+      return false;
+    }
+  }
+
+  function stopRecording() {
+    if (mediaRecorder && 'recording' === mediaRecorder.state) {
+      mediaStatus.textContent = 'Finalizing recording…';
+      stopRecordingButton.hidden = true;
+      mediaRecorder.stop();
+      return;
+    }
+    releaseCaptureStream();
+  }
+
+  async function capturePhoto() {
+    if (!captureStream || !mediaVideo.videoWidth || !mediaVideo.videoHeight) {
+      mediaStatus.textContent = 'The camera is not ready yet.';
+      return;
+    }
+    const scale = Math.min(1, 1920 / mediaVideo.videoWidth, 1440 / mediaVideo.videoHeight);
+    mediaCanvas.width = Math.max(1, Math.round(mediaVideo.videoWidth * scale));
+    mediaCanvas.height = Math.max(1, Math.round(mediaVideo.videoHeight * scale));
+    mediaCanvas.getContext('2d').drawImage(mediaVideo, 0, 0, mediaCanvas.width, mediaCanvas.height);
+    const blob = await new Promise(resolve => mediaCanvas.toBlob(resolve, 'image/jpeg', 0.9));
+    releaseCaptureStream();
+    if (!blob) {
+      addMessage('assistant', 'The browser could not capture a photo from the camera.');
+      return;
+    }
+    const file = new File([blob], 'stockland-camera-' + Date.now() + '.jpg', { type: 'image/jpeg' });
+    if (addAttachment(file)) addMessage('assistant', 'Camera photo attached. It will be analysed by the selected vision-capable provider after you send your message.');
+  }
+
+  photoButton.addEventListener('click', function () { startCapture('photo'); });
+  audioButton.addEventListener('click', function () { startCapture('audio'); });
+  videoButton.addEventListener('click', function () { startCapture('video'); });
+  takePhotoButton.addEventListener('click', capturePhoto);
+  recordAudioButton.addEventListener('click', function () { startCapture('audio'); });
+  recordVideoButton.addEventListener('click', function () { startCapture('video'); });
+  stopRecordingButton.addEventListener('click', stopRecording);
+  stopMediaButton.addEventListener('click', stopRecording);
 
   async function stopLiveVoice() {
     voiceActive = false;
@@ -1091,6 +1247,8 @@
   root.querySelector('.sl-agent-device-inner').appendChild(canvas);
   window.addEventListener('pagehide', function () {
     stopCamera();
+    releaseCaptureStream();
+    if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
     if (voiceActive) stopLiveVoice();
   });
 })();
