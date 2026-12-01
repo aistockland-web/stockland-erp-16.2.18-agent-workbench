@@ -67,6 +67,16 @@ A provider-neutral external worker architecture exists as a future optional patt
 - The in-ERP operational agent set currently contains five role-filtered A0/A1 profiles. Their current profile/configuration state is not complete operational-agent acceptance.
 - The integrated package contains the native PHP server-automation component. Provider-specific Cloudflare source is reference-only and excluded from the shared-host plugin package.
 
+## Multimodal assistant and replaceable profiles
+
+- `docs/architecture/MULTIMODAL_ASSISTANT_AND_REPLACEABLE_AGENT_RUNTIME_2026-12-01.md` defines the global popup assistant, text/image/document/spreadsheet/audio/video input, live voice/camera boundaries, safe import pipeline, replaceable agent registry, and barcode-to-Product-Master behaviour for Purchase Orders, Receiving and POS.
+- `prototypes/stockland-assistant/standalone.html` is a single-file responsive LOCAL MOCK MODE prototype. It demonstrates the persistent popup, context changes, multimodal controls, optional profile import/export and module-specific barcode behaviour. It makes no provider or ERP API call and does not post data.
+- `config/agent-registry.v2.schema.json` and `config/agent-registry.example.json` define an empty-by-default replaceable registry. `tests/fixtures/operational-agent-seed-profiles.json` holds disabled test-only profiles separately.
+- `config/provider-capability-manifest.schema.json` defines per-model modality negotiation. `config/provider-capability-manifest.example.json` is disabled and contains a credential reference only, never a key.
+- `scripts/qa/test-assistant-prototype.py` checks the standalone UI and configuration examples as part of `scripts/qa/run-static-tests.sh`.
+
+**Migration limitation:** the current v1 runtime still reads the five existing defaults and supports only its implemented provider/capability set. The v2 empty registry and test fixtures are the target contract; the production PHP registry loader, zero-profile fallback, bulk import/replace/rollback API and multimodal provider adapters are not yet implemented. Do not use the prototype as a live assistant or mark any modality accepted from it.
+
 ## Immutable source and integrated upgrade
 
 The integrated build starts from `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip`, pinned in `config/source-package.json`. The immutable source installer SHA-256 is `75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da`, built from ERP delivery HEAD `471bfc5`. The output remains ERP 16.2.18 and is a distinct additive upgrade ZIP.
