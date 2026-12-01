@@ -153,6 +153,9 @@ final class Stockland_Agent_Registry_Store {
 				return new WP_Error( 'stockland_agent_profile_secret_rejected', 'Profile ' . $id . ' appears to contain a credential or private key; secrets belong in server configuration.', array( 'status' => 400 ) );
 			}
 
+			if ( ! array_key_exists( 'enabled', $profile ) || ! is_bool( $profile['enabled'] ) ) {
+				return new WP_Error( 'stockland_agent_profile_enabled_invalid', 'Profile ' . $id . ' enabled must be an explicit JSON boolean.', array( 'status' => 400 ) );
+			}
 			$profile_normalized = array(
 				'id' => $id,
 				'version' => $version,
@@ -162,16 +165,24 @@ final class Stockland_Agent_Registry_Store {
 				'roles' => $roles,
 				'capabilities' => $capabilities,
 				'action_tier' => $tier,
-				'enabled' => rest_sanitize_boolean( $profile['enabled'] ?? false ),
+				'enabled' => $profile['enabled'],
 				'instructions' => $instructions,
 			);
 			if ( isset( $profile['language_preferences'] ) && is_array( $profile['language_preferences'] ) ) {
 				$profile_normalized['language_preferences'] = array_values( array_unique( array_filter( array_map( 'sanitize_text_field', $profile['language_preferences'] ) ) ) );
 			}
-			if ( isset( $profile['modality_preferences'] ) && is_array( $profile['modality_preferences'] ) ) {
+			if ( isset( $profile['modality_preferences'] ) ) {
+				if ( ! is_array( $profile['modality_preferences'] ) ) {
+					return new WP_Error( 'stockland_agent_profile_modality_invalid', 'Profile ' . $id . ' modality_preferences must be a JSON object.', array( 'status' => 400 ) );
+				}
+				$allowed_modalities = array( 'image', 'documents', 'spreadsheets', 'audio', 'live_voice', 'video' );
+				$unknown_modalities = array_diff( array_keys( $profile['modality_preferences'] ), $allowed_modalities );
+				if ( ! empty( $unknown_modalities ) ) {
+					return new WP_Error( 'stockland_agent_profile_modality_unknown', 'Profile ' . $id . ' contains unsupported modality preferences.', array( 'status' => 400 ) );
+				}
 				$modalities = array();
-				foreach ( array( 'image', 'documents', 'spreadsheets', 'audio', 'live_voice', 'video' ) as $modality ) {
-					if ( isset( $profile['modality_preferences'][ $modality ] ) ) {
+				foreach ( $allowed_modalities as $modality ) {
+					if ( array_key_exists( $modality, $profile['modality_preferences'] ) ) {
 						if ( ! is_bool( $profile['modality_preferences'][ $modality ] ) ) {
 							return new WP_Error( 'stockland_agent_profile_modality_invalid', 'Profile ' . $id . ' modality preferences must be boolean values.', array( 'status' => 400 ) );
 						}
