@@ -66,6 +66,9 @@
   let cameraBusy = false;
   let currentItem = null;
   let scanBusy = false;
+  let activeSkuPicker = null;
+  let activeBarcodeInput = null;
+  const scannerKeyState = new WeakMap();
   const attachments = [];
   let voicePeer = null;
   let voiceStream = null;
@@ -410,13 +413,32 @@
         headers: { 'X-WP-Nonce': config.nonce }
       });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.message || 'Item could not be resolved');
+      if (!response.ok) {
+        const requestError = new Error(payload.message || 'Item could not be resolved');
+        requestError.code = payload.code || '';
+        throw requestError;
+      }
       renderResolvedItem(payload);
       scanStatus.textContent = 'Exact Product Master match found. No stock or product data was changed.';
       return payload;
     } catch (error) {
       scanStatus.textContent = error.message || 'No exact Product Master match was found.';
-      if (source === 'camera') addMessage('assistant', scanStatus.textContent);
+      if (activeBarcodeInput) {
+        const target = activeBarcodeInput;
+        activeBarcodeInput = null;
+        if (error.code === 'stockland_agent_item_not_found') {
+          target.value = String(value || '').trim();
+          target.dispatchEvent(new Event('input', { bubbles: true }));
+          target.dispatchEvent(new Event('change', { bubbles: true }));
+          addMessage('assistant', 'No existing Product Master item matches this barcode. The barcode is staged in the current new-item draft. The server assigns the SKU only when the Product Master record is saved and duplicate checks pass.');
+        } else {
+          addMessage('assistant', error.message || 'The Product Master barcode lookup did not complete. No new SKU was generated.');
+        }
+      }
+      if (activeSkuPicker) {
+        activeSkuPicker = null;
+      }
+      if (source === 'camera' || source === 'wedge') addMessage('assistant', scanStatus.textContent);
       return null;
     } finally {
       scanBusy = false;
@@ -436,6 +458,19 @@
   function renderResolvedItem(item) {
     currentItem = item;
     resolvedItem.hidden = false;
+    if (activeSkuPicker) {
+      const picker = activeSkuPicker;
+      activeSkuPicker = null;
+      selectResolvedSkuForPicker(picker, item);
+    }
+    if (activeBarcodeInput) {
+      const field = activeBarcodeInput;
+      activeBarcodeInput = null;
+      field.value = String(item.barcode || item.gtin || scanInput.value || '');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+      addMessage('assistant', 'This barcode already belongs to Product Master SKU ' + String(item.sku || '') + '. Do not create a duplicate product.');
+    }
     root.querySelector('#slAgentItemTitle').textContent = (item.product_name || 'Product') + ' · ' + (item.sku || '');
     const detail = [item.brand, item.color, item.size, item.product_type].filter(Boolean).join(' · ');
     root.querySelector('#slAgentItemDetail').textContent = detail || 'Product Master item';
@@ -461,6 +496,124 @@
       scanStatus.textContent = error.message || 'The label could not be generated.';
     }
   }
+
+  function selectResolvedSkuForPicker(picker, item) {
+    if (!picker || !item || !item.sku) return;
+    const hidden = picker.querySelector('[data-sku-value]');
+    const inputField = picker.querySelector('[data-sku-search]');
+    const selected = picker.querySelector('[data-sku-selected]');
+    const clear = picker.querySelector('[data-sku-clear]');
+    if (!hidden || !inputField) return;
+    const record = {
+      sku: String(item.sku || ''),
+      product_name: String(item.product_name || item.sku),
+      retail_price: String(item.retail_price || ''),
+      unit: String(item.unit || 'PCS'),
+      size: String(item.size || ''),
+      color: String(item.color || ''),
+      product_type: String(item.product_type || 'SIMPLE'),
+      brand: String(item.brand || ''),
+      barcode: String(item.barcode || ''),
+      gtin: String(item.gtin || '')
+    };
+    hidden.value = record.sku;
+    picker.dataset.selectedRecord = JSON.stringify(record);
+    inputField.value = record.sku + ' — ' + record.product_name;
+    if (selected) {
+      selected.hidden = false;
+      const skuLabel = selected.querySelector('b');
+      if (skuLabel) skuLabel.textContent = record.sku;
+    }
+    if (clear) clear.hidden = false;
+    const results = picker.querySelector('[data-sku-results]');
+    if (results) results.hidden = true;
+    inputField.setAttribute('aria-expanded', 'false');
+    hidden.dispatchEvent(new Event('input', { bubbles: true }));
+    hidden.dispatchEvent(new Event('change', { bubbles: true }));
+    scanStatus.textContent = 'Exact Product Master SKU ' + record.sku + ' selected in the active ERP field.';
+    if (picker.dataset.fieldName === 'cartSku') {
+      const addLine = document.getElementById('posCartAddLine');
+      if (addLine) {
+        addLine.click();
+        addMessage('assistant', 'Added ' + record.sku + ' to the POS cart. This scan did not take payment or post the sale.');
+      }
+    } else {
+      addMessage('assistant', 'Selected exact Product Master item ' + record.sku + ' in the active ERP field. Complete the normal ' + String(picker.dataset.fieldName || 'module') + ' workflow.');
+    }
+  }
+
+  function installSkuPickerControls() {
+    document.querySelectorAll('[data-sku-picker]').forEach(function (picker) {
+      const control = picker.querySelector('.sl-sku-picker-control');
+      if (!control || control.querySelector('[data-sl-agent-sku-scan]')) return;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'sl-agent-inline-scan';
+      button.setAttribute('data-sl-agent-sku-scan', '1');
+      button.textContent = 'Scan';
+      button.setAttribute('aria-label', 'Scan barcode for ' + String(picker.dataset.fieldName || 'Product Master item'));
+      button.addEventListener('click', function () {
+        activeSkuPicker = picker;
+        activeBarcodeInput = null;
+        openPanel();
+        startCamera();
+      });
+      control.appendChild(button);
+    });
+
+    document.querySelectorAll('input[name="barcode"]').forEach(function (field) {
+      if (field.dataset.slAgentScanBound === '1') return;
+      field.dataset.slAgentScanBound = '1';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'sl-agent-inline-scan sl-agent-master-scan';
+      button.textContent = 'Scan';
+      button.setAttribute('aria-label', 'Scan a Product Master barcode');
+      button.addEventListener('click', function () {
+        activeBarcodeInput = field;
+        activeSkuPicker = null;
+        openPanel();
+        startCamera();
+      });
+      field.insertAdjacentElement('afterend', button);
+    });
+  }
+
+  document.addEventListener('keydown', function (event) {
+    const field = event.target && event.target.closest ? event.target.closest('[data-sku-search]') : null;
+    if (!field) return;
+    let state = scannerKeyState.get(field) || { first: 0, last: 0, count: 0 };
+    if (event.key && event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      const now = performance.now();
+      if (!state.last || now - state.last > 140) state = { first: now, last: now, count: 1 };
+      else {
+        state.last = now;
+        state.count += 1;
+      }
+      scannerKeyState.set(field, state);
+      return;
+    }
+    if (event.key === 'Enter') {
+      const now = performance.now();
+      const fastScan = state.count >= 5 && now - state.first <= 1200 && now - state.last <= 250;
+      scannerKeyState.delete(field);
+      if (!fastScan) return;
+      const picker = field.closest('[data-sku-picker]');
+      const code = String(field.value || '').trim();
+      if (!picker || !code) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      activeSkuPicker = picker;
+      activeBarcodeInput = null;
+      resolveItem(code, 'wedge');
+    }
+  }, true);
+
+  const skuPickerObserver = new MutationObserver(function () {
+    installSkuPickerControls();
+  });
+  skuPickerObserver.observe(document.body, { childList: true, subtree: true });
+  installSkuPickerControls();
 
   async function stopCamera() {
     if (cameraLoop) cancelAnimationFrame(cameraLoop);
