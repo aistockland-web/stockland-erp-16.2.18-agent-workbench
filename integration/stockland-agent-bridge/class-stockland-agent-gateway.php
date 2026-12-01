@@ -1802,6 +1802,7 @@ class Stockland_Agent_Gateway {
 				'product_preview' => esc_url_raw( rest_url( self::NS . '/imports/products/preview' ) ),
 				'daily_sales_preview' => esc_url_raw( rest_url( self::NS . '/imports/daily-sales/preview' ) ),
 				'nonce'         => wp_create_nonce( 'wp_rest' ),
+				'attachment_limits' => Stockland_Agent_Attachment_Intake::limits(),
 				'version'       => '0.3.0',
 			)
 		);
