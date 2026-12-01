@@ -22,11 +22,14 @@ if ( ! class_exists( 'Stockland_Agent_Gateway' ) || ! class_exists( 'Stockland_R
 Stockland_Roles::register_roles();
 global $wpdb;
 $locations_table = Stockland_DB::table( 'locations' );
-$location_id = (int) Stockland_DB::read_var(
-	$wpdb->prepare( 'SELECT id FROM %i WHERE is_active=1 ORDER BY id ASC LIMIT 1', $locations_table )
+$central_location_id = (int) Stockland_DB::read_var(
+	$wpdb->prepare( 'SELECT id FROM %i WHERE location_name=%s AND is_active=1 LIMIT 1', $locations_table, 'Central Warehouse' )
 );
-if ( $location_id < 1 ) {
-	$fail( 'The verified 16.2.18 database has no active Stockland location for the synthetic role fixture.' );
+$branch_location_id = (int) Stockland_DB::read_var(
+	$wpdb->prepare( 'SELECT id FROM %i WHERE location_name=%s AND is_active=1 LIMIT 1', $locations_table, 'Goro Branch' )
+);
+if ( $central_location_id < 1 || $branch_location_id < 1 ) {
+	$fail( 'The verified 16.2.18 database must contain Central Warehouse and Goro Branch for the synthetic role fixture.' );
 }
 
 $role_map = array(
@@ -122,11 +125,7 @@ $user_locations_table = $wpdb->prefix . 'stock_user_locations';
 $fixtures = array();
 
 foreach ( $role_map as $role => $wp_role ) {
-	$login = 'stockland-e2e-' . $role;
-	$existing = get_user_by( 'login', $login );
-	if ( $existing ) {
-		wp_delete_user( (int) $existing->ID );
-	}
+	$login = 'stockland-e2e-' . $role . '-' . strtolower( substr( wp_generate_password( 12, false, false ), 0, 8 ) );
 	$user_id = wp_insert_user(
 		array(
 			'user_login' => $login,
@@ -139,7 +138,7 @@ foreach ( $role_map as $role => $wp_role ) {
 		$fail( 'Could not create synthetic Stockland role user: ' . $role );
 	}
 	$short_role = $role;
-	$branch_id = in_array( $role, array( 'branch_manager', 'sales_employee', 'warehouse_employee', 'warehouse_manager' ), true ) ? $location_id : null;
+	$branch_id = 'warehouse_manager' === $role ? $central_location_id : ( in_array( $role, array( 'branch_manager', 'sales_employee', 'warehouse_employee' ), true ) ? $branch_location_id : null );
 	$inserted = $wpdb->insert(
 		$users_table,
 		array(
