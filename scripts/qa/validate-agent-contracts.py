@@ -53,6 +53,8 @@ require(capability_schema.get("title") == "Stockland ERP Agent Capability Contra
 require("private function registered_capability_names()" in gateway, "runtime defines the capability registry lookup")
 require("private function capability_registry()" in gateway and "includes/capabilities.json" in gateway, "gateway reads the packaged capability registry")
 require("private function capability_contract( $name )" in gateway, "gateway resolves one enabled capability contract")
+require("private function capability_input_matches_schema( $name, $arguments )" in gateway, "dispatch validates typed registry input schemas")
+require("contract_schema_matches_value" in gateway and "invalid_capability_arguments" in gateway, "schema violations are rejected before special dispatch")
 require("ROOT / \"config/capabilities.json\"" in builder, "builder packages the capability registry")
 require("ROOT / \"config/capability-contract.schema.json\"" in builder, "builder packages the capability schema")
 for capability in capabilities:
