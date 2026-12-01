@@ -79,6 +79,17 @@ final class Stockland_Agent_Registry_Store {
 		return $registry;
 	}
 
+	/** Remove server-owned audit metadata before validating an exported/imported registry document. */
+	private static function configuration_payload( $input ) {
+		if ( ! is_array( $input ) ) {
+			return $input;
+		}
+		foreach ( array( 'updated_at_gmt', 'updated_by', 'rollback_from_revision' ) as $metadata ) {
+			unset( $input[ $metadata ] );
+		}
+		return $input;
+	}
+
 	/** Validate and normalize a complete registry before dry-run or replacement. */
 	public static function validate_registry( $input, $known_capabilities ) {
 		if ( ! is_array( $input ) ) {
@@ -251,7 +262,7 @@ final class Stockland_Agent_Registry_Store {
 			if ( self::SCHEMA_VERSION !== ( $registry['schema_version'] ?? '' ) || ! isset( $registry['profiles'] ) || ! is_array( $registry['profiles'] ) ) {
 				return new WP_Error( 'stockland_agent_registry_corrupt', 'The stored agent registry is invalid. Use the Owner rollback function to restore a valid revision.', array( 'status' => 500 ) );
 			}
-			$validated = self::validate_registry( $registry, $known_capabilities );
+			$validated = self::validate_registry( self::configuration_payload( $registry ), $known_capabilities );
 			if ( is_wp_error( $validated ) ) {
 				return new WP_Error(
 					'stockland_agent_registry_corrupt',
@@ -358,7 +369,7 @@ final class Stockland_Agent_Registry_Store {
 		if ( (int) $expected_revision !== (int) $current['revision'] ) {
 			return new WP_Error( 'stockland_agent_registry_revision_conflict', 'The registry changed after it was exported. Refresh it and re-apply your edits to the latest revision.', array( 'status' => 409 ) );
 		}
-		$normalized = self::validate_registry( $input, $known_capabilities );
+		$normalized = self::validate_registry( self::configuration_payload( $input ), $known_capabilities );
 		if ( is_wp_error( $normalized ) ) {
 			return $normalized;
 		}
@@ -380,7 +391,7 @@ final class Stockland_Agent_Registry_Store {
 			if ( (int) $expected_revision !== (int) $current['revision'] ) {
 				return new WP_Error( 'stockland_agent_registry_revision_conflict', 'The registry changed before replacement. Refresh and preview again.', array( 'status' => 409 ) );
 			}
-			$next = self::validate_registry( $input, $known_capabilities );
+			$next = self::validate_registry( self::configuration_payload( $input ), $known_capabilities );
 			if ( is_wp_error( $next ) ) {
 				return $next;
 			}
@@ -428,7 +439,7 @@ final class Stockland_Agent_Registry_Store {
 			if ( ! is_array( $target ) ) {
 				return new WP_Error( 'stockland_agent_registry_history_not_found', 'The requested registry revision is not available in the saved rollback history.', array( 'status' => 404 ) );
 			}
-			$normalized = self::validate_registry( $target, $known_capabilities );
+			$normalized = self::validate_registry( self::configuration_payload( $target ), $known_capabilities );
 			if ( is_wp_error( $normalized ) ) {
 				return $normalized;
 			}
