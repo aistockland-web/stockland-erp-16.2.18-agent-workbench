@@ -381,6 +381,19 @@ def main() -> int:
     worker_destination = plugin_out / "includes/cli/stockland-worker.php"
     worker_destination.parent.mkdir(parents=True, exist_ok=True)
     copy_required(worker_source, worker_destination)
+    deployment_root = plugin_out / "deployment"
+    deployment_files = {
+        "systemd/README.md": ROOT / "deploy/systemd/README.md",
+        "systemd/stockland-erp-worker.service": ROOT / "deploy/systemd/stockland-erp-worker.service",
+        "systemd/install-worker.sh": ROOT / "deploy/systemd/install-worker.sh",
+        "systemd/uninstall-worker.sh": ROOT / "deploy/systemd/uninstall-worker.sh",
+        "php/stockland-fpm-pool.conf.example": ROOT / "deploy/php/stockland-fpm-pool.conf.example",
+        "docs/SERVER_CAPACITY_AND_WORKER_DEPLOYMENT_2026-12-01.md": ROOT / "docs/operations/SERVER_CAPACITY_AND_WORKER_DEPLOYMENT_2026-12-01.md",
+    }
+    for relative, source in deployment_files.items():
+        destination = deployment_root / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        copy_required(source, destination)
     copy_required(
         ROOT / "config/capabilities.json",
         plugin_out / "includes/capabilities.json",
@@ -524,12 +537,15 @@ def main() -> int:
         "included_components": [
             "existing-stockland-erp-plugin-and-domain-services",
             "operational-specialist-gateway-and-role-scoped-chat-panel",
-            "native-wordpress-cron-request-fallback-and-durable-mysql-worker-queue",
+            "same-host-supervised-php-cli-worker-with-durable-mysql-queue",
+            "native-wordpress-cron-and-request-fallbacks",
+            "full-standard-and-compact-erp-capacity-profiles",
+            "local-no-cloud-key-ollama-provider-adapter",
             "native-php-internal-import-event-triggers-and-signed-hmac-trigger",
             "bounded-memory-and-import-chunk-controls",
             "agent-configuration-room",
             "admin-developer-agent-control-surface",
-            "openai-responses-provider-adapter-disabled-until-owner-configuration",
+            "replaceable-openai-responses-and-local-ollama-provider-adapters",
             "camera-barcode-qr-device-kit",
             "replaceable-operational-agent-registry-v2-import-diff-rollback",
             "management-intelligence-responsive-presentation-overlay",
@@ -548,20 +564,27 @@ def main() -> int:
         "activation": {
             "provider_enabled_by_default": False,
             "developer_runner_connected_by_default": False,
-            "server_automation": "WORDPRESS_CRON_WITH_REQUEST_FALLBACK_AND_DURABLE_MYSQL_QUEUE",
-            "external_scheduler_required_for_quiet_site": True,
-            "unattended_without_any_request_or_trigger": False,
-            "autonomous_clock_without_a_real_request": False,
+            "server_automation": "SAME_HOST_SYSTEMD_PHP_CLI_WORKER_WITH_DURABLE_MYSQL_QUEUE",
+            "same_host_worker_installable": True,
+            "worker_supervision": "systemd",
+            "external_scheduler_required_for_quiet_site": False,
+            "local_worker_must_be_installed_for_quiet_site_execution": True,
+            "unattended_without_any_http_request": True,
+            "autonomous_clock_without_a_real_php_process": False,
             "secrets_included": False,
         },
         "hosting_model": {
-            "target": "INFINITYFREE_SHARED_HOST_PHP_MYSQL",
-            "execution": "NATIVE_WORDPRESS_CRON_OR_REAL_PHP_REQUEST_OR_SIGNED_TRIGGER",
+            "target": "SELF_MANAGED_LINUX_WORDPRESS_PHP_MYSQL_SERVER",
+            "execution": "LOCAL_SYSTEMD_PHP_CLI_WORKER_WITH_WP_CRON_AND_REQUEST_FALLBACK",
             "browser_scheduler": False,
             "wp_cron_loopback_dependency": False,
             "external_cron_or_n8n_dependency": False,
-            "daily_pos_chunk_rows": 50,
-            "product_master_chunk_rows": 100,
+            "same_host_systemd_worker": True,
+            "capacity_profile_default": "full",
+            "daily_pos_chunk_rows": 5000,
+            "product_master_chunk_rows": 10000,
+            "maximum_import_rows": 1000000,
+            "maximum_upload_bytes": 536870912,
             "agent_business_posting": False,
         },
         "file_inventory": inventory(plugin_out),
@@ -571,99 +594,15 @@ def main() -> int:
     write_text(plugin_out / SBOM_NAME, json.dumps(build_sbom(ROOT), indent=2, sort_keys=True) + "\n")
     write_text(
         plugin_out / OWNER_CONFIG_NAME,
-        """# Owner configuration — Stockland ERP 16.2.18 integrated agent layer
-
-This integrated upgrade runs inside the existing Stockland WordPress/PHP/MySQL installation. It does not require Oracle, Docker, n8n, Cloudflare Worker/D1, a resident worker, shell loop, external cron or a second always-on application server.
-
-## Native PHP server-side scheduler and event triggers
-- WordPress registers a native one-minute recurring automation hook. A real WP-Cron invocation or normal ERP PHP request runs the durable MySQL job queue.
-- Jobs are persisted with a unique idempotency key, lease token/expiry, attempt count, bounded payload, exponential retry and terminal dead-letter state. Only installed PHP task handlers registered in source code can execute.
-- The queue uses an adaptive execution budget and checks actual memory headroom. It yields between jobs before the current PHP request runs out of time or memory; it does not use a fixed 150 ms task budget or discard jobs when memory reaches an arbitrary percentage threshold.
-- A quiet site with zero incoming requests cannot run PHP on its own. If the hosting plan permits a cron/scheduler, it may call the optional HMAC-signed ERP trigger. That trigger is an invocation adapter only; there is no second database, business system, AI service or mandatory external worker.
-- The existing PHP importer emits internal server-side events after its own transaction: Daily POS staged, Daily POS released only after verified POSTED, Product Master staged and Product Master imported only after POSTED. The queue invokes only registered PHP handlers and never replaces the native approvals.
-- The scheduler cannot release POS, commit Product Master, receive a PO, move stock, create journals or finalize payroll. Existing ERP actions, live role checks and approval chains remain authoritative.
-- The shared-host importer row chunks remain 50 Daily POS rows and 100 Product Master rows per request until actual-host benchmarks safely validate a different chunk size.
-
-## Hosting and scheduling boundary
-The ERP does not depend on one scheduler vendor or external application. Native WordPress scheduling and request triggers work inside the ERP database. An external scheduler is optional for guaranteed unattended clock-time execution on a quiet host; a hosting plan that prohibits scheduled requests must use the native request-driven fallback and cannot promise execution while no PHP request is running.
-
-## Backups and external intake
-- Oracle backup-loop files are preserved as reference material in the workbench intake only; they are not installed. This shared-host package does not claim automated daily mysqldump or off-site backup. Continue to use the Owner-approved hosting/database backup and tested restore process.
-- The Gmail/n8n template is preserved as reference only. This package does not poll Gmail, download email attachments or configure n8n. Existing ERP POS import remains its own upload/staging/reconciliation/release process.
-- Daily POS, Product Master and Receiving remain three separate intake purposes. No agent/trigger can bypass their established human approvals.
-
-## Operational agent provider
-- The ERP-native Agent Gateway and specialist panel are part of the same plugin. The model provider remains disabled until the Owner separately configures server-side credentials and completes privacy/retention review.
-- The current operational agent set remains limited to its registered A0/A1 capabilities. Do not label Finance, HR/Payroll, Procurement, Receiving or document intake fully agent-operational without implementation and exact test evidence.
-- The Admin Developer Agent uses the isolated GitHub Actions engineering runner for build/test work. GitHub Actions is not the ERP runtime scheduler and is not needed for day-to-day ERP operation.
-- No secrets or provider credentials are bundled.
-
-## Business controls
-Operational agents and triggers cannot approve or post POS, receiving, inventory movement, transfers, adjustments, journals, payroll, payments or payouts. The assigned Branch Manager remains the final and sole Daily POS release approver.
-""",
+        "# Owner configuration — Stockland ERP 16.2.18 full-capacity agent runtime\n\nThis is an additive upgrade to the immutable Stockland ERP 16.2.18 source installer. WordPress/PHP/MySQL remains the business system of record. Queue state, leases and idempotency records remain in the same ERP database.\n\n## Server-side execution\n\n- A PHP CLI worker runs on the same Linux host as WordPress and MySQL. It loads the existing wp-load.php and drains the durable MySQL queue.\n- systemd supervises the worker and restarts it after failures. Install it with deployment/systemd/install-worker.sh; uninstalling it does not delete queued work.\n- WordPress Cron and ordinary PHP requests remain fallback execution paths, not the primary unattended scheduler.\n- Jobs have unique idempotency keys, atomic claims, expiring leases, bounded payloads, retry/backoff, completion records and dead-letter state.\n- Four ERP import events are queued only after their existing transaction: Daily POS staged, Daily POS released only after verified POSTED, Product Master staged and Product Master imported only after POSTED. Event listeners run through trusted PHP hooks; they do not approve or post business data.\n- Only source-registered PHP handlers can execute. JSON profiles and model output cannot register executable code.\n\n## Full capacity profile\n\nThe default full profile uses 5,000 Daily POS rows and 10,000 Product Master rows per chunk, up to 1,000,000 import rows and 512 MiB per upload, up to 50 queue jobs and a 30-second tick budget. The CLI worker requests memory_limit=-1 and no execution timeout. The physical host, OS/cgroup and database remain the real resource limits.\n\n## Provider independence\n\nOpenAI Responses is optional and requires Owner-managed server-side credentials. The local ollama_local adapter uses an OpenAI-compatible endpoint on 127.0.0.1:11434, requires no cloud API key and cannot connect to public or remote addresses. Text and function calling are supported by the local adapter. Image input is opt-in through STOCKLAND_OLLAMA_VISION_ENABLED=1 and must be validated against the selected model. Document, spreadsheet, audio, voice and video are not advertised by the local adapter.\n\nThe Ollama engine is MIT licensed; each model weight's license and usage terms are separate. Provider adapters can be replaced through the PHP interface without rewriting Stockland domain services.\n\n## Business authority\n\nDaily POS remains released only by the assigned Branch Manager. Product Master and Receiving remain separate workflows. Operational tools remain limited to implemented A0/A1 read, preview and proposal capabilities. No provider secret is included.\n",
     )
     write_text(
         plugin_out / ROLLBACK_NAME,
-        """# Rollback — Stockland ERP 16.2.18 integrated agent/technology upgrade
-
-This package is an additive replacement of files inside the existing stockland-erp-app WordPress plugin directory. It preserves product identity 16.2.18. It introduces no external scheduler, remote worker, D1 migration or business-data migration.
-
-## Before an authorized installation
-1. Put the ERP in the approved maintenance window and stop concurrent releases/imports using the Owner's normal operating procedure.
-2. Take a verified database backup and a byte-preserving backup of the current wp-content/plugins/stockland-erp-app/ directory.
-3. Record the current plugin file manifest/checksum, WordPress/PHP/database versions and current active plugin state.
-4. Confirm the integrated package SHA-256 and matching build receipt, plus the exact source installer hash in the embedded manifest.
-5. Confirm a tested restore path before applying the update.
-
-## Rollback if health checks fail
-1. Stop the upgrade process and keep the ERP out of normal use until consistency is confirmed.
-2. Restore the previous stockland-erp-app plugin directory from the verified pre-upgrade backup, preserving the original folder name and ownership/permissions.
-3. Restore the matching pre-upgrade database backup if any new Agent Configuration Room metadata or settings were saved after the upgrade. Do not restore a database snapshot over newer legitimate business operations without the Owner's recovery decision.
-4. Reactivate the previous plugin through the normal WordPress/ERP administrator path and run the existing 16.2.18 setup-state, schema, audit-chain, branch/location, POS and stock/financial health checks.
-5. Verify that the previous immutable installer/plugin file checksum is restored before reopening the ERP.
-6. Record the incident, exact pre/post hashes and recovery result in the Owner-controlled change record.
-
-## Request-driven server automation
-The PHP scheduler stores bounded schedule state and a short-lived request lock in the existing WordPress options table. It is safe to disable by restoring the previous plugin directory. Import event hooks are emitted after the existing ERP transaction and cannot roll back or authorize the committed transaction. No external service, remote queue, D1 table, or provider credential needs to be removed during rollback.
-
-No automated rollback or production installation is performed by the CI workflow.
-""",
+        "# Rollback — Stockland ERP 16.2.18 integrated agent/runtime upgrade\n\nThis additive plugin update preserves the ERP product identity 16.2.18 and does not modify the immutable Master Installer source archive.\n\n## Before installation\n1. Back up the current plugin directory and database, including options, conversation, registry and automation queue tables.\n2. Record the current plugin manifest/checksum, PHP/database versions and worker service state.\n3. Verify the upgrade ZIP checksum, embedded manifest, SBOM and immutable source installer SHA.\n4. Confirm the restore path before applying the update.\n\n## Rollback\n1. Stop the same-host worker first: sudo systemctl disable --now stockland-erp-worker.service.\n2. Restore the previous stockland-erp-app plugin directory.\n3. Restore the paired database backup only if required by the recovery plan; do not overwrite legitimate later business transactions.\n4. Verify setup state, schema, audit chain, branch/location scope, POS, inventory and financial health.\n5. Confirm the previous plugin checksum.\n6. If the old plugin is restored, remove the new service with deployment/systemd/uninstall-worker.sh. The service removal does not delete queue records.\n\nNo external queue, Oracle, n8n, Cloudflare or second database must be removed.\n",
     )
     write_text(
         plugin_out / README_NAME,
-        """# Stockland ERP 16.2.18 integrated agent/technology upgrade
-
-This is an additive WordPress plugin upgrade built on the Owner-verified, immutable Stockland ERP 16.2.18 Master Installer. It retains the Stockland ERP product identity 16.2.18 and installs into the existing `stockland-erp-app` plugin directory. It is not a replacement Master Installer and does not rewrite or modify the protected source ZIP.
-
-## Master Installer status — 1 December 2026
-
-- Protected Master Installer source SHA-256: `75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da`.
-- Source ERP delivery commit: `471bfc55a4100b2b3fe330de305c50e3f3941515`.
-- The original Master Installer file is used as read-only build input. Its ZIP bytes and SHA-256 are checked before and after the overlay build.
-- This additive package carries the integrated agent/technology components and the presentation-only Management Intelligence UI correction. Install it only as the separately identified integrated upgrade, following the Owner's normal backup, acceptance and rollback controls.
-
-## Management Intelligence presentation correction
-
-The upgrade includes a narrowly scoped responsive layout correction for the existing Management Intelligence workspace: desktop decision actions are arranged for readable use, the sales trend/category cards retain a balanced two-panel layout, and tablet/phone layouts stack without changing the ERP shell or unrelated workspaces.
-
-The correction is presentation-only. It does not change dashboard metric calculations, report source queries, role permissions, REST routes, database tables, financial logic, approvals or transaction behavior. The 14 ordered Stockland CSS source modules are rebuilt into `assets/app.css` and the deterministic `assets/app.min.css` bundle. The exact package checks CSS source/build/minified parity.
-
-## Typed capability registry
-
-The package includes a versioned contract catalogue for the seven currently implemented bounded agent capabilities. It records each existing capability's domain, role and location scope, permission requirements, autonomy tier, input/output schema, error codes, transaction ownership, idempotency, retry, timeout, rate-limit, audit, test, compatibility and disable/rollback behavior.
-
-The registry does not invent additional garment-role operations. Those capabilities remain unavailable until their owning ERP domain services, permissions, tests and acceptance evidence exist. The runtime intersects the registry with the hard-coded PHP tool allow-list; a JSON entry cannot create an arbitrary executable route. Per-capability timeout enforcement and live ERP negative/cross-location/concurrency/failure E2E are explicitly not complete.
-
-## Existing business authority
-
-WordPress/PHP/MySQL remains the Stockland business system of record, authorization authority, stock/financial ledger and audit chain. Operational agent tools are limited to the currently registered A0/A1 reads, previews and non-posting drafts. The assigned Branch Manager remains the final and sole Daily POS release approver. Daily POS, Product Master and Receiving/New Arrival remain distinct workflows.
-
-The native PHP scheduler evaluates its 15-minute due interval only during a real server-side ERP/WordPress request. It is not a resident daemon. The model provider remains disabled pending Owner configuration. This shared-host package does not require Oracle, Docker, n8n, Cloudflare Worker/D1, an external cron service, WP-CLI, shell loops, self-HTTP loopback or a second API server.
-
-## Installation and verification
-
-Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner configuration, rollback instructions, PHP compatibility and disposable 16.2.18 installation/upgrade test results before installation. CI package verification is not live production deployment or Owner business acceptance.
-""",
+        "# Stockland ERP 16.2.18 integrated agent and full-capacity runtime\n\nThis is an additive plugin upgrade for the existing Stockland ERP 16.2.18 application. It is not a replacement Master Installer and does not alter the protected source ZIP.\n\n## Immutable base identity\n\n- In-repository Master Installer SHA-256: 22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6.\n- ERP delivery lineage: commit 471bfc55a4100b2b3fe330de305c50e3f3941515.\n- The builder validates the source SHA before and after producing the additive overlay.\n\n## Included runtime\n\n- ERP-native operational assistant gateway, versioned capability contracts, configurable agent registry v2 and persistent per-user conversation archive.\n- Replaceable provider interface, optional OpenAI Responses adapter and same-host local Ollama adapter.\n- Validated request-scoped document/image/audio/video intake; each provider advertises only its implemented modality support.\n- Durable MySQL automation queue, idempotent jobs, expiring leases, exponential retries, dead-letter state, signed trigger replay protection and post-commit ERP event dispatch.\n- Same-host PHP CLI worker plus systemd service/install/uninstall files. The worker is the primary unattended execution process. WordPress Cron and ordinary ERP PHP requests remain fallbacks.\n- Full/standard/compact capacity profiles, Management Intelligence presentation update and camera/barcode/QR assets.\n\n## Capacity and same-host worker\n\nThe default full profile uses 5,000 Daily POS rows and 10,000 Product Master rows per chunk; the import ceiling is 1,000,000 rows and 512 MiB. The CLI worker can request unlimited PHP memory (memory_limit=-1); the OS and physical hardware remain the real resource limits. The PHP-FPM pool example starts at 1 GiB per request and must be scaled to the actual host and worker count.\n\nTo install the systemd worker after the plugin is installed, use deployment/systemd/README.md and deployment/systemd/install-worker.sh. Without this worker, WP-Cron and request fallbacks do not guarantee scheduled execution while the site is idle.\n\n## Provider options\n\nThe local Ollama adapter can run without a cloud API key at http://127.0.0.1:11434/v1/responses. It is optional and disabled until the Owner configures the provider and installed model. Ollama's engine license is MIT; each selected model has its own license and usage terms. The cloud adapter remains replaceable and is not required by the ERP.\n\n## Business authority and scope\n\nWordPress/PHP/MySQL remains the system of record. Operational tools are limited to the currently registered Stockland A0/A1 capabilities. The Agent Configuration Room can import, preview, replace and roll back named profiles, but it cannot invent missing business services. The assigned Branch Manager remains the final and sole Daily POS release approver. Daily POS, Product Master and Receiving remain separate workflows.\n\nNo agent or worker has generic SQL/CRUD access, and no agent can bypass Stockland role/location checks, audit or maker/checker controls. The model provider is not active until configured with a supported local model or server-side provider credentials.\n",
     )
 
     # Recompute inventory after adding the human-readable in-product upgrade note.
@@ -693,6 +632,13 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/class-stockland-server-automation.php"),
             archive_path("includes/class-stockland-capacity.php"),
             archive_path("includes/cli/stockland-worker.php"),
+            archive_path("includes/class-stockland-agent-ollama-provider.php"),
+            archive_path("deployment/systemd/README.md"),
+            archive_path("deployment/systemd/stockland-erp-worker.service"),
+            archive_path("deployment/systemd/install-worker.sh"),
+            archive_path("deployment/systemd/uninstall-worker.sh"),
+            archive_path("deployment/php/stockland-fpm-pool.conf.example"),
+            archive_path("deployment/docs/SERVER_CAPACITY_AND_WORKER_DEPLOYMENT_2026-12-01.md"),
             archive_path("includes/class-stockland-developer-agent-admin.php"),
             archive_path("assets/agent-panel.js"),
             archive_path("assets/admin-agent.js"),
@@ -724,6 +670,12 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         packaged_worker = built.read(archive_path("includes/cli/stockland-worker.php")).decode("utf-8", errors="replace")
         if "SUPERVISED_PHP_CLI_WORKER" not in packaged_worker or "STOCKLAND_WP_ROOT" not in packaged_worker:
             raise BuildError("Packaged same-host supervised PHP CLI worker is missing its runtime contract.")
+        packaged_ollama = built.read(archive_path("includes/class-stockland-agent-ollama-provider.php")).decode("utf-8", errors="replace")
+        if "Stockland_Agent_Ollama_Responses_Provider" not in packaged_ollama:
+            raise BuildError("Packaged local Ollama provider adapter is missing.")
+        installer_service = built.read(archive_path("deployment/systemd/install-worker.sh")).decode("utf-8", errors="replace")
+        if "systemctl enable --now stockland-erp-worker.service" not in installer_service:
+            raise BuildError("Packaged same-host worker installer does not enable the service.")
         packaged_capacity = built.read(archive_path("includes/class-stockland-capacity.php")).decode("utf-8", errors="replace")
         if "const DEFAULT = 'full';" not in packaged_capacity or "512 * 1024 * 1024" not in packaged_capacity:
             raise BuildError("Packaged full-capacity ERP profile is missing or misconfigured.")
