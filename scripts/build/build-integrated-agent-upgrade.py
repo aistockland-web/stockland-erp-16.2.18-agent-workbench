@@ -394,6 +394,19 @@ def main() -> int:
         destination = deployment_root / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         copy_required(source, destination)
+    deployment_root = plugin_out / "deployment"
+    deployment_files = {
+        "systemd/README.md": ROOT / "deploy/systemd/README.md",
+        "systemd/stockland-erp-worker.service": ROOT / "deploy/systemd/stockland-erp-worker.service",
+        "systemd/install-worker.sh": ROOT / "deploy/systemd/install-worker.sh",
+        "systemd/uninstall-worker.sh": ROOT / "deploy/systemd/uninstall-worker.sh",
+        "php/stockland-fpm-pool.conf.example": ROOT / "deploy/php/stockland-fpm-pool.conf.example",
+        "docs/SERVER_CAPACITY_AND_WORKER_DEPLOYMENT_2026-12-01.md": ROOT / "docs/operations/SERVER_CAPACITY_AND_WORKER_DEPLOYMENT_2026-12-01.md",
+    }
+    for relative, source in deployment_files.items():
+        destination = deployment_root / relative
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        copy_required(source, destination)
     copy_required(
         ROOT / "config/capabilities.json",
         plugin_out / "includes/capabilities.json",
@@ -632,13 +645,17 @@ def main() -> int:
             archive_path("includes/class-stockland-server-automation.php"),
             archive_path("includes/class-stockland-capacity.php"),
             archive_path("includes/cli/stockland-worker.php"),
-            archive_path("includes/class-stockland-agent-ollama-provider.php"),
             archive_path("deployment/systemd/README.md"),
             archive_path("deployment/systemd/stockland-erp-worker.service"),
             archive_path("deployment/systemd/install-worker.sh"),
             archive_path("deployment/systemd/uninstall-worker.sh"),
             archive_path("deployment/php/stockland-fpm-pool.conf.example"),
             archive_path("deployment/docs/SERVER_CAPACITY_AND_WORKER_DEPLOYMENT_2026-12-01.md"),
+            archive_path("deployment/systemd/README.md"),
+            archive_path("deployment/systemd/stockland-erp-worker.service"),
+            archive_path("deployment/systemd/install-worker.sh"),
+            archive_path("deployment/systemd/uninstall-worker.sh"),
+            archive_path("deployment/php/stockland-fpm-pool.conf.example"),
             archive_path("includes/class-stockland-developer-agent-admin.php"),
             archive_path("assets/agent-panel.js"),
             archive_path("assets/admin-agent.js"),
@@ -676,6 +693,12 @@ def main() -> int:
         installer_service = built.read(archive_path("deployment/systemd/install-worker.sh")).decode("utf-8", errors="replace")
         if "systemctl enable --now stockland-erp-worker.service" not in installer_service:
             raise BuildError("Packaged same-host worker installer does not enable the service.")
+        packaged_unit = built.read(archive_path("deployment/systemd/stockland-erp-worker.service")).decode("utf-8", errors="replace")
+        if "Restart=always" not in packaged_unit or "stockland-worker.php --daemon" not in packaged_unit:
+            raise BuildError("Packaged systemd unit does not supervise the durable PHP worker.")
+        packaged_fpm = built.read(archive_path("deployment/php/stockland-fpm-pool.conf.example")).decode("utf-8", errors="replace")
+        if "memory_limit" not in packaged_fpm or "upload_max_filesize" not in packaged_fpm:
+            raise BuildError("Packaged PHP-FPM capacity example is incomplete.")
         packaged_capacity = built.read(archive_path("includes/class-stockland-capacity.php")).decode("utf-8", errors="replace")
         if "const DEFAULT = 'full';" not in packaged_capacity or "512 * 1024 * 1024" not in packaged_capacity:
             raise BuildError("Packaged full-capacity ERP profile is missing or misconfigured.")
