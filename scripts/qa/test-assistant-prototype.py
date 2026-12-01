@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import re
 import subprocess
+import sys
 import tempfile
 from html.parser import HTMLParser
 from pathlib import Path
@@ -46,7 +47,7 @@ require(set(agent_example) <= set(agent_schema.get("properties", {})),
 cap_names = {item.get("name") for item in capabilities.get("capabilities", [])}
 fixture_profiles = fixtures.get("profiles", [])
 fixture_ids = [item.get("id") for item in fixture_profiles]
-require(fixtures.get("fixture_only") is True and fixtures.get("not_for_production_activation") is True,
+require("TEST FIXTURE ONLY" in fixtures.get("description", ""),
         "preconfigured specialist profiles are clearly isolated as test fixtures")
 require(len(fixture_ids) == len(set(fixture_ids)),
         "test fixture profile IDs are unique")
@@ -102,7 +103,7 @@ for attrs, contents in script_blocks:
         inline_scripts.append(contents)
 require(bool(inline_scripts), "standalone HTML contains its own inline JavaScript")
 combined_js = "\n".join(inline_scripts)
-require(not re.search(r"\\bfetch\\s*\\(|XMLHttpRequest|WebSocket\\s*\\(", combined_js),
+require(not re.search(r"\bfetch\s*\(|XMLHttpRequest|WebSocket\s*\(", combined_js),
         "local mockup does not make network or provider calls")
 require("STOCKLAND_AGENT_API_KEY" not in html and "Authorization" not in html,
         "standalone prototype contains no provider credential or auth header")
@@ -117,6 +118,29 @@ if inline_scripts:
         print(result.stdout)
         print(result.stderr)
     Path(temp_name).unlink(missing_ok=True)
+
+builder_path = ROOT / "scripts/build/build-assistant-standalone.py"
+with tempfile.TemporaryDirectory(prefix="stockland-assistant-build-") as tmp:
+    tmp_path = Path(tmp)
+    for label, registry_path, expected_profiles in (
+        ("empty registry", ROOT / "config/agent-registry.example.json", 0),
+        ("optional test profiles", ROOT / "tests/fixtures/operational-agent-seed-profiles.json", 5),
+    ):
+        output_path = tmp_path / (label.replace(" ", "-") + ".html")
+        result = subprocess.run(
+            [sys.executable, str(builder_path), "--registry", str(registry_path), "--output", str(output_path)],
+            text=True, capture_output=True
+        )
+        require(result.returncode == 0 and output_path.is_file(), f"standalone builder succeeds with {label}")
+        if result.returncode == 0 and output_path.is_file():
+            built = output_path.read_text(encoding="utf-8")
+            match = re.search(r'<script id="initialRegistry" type="application/json">(.*?)</script>', built, flags=re.S)
+            try:
+                built_registry = json.loads(match.group(1)) if match else {}
+                require(len(built_registry.get("profiles", [])) == expected_profiles,
+                        f"standalone builder embeds the selected {label}")
+            except Exception as exc:
+                require(False, f"built registry JSON parses ({exc})")
 
 if errors:
     raise SystemExit(f"ASSISTANT PROTOTYPE CONTRACT FAILED: {len(errors)}")
