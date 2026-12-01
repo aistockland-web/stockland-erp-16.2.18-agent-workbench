@@ -74,6 +74,50 @@ if ( ! is_array( $state ) || "SUPERVISED_PHP_CLI_WORKER" !== ( $state["trigger"]
 echo "PASS: same-host supervised PHP CLI worker executed against the real ERP database." . PHP_EOL;
 ' --path="$WP_PATH"
 
+WORKER_PID=""
+SERVER_PID=""
+cleanup() {
+  if [[ -n "$WORKER_PID" ]] && kill -0 "$WORKER_PID" 2>/dev/null; then
+    kill -TERM "$WORKER_PID" 2>/dev/null || true
+    wait "$WORKER_PID" 2>/dev/null || true
+  fi
+  if [[ -n "$SERVER_PID" ]]; then
+    kill "$SERVER_PID" 2>/dev/null || true
+    wait "$SERVER_PID" 2>/dev/null || true
+  fi
+  if [[ -f "$WP_PATH/worker-daemon.log" ]]; then
+    tail -n 80 "$WP_PATH/worker-daemon.log"
+  fi
+  if [[ -f "$WP_PATH/http-server.log" ]]; then
+    tail -n 150 "$WP_PATH/http-server.log"
+  fi
+}
+trap cleanup EXIT
+
+# Exercise the actual long-running daemon and its systemd SIGTERM contract.
+STOCKLAND_WP_ROOT="$WP_PATH" STOCKLAND_WORKER_MEMORY_LIMIT=256M STOCKLAND_WORKER_POLL_SECONDS=1 php \
+  "$WP_PATH/wp-content/plugins/stockland-erp-app/includes/cli/stockland-worker.php" --daemon \
+  > "$WP_PATH/worker-daemon.log" 2>&1 &
+WORKER_PID=$!
+sleep 1
+if ! kill -0 "$WORKER_PID" 2>/dev/null; then
+  cat "$WP_PATH/worker-daemon.log"
+  echo "FAIL: supervised PHP CLI daemon exited before it could be stopped." >&2
+  exit 1
+fi
+kill -TERM "$WORKER_PID"
+set +e
+wait "$WORKER_PID"
+WORKER_EXIT=$?
+set -e
+WORKER_PID=""
+if [[ "$WORKER_EXIT" -ne 0 ]] || ! grep -F '"status":"STOPPED"' "$WP_PATH/worker-daemon.log" >/dev/null; then
+  cat "$WP_PATH/worker-daemon.log"
+  echo "FAIL: supervised PHP CLI daemon did not complete a graceful SIGTERM shutdown." >&2
+  exit 1
+fi
+echo "PASS: supervised PHP CLI daemon handles SIGTERM and exits cleanly."
+
 cat > "$WP_PATH/router.php" <<'PHP'
 <?php
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
@@ -87,14 +131,6 @@ PHP
 export STOCKLAND_QA_HTTP_BASE_URL="http://127.0.0.1:8080"
 php -S 127.0.0.1:8080 -t "$WP_PATH" "$WP_PATH/router.php" > "$WP_PATH/http-server.log" 2>&1 &
 SERVER_PID=$!
-cleanup() {
-  kill "$SERVER_PID" 2>/dev/null || true
-  wait "$SERVER_PID" 2>/dev/null || true
-  if [[ -f "$WP_PATH/http-server.log" ]]; then
-    tail -n 150 "$WP_PATH/http-server.log"
-  fi
-}
-trap cleanup EXIT
 
 for attempt in $(seq 1 30); do
   if curl --fail --silent http://127.0.0.1:8080/wp-json/ >/dev/null; then
