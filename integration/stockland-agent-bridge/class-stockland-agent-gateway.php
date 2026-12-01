@@ -1231,7 +1231,11 @@ class Stockland_Agent_Gateway {
 		}
 		if ( in_array( $name, array( 'stockland_purchase_order_prepare_create', 'stockland_purchase_order_prepare_submit', 'stockland_purchase_order_prepare_approve', 'stockland_purchase_order_prepare_receive' ), true ) ) {
 			if ( ! $this->tool_allowed( $name ) ) { return array( 'ok' => false, 'error' => 'not_authorized' ); }
-			return $this->prepare_purchase_order_action( $name, $arguments );
+			$result = $this->prepare_purchase_order_action( $name, $arguments );
+			if ( ! empty( $result['ok'] ) && ! $this->capability_output_matches_schema( $name, $result ) ) {
+				return array( 'ok' => false, 'error' => 'invalid_capability_output' );
+			}
+			return $result;
 		}
 		if ( 'stockland_agent_prepare_workflow_brief' === $name ) {
 			if ( ! $this->tool_allowed( $name ) ) {
@@ -1429,6 +1433,12 @@ class Stockland_Agent_Gateway {
 				return false;
 			}
 			if ( isset( $schema['maximum'] ) && $value > $schema['maximum'] ) {
+				return false;
+			}
+			if ( isset( $schema['exclusiveMinimum'] ) && $value <= $schema['exclusiveMinimum'] ) {
+				return false;
+			}
+			if ( isset( $schema['exclusiveMaximum'] ) && $value >= $schema['exclusiveMaximum'] ) {
 				return false;
 			}
 		}
