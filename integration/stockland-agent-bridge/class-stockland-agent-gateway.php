@@ -785,6 +785,27 @@ class Stockland_Agent_Gateway {
 				$results[] = array( 'name' => $name, 'type' => $mime, 'status' => 'ATTACHED_AS_IMAGE' );
 				continue;
 			}
+			$video_extensions = array( 'mp4', 'webm', 'mov' );
+			if ( in_array( $extension, $video_extensions, true ) && 0 === strpos( $mime, 'video/' ) ) {
+				$audio_status = 'NO_TRANSCRIPT';
+				if ( ! empty( $capabilities['audio_file_transcription'] ) ) {
+					$transcript = $provider->transcribe_audio( $file );
+					if ( ! is_wp_error( $transcript ) && ! empty( $transcript['text'] ) ) {
+						$content[] = array(
+							'type' => 'input_text',
+							'text' => 'Audio transcript from video ' . $name . ":\\n" . (string) $transcript['text'],
+						);
+						$audio_status = 'AUDIO_TRANSCRIBED';
+					} else {
+						$content[] = array(
+							'type' => 'input_text',
+							'text' => 'Video file ' . $name . ' was uploaded. Audio transcription was not available; inspect the accompanying timestamped frame images only.',
+						);
+					}
+				}
+				$results[] = array( 'name' => $name, 'type' => $mime, 'status' => 'VIDEO_FRAMES_EXPECTED', 'audio_status' => $audio_status );
+				continue;
+			}
 			$audio_extensions = array( 'flac', 'mp3', 'mp4', 'mpeg', 'mpga', 'm4a', 'ogg', 'wav', 'webm' );
 			if ( in_array( $extension, $audio_extensions, true ) ) {
 				if ( empty( $capabilities['audio_file_transcription'] ) ) {
