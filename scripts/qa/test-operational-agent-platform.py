@@ -79,6 +79,10 @@ require(schema_props.get("action_tier",{}).get("enum")==["A0","A1"], "Agent JSON
 gateway=read("integration/stockland-agent-bridge/class-stockland-agent-gateway.php")
 panel=read("integration/stockland-agent-bridge/assets/agent-panel.js")
 admin=read("integration/stockland-agent-bridge/class-stockland-developer-agent-admin.php")
+automation=read("integration/stockland-agent-bridge/class-stockland-server-automation.php")
+capacity_source=ROOT/"integration/stockland-agent-bridge/class-stockland-capacity.php"
+require(not capacity_source.exists(), "No historical fixed-capacity module is included in active source.")
+require("Stockland_Capacity" not in automation and "class-stockland-capacity.php" not in automation, "Native ERP queue has no full/standard/compact dependency.")
 builder=read("scripts/build/apply-agent-bridge.php")
 require("'/agents'" in gateway, "Runtime exposes the permission-checked specialist discovery route.")
 require("list_available_agents" in gateway and "resolve_agent_for_user" in gateway, "Runtime discovers and re-authorizes specialists.")
