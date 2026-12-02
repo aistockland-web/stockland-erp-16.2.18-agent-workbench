@@ -111,6 +111,9 @@ for rejected in ["../stockland-inventory.php", "/etc/passwd", "C:/Windows/file",
 
 automation_class = ROOT / "integration/stockland-agent-bridge/class-stockland-server-automation.php"
 automation = automation_class.read_text(encoding="utf-8")
+capacity_source = ROOT / "integration/stockland-agent-bridge/class-stockland-capacity.php"
+require(not capacity_source.exists(), "historical full/standard/compact capacity profile source is removed from active integration")
+require("Stockland_Capacity" not in automation and "class-stockland-capacity.php" not in automation, "native automation has no fixed-capacity profile dependency")
 for token, message in [
     ("class Stockland_Server_Automation", "native PHP server automation class is present"),
     ("TICK_INTERVAL = 60", "native ERP scheduler uses a one-minute interval"),
