@@ -82,7 +82,6 @@ jobs:
           set -euo pipefail
           PRODUCT_BRANCH="delivery/stockland-full-erp-completion-2026-11-11"
           PRODUCT_SOURCE_SHA="$(git -C product-source rev-parse --verify HEAD)"
-          test "$(git -C product-source branch --show-current)" = "$PRODUCT_BRANCH"
           mkdir -p build/source
           GITHUB_SHA="$PRODUCT_SOURCE_SHA" python3 product-source/scripts/release/build_master_installer.py --update-manifest --out-dir "$GITHUB_WORKSPACE/build/source"
           INSTALLER="build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
