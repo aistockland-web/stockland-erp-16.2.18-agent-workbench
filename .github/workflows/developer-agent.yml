@@ -81,8 +81,9 @@ jobs:
           git checkout -b "agent/${TASK_ID}"
       - name: Run in-product Developer Agent
         env:
-          OPENAI_API_KEY: ${{ secrets.STOCKLAND_DEVELOPER_OPENAI_API_KEY }}
-          OPENAI_MODEL: ${{ vars.STOCKLAND_DEVELOPER_MODEL }}
+          STOCKLAND_DEVELOPER_PROVIDER_API_KEY: ${{ secrets.STOCKLAND_DEVELOPER_PROVIDER_API_KEY }}
+          STOCKLAND_DEVELOPER_PROVIDER_MODEL: ${{ vars.STOCKLAND_DEVELOPER_PROVIDER_MODEL }}
+          STOCKLAND_DEVELOPER_PROVIDER_RESPONSES_URL: ${{ vars.STOCKLAND_DEVELOPER_PROVIDER_RESPONSES_URL }}
           GITHUB_TOKEN: ${{ github.token }}
           TASK_ID: ${{ inputs.task_id }}
           REQUEST_TEXT: ${{ inputs.request_text }}
