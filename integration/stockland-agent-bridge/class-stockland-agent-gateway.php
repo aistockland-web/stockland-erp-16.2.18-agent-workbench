@@ -804,7 +804,7 @@ class Stockland_Agent_Gateway {
 
 	/** Compare a profile's maximum action tier with the registered capability tier. */
 	private function capability_tier_allows_agent( $name, $agent_tier ) {
-		$ranks = array( 'A0' => 0, 'A1' => 1 );
+		$ranks = array( 'A0' => 0, 'A1' => 1, 'A2' => 2, 'A3' => 3, 'A4' => 4 );
 		$agent_tier = strtoupper( (string) $agent_tier );
 		$contract = $this->capability_contract( $name );
 		$capability_tier = is_array( $contract ) ? strtoupper( (string) ( $contract['action_tier'] ?? '' ) ) : '';
