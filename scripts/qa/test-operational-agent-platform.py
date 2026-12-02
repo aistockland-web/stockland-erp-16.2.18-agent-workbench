@@ -105,6 +105,11 @@ require("stockland_agent_item_not_found" in panel, "Unknown catalogue scans cann
 
 require("stockland_general_runtime" in gateway, "Generic assistant runs without a named specialist profile.")
 require("$this->tools_for_agent( $agent )" in gateway, "Generic and named agents share the same server-authorized capability dispatch.")
+require("capability_tier_allows_agent" in gateway and "agent_capability_not_assigned" in gateway, "Capability dispatch enforces the active specialist assignment and A0/A1 ceiling.")
+require("$this->active_agent = $agent" in gateway and "$this->active_agent = null" in gateway, "Provider tool calls are bound to one request-scoped authenticated specialist.")
+require("savedAgentId" in panel and "agentSelect.value = savedAgentId" in panel, "Reopening history restores only a currently authorized saved specialist.")
+attachment = read("integration/stockland-agent-bridge/class-stockland-agent-attachment-intake.php")
+require("calculate_limits" in attachment and "finite_memory_exhausted" in attachment, "Finite exhausted attachment budgets fail closed rather than falling back to defaults.")
 require("Stockland_Agent_Provider_Config::make_adapter" in gateway, "Provider selection is performed through the replaceable adapter factory.")
 require("Stockland_Agent_Attachment_Intake::receive" in gateway, "Conversation requests run through authenticated multimodal attachment intake.")
 require("voice_session" in gateway and "voice_tool" in gateway, "Realtime voice sessions and server-authorized voice tool callbacks are registered.")
