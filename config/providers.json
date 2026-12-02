@@ -1,53 +1,67 @@
 {
-  "schema_version": "1.0.0",
-  "selected_provider": "openai_responses",
+  "schema_version": "1.1.0",
+  "selected_provider": "primary",
   "enabled": false,
   "model_env": "STOCKLAND_AGENT_MODEL",
   "api_key_env": "STOCKLAND_AGENT_API_KEY",
   "providers": [
     {
-      "id": "openai_responses",
-      "adapter": "Stockland_Agent_OpenAI_Responses_Provider",
+      "id": "primary",
+      "adapter": "openai_responses",
+      "adapter_class": "Stockland_Agent_OpenAI_Responses_Provider",
       "enabled": false,
-      "endpoint": "https://api.openai.com/v1/responses",
-      "auth": "bearer_env",
+      "endpoint_env": "STOCKLAND_AGENT_ENDPOINT",
+      "model_env": "STOCKLAND_AGENT_MODEL",
+      "api_key_env": "STOCKLAND_AGENT_API_KEY",
+      "transcription_endpoint": "/v1/audio/transcriptions",
+      "transcription_model_env": "STOCKLAND_AGENT_TRANSCRIPTION_MODEL",
+      "realtime_client_secret_endpoint": "/v1/realtime/client_secrets",
+      "realtime_calls_endpoint": "/v1/realtime/calls",
+      "realtime_model_env": "STOCKLAND_AGENT_REALTIME_MODEL",
       "supports": [
         "text",
-        "function_calling",
-        "structured_outputs",
-        "image_input_future"
+        "image_input",
+        "pdf_document_input",
+        "office_document_input",
+        "spreadsheet_input",
+        "recorded_audio_transcription",
+        "video_audio_transcription",
+        "video_frame_analysis",
+        "realtime_voice",
+        "server_authorized_function_calling",
+        "structured_outputs"
       ],
-      "notes": "Enable only after model ID and secret are configured server-side."
-    },
-    {
-      "id": "copilot_studio",
-      "adapter": null,
-      "enabled": false,
-      "endpoint": null,
-      "auth": null,
-      "notes": "Not connected; requires supported endpoint and verified authentication contract."
-    },
-    {
-      "id": "custom_service",
-      "adapter": null,
-      "enabled": false,
-      "endpoint": null,
-      "auth": null,
-      "notes": "Not connected; implement adapter and contract tests."
+      "browser_secret_exposure": false,
+      "notes": "The adapter supports these API paths. Enable only after the Owner configures its server-side key/model, validates the provider endpoint and completes live modality plus ERP tool tests."
     }
   ],
   "development_tools": [
     {
-      "id": "codex",
+      "id": "codex_cli",
       "plane": "developer",
-      "runtime_provider": false
+      "authentication": "chatgpt_account",
+      "runtime_provider": false,
+      "notes": "Local coding agent on a trusted Codespace. Not an ERP inference provider."
     },
     {
-      "id": "github_copilot",
-      "plane": "developer_or_external_connector",
+      "id": "github_actions",
+      "plane": "developer_ci",
       "runtime_provider": false,
-      "notes": "A coding agent/subscription is not itself a runtime ERP API."
+      "notes": "Builds and verifies the integrated installer; it does not itself run the operational assistant."
     }
   ],
-  "secret_policy": "Never commit secrets; configure server-side only. Never expose provider keys to browser JavaScript."
+  "secret_policy": "Never commit secrets. Configure provider secrets server-side only. Never expose the long-lived provider key to browser JavaScript, Codex agent configuration or operational agent profiles.",
+  "selected_adapter_env": "STOCKLAND_AGENT_PROVIDER_ADAPTER",
+  "provider_id_env": "STOCKLAND_AGENT_PROVIDER_ID",
+  "enabled_env": "STOCKLAND_AGENT_ENABLED",
+  "endpoint_env": "STOCKLAND_AGENT_ENDPOINT",
+  "realtime_model_env": "STOCKLAND_AGENT_REALTIME_MODEL",
+  "transcription_model_env": "STOCKLAND_AGENT_TRANSCRIPTION_MODEL",
+  "replacement_contract": {
+    "interface": "Stockland_Agent_Provider_Interface",
+    "adapter_registration": "stockland_agent_provider_adapters",
+    "realtime_support_filter": "stockland_agent_provider_realtime_supported",
+    "endpoint_policy": "STOCKLAND_AGENT_PROVIDER_ALLOWED_HOSTS plus stockland_agent_provider_endpoint_allowed",
+    "rule": "A replacement adapter is source-controlled PHP implementing the interface and must pass the same multimodal, capability, role, security and workflow test contracts. Agent profiles never provide endpoints or secrets."
+  }
 }

@@ -1,6 +1,6 @@
 {
   "schema_version": "1.0.0",
-  "catalogue_version": "0.2.0",
+  "catalogue_version": "1.0.0",
   "default_autonomy": "A0",
   "capabilities": [
     {
@@ -19,7 +19,8 @@
         "properties": {
           "q": {
             "type": "string",
-            "maxLength": 100
+            "maxLength": 100,
+            "minLength": 1
           },
           "limit": {
             "type": "integer",
@@ -33,7 +34,132 @@
         ],
         "additionalProperties": false
       },
-      "status": "implemented_read"
+      "status": "implemented_read",
+      "contract_version": "1.0.0",
+      "domain": "product_master",
+      "description": "Read-only Product Master search.",
+      "runtime_binding": "model_tool",
+      "enabled": true,
+      "action_tier": "A0",
+      "required_roles": [
+        "owner",
+        "management",
+        "branch_manager",
+        "sales_employee",
+        "warehouse_employee",
+        "warehouse_manager",
+        "auditor"
+      ],
+      "scope": {
+        "actor": "Derived only from authenticated Stockland session/current WordPress user; model and client identity is ignored.",
+        "company": "Stockland_Authority::company_scope where the owning ERP route supports company-level scope.",
+        "location": "profile and existing SKU-search route scope",
+        "tenant": "No separate tenant ID is modeled in the 16.2.18 contract. Do not invent or accept model-supplied tenant IDs."
+      },
+      "permission_contract": {
+        "enforcement": "server-side existing ERP authority and route callbacks",
+        "required_helpers": [
+          "Stockland_Authority::assert_profile",
+          "existing SKU search route permission callback"
+        ],
+        "roles": [
+          "owner",
+          "management",
+          "branch_manager",
+          "sales_employee",
+          "warehouse_employee",
+          "warehouse_manager",
+          "auditor"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "output_schema": {
+        "type": [
+          "array",
+          "object"
+        ],
+        "description": "Authorized ERP rows, or a bounded truncation envelope when the result exceeds the model payload limit.",
+        "items": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "additionalProperties": true
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "invalid_product_search_arguments",
+          "not_authorized",
+          "erp_request_failed",
+          "erp_permission_or_workflow_rejected",
+          "product_master_query_failed"
+        ],
+        "unknown_error_behavior": "Return bounded generic codes; never expose SQL, filesystem paths, credentials or raw exception traces.",
+        "retryable_by_default": false
+      },
+      "autonomy": {
+        "tier": "A0",
+        "approval_required_for_this_capability": false,
+        "material_business_commit": false,
+        "note": "This capability cannot post business transactions or approve another user's action."
+      },
+      "transaction_contract": {
+        "mode": "READ_ONLY",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "Existing Stockland ERP REST/domain service; no direct agent SQL or generic CRUD."
+      },
+      "idempotency": {
+        "mode": "naturally_idempotent_read",
+        "key_required": false,
+        "guarantee": "Repeated authorized reads do not mutate ERP business state."
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "Repeated authorized reads do not mutate ERP business state.",
+        "concurrency": "Provider tool calls are sequential; existing ERP handlers retain their own locks and transaction rules."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "No per-capability timeout is currently enforced by the PHP gateway; general PHP/provider request limits remain in effect.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 3,
+        "per_capability_limit": "not separately configured"
+      },
+      "audit_contract": {
+        "persisted": "existing ERP route logging; no separate agent call audit row guaranteed",
+        "event": "CAPABILITY_READ"
+      },
+      "test_vectors": {
+        "source": "scripts/qa/validate-agent-contracts.py and scripts/qa/test-operational-agent-platform.py",
+        "required": {
+          "valid": "source-contract",
+          "invalid": "source-contract",
+          "unauthorized": "route-callback-or-gateway-check-required",
+          "cross_location": "owning-route-check-required",
+          "duplicate": "not-applicable-read",
+          "concurrent": "existing-route-lock-or-read-only",
+          "failure_injection": "not-evidenced"
+        },
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; authenticated ERP negative, cross-location, concurrency and injected-failure E2E remains open"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive changes within this minor contract; breaking input/output changes require a new major version and migration note.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove from discovery and dispatch; normal ERP screens/routes remain available.",
+        "data_rollback": "No business data rollback for read or user-owned draft; staging behavior remains owned by the existing ERP workflow.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "PARTIAL_RUNTIME_CONTRACT"
     },
     {
       "name": "stockland_inventory_get_stock",
@@ -51,7 +177,8 @@
         "properties": {
           "sku": {
             "type": "string",
-            "maxLength": 64
+            "maxLength": 64,
+            "minLength": 1
           },
           "location_id": {
             "type": [
@@ -66,7 +193,129 @@
         ],
         "additionalProperties": false
       },
-      "status": "implemented_read_scope_checked"
+      "status": "implemented_read_scope_checked",
+      "contract_version": "1.0.0",
+      "domain": "inventory",
+      "description": "Read-only inventory lookup through the existing Stockland stock REST route.",
+      "runtime_binding": "model_tool",
+      "enabled": true,
+      "action_tier": "A0",
+      "required_roles": [
+        "owner",
+        "management",
+        "branch_manager",
+        "warehouse_employee",
+        "warehouse_manager",
+        "auditor"
+      ],
+      "scope": {
+        "actor": "Derived only from authenticated Stockland session/current WordPress user; model and client identity is ignored.",
+        "company": "Stockland_Authority::company_scope where the owning ERP route supports company-level scope.",
+        "location": "current user location IDs or company scope",
+        "tenant": "No separate tenant ID is modeled in the 16.2.18 contract. Do not invent or accept model-supplied tenant IDs."
+      },
+      "permission_contract": {
+        "enforcement": "server-side existing ERP authority and route callbacks",
+        "required_helpers": [
+          "Stockland_Authority::assert_profile",
+          "existing stock route permission callback"
+        ],
+        "roles": [
+          "owner",
+          "management",
+          "branch_manager",
+          "warehouse_employee",
+          "warehouse_manager",
+          "auditor"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "output_schema": {
+        "type": [
+          "array",
+          "object"
+        ],
+        "description": "Authorized ERP rows, or a bounded truncation envelope when the result exceeds the model payload limit.",
+        "items": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "additionalProperties": true
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "invalid_inventory_arguments",
+          "not_authorized",
+          "erp_request_failed",
+          "erp_permission_or_workflow_rejected"
+        ],
+        "unknown_error_behavior": "Return bounded generic codes; never expose SQL, filesystem paths, credentials or raw exception traces.",
+        "retryable_by_default": false
+      },
+      "autonomy": {
+        "tier": "A0",
+        "approval_required_for_this_capability": false,
+        "material_business_commit": false,
+        "note": "This capability cannot post business transactions or approve another user's action."
+      },
+      "transaction_contract": {
+        "mode": "READ_ONLY",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "Existing Stockland ERP REST/domain service; no direct agent SQL or generic CRUD."
+      },
+      "idempotency": {
+        "mode": "naturally_idempotent_read",
+        "key_required": false,
+        "guarantee": "Repeated authorized reads do not mutate ERP business state."
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "Repeated authorized reads do not mutate ERP business state.",
+        "concurrency": "Provider tool calls are sequential; existing ERP handlers retain their own locks and transaction rules."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "No per-capability timeout is currently enforced by the PHP gateway; general PHP/provider request limits remain in effect.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 3,
+        "per_capability_limit": "not separately configured"
+      },
+      "audit_contract": {
+        "persisted": "existing ERP route logging; no separate agent call audit row guaranteed",
+        "event": "CAPABILITY_READ"
+      },
+      "test_vectors": {
+        "source": "scripts/qa/validate-agent-contracts.py and scripts/qa/test-operational-agent-platform.py",
+        "required": {
+          "valid": "source-contract",
+          "invalid": "source-contract",
+          "unauthorized": "route-callback-or-gateway-check-required",
+          "cross_location": "owning-route-check-required",
+          "duplicate": "not-applicable-read",
+          "concurrent": "existing-route-lock-or-read-only",
+          "failure_injection": "not-evidenced"
+        },
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; authenticated ERP negative, cross-location, concurrency and injected-failure E2E remains open"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive changes within this minor contract; breaking input/output changes require a new major version and migration note.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove from discovery and dispatch; normal ERP screens/routes remain available.",
+        "data_rollback": "No business data rollback for read or user-owned draft; staging behavior remains owned by the existing ERP workflow.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "PARTIAL_RUNTIME_CONTRACT"
     },
     {
       "name": "stockland_pos_list_import_jobs",
@@ -85,7 +334,121 @@
         "required": [],
         "additionalProperties": false
       },
-      "status": "implemented_read"
+      "status": "implemented_read",
+      "contract_version": "1.0.0",
+      "domain": "retail_pos",
+      "description": "List Daily POS import jobs visible in the current user's existing branch/company scope.",
+      "runtime_binding": "model_tool",
+      "enabled": true,
+      "action_tier": "A0",
+      "required_roles": [
+        "owner",
+        "branch_manager",
+        "sales_employee"
+      ],
+      "scope": {
+        "actor": "Derived only from authenticated Stockland session/current WordPress user; model and client identity is ignored.",
+        "company": "Stockland_Authority::company_scope where the owning ERP route supports company-level scope.",
+        "location": "Daily Import authority and company/location IDs",
+        "tenant": "No separate tenant ID is modeled in the 16.2.18 contract. Do not invent or accept model-supplied tenant IDs."
+      },
+      "permission_contract": {
+        "enforcement": "server-side existing ERP authority and route callbacks",
+        "required_helpers": [
+          "Stockland_Authority::can_daily_import"
+        ],
+        "roles": [
+          "owner",
+          "branch_manager",
+          "sales_employee"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "output_schema": {
+        "type": [
+          "array",
+          "object"
+        ],
+        "description": "Authorized ERP rows, or a bounded truncation envelope when the result exceeds the model payload limit.",
+        "items": {
+          "type": "object",
+          "additionalProperties": true
+        },
+        "additionalProperties": true
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "not_authorized",
+          "erp_request_failed",
+          "erp_permission_or_workflow_rejected"
+        ],
+        "unknown_error_behavior": "Return bounded generic codes; never expose SQL, filesystem paths, credentials or raw exception traces.",
+        "retryable_by_default": false
+      },
+      "autonomy": {
+        "tier": "A0",
+        "approval_required_for_this_capability": false,
+        "material_business_commit": false,
+        "note": "This capability cannot post business transactions or approve another user's action."
+      },
+      "transaction_contract": {
+        "mode": "READ_ONLY",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "Existing Stockland ERP REST/domain service; no direct agent SQL or generic CRUD."
+      },
+      "idempotency": {
+        "mode": "naturally_idempotent_read",
+        "key_required": false,
+        "guarantee": "Repeated authorized reads do not mutate ERP business state."
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "Repeated authorized reads do not mutate ERP business state.",
+        "concurrency": "Provider tool calls are sequential; existing ERP handlers retain their own locks and transaction rules."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "No per-capability timeout is currently enforced by the PHP gateway; general PHP/provider request limits remain in effect.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 3,
+        "per_capability_limit": "not separately configured"
+      },
+      "audit_contract": {
+        "persisted": "existing import job audit; no separate agent call audit row guaranteed",
+        "event": "CAPABILITY_READ"
+      },
+      "test_vectors": {
+        "source": "scripts/qa/validate-agent-contracts.py and scripts/qa/test-operational-agent-platform.py",
+        "required": {
+          "valid": "source-contract",
+          "invalid": "source-contract",
+          "unauthorized": "route-callback-or-gateway-check-required",
+          "cross_location": "owning-route-check-required",
+          "duplicate": "not-applicable-read",
+          "concurrent": "existing-route-lock-or-read-only",
+          "failure_injection": "not-evidenced"
+        },
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; authenticated ERP negative, cross-location, concurrency and injected-failure E2E remains open"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive changes within this minor contract; breaking input/output changes require a new major version and migration note.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove from discovery and dispatch; normal ERP screens/routes remain available.",
+        "data_rollback": "No business data rollback for read or user-owned draft; staging behavior remains owned by the existing ERP workflow.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "PARTIAL_RUNTIME_CONTRACT"
     },
     {
       "name": "stockland_pos_get_import_job",
@@ -111,7 +474,133 @@
         ],
         "additionalProperties": false
       },
-      "status": "implemented_read_scope_checked"
+      "status": "implemented_read_scope_checked",
+      "contract_version": "1.0.0",
+      "domain": "retail_pos",
+      "description": "Read one Daily POS job and bounded row details after the ERP route verifies branch/company scope.",
+      "runtime_binding": "model_tool",
+      "enabled": true,
+      "action_tier": "A0",
+      "required_roles": [
+        "owner",
+        "branch_manager",
+        "sales_employee"
+      ],
+      "scope": {
+        "actor": "Derived only from authenticated Stockland session/current WordPress user; model and client identity is ignored.",
+        "company": "Stockland_Authority::company_scope where the owning ERP route supports company-level scope.",
+        "location": "job branch checked by existing import controller",
+        "tenant": "No separate tenant ID is modeled in the 16.2.18 contract. Do not invent or accept model-supplied tenant IDs."
+      },
+      "permission_contract": {
+        "enforcement": "server-side existing ERP authority and route callbacks",
+        "required_helpers": [
+          "Stockland_Authority::can_daily_import"
+        ],
+        "roles": [
+          "owner",
+          "branch_manager",
+          "sales_employee"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "job",
+          "rows"
+        ],
+        "properties": {
+          "job": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        },
+        "additionalProperties": true
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "invalid_pos_job_arguments",
+          "not_authorized",
+          "not_found",
+          "forbidden",
+          "erp_request_failed",
+          "erp_permission_or_workflow_rejected"
+        ],
+        "unknown_error_behavior": "Return bounded generic codes; never expose SQL, filesystem paths, credentials or raw exception traces.",
+        "retryable_by_default": false
+      },
+      "autonomy": {
+        "tier": "A0",
+        "approval_required_for_this_capability": false,
+        "material_business_commit": false,
+        "note": "This capability cannot post business transactions or approve another user's action."
+      },
+      "transaction_contract": {
+        "mode": "READ_ONLY",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "Existing Stockland ERP REST/domain service; no direct agent SQL or generic CRUD."
+      },
+      "idempotency": {
+        "mode": "naturally_idempotent_read",
+        "key_required": false,
+        "guarantee": "Repeated authorized job reads do not mutate ERP business state."
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "Repeated authorized job reads do not mutate ERP business state.",
+        "concurrency": "Provider tool calls are sequential; existing ERP handlers retain their own locks and transaction rules."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "No per-capability timeout is currently enforced by the PHP gateway; general PHP/provider request limits remain in effect.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 3,
+        "per_capability_limit": "not separately configured"
+      },
+      "audit_contract": {
+        "persisted": "existing import job audit; no separate agent call audit row guaranteed",
+        "event": "CAPABILITY_READ"
+      },
+      "test_vectors": {
+        "source": "scripts/qa/validate-agent-contracts.py and scripts/qa/test-operational-agent-platform.py",
+        "required": {
+          "valid": "source-contract",
+          "invalid": "source-contract",
+          "unauthorized": "route-callback-or-gateway-check-required",
+          "cross_location": "owning-route-check-required",
+          "duplicate": "not-applicable-read",
+          "concurrent": "existing-route-lock-or-read-only",
+          "failure_injection": "not-evidenced"
+        },
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; authenticated ERP negative, cross-location, concurrency and injected-failure E2E remains open"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive changes within this minor contract; breaking input/output changes require a new major version and migration note.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove from discovery and dispatch; normal ERP screens/routes remain available.",
+        "data_rollback": "No business data rollback for read or user-owned draft; staging behavior remains owned by the existing ERP workflow.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "PARTIAL_RUNTIME_CONTRACT"
     },
     {
       "name": "stockland_management_dashboard",
@@ -130,7 +619,113 @@
         "required": [],
         "additionalProperties": false
       },
-      "status": "permission_conditioned_read"
+      "status": "permission_conditioned_read",
+      "contract_version": "1.0.0",
+      "domain": "management_intelligence",
+      "description": "Read source-backed dashboard data only when existing Management Intelligence and cost/profit permissions both allow access.",
+      "runtime_binding": "model_tool",
+      "enabled": true,
+      "action_tier": "A0",
+      "required_roles": [
+        "owner",
+        "management"
+      ],
+      "scope": {
+        "actor": "Derived only from authenticated Stockland session/current WordPress user; model and client identity is ignored.",
+        "company": "Stockland_Authority::company_scope where the owning ERP route supports company-level scope.",
+        "location": "existing company and branch report scope",
+        "tenant": "No separate tenant ID is modeled in the 16.2.18 contract. Do not invent or accept model-supplied tenant IDs."
+      },
+      "permission_contract": {
+        "enforcement": "server-side existing ERP authority and route callbacks",
+        "required_helpers": [
+          "Stockland_Authority::can_view_management_intelligence",
+          "current_user_can(stockland_view_cost_and_profit)"
+        ],
+        "roles": [
+          "owner",
+          "management"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "not_authorized",
+          "erp_request_failed",
+          "erp_permission_or_workflow_rejected",
+          "dashboard_source_query_failed"
+        ],
+        "unknown_error_behavior": "Return bounded generic codes; never expose SQL, filesystem paths, credentials or raw exception traces.",
+        "retryable_by_default": false
+      },
+      "autonomy": {
+        "tier": "A0",
+        "approval_required_for_this_capability": false,
+        "material_business_commit": false,
+        "note": "This capability cannot post business transactions or approve another user's action."
+      },
+      "transaction_contract": {
+        "mode": "READ_ONLY",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "Existing Stockland ERP REST/domain service; no direct agent SQL or generic CRUD."
+      },
+      "idempotency": {
+        "mode": "naturally_idempotent_read",
+        "key_required": false,
+        "guarantee": "Repeated authorized dashboard reads do not mutate ERP business state."
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "Repeated authorized dashboard reads do not mutate ERP business state.",
+        "concurrency": "Provider tool calls are sequential; existing ERP handlers retain their own locks and transaction rules."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "No per-capability timeout is currently enforced by the PHP gateway; general PHP/provider request limits remain in effect.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 3,
+        "per_capability_limit": "not separately configured"
+      },
+      "audit_contract": {
+        "persisted": "existing reporting diagnostics; no separate agent call audit row guaranteed",
+        "event": "CAPABILITY_READ"
+      },
+      "test_vectors": {
+        "source": "scripts/qa/validate-agent-contracts.py and scripts/qa/test-operational-agent-platform.py",
+        "required": {
+          "valid": "source-contract",
+          "invalid": "source-contract",
+          "unauthorized": "route-callback-or-gateway-check-required",
+          "cross_location": "owning-route-check-required",
+          "duplicate": "not-applicable-read",
+          "concurrent": "existing-route-lock-or-read-only",
+          "failure_injection": "not-evidenced"
+        },
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; authenticated ERP negative, cross-location, concurrency and injected-failure E2E remains open"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive changes within this minor contract; breaking input/output changes require a new major version and migration note.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove from discovery and dispatch; normal ERP screens/routes remain available.",
+        "data_rollback": "No business data rollback for read or user-owned draft; staging behavior remains owned by the existing ERP workflow.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "PARTIAL_RUNTIME_CONTRACT"
     },
     {
       "name": "stockland_agent_prepare_workflow_brief",
@@ -160,7 +755,8 @@
           },
           "objective": {
             "type": "string",
-            "maxLength": 300
+            "maxLength": 300,
+            "minLength": 1
           },
           "known_reference": {
             "type": [
@@ -186,7 +782,147 @@
         ],
         "additionalProperties": false
       },
-      "status": "implemented_non_posting_draft"
+      "status": "implemented_non_posting_draft",
+      "contract_version": "1.0.0",
+      "domain": "agent_workbench",
+      "description": "Create a current-user-owned, non-posting workflow brief with bounded five-minute duplicate suppression.",
+      "runtime_binding": "local_draft",
+      "enabled": true,
+      "action_tier": "A1",
+      "required_roles": [
+        "owner",
+        "management",
+        "branch_manager",
+        "sales_employee",
+        "warehouse_employee",
+        "warehouse_manager",
+        "auditor"
+      ],
+      "scope": {
+        "actor": "Derived only from authenticated Stockland session/current WordPress user; model and client identity is ignored.",
+        "company": "Stockland_Authority::company_scope where the owning ERP route supports company-level scope.",
+        "location": "current WordPress user meta only",
+        "tenant": "No separate tenant ID is modeled in the 16.2.18 contract. Do not invent or accept model-supplied tenant IDs."
+      },
+      "permission_contract": {
+        "enforcement": "server-side existing ERP authority and route callbacks",
+        "required_helpers": [
+          "Stockland_Authority::assert_profile"
+        ],
+        "roles": [
+          "owner",
+          "management",
+          "branch_manager",
+          "sales_employee",
+          "warehouse_employee",
+          "warehouse_manager",
+          "auditor"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "status",
+          "message"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "draft_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "const": "DRAFT_NOT_POSTED"
+          },
+          "duplicate": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "invalid_workflow_brief_arguments",
+          "invalid_workflow_brief",
+          "not_authorized"
+        ],
+        "unknown_error_behavior": "Return bounded generic codes; never expose SQL, filesystem paths, credentials or raw exception traces.",
+        "retryable_by_default": false
+      },
+      "autonomy": {
+        "tier": "A1",
+        "approval_required_for_this_capability": false,
+        "material_business_commit": false,
+        "note": "This capability cannot post business transactions or approve another user's action."
+      },
+      "transaction_contract": {
+        "mode": "USER_META_DRAFT_ONLY_NO_BUSINESS_TRANSACTION",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "Existing Stockland ERP REST/domain service; no direct agent SQL or generic CRUD."
+      },
+      "idempotency": {
+        "mode": "best_effort_duplicate_suppression",
+        "key_required": false,
+        "guarantee": "Same domain/objective/reference suppressed within five minutes; not a durable idempotency key.",
+        "dedup_window_seconds": 300
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "Same domain/objective/reference suppressed within five minutes; not a durable idempotency key.",
+        "concurrency": "Provider tool calls are sequential; existing ERP handlers retain their own locks and transaction rules."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "No per-capability timeout is currently enforced by the PHP gateway; general PHP/provider request limits remain in effect.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 3,
+        "per_capability_limit": "not separately configured"
+      },
+      "audit_contract": {
+        "persisted": "stored in current user's user meta; no separate business audit record",
+        "event": "USER_WORKFLOW_BRIEF_CREATED"
+      },
+      "test_vectors": {
+        "source": "scripts/qa/validate-agent-contracts.py and scripts/qa/test-operational-agent-platform.py",
+        "required": {
+          "valid": "source-contract",
+          "invalid": "source-contract",
+          "unauthorized": "route-callback-or-gateway-check-required",
+          "cross_location": "owning-route-check-required",
+          "duplicate": "existing-dedupe-path",
+          "concurrent": "existing-route-lock-or-read-only",
+          "failure_injection": "not-evidenced"
+        },
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; authenticated ERP negative, cross-location, concurrency and injected-failure E2E remains open"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive changes within this minor contract; breaking input/output changes require a new major version and migration note.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove from discovery and dispatch; normal ERP screens/routes remain available.",
+        "data_rollback": "No business data rollback for read or user-owned draft; staging behavior remains owned by the existing ERP workflow.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "PARTIAL_CONTRACT"
     },
     {
       "name": "stockland_pos_preview_daily_sales",
@@ -201,7 +937,1401 @@
         "delegates_to": "/stockland/v16/import/daily-sales/preview"
       },
       "notes": "multipart CSV/XLSX upload; existing ERP validates and stages. Branch Manager alone releases later in the ERP.",
-      "status": "implemented_UI_action_preview_only"
+      "status": "implemented_UI_action_preview_only",
+      "contract_version": "1.0.0",
+      "domain": "retail_pos",
+      "description": "Upload and stage a Daily POS file through the existing ERP preview route. It does not release or post.",
+      "runtime_binding": "ui_action",
+      "enabled": true,
+      "action_tier": "A1",
+      "required_roles": [
+        "owner",
+        "branch_manager",
+        "sales_employee"
+      ],
+      "scope": {
+        "actor": "Derived only from authenticated Stockland session/current WordPress user; model and client identity is ignored.",
+        "company": "Stockland_Authority::company_scope where the owning ERP route supports company-level scope.",
+        "location": "server-derived user and branch; supplied branch ID is revalidated by importer",
+        "tenant": "No separate tenant ID is modeled in the 16.2.18 contract. Do not invent or accept model-supplied tenant IDs."
+      },
+      "permission_contract": {
+        "enforcement": "server-side existing ERP authority and route callbacks",
+        "required_helpers": [
+          "Stockland_Authority::can_daily_import",
+          "existing Daily POS preview route permission callback"
+        ],
+        "roles": [
+          "owner",
+          "branch_manager",
+          "sales_employee"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "job_id",
+          "status"
+        ],
+        "properties": {
+          "job_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string"
+          },
+          "existing_job": {
+            "type": "boolean"
+          },
+          "message": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "total_rows": {
+            "type": "integer"
+          },
+          "valid_rows": {
+            "type": "integer"
+          },
+          "error_rows": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": true
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "stockland_agent_pos_file_required",
+          "stockland_agent_pos_forbidden",
+          "daily_import_preview_failed",
+          "duplicate_source_file_returns_existing_job",
+          "cross_branch_date_hash_conflict"
+        ],
+        "unknown_error_behavior": "Return bounded generic codes; never expose SQL, filesystem paths, credentials or raw exception traces.",
+        "retryable_by_default": false
+      },
+      "autonomy": {
+        "tier": "A1",
+        "approval_required_for_this_capability": false,
+        "material_business_commit": false,
+        "note": "Branch Manager approval and final release remain in the normal ERP; no agent release action is exposed."
+      },
+      "transaction_contract": {
+        "mode": "EXISTING_DAILY_POS_PREVIEW_STAGING_SERVICE_ONLY",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "Existing Stockland ERP REST/domain service; no direct agent SQL or generic CRUD."
+      },
+      "idempotency": {
+        "mode": "delegated_source_file_hash_and_import_key",
+        "key_required": false,
+        "guarantee": "Existing importer returns an existing job for duplicate source-file identity and rejects conflicting branch/date reuse; staging only."
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "Existing importer returns an existing job for duplicate source-file identity and rejects conflicting branch/date reuse; staging only.",
+        "concurrency": "Provider tool calls are sequential; existing ERP handlers retain their own locks and transaction rules."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "No per-capability timeout is currently enforced by the PHP gateway; general PHP/provider request limits remain in effect.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 3,
+        "per_capability_limit": "not separately configured"
+      },
+      "audit_contract": {
+        "persisted": "existing importer job and audit records; no agent posting event",
+        "event": "daily_pos_staged"
+      },
+      "test_vectors": {
+        "source": "scripts/qa/validate-agent-contracts.py and scripts/qa/test-operational-agent-platform.py",
+        "required": {
+          "valid": "source-contract",
+          "invalid": "source-contract",
+          "unauthorized": "route-callback-or-gateway-check-required",
+          "cross_location": "owning-route-check-required",
+          "duplicate": "existing-dedupe-path",
+          "concurrent": "existing-route-lock-or-read-only",
+          "failure_injection": "not-evidenced"
+        },
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; authenticated ERP negative, cross-location, concurrency and injected-failure E2E remains open"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive changes within this minor contract; breaking input/output changes require a new major version and migration note.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove from discovery and dispatch; normal ERP screens/routes remain available.",
+        "data_rollback": "No business data rollback for read or user-owned draft; staging behavior remains owned by the existing ERP workflow.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "PARTIAL_CONTRACT"
+    },
+    {
+      "name": "stockland_supplier_search",
+      "version": "1.0.0",
+      "contract_version": "1.0.0",
+      "domain_owner": "Procurement and Finance",
+      "domain": "procurement",
+      "risk": "A0",
+      "data_class": "business_internal",
+      "required_profile": true,
+      "runtime_binding": "model_tool",
+      "enabled": true,
+      "status": "implemented_read_scope_checked",
+      "required_roles": [
+        "owner",
+        "management"
+      ],
+      "description": "Read authorized supplier master records; output is sanitized to supplier ID, name, code and currency. Never expose supplier balance or GL amounts to the assistant.",
+      "dispatch": {
+        "mode": "existing_erp_rest",
+        "endpoint": ""
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "q": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "q"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "scope": {
+        "actor": "Derived only from the signed-in Stockland session; action confirmation is bound to the user who prepared it.",
+        "company": "Existing Stockland_Authority company scope and native PO route checks.",
+        "location": "External supply PO destination is Central Warehouse; visibility and receipt access are revalidated by native routes.",
+        "tenant": "No separate tenant ID is modeled in the 16.2.18 contract. Do not invent or accept model-supplied tenant IDs."
+      },
+      "permission_contract": {
+        "enforcement": "Stockland_Agent_Gateway capability filter and explicit confirmation endpoint, followed by native REST/domain permission callbacks.",
+        "required_helpers": [
+          "Stockland_Authority::can_view_external_purchase_orders",
+          "existing accounting suppliers route"
+        ],
+        "roles": [
+          "owner",
+          "management"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "autonomy": {
+        "tier": "A0",
+        "approval_required_for_this_capability": false,
+        "material_business_commit": false,
+        "note": "This is a read-only search and does not create or edit suppliers."
+      },
+      "transaction_contract": {
+        "mode": "READ_ONLY",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "Existing Stockland Accounting REST/domain service. PO business mutations execute only after user confirmation and pass native role, separation-of-duty, Central Warehouse, idempotency, audit and transaction checks."
+      },
+      "idempotency": {
+        "mode": "naturally_idempotent_read",
+        "key_required": false,
+        "guarantee": "Read operations do not mutate. Prepared actions are user-scoped and expire after 10 minutes. Create/receive use server-generated native request keys; submit/approve recheck current PO state and user separation."
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "A pending action cannot be confirmed twice concurrently; completed user-scoped action IDs replay the stored result. Native create/receive request keys protect domain operations.",
+        "concurrency": "MySQL advisory lock serializes action confirmation; native ERP services retain PO, inventory, PLEDGER/GL locks and DB transactions."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "Provider HTTP request timeout and PHP runtime bounds apply; there is no additional per-capability timer in the ERP gateway.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 5,
+        "per_capability_limit": "bounded by authenticated chat rate limit and native ERP service"
+      },
+      "audit_contract": {
+        "persisted": "Existing native ERP supplier/PO REST read route; no model-side SQL.",
+        "event": "SUPPLIER_SEARCH_READ"
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "invalid_capability_arguments",
+          "not_authorized",
+          "erp_request_failed",
+          "erp_permission_or_workflow_rejected",
+          "action_expired",
+          "action_not_pending",
+          "creator_required",
+          "separation_required",
+          "receiving_line_mismatch"
+        ],
+        "unknown_error_behavior": "Return bounded generic error codes; do not expose SQL, credentials, filesystem paths or stack traces.",
+        "retryable_by_default": false
+      },
+      "test_vectors": {
+        "source": "scripts/qa/validate-agent-contracts.py, scripts/qa/test-operational-agent-platform.py and disposable WordPress role/E2E tests",
+        "required": {
+          "valid": "typed-source-and-ERP-E2E",
+          "invalid": "schema-and-domain-validator",
+          "unauthorized": "each-role-denial",
+          "cross_location": "native-PO-location-scope",
+          "duplicate": "action-ID-and-request-key-replay",
+          "concurrent": "MySQL-advisory-lock-and-native-PO-locks",
+          "failure_injection": "CI-route-and-provider-outage-tests"
+        },
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; confirm automated role E2E before product acceptance"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive versioned model-tool contract; breaking changes require version migration.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove from discovery and dispatch; native PO screens remain available.",
+        "data_rollback": "Read and proposal paths create no business transaction. Confirmed PO/GRN ledger commits follow the native ERP correction/adjustment process; never delete posted stock or accounting rows.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "IMPLEMENTED",
+      "action_tier": "A0"
+    },
+    {
+      "name": "stockland_purchase_orders_list",
+      "version": "1.0.0",
+      "contract_version": "1.0.0",
+      "domain_owner": "Procurement and Finance",
+      "domain": "procurement",
+      "risk": "A0",
+      "data_class": "business_internal",
+      "required_profile": true,
+      "runtime_binding": "model_tool",
+      "enabled": true,
+      "status": "implemented_read_scope_checked",
+      "required_roles": [
+        "owner",
+        "management",
+        "warehouse_manager"
+      ],
+      "description": "List external-supply purchase orders in the current signed-in company and location scope. A status filter is optional.",
+      "dispatch": {
+        "mode": "existing_erp_rest",
+        "endpoint": ""
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 32
+          }
+        },
+        "required": [
+          "status"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": true
+        }
+      },
+      "scope": {
+        "actor": "Derived only from the signed-in Stockland session; action confirmation is bound to the user who prepared it.",
+        "company": "Existing Stockland_Authority company scope and native PO route checks.",
+        "location": "External supply PO destination is Central Warehouse; visibility and receipt access are revalidated by native routes.",
+        "tenant": "No separate tenant ID is modeled in the 16.2.18 contract. Do not invent or accept model-supplied tenant IDs."
+      },
+      "permission_contract": {
+        "enforcement": "Stockland_Agent_Gateway capability filter and explicit confirmation endpoint, followed by native REST/domain permission callbacks.",
+        "required_helpers": [
+          "Stockland_Authority::can_view_external_purchase_orders",
+          "existing purchase_orders route with location filtering"
+        ],
+        "roles": [
+          "owner",
+          "management",
+          "warehouse_manager"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "autonomy": {
+        "tier": "A0",
+        "approval_required_for_this_capability": false,
+        "material_business_commit": false,
+        "note": "This is read-only and does not create, submit, approve or receive a PO."
+      },
+      "transaction_contract": {
+        "mode": "READ_ONLY",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "Existing Stockland Accounting REST/domain service. PO business mutations execute only after user confirmation and pass native role, separation-of-duty, Central Warehouse, idempotency, audit and transaction checks."
+      },
+      "idempotency": {
+        "mode": "naturally_idempotent_read",
+        "key_required": false,
+        "guarantee": "Read operations do not mutate. Prepared actions are user-scoped and expire after 10 minutes. Create/receive use server-generated native request keys; submit/approve recheck current PO state and user separation."
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "A pending action cannot be confirmed twice concurrently; completed user-scoped action IDs replay the stored result. Native create/receive request keys protect domain operations.",
+        "concurrency": "MySQL advisory lock serializes action confirmation; native ERP services retain PO, inventory, PLEDGER/GL locks and DB transactions."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "Provider HTTP request timeout and PHP runtime bounds apply; there is no additional per-capability timer in the ERP gateway.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 5,
+        "per_capability_limit": "bounded by authenticated chat rate limit and native ERP service"
+      },
+      "audit_contract": {
+        "persisted": "Existing native ERP supplier/PO REST read route; no model-side SQL.",
+        "event": "PURCHASE_ORDER_LIST_READ"
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "invalid_capability_arguments",
+          "not_authorized",
+          "erp_request_failed",
+          "erp_permission_or_workflow_rejected",
+          "action_expired",
+          "action_not_pending",
+          "creator_required",
+          "separation_required",
+          "receiving_line_mismatch"
+        ],
+        "unknown_error_behavior": "Return bounded generic error codes; do not expose SQL, credentials, filesystem paths or stack traces.",
+        "retryable_by_default": false
+      },
+      "test_vectors": {
+        "source": "scripts/qa/validate-agent-contracts.py, scripts/qa/test-operational-agent-platform.py and disposable WordPress role/E2E tests",
+        "required": {
+          "valid": "typed-source-and-ERP-E2E",
+          "invalid": "schema-and-domain-validator",
+          "unauthorized": "each-role-denial",
+          "cross_location": "native-PO-location-scope",
+          "duplicate": "action-ID-and-request-key-replay",
+          "concurrent": "MySQL-advisory-lock-and-native-PO-locks",
+          "failure_injection": "CI-route-and-provider-outage-tests"
+        },
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; confirm automated role E2E before product acceptance"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive versioned model-tool contract; breaking changes require version migration.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove from discovery and dispatch; native PO screens remain available.",
+        "data_rollback": "Read and proposal paths create no business transaction. Confirmed PO/GRN ledger commits follow the native ERP correction/adjustment process; never delete posted stock or accounting rows.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "IMPLEMENTED",
+      "action_tier": "A0"
+    },
+    {
+      "name": "stockland_purchase_order_get",
+      "version": "1.0.0",
+      "contract_version": "1.0.0",
+      "domain_owner": "Procurement and Finance",
+      "domain": "procurement",
+      "risk": "A0",
+      "data_class": "business_internal",
+      "required_profile": true,
+      "runtime_binding": "model_tool",
+      "enabled": true,
+      "status": "implemented_read_scope_checked",
+      "required_roles": [
+        "owner",
+        "management",
+        "warehouse_manager"
+      ],
+      "description": "Read one purchase order, its exact PO item IDs, ordered/received balances and state; the native route redacts financial details for roles without financial permission.",
+      "dispatch": {
+        "mode": "existing_erp_rest",
+        "endpoint": ""
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "purchase_order_id": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "purchase_order_id"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "scope": {
+        "actor": "Derived only from the signed-in Stockland session; action confirmation is bound to the user who prepared it.",
+        "company": "Existing Stockland_Authority company scope and native PO route checks.",
+        "location": "External supply PO destination is Central Warehouse; visibility and receipt access are revalidated by native routes.",
+        "tenant": "No separate tenant ID is modeled in the 16.2.18 contract. Do not invent or accept model-supplied tenant IDs."
+      },
+      "permission_contract": {
+        "enforcement": "Stockland_Agent_Gateway capability filter and explicit confirmation endpoint, followed by native REST/domain permission callbacks.",
+        "required_helpers": [
+          "Stockland_Authority::can_view_external_purchase_orders",
+          "existing purchase_order_detail route and location scope"
+        ],
+        "roles": [
+          "owner",
+          "management",
+          "warehouse_manager"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "autonomy": {
+        "tier": "A0",
+        "approval_required_for_this_capability": false,
+        "material_business_commit": false,
+        "note": "This is read-only. Exact PO item IDs returned are used for receipt preparation; native receiving validates them again."
+      },
+      "transaction_contract": {
+        "mode": "READ_ONLY",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "Existing Stockland Accounting REST/domain service. PO business mutations execute only after user confirmation and pass native role, separation-of-duty, Central Warehouse, idempotency, audit and transaction checks."
+      },
+      "idempotency": {
+        "mode": "naturally_idempotent_read",
+        "key_required": false,
+        "guarantee": "Read operations do not mutate. Prepared actions are user-scoped and expire after 10 minutes. Create/receive use server-generated native request keys; submit/approve recheck current PO state and user separation."
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "A pending action cannot be confirmed twice concurrently; completed user-scoped action IDs replay the stored result. Native create/receive request keys protect domain operations.",
+        "concurrency": "MySQL advisory lock serializes action confirmation; native ERP services retain PO, inventory, PLEDGER/GL locks and DB transactions."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "Provider HTTP request timeout and PHP runtime bounds apply; there is no additional per-capability timer in the ERP gateway.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 5,
+        "per_capability_limit": "bounded by authenticated chat rate limit and native ERP service"
+      },
+      "audit_contract": {
+        "persisted": "Existing native ERP supplier/PO REST read route; no model-side SQL.",
+        "event": "PURCHASE_ORDER_DETAIL_READ"
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "invalid_capability_arguments",
+          "not_authorized",
+          "erp_request_failed",
+          "erp_permission_or_workflow_rejected",
+          "action_expired",
+          "action_not_pending",
+          "creator_required",
+          "separation_required",
+          "receiving_line_mismatch"
+        ],
+        "unknown_error_behavior": "Return bounded generic error codes; do not expose SQL, credentials, filesystem paths or stack traces.",
+        "retryable_by_default": false
+      },
+      "test_vectors": {
+        "source": "scripts/qa/validate-agent-contracts.py, scripts/qa/test-operational-agent-platform.py and disposable WordPress role/E2E tests",
+        "required": {
+          "valid": "typed-source-and-ERP-E2E",
+          "invalid": "schema-and-domain-validator",
+          "unauthorized": "each-role-denial",
+          "cross_location": "native-PO-location-scope",
+          "duplicate": "action-ID-and-request-key-replay",
+          "concurrent": "MySQL-advisory-lock-and-native-PO-locks",
+          "failure_injection": "CI-route-and-provider-outage-tests"
+        },
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; confirm automated role E2E before product acceptance"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive versioned model-tool contract; breaking changes require version migration.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove from discovery and dispatch; native PO screens remain available.",
+        "data_rollback": "Read and proposal paths create no business transaction. Confirmed PO/GRN ledger commits follow the native ERP correction/adjustment process; never delete posted stock or accounting rows.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "IMPLEMENTED",
+      "action_tier": "A0"
+    },
+    {
+      "name": "stockland_purchase_order_prepare_create",
+      "version": "1.0.0",
+      "contract_version": "1.0.0",
+      "domain_owner": "Procurement and Finance",
+      "domain": "procurement",
+      "risk": "A1",
+      "data_class": "business_internal",
+      "required_profile": true,
+      "runtime_binding": "model_tool",
+      "enabled": true,
+      "status": "implemented_non_posting_draft",
+      "required_roles": [
+        "management"
+      ],
+      "description": "Prepare a Management-created DRAFT PO using an existing supplier and existing Product Master SKUs. Only the user-confirm action endpoint creates the DRAFT.",
+      "dispatch": {
+        "mode": "user_confirmation_proposal",
+        "endpoint": "/stockland-agent/v1/actions/confirm"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "supplier_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "order_date": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 10
+          },
+          "expected_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 10
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "properties": {
+                "sku": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 64
+                },
+                "quantity": {
+                  "type": "number",
+                  "minimum": 1e-06
+                },
+                "unit_cost": {
+                  "type": "number",
+                  "minimum": 1e-06
+                },
+                "tax_rate": {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 1
+                }
+              },
+              "required": [
+                "sku",
+                "quantity",
+                "unit_cost",
+                "tax_rate"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "supplier_id",
+          "order_date",
+          "expected_date",
+          "notes",
+          "lines"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "requires_confirmation",
+          "action_id",
+          "action_type",
+          "summary",
+          "expires_at",
+          "status"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "requires_confirmation": {
+            "type": "boolean",
+            "const": true
+          },
+          "action_id": {
+            "type": "string",
+            "minLength": 36,
+            "maxLength": 36
+          },
+          "action_type": {
+            "type": "string",
+            "enum": [
+              "CREATE",
+              "SUBMIT",
+              "APPROVE",
+              "RECEIVE"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1500
+          },
+          "expires_at": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string",
+            "const": "PENDING_CONFIRMATION"
+          }
+        },
+        "additionalProperties": true
+      },
+      "scope": {
+        "actor": "Derived only from the signed-in Stockland session; action confirmation is bound to the user who prepared it.",
+        "company": "Existing Stockland_Authority company scope and native PO route checks.",
+        "location": "External supply PO destination is Central Warehouse; visibility and receipt access are revalidated by native routes.",
+        "tenant": "No separate tenant ID is modeled in the 16.2.18 contract. Do not invent or accept model-supplied tenant IDs."
+      },
+      "permission_contract": {
+        "enforcement": "Stockland_Agent_Gateway capability filter and explicit confirmation endpoint, followed by native REST/domain permission callbacks.",
+        "required_helpers": [
+          "Stockland_Authority::can_create_external_purchase_order",
+          "existing supplier master",
+          "existing Product Master SKU validation",
+          "user-scoped action confirmation",
+          "native purchase_order_create route"
+        ],
+        "roles": [
+          "management"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "autonomy": {
+        "tier": "A1",
+        "approval_required_for_this_capability": true,
+        "material_business_commit": false,
+        "note": "server_generated_request_key"
+      },
+      "transaction_contract": {
+        "mode": "PREPARE_ONLY_UNTIL_USER_CONFIRMATION",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "Existing Stockland Accounting REST/domain service. PO business mutations execute only after user confirmation and pass native role, separation-of-duty, Central Warehouse, idempotency, audit and transaction checks."
+      },
+      "idempotency": {
+        "mode": "PURCHASE_ORDER_DRAFT_CREATE",
+        "key_required": false,
+        "guarantee": "Read operations do not mutate. Prepared actions are user-scoped and expire after 10 minutes. Create/receive use server-generated native request keys; submit/approve recheck current PO state and user separation."
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "A pending action cannot be confirmed twice concurrently; completed user-scoped action IDs replay the stored result. Native create/receive request keys protect domain operations.",
+        "concurrency": "MySQL advisory lock serializes action confirmation; native ERP services retain PO, inventory, PLEDGER/GL locks and DB transactions."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "Provider HTTP request timeout and PHP runtime bounds apply; there is no additional per-capability timer in the ERP gateway.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 5,
+        "per_capability_limit": "bounded by authenticated chat rate limit and native ERP service"
+      },
+      "audit_contract": {
+        "persisted": "Pending proposal is stored in private user metadata; completed business transition is recorded by the native PO/GRN/audit service."
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "invalid_capability_arguments",
+          "not_authorized",
+          "erp_request_failed",
+          "erp_permission_or_workflow_rejected",
+          "action_expired",
+          "action_not_pending",
+          "creator_required",
+          "separation_required",
+          "receiving_line_mismatch"
+        ],
+        "unknown_error_behavior": "Return bounded generic error codes; do not expose SQL, credentials, filesystem paths or stack traces.",
+        "retryable_by_default": false
+      },
+      "test_vectors": {
+        "source": "scripts/qa/validate-agent-contracts.py, scripts/qa/test-operational-agent-platform.py and disposable WordPress role/E2E tests",
+        "required": {
+          "valid": "typed-source-and-ERP-E2E",
+          "invalid": "schema-and-domain-validator",
+          "unauthorized": "each-role-denial",
+          "cross_location": "native-PO-location-scope",
+          "duplicate": "action-ID-and-request-key-replay",
+          "concurrent": "MySQL-advisory-lock-and-native-PO-locks",
+          "failure_injection": "CI-route-and-provider-outage-tests"
+        },
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; confirm automated role E2E before product acceptance"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive versioned model-tool contract; breaking changes require version migration.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove from discovery and dispatch; native PO screens remain available.",
+        "data_rollback": "Read and proposal paths create no business transaction. Confirmed PO/GRN ledger commits follow the native ERP correction/adjustment process; never delete posted stock or accounting rows.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "IMPLEMENTED",
+      "action_tier": "A1"
+    },
+    {
+      "name": "stockland_purchase_order_prepare_submit",
+      "version": "1.0.0",
+      "contract_version": "1.0.0",
+      "domain_owner": "Procurement and Finance",
+      "domain": "procurement",
+      "risk": "A1",
+      "data_class": "business_internal",
+      "required_profile": true,
+      "runtime_binding": "model_tool",
+      "enabled": true,
+      "status": "implemented_non_posting_draft",
+      "required_roles": [
+        "management"
+      ],
+      "description": "Prepare submission of the current Management user's own DRAFT external-supply PO to the separate Owner approval queue. Confirmation is required.",
+      "dispatch": {
+        "mode": "user_confirmation_proposal",
+        "endpoint": "/stockland-agent/v1/actions/confirm"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "purchase_order_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "purchase_order_id",
+          "note"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "requires_confirmation",
+          "action_id",
+          "action_type",
+          "summary",
+          "expires_at",
+          "status"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "requires_confirmation": {
+            "type": "boolean",
+            "const": true
+          },
+          "action_id": {
+            "type": "string",
+            "minLength": 36,
+            "maxLength": 36
+          },
+          "action_type": {
+            "type": "string",
+            "enum": [
+              "CREATE",
+              "SUBMIT",
+              "APPROVE",
+              "RECEIVE"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1500
+          },
+          "expires_at": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string",
+            "const": "PENDING_CONFIRMATION"
+          }
+        },
+        "additionalProperties": true
+      },
+      "scope": {
+        "actor": "Derived only from the signed-in Stockland session; action confirmation is bound to the user who prepared it.",
+        "company": "Existing Stockland_Authority company scope and native PO route checks.",
+        "location": "External supply PO destination is Central Warehouse; visibility and receipt access are revalidated by native routes.",
+        "tenant": "No separate tenant ID is modeled in the 16.2.18 contract. Do not invent or accept model-supplied tenant IDs."
+      },
+      "permission_contract": {
+        "enforcement": "Stockland_Agent_Gateway capability filter and explicit confirmation endpoint, followed by native REST/domain permission callbacks.",
+        "required_helpers": [
+          "Stockland_Authority::can_create_external_purchase_order",
+          "PO creator identity check",
+          "user-scoped action confirmation",
+          "native purchase_order_status SUBMITTED"
+        ],
+        "roles": [
+          "management"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "autonomy": {
+        "tier": "A1",
+        "approval_required_for_this_capability": true,
+        "material_business_commit": false,
+        "note": "state_checked_idempotent_transition"
+      },
+      "transaction_contract": {
+        "mode": "PREPARE_ONLY_UNTIL_USER_CONFIRMATION",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "Existing Stockland Accounting REST/domain service. PO business mutations execute only after user confirmation and pass native role, separation-of-duty, Central Warehouse, idempotency, audit and transaction checks."
+      },
+      "idempotency": {
+        "mode": "PURCHASE_ORDER_SUBMIT",
+        "key_required": false,
+        "guarantee": "Read operations do not mutate. Prepared actions are user-scoped and expire after 10 minutes. Create/receive use server-generated native request keys; submit/approve recheck current PO state and user separation."
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "A pending action cannot be confirmed twice concurrently; completed user-scoped action IDs replay the stored result. Native create/receive request keys protect domain operations.",
+        "concurrency": "MySQL advisory lock serializes action confirmation; native ERP services retain PO, inventory, PLEDGER/GL locks and DB transactions."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "Provider HTTP request timeout and PHP runtime bounds apply; there is no additional per-capability timer in the ERP gateway.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 5,
+        "per_capability_limit": "bounded by authenticated chat rate limit and native ERP service"
+      },
+      "audit_contract": {
+        "persisted": "Pending proposal is stored in private user metadata; completed business transition is recorded by the native PO/GRN/audit service."
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "invalid_capability_arguments",
+          "not_authorized",
+          "erp_request_failed",
+          "erp_permission_or_workflow_rejected",
+          "action_expired",
+          "action_not_pending",
+          "creator_required",
+          "separation_required",
+          "receiving_line_mismatch"
+        ],
+        "unknown_error_behavior": "Return bounded generic error codes; do not expose SQL, credentials, filesystem paths or stack traces.",
+        "retryable_by_default": false
+      },
+      "test_vectors": {
+        "source": "scripts/qa/validate-agent-contracts.py, scripts/qa/test-operational-agent-platform.py and disposable WordPress role/E2E tests",
+        "required": {
+          "valid": "typed-source-and-ERP-E2E",
+          "invalid": "schema-and-domain-validator",
+          "unauthorized": "each-role-denial",
+          "cross_location": "native-PO-location-scope",
+          "duplicate": "action-ID-and-request-key-replay",
+          "concurrent": "MySQL-advisory-lock-and-native-PO-locks",
+          "failure_injection": "CI-route-and-provider-outage-tests"
+        },
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; confirm automated role E2E before product acceptance"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive versioned model-tool contract; breaking changes require version migration.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove from discovery and dispatch; native PO screens remain available.",
+        "data_rollback": "Read and proposal paths create no business transaction. Confirmed PO/GRN ledger commits follow the native ERP correction/adjustment process; never delete posted stock or accounting rows.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "IMPLEMENTED",
+      "action_tier": "A1"
+    },
+    {
+      "name": "stockland_purchase_order_prepare_approve",
+      "version": "1.0.0",
+      "contract_version": "1.0.0",
+      "domain_owner": "Procurement and Finance",
+      "domain": "procurement",
+      "risk": "A1",
+      "data_class": "business_internal",
+      "required_profile": true,
+      "runtime_binding": "model_tool",
+      "enabled": true,
+      "status": "implemented_non_posting_draft",
+      "required_roles": [
+        "owner"
+      ],
+      "description": "Prepare separate Owner approval of a submitted Management-entered external-supply PO. The approver must differ from the Management creator. Confirmation is required.",
+      "dispatch": {
+        "mode": "user_confirmation_proposal",
+        "endpoint": "/stockland-agent/v1/actions/confirm"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "purchase_order_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "note": {
+            "type": "string",
+            "maxLength": 300
+          }
+        },
+        "required": [
+          "purchase_order_id",
+          "note"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "requires_confirmation",
+          "action_id",
+          "action_type",
+          "summary",
+          "expires_at",
+          "status"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "requires_confirmation": {
+            "type": "boolean",
+            "const": true
+          },
+          "action_id": {
+            "type": "string",
+            "minLength": 36,
+            "maxLength": 36
+          },
+          "action_type": {
+            "type": "string",
+            "enum": [
+              "CREATE",
+              "SUBMIT",
+              "APPROVE",
+              "RECEIVE"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1500
+          },
+          "expires_at": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string",
+            "const": "PENDING_CONFIRMATION"
+          }
+        },
+        "additionalProperties": true
+      },
+      "scope": {
+        "actor": "Derived only from the signed-in Stockland session; action confirmation is bound to the user who prepared it.",
+        "company": "Existing Stockland_Authority company scope and native PO route checks.",
+        "location": "External supply PO destination is Central Warehouse; visibility and receipt access are revalidated by native routes.",
+        "tenant": "No separate tenant ID is modeled in the 16.2.18 contract. Do not invent or accept model-supplied tenant IDs."
+      },
+      "permission_contract": {
+        "enforcement": "Stockland_Agent_Gateway capability filter and explicit confirmation endpoint, followed by native REST/domain permission callbacks.",
+        "required_helpers": [
+          "Stockland_Authority::can_approve_external_purchase_order",
+          "PO creator/approver separation check",
+          "user-scoped action confirmation",
+          "native purchase_order_status OWNER_APPROVED"
+        ],
+        "roles": [
+          "owner"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "autonomy": {
+        "tier": "A1",
+        "approval_required_for_this_capability": true,
+        "material_business_commit": false,
+        "note": "state_checked_idempotent_transition"
+      },
+      "transaction_contract": {
+        "mode": "PREPARE_ONLY_UNTIL_USER_CONFIRMATION",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "Existing Stockland Accounting REST/domain service. PO business mutations execute only after user confirmation and pass native role, separation-of-duty, Central Warehouse, idempotency, audit and transaction checks."
+      },
+      "idempotency": {
+        "mode": "PURCHASE_ORDER_OWNER_APPROVE",
+        "key_required": false,
+        "guarantee": "Read operations do not mutate. Prepared actions are user-scoped and expire after 10 minutes. Create/receive use server-generated native request keys; submit/approve recheck current PO state and user separation."
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "A pending action cannot be confirmed twice concurrently; completed user-scoped action IDs replay the stored result. Native create/receive request keys protect domain operations.",
+        "concurrency": "MySQL advisory lock serializes action confirmation; native ERP services retain PO, inventory, PLEDGER/GL locks and DB transactions."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "Provider HTTP request timeout and PHP runtime bounds apply; there is no additional per-capability timer in the ERP gateway.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 5,
+        "per_capability_limit": "bounded by authenticated chat rate limit and native ERP service"
+      },
+      "audit_contract": {
+        "persisted": "Pending proposal is stored in private user metadata; completed business transition is recorded by the native PO/GRN/audit service."
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "invalid_capability_arguments",
+          "not_authorized",
+          "erp_request_failed",
+          "erp_permission_or_workflow_rejected",
+          "action_expired",
+          "action_not_pending",
+          "creator_required",
+          "separation_required",
+          "receiving_line_mismatch"
+        ],
+        "unknown_error_behavior": "Return bounded generic error codes; do not expose SQL, credentials, filesystem paths or stack traces.",
+        "retryable_by_default": false
+      },
+      "test_vectors": {
+        "source": "scripts/qa/validate-agent-contracts.py, scripts/qa/test-operational-agent-platform.py and disposable WordPress role/E2E tests",
+        "required": {
+          "valid": "typed-source-and-ERP-E2E",
+          "invalid": "schema-and-domain-validator",
+          "unauthorized": "each-role-denial",
+          "cross_location": "native-PO-location-scope",
+          "duplicate": "action-ID-and-request-key-replay",
+          "concurrent": "MySQL-advisory-lock-and-native-PO-locks",
+          "failure_injection": "CI-route-and-provider-outage-tests"
+        },
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; confirm automated role E2E before product acceptance"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive versioned model-tool contract; breaking changes require version migration.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove from discovery and dispatch; native PO screens remain available.",
+        "data_rollback": "Read and proposal paths create no business transaction. Confirmed PO/GRN ledger commits follow the native ERP correction/adjustment process; never delete posted stock or accounting rows.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "IMPLEMENTED",
+      "action_tier": "A1"
+    },
+    {
+      "name": "stockland_purchase_order_prepare_receive",
+      "version": "1.0.0",
+      "contract_version": "1.0.0",
+      "domain_owner": "Warehouse Management",
+      "domain": "receiving",
+      "risk": "A1",
+      "data_class": "business_internal",
+      "required_profile": true,
+      "runtime_binding": "model_tool",
+      "enabled": true,
+      "status": "implemented_non_posting_draft",
+      "required_roles": [
+        "warehouse_manager"
+      ],
+      "description": "Prepare physical accepted quantities for the exact lines of an Owner-approved Central Warehouse PO. Only a Warehouse Manager may confirm receipt.",
+      "dispatch": {
+        "mode": "user_confirmation_proposal",
+        "endpoint": "/stockland-agent/v1/actions/confirm"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "purchase_order_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "receipt_date": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 10
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "type": "object",
+              "properties": {
+                "po_item_id": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "quantity": {
+                  "type": "number",
+                  "minimum": 0
+                }
+              },
+              "required": [
+                "po_item_id",
+                "quantity"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "purchase_order_id",
+          "receipt_date",
+          "notes",
+          "lines"
+        ],
+        "additionalProperties": false
+      },
+      "output_schema": {
+        "type": "object",
+        "required": [
+          "ok",
+          "requires_confirmation",
+          "action_id",
+          "action_type",
+          "summary",
+          "expires_at",
+          "status"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean",
+            "const": true
+          },
+          "requires_confirmation": {
+            "type": "boolean",
+            "const": true
+          },
+          "action_id": {
+            "type": "string",
+            "minLength": 36,
+            "maxLength": 36
+          },
+          "action_type": {
+            "type": "string",
+            "enum": [
+              "CREATE",
+              "SUBMIT",
+              "APPROVE",
+              "RECEIVE"
+            ]
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 1500
+          },
+          "expires_at": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string",
+            "const": "PENDING_CONFIRMATION"
+          }
+        },
+        "additionalProperties": true
+      },
+      "scope": {
+        "actor": "Derived only from the signed-in Stockland session; action confirmation is bound to the user who prepared it.",
+        "company": "Existing Stockland_Authority company scope and native PO route checks.",
+        "location": "External supply PO destination is Central Warehouse; visibility and receipt access are revalidated by native routes.",
+        "tenant": "No separate tenant ID is modeled in the 16.2.18 contract. Do not invent or accept model-supplied tenant IDs."
+      },
+      "permission_contract": {
+        "enforcement": "Stockland_Agent_Gateway capability filter and explicit confirmation endpoint, followed by native REST/domain permission callbacks.",
+        "required_helpers": [
+          "Stockland_Authority::can_receive_external_purchase_order",
+          "existing PO detail and exact line membership validation",
+          "user-scoped action confirmation",
+          "native purchase_order_receive transaction"
+        ],
+        "roles": [
+          "warehouse_manager"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "autonomy": {
+        "tier": "A1",
+        "approval_required_for_this_capability": true,
+        "material_business_commit": false,
+        "note": "server_generated_receipt_request_key"
+      },
+      "transaction_contract": {
+        "mode": "PREPARE_ONLY_UNTIL_USER_CONFIRMATION",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "Existing Stockland Accounting REST/domain service. PO business mutations execute only after user confirmation and pass native role, separation-of-duty, Central Warehouse, idempotency, audit and transaction checks."
+      },
+      "idempotency": {
+        "mode": "PURCHASE_ORDER_GRN_RECEIVE",
+        "key_required": false,
+        "guarantee": "Read operations do not mutate. Prepared actions are user-scoped and expire after 10 minutes. Create/receive use server-generated native request keys; submit/approve recheck current PO state and user separation."
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "A pending action cannot be confirmed twice concurrently; completed user-scoped action IDs replay the stored result. Native create/receive request keys protect domain operations.",
+        "concurrency": "MySQL advisory lock serializes action confirmation; native ERP services retain PO, inventory, PLEDGER/GL locks and DB transactions."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "Provider HTTP request timeout and PHP runtime bounds apply; there is no additional per-capability timer in the ERP gateway.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 5,
+        "per_capability_limit": "bounded by authenticated chat rate limit and native ERP service"
+      },
+      "audit_contract": {
+        "persisted": "Pending proposal is stored in private user metadata; completed business transition is recorded by the native PO/GRN/audit service."
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "invalid_capability_arguments",
+          "not_authorized",
+          "erp_request_failed",
+          "erp_permission_or_workflow_rejected",
+          "action_expired",
+          "action_not_pending",
+          "creator_required",
+          "separation_required",
+          "receiving_line_mismatch"
+        ],
+        "unknown_error_behavior": "Return bounded generic error codes; do not expose SQL, credentials, filesystem paths or stack traces.",
+        "retryable_by_default": false
+      },
+      "test_vectors": {
+        "source": "scripts/qa/validate-agent-contracts.py, scripts/qa/test-operational-agent-platform.py and disposable WordPress role/E2E tests",
+        "required": {
+          "valid": "typed-source-and-ERP-E2E",
+          "invalid": "schema-and-domain-validator",
+          "unauthorized": "each-role-denial",
+          "cross_location": "native-PO-location-scope",
+          "duplicate": "action-ID-and-request-key-replay",
+          "concurrent": "MySQL-advisory-lock-and-native-PO-locks",
+          "failure_injection": "CI-route-and-provider-outage-tests"
+        },
+        "acceptance_status": "SOURCE_CONTRACT_ONLY; confirm automated role E2E before product acceptance"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive versioned model-tool contract; breaking changes require version migration.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove from discovery and dispatch; native PO screens remain available.",
+        "data_rollback": "Read and proposal paths create no business transaction. Confirmed PO/GRN ledger commits follow the native ERP correction/adjustment process; never delete posted stock or accounting rows.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "IMPLEMENTED",
+      "action_tier": "A1"
     }
   ],
   "prohibited_capability_classes": [
@@ -220,5 +2350,11 @@
     "pos_commit",
     "destructive_deploy"
   ],
-  "policy": "Discovery and execution both enforce current user permissions and location scope. Model never supplies identity, approver or branch scope."
+  "policy": "Discovery and execution both enforce current user permissions and location scope. Model never supplies identity, approver or branch scope.",
+  "notes": [
+    "Packaged capability contracts for the existing 16.2.18 agent functions only; this catalogue does not imply that unimplemented garment-role capabilities exist.",
+    "Registry enabled means the bounded capability is registered. Model provider activation remains independently disabled by default.",
+    "Per-capability timeout enforcement and live ERP end-to-end acceptance are recorded as open gaps.",
+    "The 16.2.18 capability contract does not invent a tenant ID; user, company and location scopes are resolved by Stockland_Authority and the owning ERP route."
+  ]
 }

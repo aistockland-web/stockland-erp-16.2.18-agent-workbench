@@ -4,7 +4,7 @@
  *
  * The ERP is a self-contained system. It does not depend on an external server, scheduler, app or AI service.
  * Capacity is therefore a product setting, not a hosting assumption. Profile "full" is the default and is sized for
- * a dedicated or self-managed host (like a SaaS or Odoo deployment). "standard" and "compact" remain available for
+ * a dedicated or self-managed host; the scheduler and durable job queue themselves are in the automation class (like a SaaS or Odoo deployment). "standard" and "compact" remain available for
  * small hosts and are chosen only by an administrator.
  *
  * @package Stockland_ERP
@@ -22,43 +22,37 @@ final class Stockland_Capacity {
 	public static function profiles() {
 		return array(
 			'full'     => array(
+				'jobs_per_tick'     => 50,
 				'label'             => 'Full capacity (dedicated or self-managed host)',
-				'tick_interval'     => 60,
-				'memory_guard'      => 0.95,
 				'daily_chunk'       => 1000,
 				'product_chunk'     => 2000,
 				'max_import_rows'   => 100000,
 				'max_file_bytes'    => 64 * 1024 * 1024,
 				'max_physical_rows' => 100050,
 				'raise_memory'      => true,
-				'use_wp_cron'       => true,
-				'tick_budget_ms'    => 20000,
+				'tick_budget_ms'    => 15000,
 			),
 			'standard' => array(
+				'jobs_per_tick'     => 25,
 				'label'             => 'Standard (VPS)',
-				'tick_interval'     => 300,
-				'memory_guard'      => 0.90,
 				'daily_chunk'       => 300,
 				'product_chunk'     => 500,
 				'max_import_rows'   => 20000,
 				'max_file_bytes'    => 24 * 1024 * 1024,
 				'max_physical_rows' => 20050,
 				'raise_memory'      => true,
-				'use_wp_cron'       => true,
-				'tick_budget_ms'    => 5000,
+				'tick_budget_ms'    => 8000,
 			),
 			'compact'  => array(
+				'jobs_per_tick'     => 10,
 				'label'             => 'Compact (small shared host)',
-				'tick_interval'     => 900,
-				'memory_guard'      => 0.82,
 				'daily_chunk'       => 50,
 				'product_chunk'     => 100,
 				'max_import_rows'   => 5000,
 				'max_file_bytes'    => 8 * 1024 * 1024,
 				'max_physical_rows' => 15050,
 				'raise_memory'      => false,
-				'use_wp_cron'       => false,
-				'tick_budget_ms'    => 150,
+				'tick_budget_ms'    => 4000,
 			),
 		);
 	}
@@ -83,6 +77,8 @@ final class Stockland_Capacity {
 		add_filter( 'stockland_import_max_rows', array( __CLASS__, 'filter_max_rows' ) );
 		add_filter( 'stockland_import_max_file_bytes', array( __CLASS__, 'filter_max_file_bytes' ) );
 		add_filter( 'stockland_import_max_physical_rows', array( __CLASS__, 'filter_max_physical_rows' ) );
+		add_filter( 'stockland_server_automation_budget_ms', array( __CLASS__, 'filter_budget_ms' ) );
+		add_filter( 'stockland_server_automation_max_jobs_per_tick', array( __CLASS__, 'filter_jobs_per_tick' ) );
 		add_action( 'init', array( __CLASS__, 'raise_memory' ), 1 );
 	}
 
@@ -96,6 +92,14 @@ final class Stockland_Capacity {
 
 	public static function filter_max_rows( $default ) {
 		return (int) self::value( 'max_import_rows' );
+	}
+
+	public static function filter_budget_ms( $default ) {
+		return (int) self::value( 'tick_budget_ms' );
+	}
+
+	public static function filter_jobs_per_tick( $default ) {
+		return (int) self::value( 'jobs_per_tick' );
 	}
 
 	public static function filter_max_file_bytes( $default ) {

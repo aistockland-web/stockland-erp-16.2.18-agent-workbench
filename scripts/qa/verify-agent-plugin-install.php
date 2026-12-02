@@ -13,12 +13,15 @@ $pass = static function ( $message ) {
 
 $required_classes = array(
 	'Stockland_Agent_Gateway',
+	'Stockland_Agent_Provider_Interface',
+	'Stockland_Agent_Provider_Config',
+	'Stockland_Agent_Attachment_Intake',
 	'Stockland_Agent_OpenAI_Responses_Provider',
 	'Stockland_Developer_Agent_Admin',
 	'Stockland_Server_Automation',
 );
 foreach ( $required_classes as $class_name ) {
-	if ( ! class_exists( $class_name ) ) {
+	if ( ! class_exists( $class_name ) && ! interface_exists( $class_name ) ) {
 		$fail( 'Embedded class not loaded: ' . $class_name );
 	}
 }
@@ -32,6 +35,9 @@ $required_routes = array(
 	'/stockland-agent/v1/capabilities',
 	'/stockland-agent/v1/agents',
 	'/stockland-agent/v1/chat',
+	'/stockland-agent/v1/voice/session',
+	'/stockland-agent/v1/voice/tool',
+	'/stockland-agent/v1/actions/confirm',
 	'/stockland-agent/v1/drafts',
 	'/stockland-agent/v1/pos-preview',
 	'/stockland-agent/v1/developer/status',
