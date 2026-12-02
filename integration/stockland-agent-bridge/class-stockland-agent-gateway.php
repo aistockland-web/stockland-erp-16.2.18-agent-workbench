@@ -950,6 +950,11 @@ class Stockland_Agent_Gateway {
 			return new WP_Error( 'stockland_agent_product_upload_type', 'Product Master preview uses the canonical XLSX workbook format. CSV is reserved for supported POS imports.', array( 'status' => 415 ) );
 		}
 		$inner = new WP_REST_Request( 'POST', '/stockland/v16/import/products/preview' );
+		$files = $request->get_file_params();
+		if ( ! is_array( $files ) || empty( $files['file'] ) || ! is_array( $files['file'] ) ) {
+			return new WP_Error( 'stockland_agent_product_file_unavailable', 'The uploaded Product Master workbook could not be forwarded to the canonical importer.', array( 'status' => 400 ) );
+		}
+		$inner->set_file_params( $files );
 		$response = rest_do_request( $inner );
 		if ( is_wp_error( $response ) ) {
 			return $response;
