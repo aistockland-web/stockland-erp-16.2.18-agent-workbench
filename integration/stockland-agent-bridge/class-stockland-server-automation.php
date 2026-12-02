@@ -351,10 +351,10 @@ final class Stockland_Server_Automation {
 		$allowed = array(
 			'id', 'job_id', 'task_id', 'source_id', 'fixture_id', 'branch_id', 'warehouse_id',
 			'location_id', 'product_id', 'batch_id', 'run_id', 'request_id', 'event_id',
-			'status', 'type', 'kind', 'source', 'mode', 'version', 'processed', 'ok',
+			'status', 'type', 'kind', 'source', 'mode', 'version', 'event_type', 'import_type', 'processed', 'ok',
 			'attempt', 'attempts', 'count', 'offset', 'limit', 'cursor', 'sha256', 'hash',
 		);
-		$enum_fields = array( 'status', 'type', 'kind', 'source', 'mode', 'version' );
+		$enum_fields = array( 'status', 'type', 'kind', 'source', 'mode', 'version', 'event_type', 'import_type' );
 		foreach ( $payload as $key => $value ) {
 			if ( is_int( $key ) ) {
 				if ( ! self::metadata_value_is_safe( $value, 'id', $depth + 1 ) ) {
@@ -390,7 +390,7 @@ final class Stockland_Server_Automation {
 		if ( ! is_string( $value ) || '' === $value || strlen( $value ) > 128 ) {
 			return false;
 		}
-		if ( in_array( $key, array( 'status', 'type', 'kind', 'source', 'mode', 'version' ), true ) ) {
+		if ( in_array( $key, array( 'status', 'type', 'kind', 'source', 'mode', 'version', 'event_type', 'import_type' ), true ) ) {
 			return (bool) preg_match( '/^[A-Za-z0-9_.:-]{1,48}$/', $value );
 		}
 		if ( preg_match( '/(?:^|_)id$/', $key ) ) {
@@ -653,7 +653,15 @@ final class Stockland_Server_Automation {
 
 		$task_type = str_replace( '.', '_', 'event.' . $event );
 		if ( isset( self::task_handlers()[ $task_type ] ) ) {
-			self::enqueue_task( $task_type, $entry, $entry['event_id'] );
+			$task_payload = array(
+				'event_id' => $entry['event_id'],
+				'event_type' => $event,
+				'job_id' => $entry['job_id'],
+				'location_id' => $entry['location_id'],
+				'import_type' => $entry['import_type'],
+				'status' => $entry['status'],
+			);
+			self::enqueue_task( $task_type, $task_payload, $entry['event_id'] );
 		}
 		try {
 			do_action( 'stockland_server_automation_event', $entry );
