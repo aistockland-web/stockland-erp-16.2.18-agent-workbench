@@ -6,8 +6,8 @@
     "repository": "aistockland-web/stockland-erp-16.2.18-agent-workbench",
     "branch": "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30",
     "product": "Stockland Ethiopia ERP 16.2.18",
-    "hosting_target": "InfinityFree free shared hosting; WordPress/PHP/MySQL",
-    "automation_mode": "PHP_REQUEST_DRIVEN_INTERNAL_ONLY",
+    "hosting_target": "Standalone WordPress/PHP/MySQL; actual host capabilities validated at integration",
+    "automation_mode": "PHP_REQUEST_DRIVEN_DUE_WORK_QUEUE",
     "autonomous_clock_execution_without_real_request": false,
     "external_scheduler_dependency": false,
     "external_automation_provider_dependency": false,
@@ -15,14 +15,12 @@
     "wp_cron_loopback_dependency": false,
     "cloudflare_runtime_in_installer": false,
     "oracle_docker_n8n_runtime_in_installer": false,
-    "daily_pos_chunk_rows": 50,
-    "product_master_chunk_rows": 100,
     "document_intake_enabled": false,
     "persistent_agent_memory_enabled": false,
     "agent_or_trigger_business_posting": false,
     "short_lived_conversation_context": "USER_SCOPED_PER_AGENT_MAX_20_MESSAGES_24_HOUR_EXPIRY_ON_ACCESS",
     "curated_shared_knowledge_memory_enabled": false,
-    "durable_operational_task_queue_enabled": false
+    "durable_operational_task_queue_enabled": true
   },
   "owner_installer": {
     "repository": "aistockland-web/Erp-version-16.1.89",
