@@ -16,7 +16,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once __DIR__ . '/class-stockland-capacity.php';
 if ( defined( 'STOCKLAND_SERVER_AUTOMATION_LOADED' ) ) {
 	return;
 }
