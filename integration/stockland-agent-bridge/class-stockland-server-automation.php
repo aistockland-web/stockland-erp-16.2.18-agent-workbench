@@ -56,6 +56,12 @@ final class Stockland_Server_Automation {
 		if ( ( defined( 'DOING_CRON' ) && DOING_CRON ) || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
 			return array( 'status' => 'NOT_REQUEST_CONTEXT' );
 		}
+		if ( '1.1.0' !== (string) get_option( self::QUEUE_SCHEMA_OPTION, '' ) ) {
+			$schema = self::ensure_queue_schema();
+			if ( is_wp_error( $schema ) ) {
+				return array( 'status' => 'SCHEMA_UNAVAILABLE' );
+			}
+		}
 		if ( ! self::has_due_work() ) {
 			return array( 'status' => 'NO_DUE_WORK' );
 		}
