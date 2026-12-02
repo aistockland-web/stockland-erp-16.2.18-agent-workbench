@@ -809,7 +809,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
     write_text(sidecar, f"{output_hash}  {OUTPUT_NAME}\n")
     receipt = {
         "status": "BUILD_CREATED_NOT_RELEASE_ACCEPTED",
-        "server_automation": "PHP_REQUEST_DRIVEN_INTERNAL_ONLY",
+        "server_automation": "PHP_REQUEST_DRIVEN_DUE_WORK_QUEUE",
         "external_scheduler_dependency": False,
         "autonomous_schedule_without_request": False,
         "plugin_version": "16.2.18",
