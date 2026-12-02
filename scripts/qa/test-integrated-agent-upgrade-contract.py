@@ -116,13 +116,13 @@ require(not capacity_source.exists(), "historical full/standard/compact capacity
 require("Stockland_Capacity" not in automation and "class-stockland-capacity.php" not in automation, "native automation has no fixed-capacity profile dependency")
 for token, message in [
     ("class Stockland_Server_Automation", "native PHP server automation class is present"),
-    ("TICK_INTERVAL = 60", "native ERP scheduler uses a one-minute interval"),
-    ("add_filter( 'cron_schedules'", "native WordPress schedule is registered"),
-    ("add_action( self::CRON_HOOK, array( __CLASS__, 'scheduled_tick' ) )", "scheduled job runs through the native WordPress cron hook"),
-    ("add_action( 'init', array( __CLASS__, 'request_tick' ), 99 )", "server request fallback is registered"),
-    ("WORDPRESS_CRON_WITH_REQUEST_FALLBACK", "automation status identifies the native scheduler mode"),
-    ("external_scheduler_required_for_quiet_site", "quiet-site execution limits are reported explicitly"),
-    ("LOCK_TTL = 40", "scheduler uses a short-lived atomic lock"),
+    ("add_action( 'init', array( __CLASS__, 'request_tick' ), 99 )", "native due-work runner is registered on legitimate requests"),
+    ("private static function has_due_work", "request runner checks for due jobs before execution"),
+    ("SELECT 1 FROM", "due-work check reads only queue-job presence"),
+    ("REQUEST_DRIVEN_DUE_WORK_QUEUE", "automation state identifies request-driven due-work execution"),
+    ("external_scheduler_required", "an external scheduler is not required by the ERP"),
+    ("execution_waits_for_next_request_when_idle", "idle work waits for the next legitimate request"),
+    ("LOCK_TTL = 90", "scheduler uses an expiring atomic worker lock"),
     ("ON DUPLICATE KEY UPDATE option_value=IF", "scheduler lock acquisition is an atomic conditional MySQL upsert"),
     ("AND option_value=%s", "scheduler releases only its own matching lock token"),
     ("MAX_EVENTS = 100", "observability event ring is bounded separately from durable jobs"),
@@ -131,8 +131,8 @@ for token, message in [
     ("public static function enqueue_task", "code-owned handlers can enqueue durable tasks"),
     ("private static function claim_job", "worker leases due jobs atomically"),
     ("private static function finish_job", "worker stores completion and retry state"),
-    ("stockland_server_automation_budget_ms", "execution budget is configurable"),
-    ("stockland_server_automation_memory_reserve_bytes", "worker yields against actual PHP memory headroom"),
+    ("stockland_server_automation_execution_budget_ratio", "execution budget is derived from the active PHP execution window"),
+    ("stockland_server_automation_memory_reserve_ratio", "worker derives memory reserve from actual PHP memory headroom"),
     ("hash_hmac( 'sha256'", "external trigger authenticates its timestamp, nonce and request body"),
     ("stockland_server_automation_tick", "scheduler invokes only code-registered PHP tick listeners"),
     ("stockland_server_automation_event_", "business events are delivered to internal PHP listeners"),
@@ -171,7 +171,7 @@ require("test-server-automation-queue-integration.php" in disposable_runner, "Ma
 require("test-agent-conversation-store-integration.php" in disposable_runner, "MariaDB/MySQL disposable install runs conversation archive E2E")
 require("class-stockland-agent-conversation-store.php" in builder_text, "integrated installer packages the persistent conversation store")
 
-require("DAILY_CHUNK   = 50" in builder_text and "PRODUCT_CHUNK = 100" in builder_text, "builder preserves the exact 16.2.18 shared-host import chunks")
+require("DAILY_CHUNK   = 50" not in builder_text and "PRODUCT_CHUNK = 100" not in builder_text and "daily_pos_chunk_rows" not in builder_text, "overlay does not impose fixed importer row ceilings")
 require("daily_stage_anchor" in builder_text and "product_stage_anchor" in builder_text, "builder attaches staged events to the existing PHP importer")
 require("daily_commit_anchor" in builder_text and "product_commit_anchor" in builder_text, "builder attaches completion events to the existing PHP commit paths")
 require("'POSTED' === (string) ( $verify['status'] ?? '' )" in builder_text, "Daily POS release event requires a verified POSTED result")
@@ -190,20 +190,23 @@ require('archive_path("includes/class-stockland-server-automation.php")' in buil
 require("class-stockland-agent-readonly-bridge.php" not in builder_text and "bridge_include" not in builder_text, "provider-specific signed bridge is not packaged")
 require("runtime_source" not in builder_text and 'plugin_out / "agent-runtime/cloudflare/stockland-agent-runtime"' not in builder_text, "provider-specific Worker source is not copied into the installer")
 require("build_sbom(ROOT)" in builder_text and "build_sbom(ROOT, runtime_source)" not in builder_text, "SBOM covers only installer build dependencies, not a cloud runtime")
-require("PHP_REQUEST_DRIVEN_INTERNAL_ONLY" in builder_text, "manifest and receipt identify native PHP automation")
+require("PHP_REQUEST_DRIVEN_DUE_WORK_QUEUE" in builder_text, "manifest and receipt identify request-driven due-work execution")
 runtime_harness = ROOT / "scripts/qa/test-server-automation-runtime.php"
 static_runner = (ROOT / "scripts/qa/run-static-tests.sh").read_text(encoding="utf-8")
 developer_runner = (ROOT / "scripts/developer-agent/run_task.py").read_text(encoding="utf-8")
 require(runtime_harness.is_file(), "standalone request-scheduler runtime harness is present")
 require("test-server-automation-runtime.php" in static_runner, "static CI invokes the request-scheduler runtime harness")
 require('"scripts/qa/test-server-automation-runtime.php"' in developer_runner, "Developer Agent cannot edit its mandatory automation runtime harness")
-require("INFINITYFREE_SHARED_HOST_PHP_MYSQL" in builder_text, "manifest identifies the shared-host deployment target")
+require("STOCKLAND_STANDALONE_WORDPRESS_PHP_MYSQL" in builder_text, "manifest identifies a standalone ERP rather than a host vendor")
 require("external_cron_or_n8n_dependency" in builder_text, "manifest states external cron/n8n are not required")
 require('agent-runtime/cloudflare/' in builder_text, "builder rejects any accidental Cloudflare runtime files in the output archive")
 
 intake_manifest = json.loads((ROOT / "intake/SOURCE_MANIFEST.json").read_text(encoding="utf-8"))
-require(intake_manifest["target"]["automation_mode"] == "PHP_REQUEST_DRIVEN_INTERNAL_ONLY", "intake manifest records the native server-side automation choice")
+require(intake_manifest["target"]["automation_mode"] == "PHP_REQUEST_DRIVEN_DUE_WORK_QUEUE", "intake manifest records the native due-work queue choice")
 require(intake_manifest["target"]["external_scheduler_dependency"] is False, "intake manifest records no external scheduler dependency")
+require("daily_pos_chunk_rows" not in intake_manifest["target"] and "product_master_chunk_rows" not in intake_manifest["target"], "intake manifest does not impose fixed business import row caps")
+require(intake_manifest["target"]["durable_operational_task_queue_enabled"] is True, "intake manifest records the native durable task queue")
+require("TICK_INTERVAL" not in automation and "add_cron_schedule" not in automation and "ensure_scheduled" not in automation, "active ERP queue has no fixed periodic scheduler")
 require(intake_manifest["target"]["oracle_docker_n8n_runtime_in_installer"] is False, "intake manifest records Oracle/Docker/n8n as reference only")
 require((ROOT / "intake/reference/oracle-free/config/cron-loop.sh").is_file(), "original Oracle cron loop is preserved as reference")
 require((ROOT / "intake/reference/oracle-free/config/backup-loop.sh").is_file(), "original Oracle backup loop is preserved as reference")
