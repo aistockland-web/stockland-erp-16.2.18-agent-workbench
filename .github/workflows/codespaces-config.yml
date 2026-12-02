@@ -33,6 +33,13 @@ jobs:
       - name: Check out workbench
         uses: actions/checkout@v4
 
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mysqli, pdo_mysql, zip, xmlreader, intl, curl, mbstring, gd
+          coverage: none
+
       - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
@@ -76,9 +83,29 @@ jobs:
         run: |
           docker compose --project-directory .devcontainer -f .devcontainer/docker-compose.yml pull db wordpress wpcli
 
-      - name: Build the Codespaces PHP workspace image
+      - name: Run the complete disposable WordPress bootstrap and ERP baseline
+        env:
+          STOCKLAND_CODESPACES_CI: "1"
         run: |
-          docker compose --project-directory .devcontainer -f .devcontainer/docker-compose.yml build workspace
+          set -euo pipefail
+          set -a
+          source .devcontainer/.env
+          set +a
+          bash scripts/qa/bootstrap-codespace.sh
+          curl --fail --silent --show-error --retry 10 --retry-all-errors http://127.0.0.1:8080/wp-login.php -o /dev/null
+
+      - name: Upload the non-secret Codespaces QA receipt
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stockland-codespaces-qa-receipt
+          path: build/verification/codespaces-setup.json
+          retention-days: 14
+
+      - name: Stop and remove disposable Compose volumes
+        if: always()
+        run: |
+          docker compose --project-directory .devcontainer -f .devcontainer/docker-compose.yml down --volumes --remove-orphans
 
       - name: Report isolated environment boundaries
         if: always()
