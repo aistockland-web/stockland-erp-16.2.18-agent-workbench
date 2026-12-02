@@ -415,9 +415,6 @@ def main() -> int:
 
     import_controller = plugin_out / "includes/rest/class-rest-import-v16.php"
     import_text = import_controller.read_text(encoding="utf-8")
-    if "const DAILY_CHUNK   = 50;" not in import_text or "const PRODUCT_CHUNK = 100;" not in import_text:
-        raise BuildError("The immutable 16.2.18 shared-host import chunks must remain 50 Daily POS / 100 Product Master rows.")
-
     daily_stage_anchor = "\t\t\t// Upload never counts as approval and must not mark the device CONNECTED."
     if import_text.count(daily_stage_anchor) != 1:
         raise BuildError("Daily POS staging event anchor changed; inspect the exact 16.2.18 importer.")
@@ -551,19 +548,17 @@ def main() -> int:
         "activation": {
             "provider_enabled_by_default": False,
             "developer_runner_connected_by_default": False,
-            "server_automation": "PHP_REQUEST_DRIVEN_INTERNAL_ONLY",
+            "server_automation": "PHP_REQUEST_DRIVEN_DUE_WORK_QUEUE",
             "external_scheduler_required": False,
             "autonomous_clock_without_a_real_request": False,
             "secrets_included": False,
         },
         "hosting_model": {
-            "target": "INFINITYFREE_SHARED_HOST_PHP_MYSQL",
-            "execution": "CURRENT_SERVER_SIDE_PHP_REQUEST",
+            "target": "STOCKLAND_STANDALONE_WORDPRESS_PHP_MYSQL",
+            "execution": "REQUEST_DRIVEN_DUE_WORK_QUEUE",
             "browser_scheduler": False,
             "wp_cron_loopback_dependency": False,
             "external_cron_or_n8n_dependency": False,
-            "daily_pos_chunk_rows": 50,
-            "product_master_chunk_rows": 100,
             "agent_business_posting": False,
         },
         "file_inventory": inventory(plugin_out),
@@ -578,17 +573,15 @@ def main() -> int:
 This integrated upgrade runs inside the existing Stockland WordPress/PHP/MySQL installation. It does not require Oracle, Docker, n8n, Cloudflare Worker/D1, a resident worker, shell loop, external cron or a second always-on application server.
 
 ## Native PHP server-side scheduler and event triggers
-- The in-product scheduler evaluates due work inside a real, normal WordPress/ERP PHP request. It checks a due timestamp, takes a short MySQL-atomic lock and performs only bounded housekeeping/health-state work.
-- The logical due interval is 15 minutes. It is evaluated only when a real request reaches the server. On an idle or low-traffic site, a due tick is delayed until the next real request; this is not an autonomous wall-clock daemon.
-- No browser JavaScript timer, self-HTTP loopback, wp-cron.php polling, external cron URL, WP-CLI, resident shell process or provider callback is used.
+- The in-product queue checks for due MySQL jobs during legitimate WordPress/ERP requests. Requests with no due work perform no queue execution. A MySQL-atomic lock and job leases prevent concurrent duplicate execution.
+- No fixed recurring interval, WP-Cron schedule, browser timer, self-HTTP loopback, or external scheduler is required. When the site is idle, work waits until the next legitimate request; no autonomous wall-clock execution is claimed. Owner-configured WP-CLI and signed-trigger adapters remain optional invocation paths.
 - The existing PHP importer emits internal server-side events after its own transaction: Daily POS staged, Daily POS released only after verified POSTED, Product Master staged and Product Master imported only after POSTED.
 - Event listeners are code-registered PHP hooks. Events carry bounded job/location/status metadata only. They do not grant permission or execute a business commit by themselves.
 - The scheduler cannot release POS, commit Product Master, receive a PO, move stock, create journals or finalize payroll. Existing ERP actions, live role checks and approval chains remain authoritative.
-- The request records PHP memory limit and peak usage. Housekeeping is skipped when peak usage reaches 82% of a finite PHP memory limit. It never raises memory_limit or execution-time limits.
-- Shared-host importer limits remain 50 Daily POS rows and 100 Product Master rows per request. Existing resumable imports continue on a later authorized request.
+- Queue execution derives its time window from the active PHP max-execution setting and derives memory headroom from the actual runtime. Hosts without a finite execution limit process one due task per request. The overlay does not raise PHP limits or impose additional import-row/file-size caps; existing ERP importers remain authoritative.
 
-## InfinityFree operating boundary
-InfinityFree free hosting does not provide autonomous cron jobs and prohibits automated periodic background requests. Therefore this PHP design performs server-side work only during legitimate requests and cannot promise an exact clock-time task while the site receives no requests. It does not bypass this restriction with an external scheduler or automated loopback.
+## Host and provider independence
+The ERP is not designed around one hosting company, PHP memory tier, scheduler product or cloud provider. Validate the selected host's PHP, WordPress, MySQL, filesystem, HTTPS and execution capabilities during installation and integration testing. Core business modules remain operable when optional AI or external execution adapters are unavailable.
 
 ## Backups and external intake
 - Oracle backup-loop files are preserved as reference material in the workbench intake only; they are not installed. This shared-host package does not claim automated daily mysqldump or off-site backup. Continue to use the Owner-approved hosting/database backup and tested restore process.
@@ -742,7 +735,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
                 raise BuildError("Packaged Management Intelligence responsive CSS is missing: " + selector)
 
         if any("agent-runtime/cloudflare/" in name for name in names):
-            raise BuildError("Provider-specific Cloudflare runtime must not be shipped in the InfinityFree 16.2.18 installer.")
+            raise BuildError("Provider-specific Cloudflare runtime must not be shipped in the standalone Stockland ERP 16.2.18 installer.")
         capability_manifest = json.loads(built.read(archive_path("includes/capabilities.json")).decode("utf-8"))
         capability_schema = json.loads(built.read(archive_path("includes/capability-contract.schema.json")).decode("utf-8"))
         if capability_manifest.get("catalogue_version") != "1.0.0" or len(capability_manifest.get("capabilities", [])) != 14:
