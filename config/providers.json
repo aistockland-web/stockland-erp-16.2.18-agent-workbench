@@ -41,7 +41,7 @@
       "plane": "developer",
       "authentication": "chatgpt_account",
       "runtime_provider": false,
-      "notes": "Local coding agent on a trusted Codespace. Not an ERP inference provider."
+      "notes": "Repository engineering role configuration only; it does not prove a Codex CLI session is running and is not an ERP inference provider. No Codespaces dependency is used."
     },
     {
       "id": "github_actions",
