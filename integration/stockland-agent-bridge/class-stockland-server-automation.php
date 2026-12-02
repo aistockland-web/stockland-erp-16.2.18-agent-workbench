@@ -272,7 +272,7 @@ final class Stockland_Server_Automation {
 	/** Install or upgrade additive MySQL tables. */
 	public static function ensure_queue_schema() {
 		global $wpdb;
-		if ( '1.0.0' === (string) get_option( self::QUEUE_SCHEMA_OPTION, '' ) ) {
+		if ( '1.1.0' === (string) get_option( self::QUEUE_SCHEMA_OPTION, '' ) ) {
 			return true;
 		}
 		if ( ! function_exists( 'dbDelta' ) ) {
