@@ -1,3 +1,18 @@
+# CURRENT OWNER ALIGNMENT — STOCKLAND ERP 16.2.18 — 2 DECEMBER 2026
+
+This dated alignment governs this workbench and supersedes conflicting historical installer-source, hosting/capacity-profile, Codespaces, and provider-dependency statements below. Preserve historical records for audit; do not use them as active implementation settings.
+
+- Product identity remains the existing Stockland Ethiopia ERP **16.2.18**. No new product-version line, replacement ERP, or alternate business-data store.
+- The Owner-protected reference is artifact `14764621822` from run `45048006970`: inner installer SHA-256 `54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601`, outer Actions artifact SHA-256 `051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879`. It is immutable and is never superseded, rewritten, rebuilt, or substituted.
+- Current integrated upgrades are built from a fresh checkout of `aistockland-web/Erp-version-16.1.89` branch `delivery/stockland-full-erp-completion-2026-11-11`. Each build records that exact commit, the separately generated source installer SHA-256, the workbench overlay commit, the integrated ZIP SHA-256, receipt and CI artifact identity. The Owner reference and a newly generated maintenance source ZIP are distinct files and identities.
+- The workbench's committed installer with SHA `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6` is a historical development snapshot only. It must not be described as the Owner reference or used as the active build input.
+- ERP is standalone and provider/host independent. Do not impose the historical `full`/`standard`/`compact` capacity profiles, specific host products, fixed import row or memory ceilings, external scheduler, model vendor, or Cloudflare resources as ERP requirements. Capacity and operational limits must be derived from actual system requirements and validated host capabilities, not invented defaults.
+- No Codespaces use. Use source control, GitHub Actions, and disposable CI environments. Do not use or provision live production resources, credentials, databases or secrets.
+- The ERP's WordPress/PHP/MySQL services remain authoritative; no generic SQL/CRUD to agents, no agent approval/posting, no Worker database access. Daily POS, Product Master and Receiving remain separate and the assigned Branch Manager remains sole Daily POS release approver.
+- Keep all changes on reviewable branches and PRs. No automatic merge, formal release, install or production deployment.
+
+---
+
 # Stockland Agent Workbench — Governing Engineering Instructions
 
 ## Mission
