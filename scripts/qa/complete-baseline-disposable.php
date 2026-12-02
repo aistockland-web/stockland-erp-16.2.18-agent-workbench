@@ -9,7 +9,7 @@ if (
     ! defined( 'DB_NAME' ) || $expected_db !== DB_NAME ||
     ! $db_host_ok
 ) {
-    fwrite( STDERR, "REFUSED: this QA baseline can run only in its explicitly guarded disposable WordPress database.\\n" );
+    fwrite( STDERR, "REFUSED: this QA baseline can run only in its explicitly guarded disposable WordPress database.\n" );
     exit( 2 );
 }
 // Run only on an explicitly disposable WordPress site. This script does not approve HR DDL.
