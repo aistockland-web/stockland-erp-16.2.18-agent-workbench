@@ -145,6 +145,10 @@ require("MediaRecorder" in (ROOT / "integration/stockland-agent-bridge/assets/ag
 require("test-server-automation-queue-integration.php" in disposable_runner, "MariaDB/MySQL disposable install runs durable queue E2E")
 require("test-agent-conversation-store-integration.php" in disposable_runner, "MariaDB/MySQL disposable install runs conversation archive E2E")
 require("class-stockland-agent-conversation-store.php" in builder_text, "integrated installer packages the persistent conversation store")
+require("class-stockland-agent-registry-store.php" in builder_text, "integrated installer packages the whole-profile registry runtime")
+require("operational-agent-registry.v2.schema.json" in builder_text, "integrated installer packages the replaceable registry v2 schema")
+require("replaceable-operational-agent-registry-v2-import-diff-rollback" in builder_text, "integrated package manifest identifies complete registry replacement support")
+require("test-agent-registry-v2-integration.php" in disposable_runner, "MariaDB/MySQL install runs full registry import/replace/rollback E2E")
 
 require("DAILY_CHUNK   = 50" in builder_text and "PRODUCT_CHUNK = 100" in builder_text, "builder preserves the exact 16.2.18 shared-host import chunks")
 require("daily_stage_anchor" in builder_text and "product_stage_anchor" in builder_text, "builder attaches staged events to the existing PHP importer")
@@ -156,7 +160,7 @@ require('archive_path("includes/class-stockland-server-automation.php")' in buil
 require("class-stockland-agent-readonly-bridge.php" not in builder_text and "bridge_include" not in builder_text, "provider-specific signed bridge is not packaged")
 require("runtime_source" not in builder_text and 'plugin_out / "agent-runtime/cloudflare/stockland-agent-runtime"' not in builder_text, "provider-specific Worker source is not copied into the installer")
 require("build_sbom(ROOT)" in builder_text and "build_sbom(ROOT, runtime_source)" not in builder_text, "SBOM covers only installer build dependencies, not a cloud runtime")
-require("PHP_REQUEST_DRIVEN_INTERNAL_ONLY" in builder_text, "manifest and receipt identify native PHP automation")
+require("WORDPRESS_CRON_WITH_REQUEST_FALLBACK_AND_DURABLE_MYSQL_QUEUE" in builder_text and "NATIVE_WORDPRESS_CRON_REQUEST_FALLBACK_DURABLE_MYSQL_QUEUE" in builder_text, "manifest and receipt identify native PHP automation")
 runtime_harness = ROOT / "scripts/qa/test-server-automation-runtime.php"
 static_runner = (ROOT / "scripts/qa/run-static-tests.sh").read_text(encoding="utf-8")
 developer_runner = (ROOT / "scripts/developer-agent/run_task.py").read_text(encoding="utf-8")
