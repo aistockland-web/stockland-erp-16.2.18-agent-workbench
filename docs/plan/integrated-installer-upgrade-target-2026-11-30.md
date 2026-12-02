@@ -1,4 +1,6 @@
-> **Superseded 1 Dec 2026:** the base installer is now `installer/` in this repository (SHA-256 `75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da`). Artifact 14764621822 and any cross-repository token are no longer used. The text below is kept as history.
+> **Current Owner alignment — 2 Dec 2026:** the 1 Dec note that described Owner artifact `14764621822` as superseded is withdrawn. The Owner reference and its inner/outer hashes remain immutable. Active integrated builds now use a fresh installer generated from the exact current canonical ERP delivery checkout. Historical source selections below are retained for lineage only and are not active build instructions.
+
+The governing source/architecture decision is also recorded at the top of `AGENTS.md` and `README.md`. No fixed capacity profile or hosting-provider-specific runtime is an ERP requirement.
 
 # Integrated Stockland ERP 16.2.18 agent/technology installer target
 
@@ -9,19 +11,19 @@
 
 ## Owner outcome
 
-The selected runtime is explicitly InfinityFree-compatible: bounded PHP code inside the existing WordPress/PHP/MySQL application. Oracle/Docker/n8n files and Cloudflare Worker source are preserved under `intake/reference/` for provenance only; neither is packaged or required by the installed ERP.
+Stockland ERP 16.2.18 is a standalone, provider- and host-independent product. Do not impose InfinityFree, a fixed hosting tier, a resident Worker, external scheduler or a specific AI provider as a product dependency. The ERP remains the existing WordPress/PHP/MySQL application and system of record.
 
-Deliver one coherent, installer-compatible 16.2.18 maintenance upgrade in which the operational agent panel, Agent Configuration Room, Admin Developer Agent control surface, PHP gateway/provider adapters, device/camera/barcode/QR assets, schemas, defaults and installation/upgrade documentation are shipped inside the existing Stockland plugin package. The upgrade is an additive overlay to the exact Owner-verified installer, not a replacement ERP, a separate user-managed hub, or a new product-version line.
+Deliver a coherent, installer-compatible 16.2.18 upgrade containing the tested operational-agent gateway, Agent Configuration Room, Admin Developer Agent control surface, PHP/domain integrations, provider adapters, device/camera/barcode/QR assets, schemas, defaults and upgrade/rollback documentation. This is an additive, reviewable maintenance upgrade to the same ERP and not a new product-version line.
 
-The immutable source ZIP is read-only input. The integrated output receives a new filename, artifact ID, build receipt and SHA-256. It must never be described as the same bytes or digest as artifact `14764621822`.
+The Owner-protected installer is an immutable reference and rollback identity, not the active source build for every future commit. Each integrated package starts from a fresh master installer deterministically built from the exact canonical ERP delivery-branch checkout. Each new source ZIP and integrated overlay has its own SHA-256 and artifact identity; neither is relabelled as the Owner reference.
 
 ## Architecture boundary
 
 - WordPress/PHP/MySQL remains the one Stockland ERP identity, business system of record, user/role/location authority, transaction ledger and audit chain.
 - Operational specialists are presented inside the existing ERP experience. Their PHP/JS/CSS/configuration and reviewed device assets are included in the installable plugin.
 - The Developer Agent is presented inside Stockland Admin. Source edits and tests occur only in a bounded isolated GitHub Actions runner, never in the live plugin filesystem or production database.
-- Automation and triggers required by the current 16.2.18 shared-host target run through bounded PHP code inside the existing WordPress/ERP server request lifecycle. No resident worker, external scheduler, Oracle VM, Docker, n8n, Cloudflare Worker/D1, self-HTTP loopback or browser timer is a product dependency.
-- The PHP scheduler is request-driven, not an autonomous daemon: when the site is idle, its due work waits until the next legitimate server request. This is a hosting limitation, not hidden background execution.
+- Execution is provider-neutral. Native PHP services and optional external execution adapters must be isolated behind explicit contracts; no host, external scheduler, Cloudflare account, model provider, or background runtime is mandatory for core ERP operation.
+- Workload budgets are based on actual workload and the selected runtime's measurable limits. Historical `full`/`standard`/`compact` profiles and fixed row/memory limits are not active Owner policy.
 - No generic SQL/CRUD, arbitrary HTTP, shell, production file-system, permission mutation or autonomous business-posting tools are exposed to operational agents.
 - Daily POS, Product Master and Receiving stay separate. The assigned Branch Manager remains the final and sole Daily POS release approver. Existing stock, finance, procurement and HR maker-checker controls remain intact.
 - Provider API calls and Developer Agent dispatch remain disabled unless separately configured with Owner-controlled secrets; no API key, OAuth token, application password or production secret is included in the package.
@@ -34,16 +36,18 @@ The canonical ERP builder lineage has two distinct stages before this workbench 
 2. **Canonical 16.2.18 master build:** `scripts/codespaces/bootstrap_project_source.py` validates the exact .13 archive and materializes the editable `src/stockland-erp-app/` tree. Approved cumulative 16.2.18 source changes are then built by `scripts/release/build_master_installer.py`. The embedded `RELEASE_MANIFEST.json` records .13 as `working_base_archive`, .95 as the protected rollback reference, and .9 as a selective comparison source (not a whole-package overlay).
 3. **This workbench's agent/technology overlay:** `scripts/build/build-integrated-agent-upgrade.py` takes an already-built, exact-version **16.2.18 master installer ZIP** as immutable input. It validates the .18 plugin header, REST namespace and embedded manifest, copies the ERP plugin tree, and adds the operational-agent and Admin Developer Agent components, device assets, server automation/event hooks and upgrade manifests. It emits a distinct additive 16.2.18 integrated upgrade ZIP. It is not the original ERP master-installer builder and must not use .95 or the .13 archive directly.
 
-The Owner-pinned input for this workbench branch remains the separate 16.2.18 reference artifact recorded in `config/source-package.json`:
-- Source artifact: `14764621822` from run `45048006970`.
+The Owner-protected reference is retained separately in `config/source-package.json`:
+- Artifact: `14764621822`, run `45048006970`.
 - Inner installer SHA-256: `54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601`.
 - Outer Actions artifact SHA-256: `051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879`.
+
+It is not the active input copied into current CI. The active input is generated by checking out `aistockland-web/Erp-version-16.1.89` at `delivery/stockland-full-erp-completion-2026-11-11`, resolving the exact commit SHA, running that checkout's `scripts/release/build_master_installer.py --update-manifest`, and verifying the newly generated inner ZIP SHA-256 and CRC. The integrated builder records repository, branch, commit, generated source ZIP digest and overlay commit. The historic 22b installer committed in this workbench is not used by active workflows.
 
 Do not relabel the .13 archive as a 16.2.18 installer, and do not relabel any later .18 build as byte-identical to artifact `14764621822`. Later .18 master builds (including the 30 November canonical build) have their own source commit, installer checksum and artifact identity. Changing this workbench's pinned 16.2.18 source artifact is a separate, explicit source-selection change; the builder must always verify whichever exact .18 artifact is pinned.
 
 ## Target implementation
 
-1. Preserve the protected ZIP; stage a byte-for-byte copy in disposable CI storage only after verifying its SHA-256.
+1. Preserve the protected reference artifact byte-for-byte and separately. Generate the active source ZIP from the exact current canonical ERP checkout; never overwrite or rebuild the reference artifact.
 2. Harden the deterministic overlay builder: explicit installer path and expected hash, unique plugin entry, version/namespace/manifest checks, ZIP CRC, safe extraction, checked file copies, required hook/anchor checks, and deterministic output manifest/receipt. Fix the current literal backslash-newline injection in the frontend footer hook.
 3. Ensure all in-product agent components and assets are copied into the exact existing plugin structure and loaded once by the existing bootstrap.
 4. Include the native PHP scheduler/event component in the existing WordPress plugin, with no external runtime, scheduler, or deployment adapter.
@@ -57,7 +61,7 @@ The integrated package may be called a **verified installer upgrade** only after
 
 ## Owner-controlled prerequisites (not to be fabricated)
 
-- Cross-repository read access for GitHub Actions to retrieve the immutable artifact from product repo artifact `14764621822`, or an Owner-provided byte-identical copy in the approved input channel. Never use the de7/7164 look-alike packages as a substitute.
+- The canonical ERP repository is public and GitHub Actions can check out its designated delivery branch without a cross-repository artifact token. If repository visibility changes, the Owner must explicitly authorize read-only source access. The old 22b ZIP is retained as a historical development snapshot only.
 - If an authenticated live provider or Developer Agent dispatch test is required: Owner-created secrets only, configured outside source control. No provider call or dispatch is part of the build itself.
 - A real request must reach the InfinityFree-hosted site for request-driven due tasks to run; exact clock-time unattended execution is not available on the free plan.
 - The Owner must use the hosting provider's supported backup/export/restore facilities; the Oracle shell backup loop is not deployable on the target shared host.
@@ -66,7 +70,7 @@ The integrated package may be called a **verified installer upgrade** only after
 
 The Owner clarified that the Oracle/Docker/n8n files are examples, not a server dependency to make the ERP compatible. The installer no longer packages the Cloudflare companion or signed external report bridge. It packages `Stockland_Server_Automation`, booted from the existing WordPress plugin. The PHP request tick checks a 15-minute due interval, uses a short lock, observes the current PHP memory ceiling and only invokes code-registered internal hooks. The builder adds four allow-listed event emissions after the existing 16.2.18 importer commits: Daily POS staged, Daily POS released after a verified POSTED result, Product Master staged and Product Master committed. These events are metadata/trigger signals only, not approval or posting functions.
 
-The import chunks remain 50 Daily POS rows and 100 Product Master rows. The automation design cannot run while the site receives no requests; it never simulates an autonomous daemon. Automated unattended backups and Gmail polling are not enabled on InfinityFree free hosting.
+This paragraph records the 30 November hosting-specific experiment and its row limits; it is historical only. The Owner's 2 December standalone-product decision supersedes these fixed limits and hosting assumptions. Do not treat these values as current product configuration or engineering acceptance criteria.
 
 ## Branch intake and feature selection — 30 November 2026
 
@@ -80,8 +84,8 @@ Selected integration:
 - Adopt the provider-neutral scheduler/event/task/worker/memory architecture as the governing future execution design. The four engineering roles are not conflated with the five ERP operational specialist profiles, and the design is not claimed as a deployed runtime.
 
 Developer Agent branch/source correction:
-- The Admin Developer Agent now targets this dedicated upgrade branch for task PRs.
-- Its isolated runner retrieves only Owner artifact 14764621822, verifies the outer and inner hashes, runs the integrated Python builder, and emits STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip with a new manifest/SBOM/receipt/checksum.
+- The Admin Developer Agent targets this dedicated upgrade branch for isolated task PRs.
+- Its isolated runner checks out the exact canonical ERP delivery branch, verifies the newly built source installer SHA-256, runs the integrated Python builder, and emits `STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip` with canonical source commit/branch, overlay commit, manifest/SBOM/receipt and its own checksum. The Owner reference artifact is not fetched or rewritten by this runner.
 - The runner stages only approved source/config/documentation/test paths. The generated npm lockfile and build outputs are build inputs, not source changes.
 - The integrated CI is configured to run for PRs targeting either the parent implementation branch or this integrated upgrade branch.
 
