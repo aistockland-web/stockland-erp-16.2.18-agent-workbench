@@ -177,6 +177,15 @@ require("daily_commit_anchor" in builder_text and "product_commit_anchor" in bui
 require("'POSTED' === (string) ( $verify['status'] ?? '' )" in builder_text, "Daily POS release event requires a verified POSTED result")
 require("'POSTED' === (string) $status" in builder_text, "Product Master completion event requires a committed POSTED status")
 require("class-stockland-server-automation.php" in builder_text and "automation_include" in builder_text, "native PHP automation is copied and loaded by the existing plugin bootstrap")
+gateway = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php").read_text(encoding="utf-8")
+product_preview = gateway.split("public function preview_product_master", 1)[1].split("public function preview_daily_pos", 1)[0]
+pos_preview = gateway.split("public function preview_daily_pos", 1)[1].split("private function provider_ready", 1)[0]
+require("$inner->set_file_params( $files )" in product_preview and "stockland/v16/import/products/preview" in product_preview, "Product Master upload is passed to its distinct canonical preview importer")
+require("$inner->set_file_params( $files )" in pos_preview and "stockland/v16/import/daily-sales/preview" in pos_preview, "Daily POS upload remains on its distinct canonical preview importer")
+require("commit" not in product_preview.lower() and "release" not in pos_preview.lower(), "Import preview handlers do not expose commit or release operations")
+ui = (ROOT / "integration/stockland-agent-bridge/assets/agent-panel.js").read_text(encoding="utf-8")
+confirm_ui = ui.split("function renderPendingAction", 1)[1].split("function renderAttachmentTray", 1)[0]
+require("fetch(config.action_confirm" in confirm_ui and "button.addEventListener" in confirm_ui, "Procurement proposals require a human click in the Stockland UI")
 require('archive_path("includes/class-stockland-server-automation.php")' in builder_text, "native PHP automation is required in the integrated ZIP")
 require("class-stockland-agent-readonly-bridge.php" not in builder_text and "bridge_include" not in builder_text, "provider-specific signed bridge is not packaged")
 require("runtime_source" not in builder_text and 'plugin_out / "agent-runtime/cloudflare/stockland-agent-runtime"' not in builder_text, "provider-specific Worker source is not copied into the installer")
