@@ -377,7 +377,6 @@ def main() -> int:
         "class-stockland-agent-openai-provider.php": plugin_out / "includes/class-stockland-agent-openai-provider.php",
         "class-stockland-agent-conversation-store.php": plugin_out / "includes/class-stockland-agent-conversation-store.php",
         "class-stockland-server-automation.php": plugin_out / "includes/class-stockland-server-automation.php",
-        "class-stockland-capacity.php": plugin_out / "includes/class-stockland-capacity.php",
         "class-stockland-developer-agent-admin.php": plugin_out / "includes/class-stockland-developer-agent-admin.php",
         "assets/agent-panel.js": plugin_out / "assets/agent-panel.js",
         "assets/agent-panel.css": plugin_out / "assets/agent-panel.css",
@@ -691,7 +690,6 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/class-stockland-agent-openai-provider.php"),
             archive_path("includes/providers.json"),
             archive_path("includes/class-stockland-server-automation.php"),
-            archive_path("includes/class-stockland-capacity.php"),
             archive_path("includes/class-stockland-developer-agent-admin.php"),
             archive_path("assets/agent-panel.js"),
             archive_path("assets/admin-agent.js"),
@@ -717,8 +715,10 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         if gateway_include not in packaged_entry or developer_include not in packaged_entry or automation_include not in packaged_entry:
             raise BuildError("Packaged bootstrap does not load both agent planes and native PHP automation.")
         packaged_automation = built.read(archive_path("includes/class-stockland-server-automation.php")).decode("utf-8", errors="replace")
-        if "WORDPRESS_MYSQL_DURABLE_QUEUE" not in packaged_automation or "stockland_server_automation_scheduled_tick" not in packaged_automation or "class-stockland-capacity.php" not in packaged_automation:
+        if "WORDPRESS_MYSQL_DURABLE_QUEUE" not in packaged_automation or "stockland_server_automation_scheduled_tick" not in packaged_automation:
             raise BuildError("Packaged PHP server scheduler/event contract is missing.")
+        if "Stockland_Capacity" in packaged_automation or archive_path("includes/class-stockland-capacity.php") in names:
+            raise BuildError("Historical fixed-capacity profiles must not be loaded or included in the integrated ERP package.")
         packaged_modules = json.loads(built.read(archive_path("assets/css/modules.json")).decode("utf-8"))
         packaged_module_names = packaged_modules.get("modules", [])
         packaged_css_chunks = [
