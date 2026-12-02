@@ -8,6 +8,7 @@ ROOT=Path(__file__).resolve().parents[2]
 API_KEY=os.environ.get("STOCKLAND_DEVELOPER_PROVIDER_API_KEY","")
 MODEL=os.environ.get("STOCKLAND_DEVELOPER_PROVIDER_MODEL","")
 PROVIDER_URL=os.environ.get("STOCKLAND_DEVELOPER_PROVIDER_RESPONSES_URL","").strip()
+PROVIDER_ALLOWED_HOSTS={host.strip().lower() for host in os.environ.get("STOCKLAND_DEVELOPER_PROVIDER_ALLOWED_HOSTS","").split(",") if host.strip()}
 TASK_ID=os.environ.get("TASK_ID","")
 REQUEST_TEXT=os.environ.get("REQUEST_TEXT","")
 SPECIFICATION=os.environ.get("SPECIFICATION","")
@@ -165,7 +166,7 @@ def run_check(check):
         return command([
             "bash", "-lc",
             "find build/integrated-output/stockland-erp-agent -name '*.php' -print0 | xargs -0 -r -n1 php -l",
-        ], 900)
+        ], 900, env=sanitized_environment())
     raise ValueError("Allowed: php_lint, contracts, build, full.")
 
 TOOLS=[
@@ -199,8 +200,8 @@ def main():
     base_installer_sha = os.environ.get("BASE_INSTALLER_SHA", "").lower()
     base_source_commit = os.environ.get("BASE_SOURCE_COMMIT", "").lower()
     base_source_branch = os.environ.get("BASE_SOURCE_BRANCH", "")
-    if not all((API_KEY,MODEL,PROVIDER_URL,TASK_ID,REQUEST_TEXT,GITHUB_TOKEN,CALLBACK_SECRET,base_installer_sha)) or parsed_provider.scheme != "https" or not parsed_provider.netloc:
-        raise RuntimeError("Owner-configured HTTPS Responses-compatible provider and required isolated runner credentials are not configured.")
+    if not all((API_KEY,MODEL,PROVIDER_URL,PROVIDER_ALLOWED_HOSTS,TASK_ID,REQUEST_TEXT,GITHUB_TOKEN,CALLBACK_SECRET,base_installer_sha)) or parsed_provider.scheme != "https" or not parsed_provider.hostname or parsed_provider.hostname.lower() not in PROVIDER_ALLOWED_HOSTS or parsed_provider.username or parsed_provider.password or parsed_provider.fragment:
+        raise RuntimeError("Owner-configured HTTPS Responses-compatible provider, explicit host allowlist and isolated runner credentials are not configured.")
     if BASE_REF!="upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30" or REPOSITORY!="aistockland-web/stockland-erp-16.2.18-agent-workbench": raise RuntimeError("Repository or branch outside configured Stockland scope.")
     if not re.fullmatch(r"[a-f0-9]{40}", base_source_commit) or base_source_branch!="delivery/stockland-full-erp-completion-2026-11-11": raise RuntimeError("Exact canonical ERP source checkout identity is missing or invalid.")
     notify("running","Developer Agent started source inspection and implementation.")
@@ -241,7 +242,7 @@ def main():
         raise RuntimeError("Integrated upgrade checksum sidecar is missing or does not match.")
     push=command(["git","push","origin",branch],300)
     if push["exit_code"]: raise RuntimeError("Git push failed: "+push["stderr"][-2000:])
-    body={"title":"Stockland Developer Agent implementation","head":branch,"base":BASE_REF,"body":"## Implementation\n\n"+final[:4500]+"\n\n## Verification\n- Integrated ERP version: 16.2.18 (no new product version line).\n- Canonical ERP source branch: "+BASE_SOURCE_BRANCH+"\n- Canonical ERP source commit: "+BASE_SOURCE_COMMIT+"\n- Canonical source installer SHA-256: "+base_installer_sha+"\n- Integrated upgrade SHA-256: "+digest+"\n- Owner-protected reference artifact 14764621822 (inner SHA-256 54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601; outer SHA-256 051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879) remains a separate immutable reference.\n\nIsolated task branch; no production database was accessed or deployment performed."}
+    body={"title":"Stockland Developer Agent implementation","head":branch,"base":BASE_REF,"draft":True,"body":"## Implementation\n\n"+final[:4500]+"\n\n## Verification\n- Integrated ERP version: 16.2.18 (no new product version line).\n- Canonical ERP source branch: "+BASE_SOURCE_BRANCH+"\n- Canonical ERP source commit: "+BASE_SOURCE_COMMIT+"\n- Canonical source installer SHA-256: "+base_installer_sha+"\n- Integrated upgrade SHA-256: "+digest+"\n- Owner-protected reference artifact 14764621822 (inner SHA-256 54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601; outer SHA-256 051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879) remains a separate immutable reference.\n\nIsolated task branch; no production database was accessed or deployment performed."}
     req=urllib.request.Request("https://api.github.com/repos/"+REPOSITORY+"/pulls",data=json.dumps(body).encode(),method="POST",headers={"Authorization":"Bearer "+GITHUB_TOKEN,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"})
     with urllib.request.urlopen(req,timeout=30) as response: pr=json.loads(response.read())
     result={"branch":branch,"commit":sha,"pull_request":pr.get("html_url",""),"artifact_sha256":digest,"workflow_run_url":os.environ.get("GITHUB_SERVER_URL","https://github.com")+"/"+REPOSITORY+"/actions/runs/"+os.environ.get("GITHUB_RUN_ID","")}
