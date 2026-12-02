@@ -46,6 +46,7 @@ check("docker-php-ext-install" in dockerfile and "mysqli" in dockerfile and "pdo
 check("secrets.token_urlsafe" in host_init and "chmod(path, 0o600)" in host_init, "local credentials are random and permission restricted")
 check(".env" in gitignore and "/build/" in gitignore, "environment values and generated build receipts are gitignored")
 check("verify-codespaces-installer.py" in bootstrap, "bootstrap verifies exact package bytes and embedded manifest")
+check("STOCKLAND_CODESPACES_COMPOSE" in bootstrap and 'docker ps --filter "label=com.docker.compose.service=wpcli"' in bootstrap, "Codespaces bootstrap reuses the Dev Container stack instead of starting a duplicate project")
 check(source["application_version"] == "16.2.18", "preview source remains ERP product version 16.2.18")
 check(source["source_commit"] == "bc8074c224b3bd200b3dddaf63b5f491545f2289", "preview source is bound to the supplied canonical source commit")
 check(re.fullmatch(r"[0-9a-f]{64}", source["sha256"]) is not None, "preview installer pin is a full SHA-256")
