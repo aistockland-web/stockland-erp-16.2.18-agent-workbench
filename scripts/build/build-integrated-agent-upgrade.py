@@ -708,8 +708,13 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         if gateway_include not in packaged_entry or developer_include not in packaged_entry or automation_include not in packaged_entry:
             raise BuildError("Packaged bootstrap does not load both agent planes and native PHP automation.")
         packaged_automation = built.read(archive_path("includes/class-stockland-server-automation.php")).decode("utf-8", errors="replace")
-        if "WORDPRESS_MYSQL_DURABLE_QUEUE" not in packaged_automation or "stockland_server_automation_scheduled_tick" not in packaged_automation:
-            raise BuildError("Packaged PHP server scheduler/event contract is missing.")
+        if (
+            "private static function has_due_work" not in packaged_automation
+            or "public static function request_tick" not in packaged_automation
+            or "WORDPRESS_MYSQL_REQUEST_DRIVEN_DUE_WORK_QUEUE" not in packaged_automation
+            or "external_scheduler_required' => false" not in packaged_automation
+        ):
+            raise BuildError("Packaged PHP request-driven due-work queue contract is missing.")
         if "Stockland_Capacity" in packaged_automation or archive_path("includes/class-stockland-capacity.php") in names:
             raise BuildError("Historical fixed-capacity profiles must not be loaded or included in the integrated ERP package.")
         packaged_modules = json.loads(built.read(archive_path("assets/css/modules.json")).decode("utf-8"))
