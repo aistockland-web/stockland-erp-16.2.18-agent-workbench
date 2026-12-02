@@ -1062,6 +1062,10 @@
             const response = await fetch(url, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } });
             const payload = await response.json();
             if (!response.ok) throw new Error(payload.message || 'Conversation history could not be loaded.');
+            const savedAgentId = String(item.agent_id || 'stockland_general_runtime');
+            const savedAgentOption = Array.from(agentSelect.options).find(option => option.value === savedAgentId);
+            if (!savedAgentOption) throw new Error('This conversation belongs to a specialist that is no longer available to your current Stockland role. The conversation was not switched or continued.');
+            agentSelect.value = savedAgentId;
             conversationId = String(item.conversation_id);
             messages.replaceChildren();
             (Array.isArray(payload.messages) ? payload.messages : []).forEach(function (message) {
