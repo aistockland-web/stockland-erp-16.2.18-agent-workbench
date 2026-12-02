@@ -20,10 +20,14 @@ test -f "$ROOT/.devcontainer/.env" || {
 }
 chmod 600 "$ROOT/.devcontainer/.env"
 
-echo "=== Validate Docker Compose configuration and disposable services ==="
-compose config --quiet
-compose up -d --build
-compose ps
+echo "=== Select the existing isolated Compose services ==="
+if [[ "$(printenv STOCKLAND_CODESPACES_COMPOSE || true)" == "yes" ]]; then
+  echo "Using the Dev Container-managed Compose stack; no duplicate project will be started."
+else
+  compose config --quiet
+  compose up -d --build
+  compose ps
+fi
 
 mkdir -p "$ROOT/build/source" "$ROOT/build/verification"
 if [[ ! -s "$SOURCE_ZIP" ]]; then
@@ -53,10 +57,15 @@ else
   echo "Codex CLI installation was not completed; the PHP/Node/WordPress QA environment remains usable."
 fi
 
+wpcli_container() {
+  docker ps --filter "label=com.docker.compose.service=wpcli" --format '{{.ID}}' | head -n 1
+}
+
 echo "=== Wait for the disposable WordPress volume ==="
 ready=false
 for attempt in $(seq 1 90); do
-  if compose exec -T wpcli sh -lc 'test -f /var/www/html/wp-config.php && test -f /var/www/html/wp-load.php' >/dev/null 2>&1; then
+  WPCLI_CONTAINER="$(wpcli_container)"
+  if [[ -n "$WPCLI_CONTAINER" ]] && docker exec "$WPCLI_CONTAINER" sh -lc 'test -f /var/www/html/wp-config.php && test -f /var/www/html/wp-load.php' >/dev/null 2>&1; then
     ready=true
     break
   fi
@@ -68,7 +77,13 @@ if [[ "$ready" != "true" ]]; then
 fi
 
 wpq() {
-  compose exec -T wpcli wp --path=/var/www/html "$@"
+  local container
+  container="$(wpcli_container)"
+  if [[ -z "$container" ]]; then
+    echo "The isolated wpcli Compose service container is not running." >&2
+    return 2
+  fi
+  docker exec -i "$container" wp --path=/var/www/html "$@"
 }
 
 SITE_URL="http://localhost:8080"
