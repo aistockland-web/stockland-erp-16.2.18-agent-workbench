@@ -36,32 +36,38 @@ When a requested business capability does not exist, the Developer Agent builds 
 - The supplied Ethiopian payroll/legal evidence is used as the authoritative source for payroll implementation and tests.
 - No secrets or real customer/employee/transaction data are committed.
 
-## 16.2.18 server-side automation target
+## ERP independence and execution architecture — Owner decision, 2 Dec 2026
 
-> Updated 2 Dec 2026: the shared-host framing in this section is superseded by *Independence and capacity* below. The `compact` profile reproduces it.
+Stockland ERP 16.2.18 is a standalone, self-contained product. Do not design it around one hosting provider, shared-host memory ceiling, external scheduler, cloud Worker, D1 database, AI provider, Codespaces environment or other external runtime. External integrations are optional, replaceable adapters; core ERP workflows must remain operational when any adapter or network provider is unavailable.
 
-The deployable target is the existing InfinityFree-compatible WordPress/PHP/MySQL ERP—not an Oracle VM, Docker stack, n8n instance, Cloudflare Worker/D1 service or second always-on runtime. The plugin's PHP scheduler checks a 15-minute due interval only during a real ERP/WordPress request and uses bounded work, a short lock and a PHP memory guard. Import triggers are internal PHP events emitted after the existing database transaction commits. Daily POS remains Branch Manager released; Product Master and Receiving remain separate. Daily POS/Product Master chunks stay at 50/100 rows per request.
+There is no mandatory `full` / `standard` / `compact` capacity profile and no Owner-approved fixed import row, file-size, PHP-memory or scheduler interval ceiling in this decision. Do not carry historical `Stockland_Capacity` profile settings or the old 510 MB hosting assumption into new functionality. Derive bounded execution controls from the deployed system's actual limits, workload and test evidence. Do not raise host limits blindly or claim a task runs independently of requests unless a real execution service has been deployed and verified.
 
-InfinityFree free hosting cannot run an autonomous cron daemon or guarantee a clock-time task when the site receives no requests. The PHP tick is server-side, but delayed until the next legitimate request during quiet periods. No browser timer, external cron, WP-Cron loopback, WP-CLI or shell loop is used. Oracle and n8n files are retained in `intake/reference/oracle-free/` for provenance only; Cloudflare source is retained under `intake/reference/cloudflare-worker/` and is not included in the installer.
+The native WordPress/PHP/MySQL ERP remains the authoritative business system. Optional provider adapters may support AI inference, background execution or external connectors, but the absence of those adapters must not disable POS, inventory, accounting, HR/payroll or other ERP business operations. Do not provision provider resources or secrets without Owner-controlled configuration.
 
 ## Agent and technology architecture
-- docs/architecture/PROVIDER_NEUTRAL_SERVER_SIDE_EXECUTION_ARCHITECTURE_2026-11-30.md defines the provider-neutral scheduler, event, worker, four-engineering-agent, ERP connector, memory and recovery contracts.
-- docs/engineering/BRANCH_TECHNOLOGY_ADOPTION_REGISTER_2026-11-30.md records the selected source branches, exact code provenance, adoption decisions and intentionally deferred capabilities.
-- docs/engineering/DEVELOPER_AGENT_SANDBOX_POLICY_2026-11-30.md defines the real GitHub Actions task-runner boundary; it does not claim a persistent container or a live production agent.
-- The in-ERP operational agent set currently contains five role-filtered A0/A1 profiles. The Explorer/Implementer/QA/Reviewer concepts in the provider-neutral design are a separate engineering-agent model; neither set implies four deployed resident processes.
-- The installable package contains the native PHP server-automation component; provider-specific Cloudflare source is reference-only and excluded from the plugin ZIP.
+- `docs/architecture/PROVIDER_NEUTRAL_SERVER_SIDE_EXECUTION_ARCHITECTURE_2026-11-30.md` defines provider-neutral execution contracts; its four engineering-role concepts are distinct from the in-ERP operational specialist profiles.
+- `docs/engineering/DEVELOPER_AGENT_SANDBOX_POLICY_2026-11-30.md` defines the isolated GitHub Actions Developer Agent runner. It does not imply a permanently resident process or a local Codespaces dependency.
+- The operational agent gateway, configuration room, capability registry, device adapters and developer surface must be reviewed as source → authenticated request → authorization → dispatch → existing ERP/domain service → response/audit → recovery, not just as UI or model configuration.
+- The installable upgrade must contain only tested ERP-integrated components. Optional Cloudflare or other external source is excluded unless separately selected and verified.
 
-## Integrated upgrade source
-The dedicated build branch is `upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30`. Every integrated build starts from the base installer committed at `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip` (SHA-256 `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6`, built from ERP delivery HEAD 471bfc5), pinned in `config/source-package.json`. CI needs no cross-repository token. The output remains ERP 16.2.18 and is a distinct additive upgrade ZIP.
+## Integrated upgrade source and provenance
+Every integrated installer CI run checks out the exact current `delivery/stockland-full-erp-completion-2026-11-11` source branch from `aistockland-web/Erp-version-16.1.89`, records its full commit SHA and runs the canonical repository's deterministic `scripts/release/build_master_installer.py` to create a fresh 16.2.18 source ZIP. The overlay builder then verifies that exact ZIP SHA-256 and records source repository, branch, source commit, generated source installer SHA-256, workbench overlay SHA, output SHA-256, manifest and receipt.
 
-## Independence and capacity (Owner decision, 2 Dec 2026)
-The ERP is a standalone, self-contained system, comparable in intent to a SaaS or Odoo deployment. It depends on no external host, server, app, scheduler or AI service. The earlier 510 MB shared-host limits belonged to a hosting environment that is not part of this ERP and no longer shape it.
+The committed `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip` with SHA-256 `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6` is a historical development snapshot. It is retained unchanged for traceability only and is not the active build input.
 
-- **Capacity profile** (`Stockland_Capacity`, setting `stockland_capacity_profile`): `full` is the default (60-second internal scheduler on the ERP's own WordPress cron, Daily POS chunks of 1000, Product Master chunks of 2000, up to 100,000 rows and 64 MB per import, PHP memory raised to the host's administrative limit where permitted). `standard` suits a VPS. `compact` keeps the old small-host limits and is chosen only by an administrator. The ERP's own limits are floors that a profile can raise and never lower.
-- **Automation** runs inside the ERP (internal scheduler plus the request-driven tick as a fallback). Nothing needs Oracle, n8n, Docker, Cloudflare or an outside cron.
-- **Safety kept on purpose:** Branch Manager release of Daily POS, locks, audit chain, role scope and maker/checker. These are business controls, not capacity limits.
-- The Oracle/n8n/Cloudflare files under `deploy/` and `intake/reference/` are examples only. The ERP never connects to them.
-- Reconciliation of every related PR: `docs/engineering/PR_RECONCILIATION_LEDGER_2026-12-01.md`.
+The separate Owner reference artifact remains immutable:
+- Artifact `14764621822`, run `45048006970`
+- Inner installer SHA-256 `54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601`
+- Outer Actions ZIP SHA-256 `051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879`
+
+A newly generated 16.2.18 source installer or additive agent upgrade is never described as byte-identical to that Owner reference. All packages remain ERP 16.2.18; each distinct set of bytes receives its own SHA-256 and Actions artifact identity.
+
+## Build and verification requirements
+- Build from the exact canonical ERP source commit and record the exact workbench overlay commit.
+- Validate source ZIP SHA-256 and CRC before extraction; reject duplicate/unsafe paths and symlinks; preserve the source bytes; verify plugin version, REST namespace, inner manifest, output inventory and ZIP CRC.
+- Run PHP 8.3/8.4, JavaScript and Python syntax; dependency and security checks; capability/role/location tests; disposable WordPress plus MariaDB/MySQL upgrade E2E; and applicable existing ERP regression gates against the exact integrated output.
+- Publish a reviewable branch/PR and a verifiable artifact receipt with distinct source, overlay, output and artifact hashes. Keep the PR Draft until exact-head checks pass. Never merge, create a formal release, install or deploy automatically.
+- No real business transactions, production credentials, private HR or customer data in tests, logs, provider APIs or package artifacts.
 
 ## Latest engineering verification
 
