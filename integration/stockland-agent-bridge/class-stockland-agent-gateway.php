@@ -406,7 +406,9 @@ class Stockland_Agent_Gateway {
 			$assigned = isset( $agent['capabilities'] ) && is_array( $agent['capabilities'] ) ? $agent['capabilities'] : array();
 			$visible_capabilities = array();
 			foreach ( $assigned as $capability ) {
-				if ( in_array( $capability, $this->registered_capability_names(), true ) && $this->tool_allowed( $capability ) ) {
+				if ( in_array( $capability, $this->registered_capability_names(), true )
+					&& $this->capability_tier_allows_agent( $capability, $agent['action_tier'] ?? '' )
+					&& $this->tool_allowed( $capability ) ) {
 					$visible_capabilities[] = $capability;
 				}
 			}
