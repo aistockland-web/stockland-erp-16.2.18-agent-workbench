@@ -56,6 +56,8 @@ class DeveloperAgentRunnerBoundaryTests(unittest.TestCase):
         source = RUNNER_PATH.read_text(encoding="utf-8")
         self.assertIn("STOCKLAND_DEVELOPER_PROVIDER_RESPONSES_URL", source)
         self.assertIn("parsed_provider.scheme != \"https\"", source)
+        self.assertIn("parsed_provider.hostname.lower() not in PROVIDER_ALLOWED_HOSTS", source)
+        self.assertIn("STOCKLAND_DEVELOPER_PROVIDER_ALLOWED_HOSTS", source)
         self.assertNotIn("https://api.openai.com/v1/responses", source)
 
     def test_build_and_qa_checks_use_sanitized_environment(self):
