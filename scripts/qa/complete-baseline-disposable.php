@@ -1,12 +1,16 @@
 <?php
-// Guard: synthetic schema baseline is permitted only in the local disposable CI database.
+// Guard: synthetic schema baseline is permitted only in the explicitly disposable CI/Codespaces databases.
+$is_codespaces = 'yes' === getenv( 'STOCKLAND_CODESPACES_COMPOSE' );
+$expected_db   = $is_codespaces ? 'stockland_qa' : 'wordpress';
+$expected_host = $is_codespaces ? 'db:3306' : '127.0.0.1';
+$db_host_ok    = defined( 'DB_HOST' ) && ( $is_codespaces ? $expected_host === DB_HOST : false !== strpos( DB_HOST, $expected_host ) );
 if (
-	'yes' !== getenv( 'STOCKLAND_DISPOSABLE_SITE' ) ||
-	! defined( 'DB_NAME' ) || 'wordpress' !== DB_NAME ||
-	! defined( 'DB_HOST' ) || false === strpos( DB_HOST, '127.0.0.1' )
+    'yes' !== getenv( 'STOCKLAND_DISPOSABLE_SITE' ) ||
+    ! defined( 'DB_NAME' ) || $expected_db !== DB_NAME ||
+    ! $db_host_ok
 ) {
-	fwrite( STDERR, "REFUSED: this QA baseline can run only in the guarded disposable WordPress database.\n" );
-	exit( 2 );
+    fwrite( STDERR, "REFUSED: this QA baseline can run only in its explicitly guarded disposable WordPress database.\\n" );
+    exit( 2 );
 }
 // Run only on an explicitly disposable WordPress site. This script does not approve HR DDL.
 wp_set_current_user( 1 );
