@@ -6,6 +6,9 @@
     statusUrl: workbench.dataset.statusUrl || '',
     tasksUrl: workbench.dataset.tasksUrl || '',
     configurationUrl: workbench.dataset.configurationUrl || '',
+    registryUrl: workbench.dataset.registryUrl || '',
+    registryPreviewUrl: workbench.dataset.registryPreviewUrl || '',
+    registryRollbackUrl: workbench.dataset.registryRollbackUrl || '',
     nonce: workbench.dataset.nonce || '',
     repository: workbench.dataset.repository || '',
     baseRef: workbench.dataset.baseRef || ''
@@ -105,6 +108,198 @@
     };
   }
 
+  let liveAgentRegistry = null;
+  let registryPreview = null;
+
+  function registryElements() {
+    return {
+      editor: document.getElementById('slAgentRegistryJson'),
+      meta: document.getElementById('slAgentRegistryMeta'),
+      status: document.getElementById('slAgentRegistryStatus'),
+      diff: document.getElementById('slAgentRegistryDiff'),
+      preview: document.getElementById('slAgentRegistryPreview'),
+      replace: document.getElementById('slAgentRegistryReplace'),
+      history: document.getElementById('slAgentRegistryRollbackRevision')
+    };
+  }
+
+  function renderRegistryHistory(items) {
+    const el = registryElements().history;
+    if (!el) return;
+    el.replaceChildren();
+    const placeholder = node('option', '', 'Select a saved revision');
+    placeholder.value = '';
+    el.appendChild(placeholder);
+    (Array.isArray(items) ? items : []).forEach(item => {
+      const option = node('option', '', 'Revision ' + item.revision + ' · ' + (item.updated_at_gmt || '') + ' · ' + String(item.sha256 || '').slice(0, 12));
+      option.value = String(item.revision);
+      el.appendChild(option);
+    });
+  }
+
+  async function loadAgentRegistry() {
+    const ui = registryElements();
+    if (!cfg.registryUrl || !ui.editor) return;
+    if (ui.meta) ui.meta.textContent = 'Loading current v2 agent registry…';
+    try {
+      const response = await api(cfg.registryUrl);
+      liveAgentRegistry = response.registry;
+      registryPreview = null;
+      ui.editor.value = JSON.stringify(liveAgentRegistry, null, 2);
+      if (ui.meta) ui.meta.textContent = 'Registry v' + liveAgentRegistry.schema_version + ' · revision ' + response.revision + ' · SHA-256 ' + response.sha256 + ' · ' + (liveAgentRegistry.profiles || []).length + ' named profiles. Generic assistant is independent.';
+      if (ui.diff) ui.diff.textContent = 'Current registry loaded. Import a replacement JSON and select Validate and preview changes.';
+      if (ui.replace) ui.replace.disabled = true;
+      renderRegistryHistory(response.history || []);
+      if (ui.status) ui.status.textContent = 'Current registry loaded and revision checked against the live server.';
+    } catch (error) {
+      if (ui.meta) ui.meta.textContent = error.message || 'Registry could not be loaded.';
+      if (ui.status) ui.status.textContent = error.message || 'Registry could not be loaded.';
+    }
+  }
+
+  async function previewAgentRegistry() {
+    const ui = registryElements();
+    if (!liveAgentRegistry || !ui.editor) {
+      if (ui.status) ui.status.textContent = 'Load the current server registry first.';
+      return;
+    }
+    let replacement;
+    try { replacement = JSON.parse(ui.editor.value); }
+    catch (error) {
+      if (ui.status) ui.status.textContent = 'Invalid JSON: ' + error.message;
+      return;
+    }
+    ui.preview.disabled = true;
+    ui.replace.disabled = true;
+    if (ui.status) ui.status.textContent = 'Server is validating the complete profile set and current ERP capability references…';
+    try {
+      const result = await api(cfg.registryPreviewUrl, 'POST', {
+        expected_revision: Number(liveAgentRegistry.revision || 0),
+        registry: replacement
+      });
+      registryPreview = {
+        registry: result.registry,
+        expectedRevision: Number(result.current_revision),
+        diff: result.diff
+      };
+      if (ui.diff) ui.diff.textContent = JSON.stringify({
+        validation: 'PASS',
+        current_revision: result.current_revision,
+        next_profile_count: (result.registry.profiles || []).length,
+        changes: result.diff
+      }, null, 2);
+      ui.replace.disabled = false;
+      if (ui.status) ui.status.textContent = 'Server-side validation passed. Review the diff before replacing the complete registry.';
+    } catch (error) {
+      registryPreview = null;
+      if (ui.diff) ui.diff.textContent = 'REJECTED\n' + (error.message || 'Registry validation failed.');
+      if (ui.status) ui.status.textContent = error.message || 'Registry validation failed.';
+    } finally {
+      ui.preview.disabled = false;
+    }
+  }
+
+  async function replaceAgentRegistry() {
+    const ui = registryElements();
+    if (!registryPreview) {
+      if (ui.status) ui.status.textContent = 'Validate and preview the exact JSON before replacement.';
+      return;
+    }
+    const diff = registryPreview.diff || {};
+    const changeCount = ['added','updated','removed'].reduce((sum, key) => sum + Number((diff.counts || {})[key] || 0), 0);
+    if (!window.confirm('Replace the complete named-agent registry? Added: ' + (diff.counts?.added || 0) + ', updated: ' + (diff.counts?.updated || 0) + ', removed: ' + (diff.counts?.removed || 0) + '. The generic Stockland assistant will remain available.')) return;
+    ui.replace.disabled = true;
+    if (ui.status) ui.status.textContent = 'Atomically replacing the complete agent registry…';
+    try {
+      const result = await api(cfg.registryUrl, 'POST', {
+        expected_revision: registryPreview.expectedRevision,
+        registry: registryPreview.registry
+      });
+      registryPreview = null;
+      if (ui.status) ui.status.textContent = result.message || 'Registry replaced.';
+      if (ui.diff) ui.diff.textContent = JSON.stringify({result:'REPLACED',diff:result.diff,revision:result.registry?.revision},null,2);
+      await loadAgentRegistry();
+      await loadAgents();
+    } catch (error) {
+      if (ui.status) ui.status.textContent = error.message || 'Registry replacement failed.';
+      ui.replace.disabled = false;
+      // Stale revision conflict requires reload and fresh preview.
+      registryPreview = null;
+    }
+  }
+
+  function exportAgentRegistry() {
+    const ui = registryElements();
+    let data;
+    try { data = ui.editor && ui.editor.value ? JSON.parse(ui.editor.value) : liveAgentRegistry; }
+    catch (error) {
+      if (ui.status) ui.status.textContent = 'Cannot export invalid JSON: ' + error.message;
+      return;
+    }
+    if (!data) return;
+    const blob = new Blob([JSON.stringify(data, null, 2) + '\\n'], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const anchor = node('a', '', 'Download agent registry');
+    anchor.href = url;
+    anchor.download = 'stockland-operational-agent-registry-v2.json';
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function rollbackAgentRegistry() {
+    const ui = registryElements();
+    const target = Number(ui.history && ui.history.value || 0);
+    if (!target || !liveAgentRegistry) {
+      if (ui.status) ui.status.textContent = 'Select a saved previous revision first.';
+      return;
+    }
+    if (!window.confirm('Restore agent registry revision ' + target + '? This creates a new current revision; audit history is retained.')) return;
+    try {
+      const result = await api(cfg.registryRollbackUrl, 'POST', {
+        target_revision: target,
+        expected_revision: Number(liveAgentRegistry.revision || 0)
+      });
+      if (ui.status) ui.status.textContent = result.message || 'Previous registry revision restored.';
+      await loadAgentRegistry();
+      await loadAgents();
+    } catch (error) {
+      if (ui.status) ui.status.textContent = error.message || 'Registry rollback failed.';
+    }
+  }
+
+  function bindRegistryControls() {
+    const ui = registryElements();
+    const importButton = document.getElementById('slAgentRegistryImportButton');
+    const fileInput = document.getElementById('slAgentRegistryFile');
+    const refresh = document.getElementById('slAgentRegistryRefresh');
+    const exportButton = document.getElementById('slAgentRegistryExport');
+    const rollback = document.getElementById('slAgentRegistryRollback');
+    if (refresh) refresh.addEventListener('click', loadAgentRegistry);
+    if (ui.preview) ui.preview.addEventListener('click', previewAgentRegistry);
+    if (ui.replace) ui.replace.addEventListener('click', replaceAgentRegistry);
+    if (exportButton) exportButton.addEventListener('click', exportAgentRegistry);
+    if (rollback) rollback.addEventListener('click', rollbackAgentRegistry);
+    if (importButton && fileInput) importButton.addEventListener('click', () => fileInput.click());
+    if (fileInput && ui.editor) fileInput.addEventListener('change', function () {
+      const file = fileInput.files && fileInput.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = function () {
+        ui.editor.value = String(reader.result || '');
+        registryPreview = null;
+        if (ui.replace) ui.replace.disabled = true;
+        if (ui.status) ui.status.textContent = 'JSON imported into the editor. Select Validate and preview changes.';
+        if (ui.diff) ui.diff.textContent = 'Imported local JSON. Server-side validation has not yet run.';
+      };
+      reader.onerror = function () {
+        if (ui.status) ui.status.textContent = 'The selected JSON file could not be read.';
+      };
+      reader.readAsText(file);
+      fileInput.value = '';
+    });
+    loadAgentRegistry();
+  }
+
   async function loadAgents() {
     const host = document.getElementById('slAgentList');
     if (!host) return;
@@ -126,6 +321,7 @@
     } catch (error) { host.textContent = error.message; }
   }
   function setupConfiguration() {
+    bindRegistryControls();
     const editor = document.getElementById('slAgentDefinition');
     if (!editor) return;
     editor.value = JSON.stringify(exampleAgent(), null, 2);
