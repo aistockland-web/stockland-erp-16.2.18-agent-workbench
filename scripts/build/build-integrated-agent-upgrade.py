@@ -297,7 +297,7 @@ def zip_plugin(plugin_root: Path, destination: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installer", type=Path, required=True, help="Immutable source installer ZIP")
-    parser.add_argument("--expected-sha256", help="Exact source ZIP SHA-256; overrides config only for this invocation")
+    parser.add_argument("--expected-sha256", required=True, help="Exact source ZIP SHA-256 generated from this canonical checkout")
     parser.add_argument("--source-build-id", help="Deterministic source build identity for the exact canonical ERP checkout")
     parser.add_argument("--source-repository-commit", required=True, help="Full 40-character canonical ERP source commit")
     parser.add_argument("--source-repository-branch", required=True, help="Canonical ERP source branch")
@@ -307,7 +307,7 @@ def main() -> int:
     config = read_json(ROOT / "config/source-package.json")
     source_zip = args.installer.resolve()
     output_dir = args.output.resolve()
-    expected = (args.expected_sha256 or config.get("expected_sha256") or "").lower()
+    expected = str(args.expected_sha256 or "").lower()
     source_commit = str(args.source_repository_commit).lower()
     source_branch = str(args.source_repository_branch)
     if not re.fullmatch(r"[a-f0-9]{64}", expected):
