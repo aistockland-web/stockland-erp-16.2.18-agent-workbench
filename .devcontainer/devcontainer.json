@@ -3,13 +3,20 @@
   "dockerComposeFile": "docker-compose.yml",
   "service": "workspace",
   "workspaceFolder": "/workspaces/stockland-erp-16.2.18-agent-workbench",
-  "runServices": ["db", "wordpress", "wpcli", "workspace"],
+  "runServices": [
+    "db",
+    "wordpress",
+    "wpcli",
+    "workspace"
+  ],
   "shutdownAction": "stopCompose",
   "remoteUser": "vscode",
   "updateRemoteUserUID": true,
-  "initializeCommand": "bash ${localWorkspaceFolder}/.devcontainer/initialize-host.sh",
+  "initializeCommand": "bash \"${localWorkspaceFolder}/.devcontainer/initialize-host.sh\"",
   "postCreateCommand": "bash scripts/qa/bootstrap-codespace.sh",
-  "forwardPorts": [8080],
+  "forwardPorts": [
+    8080
+  ],
   "portsAttributes": {
     "8080": {
       "label": "Stockland ERP 16.2.18 — disposable local QA",
@@ -18,8 +25,12 @@
     }
   },
   "features": {
-    "ghcr.io/devcontainers/features/node:1": { "version": "22" },
-    "ghcr.io/devcontainers/features/python:1": { "version": "3.12" },
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    },
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "3.12"
+    },
     "ghcr.io/devcontainers/features/github-cli:1": {},
     "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {
       "enableNonRootDocker": true
