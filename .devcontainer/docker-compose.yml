@@ -64,6 +64,8 @@ services:
       STOCKLAND_DISPOSABLE_SITE: "yes"
       STOCKLAND_CODESPACES_COMPOSE: "yes"
       STOCKLAND_AGENT_BRIDGE_SECRET: ${STOCKLAND_QA_AGENT_BRIDGE_SECRET:?Run .devcontainer/initialize-host.sh first}
+    labels:
+      - "com.stockland.agent-workbench=16.2.18-codespaces-qa"
     volumes:
       - stockland_wordpress_data:/var/www/html
       - ..:/workbench:ro
