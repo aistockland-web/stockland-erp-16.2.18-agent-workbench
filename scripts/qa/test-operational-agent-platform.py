@@ -83,6 +83,13 @@ automation=read("integration/stockland-agent-bridge/class-stockland-server-autom
 capacity_source=ROOT/"integration/stockland-agent-bridge/class-stockland-capacity.php"
 require(not capacity_source.exists(), "No historical fixed-capacity module is included in active source.")
 require("Stockland_Capacity" not in automation and "class-stockland-capacity.php" not in automation, "Native ERP queue has no full/standard/compact dependency.")
+product_preview=gateway.split("public function preview_product_master",1)[1].split("public function preview_daily_pos",1)[0]
+pos_preview=gateway.split("public function preview_daily_pos",1)[1].split("private function provider_ready",1)[0]
+require("$inner->set_file_params( $files )" in product_preview, "Product Master preview forwards the uploaded workbook to the canonical ERP importer.")
+require("$inner->set_file_params( $files )" in pos_preview, "Daily POS preview forwards its independent file to its canonical ERP importer.")
+ui=read("integration/stockland-agent-bridge/assets/agent-panel.js")
+confirm_ui=ui.split("function renderPendingAction",1)[1].split("function renderAttachmentTray",1)[0]
+require("fetch(config.action_confirm" in confirm_ui and "button.addEventListener" in confirm_ui, "Model proposals do not confirm ERP actions without a user click.")
 builder=read("scripts/build/apply-agent-bridge.php")
 require("'/agents'" in gateway, "Runtime exposes the permission-checked specialist discovery route.")
 require("list_available_agents" in gateway and "resolve_agent_for_user" in gateway, "Runtime discovers and re-authorizes specialists.")
