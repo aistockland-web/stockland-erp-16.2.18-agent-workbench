@@ -112,7 +112,7 @@ jobs:
           python3 scripts/build/build-integrated-agent-upgrade.py \
             --installer "build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" \
             --expected-sha256 "$BASE_INSTALLER_SHA" \
-            --source-artifact-id "erp-delivery-$BASE_SOURCE_COMMIT" \
+            --source-build-id "canonical-delivery-$BASE_SOURCE_COMMIT" \
             --source-repository-commit "$BASE_SOURCE_COMMIT" \
             --source-repository-branch "$BASE_SOURCE_BRANCH" \
             --output "build/integrated-output"
