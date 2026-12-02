@@ -390,5 +390,17 @@ $normal_budget = Stockland_Agent_Attachment_Intake::calculate_limits( 25 * 1024 
 if ( $normal_budget['max_file_bytes'] < 1 || $normal_budget['max_total_bytes'] < 1 ) { $fail( 'A host with positive memory and POST headroom should retain bounded file intake.' ); }
 $pass( 'Attachment limits preserve zero as a hard stop and retain bounded limits when safe headroom exists' );
 
+// Developer Agent signed callback replay protection uses one atomic option insert.
+if ( ! class_exists( 'Stockland_Developer_Agent_Admin' ) ) { $fail( 'Developer Agent callback component was not loaded.' ); }
+$developer_admin = new Stockland_Developer_Agent_Admin();
+$nonce_method = new ReflectionMethod( 'Stockland_Developer_Agent_Admin', 'consume_callback_nonce' );
+$nonce_method->setAccessible( true );
+$callback_nonce = wp_generate_uuid4();
+$nonce_first = $nonce_method->invoke( $developer_admin, $callback_nonce );
+$nonce_replay = $nonce_method->invoke( $developer_admin, $callback_nonce );
+if ( true !== $nonce_first || false !== $nonce_replay ) { $fail( 'Developer Agent callback nonce must be consumed exactly once under concurrent-safe option uniqueness.' ); }
+delete_option( 'stockland_dev_cb_' . hash( 'sha256', $callback_nonce ) );
+$pass( 'Developer Agent callback nonce is one-use and atomically recorded' );
+
 wp_set_current_user( 0 );
 echo "STOCKLAND LIVE ROLE MATRIX E2E PASS" . PHP_EOL;
