@@ -37,6 +37,7 @@ php scripts/qa/test-capability-registry-runtime.php
 python3 scripts/qa/test-operational-agent-platform.py
 python3 scripts/qa/test-integrated-agent-upgrade-contract.py
 python3 scripts/qa/test-management-intelligence-presentation.py
+python3 scripts/qa/test-developer-agent-runner.py
 php scripts/qa/test-server-automation-runtime.php
 
 echo "STATIC SOURCE AND INTEGRATED UPGRADE CONTRACT TESTS PASS"
