@@ -8,9 +8,24 @@
   "artifact_workflow_run_id": null,
   "source_artifact_id": "erp-installer-22b63464",
   "outer_artifact_sha256": null,
-  "note": "Base installer committed in this repository at installer/ and pinned by SHA-256. Built from ERP delivery HEAD 471bfc5 (PR #169, 26 suites, 772 PASS, 0 FAIL). The ERP does not depend on this repository or any server; this file is only the read-only input for the optional upgrade overlay. Earlier Owner artifact 54d510b2... is superseded.",
+  "note": "Historical development snapshot only. This committed ZIP remains byte-for-byte unchanged and is not an active integrated-build input. Current builds regenerate a fresh 16.2.18 installer from the exact canonical delivery branch checkout and record that commit and new SHA-256. The Owner reference artifact is separate and immutable; it is never superseded by a later build.",
   "target_plugin_version": "16.2.18",
   "expected_main_plugin_file": "stockland-inventory.php",
   "expected_rest_namespace": "stockland/v16",
-  "immutable_source": true
+  "immutable_source": true,
+  "canonical_source": {
+    "repository": "aistockland-web/Erp-version-16.1.89",
+    "branch": "delivery/stockland-full-erp-completion-2026-11-11",
+    "build_script": "scripts/release/build_master_installer.py",
+    "selection": "Resolve the branch head at workflow start, build from that exact checkout, and record its 40-character commit in the overlay manifest and receipt."
+  },
+  "owner_protected_reference": {
+    "workflow_run_id": "45048006970",
+    "artifact_id": "14764621822",
+    "inner_installer_sha256": "54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601",
+    "outer_artifact_sha256": "051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879",
+    "immutable": true,
+    "usage": "Reference and rollback identity only; never replaced or rebuilt."
+  },
+  "repository_snapshot_role": "historical_development_snapshot_not_active_build_input"
 }
