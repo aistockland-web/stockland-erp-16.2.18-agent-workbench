@@ -616,7 +616,7 @@ final class Stockland_Server_Automation {
 			'lease_token' => '',
 			'lease_expires_gmt' => null,
 			'result_json' => $result_json,
-			'last_error' => $success ? null : sanitize_text_field( substr( (string) $error, 0, 500 ) ),
+			'last_error' => $success ? null : sanitize_key( substr( (string) $error, 0, 64 ) ),
 			'run_after_gmt' => gmdate( 'Y-m-d H:i:s', $now + ( 'RETRY' === $status ? $retry_delay : 0 ) ),
 			'updated_at_gmt' => gmdate( 'Y-m-d H:i:s', $now ),
 			'completed_at_gmt' => 'COMPLETE' === $status || 'DEAD' === $status ? gmdate( 'Y-m-d H:i:s', $now ) : null,
