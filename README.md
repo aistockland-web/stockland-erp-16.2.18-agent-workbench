@@ -23,7 +23,7 @@ When a requested business capability does not exist, the Developer Agent builds 
 | `docs/plan/` | Full delivery and integrated installer upgrade sequence |
 | `docs/acceptance/` | Operational, development-agent and business workflow acceptance matrix |
 | `scripts/build/` | Deterministic integrated overlay builder |
-| `.devcontainer/` | Optional disposable human QA workspace |
+| `.devcontainer/` | Historical/disposable QA support; not a required ERP runtime or active workspace |
 | `.github/workflows/` | Automated build and test pipeline |
 
 ## Rules that remain fixed
@@ -71,7 +71,11 @@ A newly generated 16.2.18 source installer or additive agent upgrade is never de
 
 ## Latest engineering verification
 
-Earlier run: [Actions run 46428654406](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/46428654406) passes PHP 8.3/8.4, root dependency audit/device bundling, PHP/Python syntax and native server-automation/agent/installer contracts. The exact Owner-source artifact retrieval is **BLOCKED** because the read-only repository secret `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` is not configured. Therefore installer build, packaged-plugin lint, MariaDB/MySQL upgrade tests and artifact upload were skipped. There is no newly built installable upgrade from that run.
+The canonical ERP repository's current recorded delivery head is `bc8074c224b3bd200b3dddaf63b5f491545f2289`. Its master-installer WordPress verification run [#46727526333](https://github.com/aistockland-web/Erp-version-16.1.89/actions/runs/46727526333), security/runtime run [#46727526133](https://github.com/aistockland-web/Erp-version-16.1.89/actions/runs/46727526133) and supply-chain run [#46727526154](https://github.com/aistockland-web/Erp-version-16.1.89/actions/runs/46727526154) completed successfully on that checkout. Every new workbench build still resolves the delivery branch again and records the exact current commit; these historical run IDs are not reused as proof for a later source commit.
+
+The earlier workbench integration run [#46853937456](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/46853937456) passed its PHP 8.3/8.4 matrix and produced artifact #15590590974. That package was built from historical development source ZIP SHA-256 `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6`; it is retained as historical build evidence and is not the active canonical-source upgrade.
+
+The current hardening branch `fix/agent-runtime-hardening-2026-12-02` adds specialist-tier enforcement, request-scoped provider tool authorization, fail-closed attachment budgets, saved-specialist restoration, atomic callback nonce use, a host-allowlisted provider endpoint, credential-free QA subprocesses and exact canonical source provenance. The branch must complete exact-head Actions and disposable WP/DB package tests before any new package is described as verified. No live provider secret is present and no Developer Agent inference session has been represented as executed.
 
 ## Completion standard
 The target is the complete current ERP and both agent planes, not a read-only demo. No current business process may remain a user-visible draft or placeholder. Do not claim a workflow or device is operational until its exact tests pass. The project must retain actual PASS/FAIL/NOT RUN/BLOCKED evidence and a verified upgrade/rollback path.
