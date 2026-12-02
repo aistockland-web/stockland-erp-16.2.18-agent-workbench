@@ -44,6 +44,14 @@ jobs:
         with:
           ref: ${{ inputs.base_ref }}
           fetch-depth: 0
+      - name: Checkout canonical ERP source branch
+        uses: actions/checkout@v4
+        with:
+          repository: aistockland-web/Erp-version-16.1.89
+          ref: delivery/stockland-full-erp-completion-2026-11-11
+          path: product-source
+          fetch-depth: 0
+          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
@@ -55,6 +63,25 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Build a fresh master installer from the exact canonical ERP commit
+        run: |
+          set -euo pipefail
+          PRODUCT_BRANCH="delivery/stockland-full-erp-completion-2026-11-11"
+          PRODUCT_SOURCE_SHA="$(git -C product-source rev-parse --verify HEAD)"
+          mkdir -p build/source
+          GITHUB_SHA="$PRODUCT_SOURCE_SHA" python3 product-source/scripts/release/build_master_installer.py --update-manifest --out-dir "$GITHUB_WORKSPACE/build/source"
+          INSTALLER="build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
+          sha256sum -c "$INSTALLER.sha256"
+          unzip -tq "$INSTALLER"
+          BASE_INSTALLER_SHA="$(sha256sum "$INSTALLER" | awk '{print $1}')"
+          echo "BASE_SOURCE_BRANCH=$PRODUCT_BRANCH" >> "$GITHUB_ENV"
+          echo "BASE_SOURCE_COMMIT=$PRODUCT_SOURCE_SHA" >> "$GITHUB_ENV"
+          echo "BASE_INSTALLER_SHA=$BASE_INSTALLER_SHA" >> "$GITHUB_ENV"
+          {
+            echo "Canonical ERP branch: $PRODUCT_BRANCH"
+            echo "Canonical ERP source commit: $PRODUCT_SOURCE_SHA"
+            echo "Fresh 16.2.18 master installer SHA-256: $BASE_INSTALLER_SHA"
+          } >> "$GITHUB_STEP_SUMMARY"
       - name: Resolve and install the pinned device-kit dependency graph
         run: |
           npm install --package-lock-only --ignore-scripts --no-fund
@@ -89,6 +116,9 @@ jobs:
           REQUEST_TEXT: ${{ inputs.request_text }}
           SPECIFICATION: ${{ inputs.specification }}
           BASE_REF: ${{ inputs.base_ref }}
+          BASE_SOURCE_BRANCH: ${{ env.BASE_SOURCE_BRANCH }}
+          BASE_SOURCE_COMMIT: ${{ env.BASE_SOURCE_COMMIT }}
+          BASE_INSTALLER_SHA: ${{ env.BASE_INSTALLER_SHA }}
           CALLBACK_URL: ${{ inputs.callback_url }}
           CALLBACK_SECRET: ${{ secrets.STOCKLAND_DEVELOPER_CALLBACK_SECRET }}
           GITHUB_REPOSITORY: ${{ github.repository }}
