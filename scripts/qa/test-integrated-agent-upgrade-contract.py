@@ -9,8 +9,11 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-EXPECTED_SOURCE_SHA = "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6"
-EXPECTED_ARTIFACT_ID = "erp-installer-22b63464"
+EXPECTED_LEGACY_SNAPSHOT_SHA = "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6"
+EXPECTED_OWNER_REFERENCE_SHA = "54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601"
+EXPECTED_OWNER_OUTER_SHA = "051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879"
+EXPECTED_OWNER_ARTIFACT_ID = "14764621822"
+EXPECTED_CANONICAL_BRANCH = "delivery/stockland-full-erp-completion-2026-11-11"
 errors: list[str] = []
 
 
@@ -27,24 +30,40 @@ developer_workflow = (ROOT / ".github/workflows/developer-agent.yml").read_text(
 developer_runner = (ROOT / "scripts/developer-agent/run_task.py").read_text(encoding="utf-8")
 developer_admin = (ROOT / "integration/stockland-agent-bridge/class-stockland-developer-agent-admin.php").read_text(encoding="utf-8")
 
-require(config.get("expected_sha256") == EXPECTED_SOURCE_SHA, "source config pins the Owner-verified inner installer SHA-256")
-require(str(config.get("source_artifact_id")) == EXPECTED_ARTIFACT_ID, "source config pins exact Owner Actions artifact ID")
-require(config.get("immutable_source") is True, "source installer is marked immutable")
+owner_reference = config.get("owner_protected_reference", {})
+canonical_source = config.get("canonical_source", {})
+require(config.get("repository_snapshot_role") == "historical_development_snapshot_not_active_build_input", "the committed 22b installer is explicitly a historical development snapshot only")
+require(config.get("expected_sha256") == EXPECTED_LEGACY_SNAPSHOT_SHA, "historical development snapshot keeps its original checksum unchanged")
+require(hashlib.sha256((ROOT / config["repository_path"]).read_bytes()).hexdigest() == EXPECTED_LEGACY_SNAPSHOT_SHA, "historical development ZIP bytes remain unchanged")
+require(config.get("immutable_source") is True, "historical ZIP is immutable")
 require(config.get("target_plugin_version") == "16.2.18", "upgrade keeps product identity 16.2.18")
+require(canonical_source.get("repository") == "aistockland-web/Erp-version-16.1.89" and canonical_source.get("branch") == EXPECTED_CANONICAL_BRANCH, "source selection is the exact canonical ERP delivery branch")
+require(owner_reference.get("artifact_id") == EXPECTED_OWNER_ARTIFACT_ID, "Owner reference artifact ID is retained separately")
+require(owner_reference.get("inner_installer_sha256") == EXPECTED_OWNER_REFERENCE_SHA, "Owner reference inner SHA-256 is preserved")
+require(owner_reference.get("outer_artifact_sha256") == EXPECTED_OWNER_OUTER_SHA, "Owner reference outer artifact SHA-256 is preserved")
+require(owner_reference.get("immutable") is True, "Owner reference remains immutable")
 
 TARGET_BRANCH = "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"
-require(f'const BASE_REF = \'{TARGET_BRANCH}\';' in developer_admin, "Admin Developer Agent dispatch targets the integrated 16.2.18 upgrade branch")
-require(f'BASE_REF!="{TARGET_BRANCH}"' in developer_runner, "isolated Developer Agent runner rejects all other base branches")
-require(f'test "$BASE_REF" = "{TARGET_BRANCH}"' in developer_workflow, "Developer Agent workflow validates the exact integrated task base")
-require("STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN" not in developer_workflow and "STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN" not in workflow, "CI needs no cross-repository token; the base installer is pinned in-repo")
-require("installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" in developer_workflow, "Developer Agent verifies the in-repo pinned installer")
-require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" in developer_workflow, "Developer Agent source retrieval pins the exact Owner installer hash")
+require(f"const BASE_REF = '{TARGET_BRANCH}';" in developer_admin, "Admin Developer Agent task PRs target the governed integrated 16.2.18 branch")
+require(f'BASE_REF!="{TARGET_BRANCH}"' in developer_runner, "isolated Developer Agent runner rejects unapproved task bases")
+require(f'test "$BASE_REF" = "{TARGET_BRANCH}"' in developer_workflow, "Developer Agent workflow validates the exact workbench base")
+require("repository: aistockland-web/Erp-version-16.1.89" in workflow and f"ref: {EXPECTED_CANONICAL_BRANCH}" in workflow, "integrated CI checks out the exact canonical ERP repository branch")
+require("repository: aistockland-web/Erp-version-16.1.89" in developer_workflow and f"ref: {EXPECTED_CANONICAL_BRANCH}" in developer_workflow, "in-product Developer Agent checks out the same canonical ERP branch")
+require("scripts/release/build_master_installer.py --update-manifest" in workflow, "integrated CI builds the master ZIP from exact source checkout and regenerates its manifest")
+require("scripts/release/build_master_installer.py --update-manifest" in developer_workflow, "Developer Agent builds the master ZIP from the exact source checkout")
+require("--source-repository-commit" in workflow and "--source-repository-branch" in workflow and "$BASE_INSTALLER_SHA" in workflow, "integrated builder receives exact source commit, branch and generated installer SHA")
+require("--source-repository-commit" in developer_runner and "--source-repository-branch" in developer_runner and "BASE_INSTALLER_SHA" in developer_runner, "Developer Agent records exact canonical source identity and digest")
+require("source_repository_commit" in builder_text and "source_repository_branch" in builder_text, "overlay manifest and receipt bind output to canonical source commit and branch")
+require(EXPECTED_CANONICAL_BRANCH in builder_text, "overlay builder rejects source branches outside canonical policy")
+require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" not in workflow, "integrated CI never selects the historical development snapshot")
+require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" not in developer_workflow, "Developer Agent never selects the historical development snapshot")
+require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" not in developer_runner, "Developer Agent runner does not pin the historical development snapshot")
 require("build-integrated-agent-upgrade.py" in developer_runner, "Developer Agent invokes the integrated 16.2.18 builder")
-require("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip" in developer_runner, "Developer Agent publishes the distinct integrated upgrade artifact")
-require('git","add","--","integration","config","docs","tests","scripts/qa' in developer_runner, "Developer Agent stages only approved source paths, not generated build outputs")
-require('"upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"' in workflow, "integrated installer CI runs for PRs targeting the 16.2.18 upgrade branch")
-require("STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip" not in config.get("repository_path", ""), "non-authoritative de7 package is not selected")
-require(hashlib.sha256((ROOT / config["repository_path"]).read_bytes()).hexdigest() == config["expected_sha256"], "committed base installer matches the pinned SHA-256")
+require("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip" in developer_runner, "Developer Agent emits the distinct additive 16.2.18 upgrade")
+require('git","add","--","integration","config","docs","tests","scripts/qa' in developer_runner, "Developer Agent stages only approved source/config/docs/tests, not generated artifacts")
+require("stockland-erp-16.2.18-integrated-agent-installer-2026-11-30" in workflow, "integrated installer workflow remains attached to the governed upgrade PR base")
+require("https://api.openai.com/v1/responses" not in developer_runner and "urllib.request.Request(PROVIDER_URL" in developer_runner, "Developer Agent runner uses an Owner-selected provider endpoint")
+require("draft" in developer_runner, "Developer Agent-created PRs are created in Draft")
 
 for token, message in [
     ("validate_archive", "builder validates ZIP paths, symlinks and CRC"),
