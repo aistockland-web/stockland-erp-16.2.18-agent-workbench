@@ -26,3 +26,14 @@ Principle (Owner instruction): the ERP stays shared-host capable and independent
 
 ## Verification of the integrated upgrade (1 Dec 2026)
 Base installer fresh install verified, integrated overlay applied, 26 suites: 772 PASS, 0 FAIL. Upgrade ZIP built by `build-integrated-agent-upgrade.py`; PHP lint clean; static contract tests pass.
+
+## ChatGPT branches, reviewed 2 Dec 2026
+Branch `fix/production-agent-runtime-quality-2026-12-01` (supersedes `feat/production-agent-runtime-and-role-e2e-2026-12-01`) adds the durable MySQL job queue with signed trigger, persistent conversations, multimodal intake, a typed capability registry, import previews and a seven-role E2E. Merged here with the capacity profile. Defects found on that branch and fixed in this merge:
+1. Two unescaped apostrophes in `class-stockland-agent-gateway.php` (PHP parse error; the plugin would not load).
+2. Seven capability entries (supplier and purchase-order tools) lacked `action_tier`, and their acceptance status was worded above source-contract level.
+3. A contract test still asserted a 5-round tool loop; the code uses 8.
+4. Upgrade-contract assertions did not match the builder text; the builder's packaged-automation check still looked for the removed request-driven marker.
+5. The plugin smoke script used `class_exists` for an interface.
+6. Role E2E looked for a location named "Goro Branch"; the ERP seed name is "Goro".
+7. The automation runtime harness lacked stubs for the queue code, so it never reached its assertions.
+Verification on a fresh site with the integrated upgrade: 27 suites, 779 PASS, 0 FAIL; plugin smoke, seven-role E2E, durable queue E2E and conversation store E2E all PASS.

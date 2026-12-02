@@ -9,7 +9,7 @@
   root.innerHTML = [
     '<button id="slAgentLauncher" class="sl-agent-launcher" type="button" aria-expanded="false" aria-controls="slAgentPanel">Stockland Agent</button>',
     '<section id="slAgentPanel" class="sl-agent-panel" hidden aria-label="Stockland Agent assistant">',
-    '<header class="sl-agent-header"><div><strong>Stockland Agent</strong><small>ERP workflow assistant</small></div><div class="sl-agent-actions"><label for="slAgentSelect">Specialist <select id="slAgentSelect" aria-label="Choose Stockland specialist"></select></label><button id="slAgentDrafts" type="button">My drafts</button><button id="slAgentNew" type="button">New chat</button><button id="slAgentClose" type="button" aria-label="Close agent">×</button></div></header>',
+    '<header class="sl-agent-header"><div><strong>Stockland Agent</strong><small>ERP workflow assistant</small></div><div class="sl-agent-actions"><label for="slAgentSelect">Specialist <select id="slAgentSelect" aria-label="Choose Stockland specialist"></select></label><button id="slAgentHistory" type="button">History</button><button id="slAgentHistoryOlder" type="button" hidden>Load older messages</button><button id="slAgentDrafts" type="button">My drafts</button><button id="slAgentNew" type="button">New chat</button><button id="slAgentClose" type="button" aria-label="Close agent">×</button></div></header>',
     '<div id="slAgentStatus" class="sl-agent-status" role="status">Checking availability…</div>',
     '<details class="sl-agent-device-tools" open>',
     '<summary>Scan item · Create labels</summary>',
@@ -23,10 +23,13 @@
     '<div class="sl-agent-item-actions"><button id="slAgentAskItem" type="button">Ask Agent about item</button><button id="slAgentPrintLabel" type="button">Print label</button></div>',
     '<div id="slAgentLabelPrintArea" class="sl-agent-label-print-area"><div class="sl-agent-label-copy"><strong id="slAgentLabelName"></strong><small id="slAgentLabelMeta"></small><svg id="slAgentBarcode" role="img" aria-label="Code 128 Stockland SKU barcode"></svg><div id="slAgentQr" class="sl-agent-qr" aria-label="Stockland SKU QR code"></div><small id="slAgentLabelSku"></small></div></div>',
     '</div></div></details>',
-    '<div id="slAgentPosUpload" class="sl-agent-pos-upload" hidden><strong>Daily POS preview</strong><p>Upload a branch POS CSV/XLSX (maximum 8 MB). This creates a preview only; Branch Manager release remains in the ERP.</p><form id="slAgentPosForm"><label for="slAgentBusinessDate">Business date</label><input id="slAgentBusinessDate" name="business_date" type="date" required><label for="slAgentPosFile">Daily POS file</label><input id="slAgentPosFile" name="file" type="file" accept=".csv,.xlsx" required><button id="slAgentPosSubmit" type="submit">Upload and preview</button></form></div>',
+    '<div id="slAgentProductImport" class="sl-agent-pos-upload" hidden><strong>Product Master catalogue preview</strong><p>Use the native XLSX Product Master parser. This prepares a row-level preview only; it does not create or update products.</p><form id="slAgentProductForm"><label for="slAgentProductFile">Product Master workbook (.xlsx)</label><input id="slAgentProductFile" name="file" type="file" accept=".xlsx" required><button id="slAgentProductSubmit" type="submit">Validate Product Master workbook</button></form></div>',
+    '<div id="slAgentPosUpload" class="sl-agent-pos-upload" hidden><strong>Daily third-party POS sales preview</strong><p>Uses the native Daily POS CSV/XLSX staging and reconciliation parser. It does not release or post sales; the assigned Branch Manager remains the final and sole release approver.</p><form id="slAgentPosForm"><label for="slAgentBusinessDate">Business date</label><input id="slAgentBusinessDate" name="business_date" type="date" required><label for="slAgentPOSBranch">Branch location</label><select id="slAgentPOSBranch" name="branch_location_id" required><option value="">Choose authorized branch…</option></select><label for="slAgentPosFile">Daily POS file (.csv / .xlsx)</label><input id="slAgentPosFile" name="file" type="file" accept=".csv,.xlsx" required><button id="slAgentPosSubmit" type="submit">Upload and create preview</button></form></div>',
     '<div id="slAgentDraftList" class="sl-agent-drafts" hidden></div>',
+    '<div id="slAgentMediaCapture" class="sl-agent-media-capture" hidden><video id="slAgentMediaPreview" playsinline muted hidden></video><canvas id="slAgentMediaCanvas" hidden></canvas><div id="slAgentMediaStatus" role="status"></div><div class="sl-agent-media-actions"><button id="slAgentTakePhoto" type="button" hidden>Capture photo</button><button id="slAgentRecordAudio" type="button">Record audio</button><button id="slAgentRecordVideo" type="button">Record video</button><button id="slAgentStopRecording" type="button" hidden>Stop recording</button><button id="slAgentStopMedia" type="button" hidden>Stop camera</button></div></div>',
     '<div id="slAgentMessages" class="sl-agent-messages" aria-live="polite"></div>',
-    '<form id="slAgentForm" class="sl-agent-form"><label class="screen-reader-text" for="slAgentInput">Message Stockland Agent</label><textarea id="slAgentInput" rows="2" maxlength="1600" placeholder="Ask about a Stockland workflow…" required></textarea><button id="slAgentSend" type="submit">Send</button></form>',
+    '<div id="slAgentAttachmentTray" class="sl-agent-attachment-tray" aria-live="polite"></div>',
+    '<form id="slAgentForm" class="sl-agent-form"><label class="screen-reader-text" for="slAgentInput">Message Stockland Agent</label><input id="slAgentFiles" type="file" multiple accept=".pdf,.doc,.docx,.rtf,.odt,.ppt,.pptx,.txt,.md,.json,.xml,.csv,.tsv,.xls,.xlsx,image/*,audio/*,video/mp4,video/quicktime,video/webm" hidden><div class="sl-agent-composer-tools"><button id="slAgentAttach" class="sl-agent-tool" type="button">＋ Attach files</button><button id="slAgentPhoto" class="sl-agent-tool" type="button">▧ Camera photo</button><button id="slAgentAudio" class="sl-agent-tool" type="button">♫ Record audio</button><button id="slAgentVideo" class="sl-agent-tool" type="button">▣ Record video</button><button id="slAgentVoiceStart" class="sl-agent-tool" type="button" disabled>● Live voice</button><button id="slAgentVoiceStop" class="sl-agent-tool" type="button" hidden>Stop voice</button></div><textarea id="slAgentInput" rows="2" maxlength="8000" placeholder="Ask about a Stockland workflow…"></textarea><button id="slAgentSend" type="submit">Send</button></form>',
     '<p class="sl-agent-notice">Agent answers and drafts are assistance, not approvals or ERP postings.</p>',
     '</section>'
   ].join('');
@@ -39,11 +42,40 @@
   const form = root.querySelector('#slAgentForm');
   const input = root.querySelector('#slAgentInput');
   const send = root.querySelector('#slAgentSend');
+  const attachmentInput = root.querySelector('#slAgentFiles');
+  const attachmentTray = root.querySelector('#slAgentAttachmentTray');
+  const attachButton = root.querySelector('#slAgentAttach');
+  const voiceStartButton = root.querySelector('#slAgentVoiceStart');
+  const voiceStopButton = root.querySelector('#slAgentVoiceStop');
   const agentSelect = root.querySelector('#slAgentSelect');
   const posPanel = root.querySelector('#slAgentPosUpload');
   const posForm = root.querySelector('#slAgentPosForm');
   const posSend = root.querySelector('#slAgentPosSubmit');
+  const posBranchSelect = root.querySelector('#slAgentPOSBranch');
+  const productPanel = root.querySelector('#slAgentProductImport');
+  const productForm = root.querySelector('#slAgentProductForm');
+  const productSend = root.querySelector('#slAgentProductSubmit');
   const draftsPanel = root.querySelector('#slAgentDraftList');
+  const historyButton = root.querySelector('#slAgentHistory');
+  const historyOlderButton = root.querySelector('#slAgentHistoryOlder');
+  let historyCursor = 0;
+  const mediaPanel = root.querySelector('#slAgentMediaCapture');
+  const mediaVideo = root.querySelector('#slAgentMediaPreview');
+  const mediaCanvas = root.querySelector('#slAgentMediaCanvas');
+  const mediaStatus = root.querySelector('#slAgentMediaStatus');
+  const photoButton = root.querySelector('#slAgentPhoto');
+  const audioButton = root.querySelector('#slAgentAudio');
+  const videoButton = root.querySelector('#slAgentVideo');
+  const takePhotoButton = root.querySelector('#slAgentTakePhoto');
+  const recordAudioButton = root.querySelector('#slAgentRecordAudio');
+  const recordVideoButton = root.querySelector('#slAgentRecordVideo');
+  const stopRecordingButton = root.querySelector('#slAgentStopRecording');
+  const stopMediaButton = root.querySelector('#slAgentStopMedia');
+  let captureStream = null;
+  let mediaRecorder = null;
+  let mediaChunks = [];
+  let mediaRecordingType = '';
+  let mediaRecordingBytes = 0;
   const camera = root.querySelector('#slAgentCamera');
   const scanStatus = root.querySelector('#slAgentScanStatus');
   const scanForm = root.querySelector('#slAgentScanForm');
@@ -60,6 +92,16 @@
   let cameraBusy = false;
   let currentItem = null;
   let scanBusy = false;
+  let activeSkuPicker = null;
+  let activeBarcodeInput = null;
+  const scannerKeyState = new WeakMap();
+  const attachments = [];
+  let voicePeer = null;
+  let voiceStream = null;
+  let voiceChannel = null;
+  let voiceAudio = null;
+  let voiceToolBusy = false;
+  let voiceActive = false;
 
   function addMessage(role, value) {
     const item = document.createElement('div');
@@ -79,28 +121,43 @@
     input.focus();
   }
   function closePanel() {
+    if (voiceActive) stopLiveVoice();
     panel.hidden = true;
     launcher.setAttribute('aria-expanded', 'false');
     launcher.focus();
   }
 
-  async function sendChat(message, showUser) {
+  async function sendChat(message, showUser, files) {
     if (busy) return null;
     busy = true;
-    if (showUser) addMessage('user', message);
+    const selectedFiles = Array.isArray(files) ? files : [];
+    if (showUser) {
+      const names = selectedFiles.map(file => file.name).filter(Boolean);
+      addMessage('user', String(message || (names.length ? 'Please review these attachments.' : '')), names.length ? names.join(' · ') : '');
+    }
     send.disabled = true;
     status.textContent = 'Working…';
     try {
+      const body = new FormData();
+      body.append('message', String(message || ''));
+      body.append('conversation_id', conversationId);
+      body.append('agent_id', agentSelect.value || 'stockland_general_runtime');
+      selectedFiles.forEach(file => body.append('attachments[]', file, file.name));
       const response = await fetch(config.endpoint, {
         method: 'POST',
         credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce },
-        body: JSON.stringify({ message: message, conversation_id: conversationId, agent_id: agentSelect.value })
+        headers: { 'X-WP-Nonce': config.nonce },
+        body: body
       });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.message || 'Agent request failed');
       conversationId = payload.conversation_id || conversationId;
       addMessage('assistant', payload.reply || 'No response.');
+      (Array.isArray(payload.tool_events) ? payload.tool_events : []).forEach(function (event) {
+        if (event && event.confirmation && event.confirmation.action_id) {
+          renderPendingAction(event.confirmation);
+        }
+      });
       status.textContent = 'Ready';
       return payload;
     } catch (error) {
@@ -113,6 +170,470 @@
       input.focus();
     }
   }
+
+  function renderPendingAction(action) {
+    const card = document.createElement('div');
+    card.className = 'sl-agent-confirmation-card';
+    const title = document.createElement('strong');
+    title.textContent = 'Review required · ' + String(action.action_type || 'ERP action');
+    const summary = document.createElement('p');
+    summary.textContent = String(action.summary || 'Confirm this Stockland operation.');
+    const expiry = document.createElement('small');
+    expiry.textContent = 'This confirmation expires in 10 minutes. It is tied to your current Stockland user and role.';
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'sl-agent-confirm-action';
+    button.textContent = 'Confirm in Stockland';
+    const result = document.createElement('div');
+    result.className = 'sl-agent-confirm-result';
+    button.addEventListener('click', async function () {
+      if (button.disabled) return;
+      if (!config.action_confirm) {
+        result.textContent = 'The ERP confirmation endpoint is not available.';
+        return;
+      }
+      button.disabled = true;
+      result.textContent = 'Rechecking your Stockland role and current PO state…';
+      try {
+        const response = await fetch(config.action_confirm, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce },
+          body: JSON.stringify({ action_id: action.action_id })
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.message || 'The ERP did not accept this action.');
+        result.textContent = (payload.replayed ? 'Already completed · ' : 'Completed · ') + (payload.summary || action.summary || 'The Stockland workflow has been processed.');
+        button.textContent = 'Completed';
+        addMessage('assistant', result.textContent, 'Stockland ERP confirmed the existing authorized procurement workflow.');
+      } catch (error) {
+        result.textContent = error.message || 'Confirmation failed. Check the PO in the normal ERP screen before retrying.';
+        button.disabled = false;
+      }
+    });
+    card.append(title, summary, expiry, button, result);
+    messages.appendChild(card);
+    messages.scrollTop = messages.scrollHeight;
+  }
+
+  function renderAttachmentTray() {
+    attachmentTray.replaceChildren();
+    attachments.forEach(function (file, index) {
+      const chip = document.createElement('span');
+      chip.className = 'sl-agent-attachment-chip';
+      const label = document.createElement('span');
+      label.textContent = String(file.name || 'attachment') + ' · ' + Math.round(file.size / 1024) + ' KB';
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = '×';
+      remove.setAttribute('aria-label', 'Remove ' + String(file.name || 'attachment'));
+      remove.addEventListener('click', function () {
+        attachments.splice(index, 1);
+        renderAttachmentTray();
+      });
+      chip.append(label, remove);
+      attachmentTray.appendChild(chip);
+    });
+  }
+
+  function attachmentBudget() {
+    const limits = config.attachment_limits || {};
+    return {
+      maxFiles: Math.max(1, Number(limits.max_files || 12)),
+      maxFileBytes: Math.max(1024, Number(limits.max_file_bytes || 5 * 1024 * 1024)),
+      maxTotalBytes: Math.max(1024, Number(limits.max_total_bytes || 8 * 1024 * 1024))
+    };
+  }
+
+  function addAttachment(file) {
+    if (!file) return false;
+    const budget = attachmentBudget();
+    if (attachments.length >= budget.maxFiles) {
+      addMessage('assistant', 'The current Stockland host allows up to ' + budget.maxFiles + ' files per assistant request.');
+      return false;
+    }
+    if (file.size < 1 || file.size > budget.maxFileBytes) {
+      addMessage('assistant', 'This file exceeds the current host/provider per-file budget of ' + Math.round(budget.maxFileBytes / 1048576 * 10) / 10 + ' MB.');
+      return false;
+    }
+    const total = attachments.reduce((sum, item) => sum + item.size, 0) + file.size;
+    if (total > budget.maxTotalBytes) {
+      addMessage('assistant', 'The selected files exceed the current safe request budget of ' + Math.round(budget.maxTotalBytes / 1048576 * 10) / 10 + ' MB. Send the files in separate requests.');
+      return false;
+    }
+    attachments.push(file);
+    renderAttachmentTray();
+    return true;
+  }
+
+  async function sampleVideoFrames(file) {
+    const video = document.createElement('video');
+    video.preload = 'metadata';
+    video.muted = true;
+    video.playsInline = true;
+    const url = URL.createObjectURL(file);
+    try {
+      video.src = url;
+      await new Promise((resolve, reject) => {
+        video.onloadedmetadata = resolve;
+        video.onerror = () => reject(new Error('The selected video could not be opened by this browser.'));
+      });
+      const duration = Number(video.duration);
+      if (!Number.isFinite(duration) || duration <= 0) throw new Error('The video duration could not be read.');
+      const times = [0, duration * 0.33, duration * 0.66].filter(t => t < duration);
+      for (const time of times) {
+        if (attachments.length >= attachmentBudget().maxFiles) break;
+        video.currentTime = time;
+        await new Promise((resolve, reject) => {
+          video.onseeked = resolve;
+          video.onerror = () => reject(new Error('A video frame could not be sampled.'));
+        });
+        const canvas = document.createElement('canvas');
+        const scale = Math.min(1, 960 / Math.max(video.videoWidth, 1), 640 / Math.max(video.videoHeight, 1));
+        canvas.width = Math.max(1, Math.round(video.videoWidth * scale));
+        canvas.height = Math.max(1, Math.round(video.videoHeight * scale));
+        canvas.getContext('2d').drawImage(video, 0, 0, canvas.width, canvas.height);
+        const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.78));
+        if (blob) {
+          const timestamp = Math.round(time * 1000);
+          addAttachment(new File([blob], 'video-frame-' + timestamp + 'ms.jpg', { type: 'image/jpeg' }));
+        }
+      }
+      return times.length;
+    } finally {
+      URL.revokeObjectURL(url);
+      video.removeAttribute('src');
+      video.load();
+    }
+  }
+
+  attachButton.addEventListener('click', function () {
+    attachmentInput.click();
+  });
+  attachmentInput.addEventListener('change', async function () {
+    const selected = Array.from(attachmentInput.files || []);
+    attachmentInput.value = '';
+    for (const file of selected) {
+      if (file.type && file.type.startsWith('video/')) {
+        if (!addAttachment(file)) continue;
+        try {
+          await sampleVideoFrames(file);
+          addMessage('assistant', 'Video frame samples were extracted at the start, one-third and two-thirds of the clip. The provider transcribes the video audio track when the uploaded container includes a supported audio stream.');
+        } catch (error) {
+          addMessage('assistant', error.message || 'Video frame sampling failed.');
+        }
+      } else {
+        addAttachment(file);
+      }
+    }
+  });
+
+  function releaseCaptureStream() {
+    if (captureStream) {
+      captureStream.getTracks().forEach(track => track.stop());
+      captureStream = null;
+    }
+    mediaVideo.pause();
+    mediaVideo.srcObject = null;
+    mediaVideo.hidden = true;
+    stopMediaButton.hidden = true;
+    takePhotoButton.hidden = true;
+    stopRecordingButton.hidden = true;
+    recordAudioButton.hidden = false;
+    recordVideoButton.hidden = false;
+    mediaPanel.hidden = true;
+  }
+
+  async function startCapture(mode) {
+    if (!navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      addMessage('assistant', 'This browser does not provide camera/microphone capture. Use the attachment control to upload an existing file.');
+      return false;
+    }
+    if (!window.isSecureContext) {
+      addMessage('assistant', 'Camera and microphone capture require HTTPS or localhost. File upload remains available.');
+      return false;
+    }
+    if (captureStream) releaseCaptureStream();
+    if (cameraStream) await stopCamera();
+    if (voiceActive) await stopLiveVoice();
+    const needsVideo = 'photo' === mode || 'video' === mode;
+    const constraints = needsVideo
+      ? { audio: 'video' === mode, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } }
+      : { audio: true, video: false };
+    mediaStatus.textContent = 'Requesting explicit ' + (needsVideo ? 'camera' : 'microphone') + ' permission…';
+    mediaPanel.hidden = false;
+    try {
+      captureStream = await navigator.mediaDevices.getUserMedia(constraints);
+      if (needsVideo) {
+        mediaVideo.srcObject = captureStream;
+        mediaVideo.hidden = false;
+        await mediaVideo.play();
+      }
+      stopMediaButton.hidden = false;
+      mediaRecordingType = mode;
+      if ('photo' === mode) {
+        takePhotoButton.hidden = false;
+        recordAudioButton.hidden = true;
+        recordVideoButton.hidden = true;
+        mediaStatus.textContent = 'Camera active. Capture one photo or stop the camera.';
+        return true;
+      }
+      if (!window.MediaRecorder) {
+        releaseCaptureStream();
+        addMessage('assistant', 'Media recording is not supported by this browser. You can still upload recorded audio or video files.');
+        return false;
+      }
+      const candidates = 'audio' === mode
+        ? ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4']
+        : ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+      const mimeType = candidates.find(type => MediaRecorder.isTypeSupported(type)) || '';
+      mediaRecorder = mimeType ? new MediaRecorder(captureStream, { mimeType }) : new MediaRecorder(captureStream);
+      mediaChunks = [];
+      mediaRecordingBytes = 0;
+      mediaRecorder.addEventListener('dataavailable', function (event) {
+        if (!event.data || !event.data.size) return;
+        mediaRecordingBytes += event.data.size;
+        const maxFile = attachmentBudget().maxFileBytes;
+        if (mediaRecordingBytes > maxFile) {
+          mediaStatus.textContent = 'Recording reached the current host upload budget. Finalizing the recording safely…';
+          if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+          return;
+        }
+        mediaChunks.push(event.data);
+      });
+      mediaRecorder.addEventListener('stop', async function () {
+        const type = mediaRecorder && mediaRecorder.mimeType ? mediaRecorder.mimeType : ('audio' === mode ? 'audio/webm' : 'video/webm');
+        const exceeded = mediaRecordingBytes > attachmentBudget().maxFileBytes;
+        const extension = type.indexOf('mp4') >= 0 ? 'mp4' : 'webm';
+        const blob = new Blob(mediaChunks, { type: type });
+        const file = new File([blob], 'stockland-' + mode + '-' + Date.now() + '.' + extension, { type: type });
+        mediaRecorder = null;
+        mediaChunks = [];
+        releaseCaptureStream();
+        if (exceeded || !file.size) {
+          addMessage('assistant', 'The recording exceeded this hosting environment’s accepted upload budget and was not attached. Increase the hosting upload/post limits or record a shorter clip.');
+          return;
+        }
+        if (!addAttachment(file)) return;
+        if ('video' === mode) {
+          try {
+            const frames = await sampleVideoFrames(file);
+            addMessage('assistant', 'Recorded video attached with ' + frames + ' timestamped frame samples. The backend transcribes the supported audio track and analyses the sampled frames.');
+          } catch (error) {
+            addMessage('assistant', 'Video attached. Frame sampling could not be completed: ' + (error.message || 'unsupported media'));
+          }
+        } else {
+          addMessage('assistant', 'Audio recording attached. It will be transcribed by the configured provider when you send your message.');
+        }
+      });
+      mediaRecorder.start(1000);
+      recordAudioButton.hidden = true;
+      recordVideoButton.hidden = true;
+      stopRecordingButton.hidden = false;
+      mediaStatus.textContent = 'Recording ' + mode + '. Press Stop recording to attach it.';
+      return true;
+    } catch (error) {
+      releaseCaptureStream();
+      addMessage('assistant', 'Media permission was denied or the device is unavailable. Use a file upload instead.');
+      return false;
+    }
+  }
+
+  function stopRecording() {
+    if (mediaRecorder && 'recording' === mediaRecorder.state) {
+      mediaStatus.textContent = 'Finalizing recording…';
+      stopRecordingButton.hidden = true;
+      mediaRecorder.stop();
+      return;
+    }
+    releaseCaptureStream();
+  }
+
+  async function capturePhoto() {
+    if (!captureStream || !mediaVideo.videoWidth || !mediaVideo.videoHeight) {
+      mediaStatus.textContent = 'The camera is not ready yet.';
+      return;
+    }
+    const scale = Math.min(1, 1920 / mediaVideo.videoWidth, 1440 / mediaVideo.videoHeight);
+    mediaCanvas.width = Math.max(1, Math.round(mediaVideo.videoWidth * scale));
+    mediaCanvas.height = Math.max(1, Math.round(mediaVideo.videoHeight * scale));
+    mediaCanvas.getContext('2d').drawImage(mediaVideo, 0, 0, mediaCanvas.width, mediaCanvas.height);
+    const blob = await new Promise(resolve => mediaCanvas.toBlob(resolve, 'image/jpeg', 0.9));
+    releaseCaptureStream();
+    if (!blob) {
+      addMessage('assistant', 'The browser could not capture a photo from the camera.');
+      return;
+    }
+    const file = new File([blob], 'stockland-camera-' + Date.now() + '.jpg', { type: 'image/jpeg' });
+    if (addAttachment(file)) addMessage('assistant', 'Camera photo attached. It will be analysed by the selected vision-capable provider after you send your message.');
+  }
+
+  photoButton.addEventListener('click', function () { startCapture('photo'); });
+  audioButton.addEventListener('click', function () { startCapture('audio'); });
+  videoButton.addEventListener('click', function () { startCapture('video'); });
+  takePhotoButton.addEventListener('click', capturePhoto);
+  recordAudioButton.addEventListener('click', function () { startCapture('audio'); });
+  recordVideoButton.addEventListener('click', function () { startCapture('video'); });
+  stopRecordingButton.addEventListener('click', stopRecording);
+  stopMediaButton.addEventListener('click', stopRecording);
+
+  async function stopLiveVoice() {
+    voiceActive = false;
+    voiceToolBusy = false;
+    if (voiceChannel) {
+      try { voiceChannel.close(); } catch (error) { /* already closed */ }
+      voiceChannel = null;
+    }
+    if (voicePeer) {
+      try { voicePeer.close(); } catch (error) { /* already closed */ }
+      voicePeer = null;
+    }
+    if (voiceStream) {
+      voiceStream.getTracks().forEach(track => track.stop());
+      voiceStream = null;
+    }
+    if (voiceAudio) {
+      voiceAudio.pause();
+      voiceAudio.srcObject = null;
+      voiceAudio.remove();
+      voiceAudio = null;
+    }
+    voiceStartButton.hidden = false;
+    voiceStartButton.disabled = false;
+    voiceStopButton.hidden = true;
+    status.textContent = 'Voice session ended. Text chat remains available.';
+  }
+
+  async function executeVoiceTool(call) {
+    if (!call || !call.name || !call.call_id || voiceToolBusy) return;
+    voiceToolBusy = true;
+    try {
+      const response = await fetch(config.voice_tool, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce },
+        body: JSON.stringify({
+          agent_id: agentSelect.value || 'stockland_general_runtime',
+          name: call.name,
+          arguments: call.arguments || '{}'
+        })
+      });
+      const payload = await response.json();
+      const result = response.ok ? payload : { ok: false, error: payload.message || 'The ERP rejected this voice tool request.' };
+      if (result && result.requires_confirmation && result.action_id) {
+        renderPendingAction({ action_id: result.action_id, action_type: result.action_type, summary: result.summary, expires_at: result.expires_at });
+      }
+      if (voiceChannel && voiceChannel.readyState === 'open') {
+        voiceChannel.send(JSON.stringify({
+          type: 'conversation.item.create',
+          item: { type: 'function_call_output', call_id: call.call_id, output: JSON.stringify(result) }
+        }));
+        voiceChannel.send(JSON.stringify({ type: 'response.create' }));
+      }
+    } catch (error) {
+      if (voiceChannel && voiceChannel.readyState === 'open') {
+        voiceChannel.send(JSON.stringify({
+          type: 'conversation.item.create',
+          item: { type: 'function_call_output', call_id: call.call_id, output: JSON.stringify({ ok: false, error: 'ERP tool request did not complete.' }) }
+        }));
+        voiceChannel.send(JSON.stringify({ type: 'response.create' }));
+      }
+      addMessage('assistant', error.message || 'Voice tool could not complete.');
+    } finally {
+      voiceToolBusy = false;
+    }
+  }
+
+  function handleVoiceEvent(raw) {
+    let event;
+    try { event = JSON.parse(raw); } catch (error) { return; }
+    if (event.type === 'error') {
+      const message = event.error && event.error.message ? event.error.message : 'Realtime session error.';
+      addMessage('assistant', message);
+      status.textContent = 'Voice error';
+      return;
+    }
+    if (event.type === 'conversation.item.input_audio_transcription.completed' && event.transcript) {
+      addMessage('user', event.transcript, 'Voice transcription');
+      return;
+    }
+    if (event.type === 'response.output_audio_transcript.done' && event.transcript) {
+      addMessage('assistant', event.transcript, 'Live voice response');
+      return;
+    }
+    if (event.type === 'response.output_text.done' && event.text) {
+      addMessage('assistant', event.text, 'Live voice response');
+      return;
+    }
+    if (event.type === 'response.done') {
+      const output = event.response && Array.isArray(event.response.output) ? event.response.output : [];
+      const calls = output.filter(item => item && item.type === 'function_call');
+      calls.reduce((promise, call) => promise.then(() => executeVoiceTool(call)), Promise.resolve());
+    }
+  }
+
+  async function startLiveVoice() {
+    if (!config.voice_session || !config.voice_tool) {
+      addMessage('assistant', 'Live voice endpoints are not configured in this ERP build.');
+      return;
+    }
+    if (!window.isSecureContext || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+      addMessage('assistant', 'Live voice requires HTTPS and microphone permission. File audio and text remain available.');
+      return;
+    }
+    if (!window.RTCPeerConnection) {
+      addMessage('assistant', 'This browser does not support WebRTC. Use recorded audio upload or text chat.');
+      return;
+    }
+    voiceStartButton.disabled = true;
+    status.textContent = 'Creating secure live voice session…';
+    try {
+      const tokenResponse = await fetch(config.voice_session, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce },
+        body: JSON.stringify({ agent_id: agentSelect.value || 'stockland_general_runtime' })
+      });
+      const session = await tokenResponse.json();
+      if (!tokenResponse.ok || !session.ephemeral_key || !session.calls_endpoint) {
+        throw new Error(session.message || 'The ERP could not create a live voice session.');
+      }
+      voicePeer = new RTCPeerConnection();
+      voiceAudio = document.createElement('audio');
+      voiceAudio.autoplay = true;
+      voiceAudio.playsInline = true;
+      voiceAudio.hidden = true;
+      document.body.appendChild(voiceAudio);
+      voicePeer.ontrack = event => {
+        if (event.streams && event.streams[0]) voiceAudio.srcObject = event.streams[0];
+      };
+      voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+      voiceStream.getAudioTracks().forEach(track => voicePeer.addTrack(track, voiceStream));
+      voiceChannel = voicePeer.createDataChannel('oai-events');
+      voiceChannel.addEventListener('message', event => handleVoiceEvent(event.data));
+      const offer = await voicePeer.createOffer();
+      await voicePeer.setLocalDescription(offer);
+      const answerResponse = await fetch(session.calls_endpoint, {
+        method: 'POST',
+        headers: { 'Authorization': 'Bearer ' + session.ephemeral_key, 'Content-Type': 'application/sdp' },
+        body: offer.sdp
+      });
+      if (!answerResponse.ok) throw new Error('Realtime voice handshake failed with status ' + answerResponse.status + '.');
+      await voicePeer.setRemoteDescription({ type: 'answer', sdp: await answerResponse.text() });
+      voiceActive = true;
+      voiceStartButton.hidden = true;
+      voiceStopButton.hidden = false;
+      status.textContent = 'Live voice connected. Speak naturally; you can interrupt the assistant.';
+      addMessage('assistant', 'Live voice is connected. Your microphone is active; press Stop voice to end the session.');
+    } catch (error) {
+      await stopLiveVoice();
+      addMessage('assistant', error.message || 'Live voice could not connect.');
+      status.textContent = 'Voice session not connected';
+    }
+  }
+
+  voiceStartButton.addEventListener('click', startLiveVoice);
+  voiceStopButton.addEventListener('click', stopLiveVoice);
 
   function normalizeScannedCode(value) {
     return String(value || '').trim().replace(/^(?:STKSKU|SKU):/i, '');
@@ -130,13 +651,32 @@
         headers: { 'X-WP-Nonce': config.nonce }
       });
       const payload = await response.json();
-      if (!response.ok) throw new Error(payload.message || 'Item could not be resolved');
+      if (!response.ok) {
+        const requestError = new Error(payload.message || 'Item could not be resolved');
+        requestError.code = payload.code || '';
+        throw requestError;
+      }
       renderResolvedItem(payload);
       scanStatus.textContent = 'Exact Product Master match found. No stock or product data was changed.';
       return payload;
     } catch (error) {
       scanStatus.textContent = error.message || 'No exact Product Master match was found.';
-      if (source === 'camera') addMessage('assistant', scanStatus.textContent);
+      if (activeBarcodeInput) {
+        const target = activeBarcodeInput;
+        activeBarcodeInput = null;
+        if (error.code === 'stockland_agent_item_not_found') {
+          target.value = String(value || '').trim();
+          target.dispatchEvent(new Event('input', { bubbles: true }));
+          target.dispatchEvent(new Event('change', { bubbles: true }));
+          addMessage('assistant', 'No existing Product Master item matches this barcode. The barcode is staged in the current new-item draft. The server assigns the SKU only when the Product Master record is saved and duplicate checks pass.');
+        } else {
+          addMessage('assistant', error.message || 'The Product Master barcode lookup did not complete. No new SKU was generated.');
+        }
+      }
+      if (activeSkuPicker) {
+        activeSkuPicker = null;
+      }
+      if (source === 'camera' || source === 'wedge') addMessage('assistant', scanStatus.textContent);
       return null;
     } finally {
       scanBusy = false;
@@ -156,6 +696,19 @@
   function renderResolvedItem(item) {
     currentItem = item;
     resolvedItem.hidden = false;
+    if (activeSkuPicker) {
+      const picker = activeSkuPicker;
+      activeSkuPicker = null;
+      selectResolvedSkuForPicker(picker, item);
+    }
+    if (activeBarcodeInput) {
+      const field = activeBarcodeInput;
+      activeBarcodeInput = null;
+      field.value = String(item.barcode || item.gtin || scanInput.value || '');
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+      field.dispatchEvent(new Event('change', { bubbles: true }));
+      addMessage('assistant', 'This barcode already belongs to Product Master SKU ' + String(item.sku || '') + '. Do not create a duplicate product.');
+    }
     root.querySelector('#slAgentItemTitle').textContent = (item.product_name || 'Product') + ' · ' + (item.sku || '');
     const detail = [item.brand, item.color, item.size, item.product_type].filter(Boolean).join(' · ');
     root.querySelector('#slAgentItemDetail').textContent = detail || 'Product Master item';
@@ -181,6 +734,124 @@
       scanStatus.textContent = error.message || 'The label could not be generated.';
     }
   }
+
+  function selectResolvedSkuForPicker(picker, item) {
+    if (!picker || !item || !item.sku) return;
+    const hidden = picker.querySelector('[data-sku-value]');
+    const inputField = picker.querySelector('[data-sku-search]');
+    const selected = picker.querySelector('[data-sku-selected]');
+    const clear = picker.querySelector('[data-sku-clear]');
+    if (!hidden || !inputField) return;
+    const record = {
+      sku: String(item.sku || ''),
+      product_name: String(item.product_name || item.sku),
+      retail_price: String(item.retail_price || ''),
+      unit: String(item.unit || 'PCS'),
+      size: String(item.size || ''),
+      color: String(item.color || ''),
+      product_type: String(item.product_type || 'SIMPLE'),
+      brand: String(item.brand || ''),
+      barcode: String(item.barcode || ''),
+      gtin: String(item.gtin || '')
+    };
+    hidden.value = record.sku;
+    picker.dataset.selectedRecord = JSON.stringify(record);
+    inputField.value = record.sku + ' — ' + record.product_name;
+    if (selected) {
+      selected.hidden = false;
+      const skuLabel = selected.querySelector('b');
+      if (skuLabel) skuLabel.textContent = record.sku;
+    }
+    if (clear) clear.hidden = false;
+    const results = picker.querySelector('[data-sku-results]');
+    if (results) results.hidden = true;
+    inputField.setAttribute('aria-expanded', 'false');
+    hidden.dispatchEvent(new Event('input', { bubbles: true }));
+    hidden.dispatchEvent(new Event('change', { bubbles: true }));
+    scanStatus.textContent = 'Exact Product Master SKU ' + record.sku + ' selected in the active ERP field.';
+    if (picker.dataset.fieldName === 'cartSku') {
+      const addLine = document.getElementById('posCartAddLine');
+      if (addLine) {
+        addLine.click();
+        addMessage('assistant', 'Added ' + record.sku + ' to the POS cart. This scan did not take payment or post the sale.');
+      }
+    } else {
+      addMessage('assistant', 'Selected exact Product Master item ' + record.sku + ' in the active ERP field. Complete the normal ' + String(picker.dataset.fieldName || 'module') + ' workflow.');
+    }
+  }
+
+  function installSkuPickerControls() {
+    document.querySelectorAll('[data-sku-picker]').forEach(function (picker) {
+      const control = picker.querySelector('.sl-sku-picker-control');
+      if (!control || control.querySelector('[data-sl-agent-sku-scan]')) return;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'sl-agent-inline-scan';
+      button.setAttribute('data-sl-agent-sku-scan', '1');
+      button.textContent = 'Scan';
+      button.setAttribute('aria-label', 'Scan barcode for ' + String(picker.dataset.fieldName || 'Product Master item'));
+      button.addEventListener('click', function () {
+        activeSkuPicker = picker;
+        activeBarcodeInput = null;
+        openPanel();
+        startCamera();
+      });
+      control.appendChild(button);
+    });
+
+    document.querySelectorAll('input[name="barcode"]').forEach(function (field) {
+      if (field.dataset.slAgentScanBound === '1') return;
+      field.dataset.slAgentScanBound = '1';
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'sl-agent-inline-scan sl-agent-master-scan';
+      button.textContent = 'Scan';
+      button.setAttribute('aria-label', 'Scan a Product Master barcode');
+      button.addEventListener('click', function () {
+        activeBarcodeInput = field;
+        activeSkuPicker = null;
+        openPanel();
+        startCamera();
+      });
+      field.insertAdjacentElement('afterend', button);
+    });
+  }
+
+  document.addEventListener('keydown', function (event) {
+    const field = event.target && event.target.closest ? event.target.closest('[data-sku-search]') : null;
+    if (!field) return;
+    let state = scannerKeyState.get(field) || { first: 0, last: 0, count: 0 };
+    if (event.key && event.key.length === 1 && !event.ctrlKey && !event.altKey && !event.metaKey) {
+      const now = performance.now();
+      if (!state.last || now - state.last > 140) state = { first: now, last: now, count: 1 };
+      else {
+        state.last = now;
+        state.count += 1;
+      }
+      scannerKeyState.set(field, state);
+      return;
+    }
+    if (event.key === 'Enter') {
+      const now = performance.now();
+      const fastScan = state.count >= 5 && now - state.first <= 1200 && now - state.last <= 250;
+      scannerKeyState.delete(field);
+      if (!fastScan) return;
+      const picker = field.closest('[data-sku-picker]');
+      const code = String(field.value || '').trim();
+      if (!picker || !code) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      activeSkuPicker = picker;
+      activeBarcodeInput = null;
+      resolveItem(code, 'wedge');
+    }
+  }, true);
+
+  const skuPickerObserver = new MutationObserver(function () {
+    installSkuPickerControls();
+  });
+  skuPickerObserver.observe(document.body, { childList: true, subtree: true });
+  installSkuPickerControls();
 
   async function stopCamera() {
     if (cameraLoop) cancelAnimationFrame(cameraLoop);
@@ -310,27 +981,134 @@
   });
 
   agentSelect.addEventListener('change', function () {
+    if (voiceActive) stopLiveVoice();
     conversationId = '';
     messages.replaceChildren();
     status.textContent = 'Switched to ' + (agentSelect.options[agentSelect.selectedIndex]?.textContent || 'the selected specialist') + '. A new specialist-specific conversation will start.';
   });
 
-  root.querySelector('#slAgentNew').addEventListener('click', async function () {
-    if (conversationId && config.conversations) {
-      try {
-        await fetch(config.conversations + encodeURIComponent(conversationId) + '?agent_id=' + encodeURIComponent(agentSelect.value), {
-          method: 'DELETE',
-          credentials: 'same-origin',
-          headers: { 'X-WP-Nonce': config.nonce }
-        });
-      } catch (error) {
-        // The local reset remains available if the server is temporarily offline.
-      }
-    }
+  root.querySelector('#slAgentNew').addEventListener('click', function () {
+    // Starting a new chat never deletes the previous persistent conversation.
     conversationId = '';
+    historyCursor = 0;
+    historyOlderButton.hidden = true;
     messages.replaceChildren();
     status.textContent = 'New conversation.';
     input.focus();
+  });
+
+  historyOlderButton.addEventListener('click', async function () {
+    if (!conversationId || !historyCursor || historyOlderButton.disabled) return;
+    historyOlderButton.disabled = true;
+    const oldHeight = messages.scrollHeight;
+    const oldTop = messages.scrollTop;
+    try {
+      const url = config.conversation_messages + encodeURIComponent(conversationId) + '/messages?before_id=' + encodeURIComponent(historyCursor) + '&per_page=100';
+      const response = await fetch(url, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message || 'Older conversation messages could not be loaded.');
+      const rows = Array.isArray(payload.messages) ? payload.messages : [];
+      rows.slice().reverse().forEach(function (message) {
+        const item = document.createElement('div');
+        item.className = 'sl-agent-message sl-agent-' + (message.role === 'user' ? 'user' : 'assistant');
+        const label = document.createElement('strong');
+        label.textContent = message.role === 'user' ? 'You' : 'Agent';
+        const body = document.createElement('p');
+        body.textContent = String(message.content || '');
+        item.append(label, body);
+        messages.insertBefore(item, messages.firstChild);
+      });
+      historyCursor = Number(payload.next_before_id || 0);
+      historyOlderButton.hidden = !historyCursor || !rows.length;
+      messages.scrollTop = oldTop + (messages.scrollHeight - oldHeight);
+      status.textContent = 'Loaded ' + rows.length + ' older messages · conversation archive retained';
+    } catch (error) {
+      addMessage('assistant', error.message || 'Older messages could not be loaded.');
+    } finally {
+      historyOlderButton.disabled = false;
+    }
+  });
+
+  historyButton.addEventListener('click', async function () {
+    draftsPanel.hidden = false;
+    draftsPanel.textContent = 'Loading saved conversations…';
+    try {
+      const response = await fetch(config.conversation_list + '?page=1&per_page=50', {
+        credentials: 'same-origin',
+        headers: { 'X-WP-Nonce': config.nonce }
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message || 'Saved conversations are unavailable.');
+      draftsPanel.replaceChildren();
+      const items = Array.isArray(payload.items) ? payload.items : [];
+      if (!items.length) {
+        draftsPanel.textContent = 'No saved conversations yet.';
+        return;
+      }
+      items.forEach(function (item) {
+        const card = document.createElement('div');
+        card.className = 'sl-agent-draft-card sl-agent-history-card';
+        const title = document.createElement('strong');
+        title.textContent = String(item.title || 'Stockland conversation');
+        const meta = document.createElement('small');
+        meta.textContent = String(item.agent_id || 'general') + ' · ' + String(item.message_count || 0) + ' messages · ' + String(item.updated_at_gmt || '');
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.textContent = 'Open';
+        open.addEventListener('click', async function () {
+          open.disabled = true;
+          try {
+            const url = config.conversation_messages + encodeURIComponent(item.conversation_id) + '/messages?per_page=100';
+            const response = await fetch(url, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.message || 'Conversation history could not be loaded.');
+            conversationId = String(item.conversation_id);
+            messages.replaceChildren();
+            (Array.isArray(payload.messages) ? payload.messages : []).forEach(function (message) {
+              addMessage(message.role === 'user' ? 'user' : 'assistant', message.content);
+            });
+            historyCursor = Number(payload.next_before_id || 0);
+            historyOlderButton.hidden = !historyCursor;
+            status.textContent = 'Opened saved conversation · ' + String(item.message_count || 0) + ' archived messages';
+            draftsPanel.hidden = true;
+          } catch (error) {
+            addMessage('assistant', error.message || 'Conversation history could not be loaded.');
+          } finally {
+            open.disabled = false;
+          }
+        });
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = 'Delete';
+        remove.addEventListener('click', async function () {
+          if (!window.confirm('Permanently delete this conversation and its messages from your Stockland account?')) return;
+          remove.disabled = true;
+          try {
+            const response = await fetch(config.conversations + encodeURIComponent(item.conversation_id), {
+              method: 'DELETE',
+              credentials: 'same-origin',
+              headers: { 'X-WP-Nonce': config.nonce }
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.message || 'Conversation deletion failed.');
+            card.remove();
+            if (conversationId === item.conversation_id) {
+              conversationId = '';
+              historyCursor = 0;
+              historyOlderButton.hidden = true;
+              messages.replaceChildren();
+            }
+          } catch (error) {
+            meta.textContent = error.message || 'Conversation deletion failed.';
+            remove.disabled = false;
+          }
+        });
+        card.append(title, meta, open, remove);
+        draftsPanel.appendChild(card);
+      });
+    } catch (error) {
+      draftsPanel.textContent = error.message || 'Saved conversations are unavailable.';
+    }
   });
 
   root.querySelector('#slAgentDrafts').addEventListener('click', async function () {
@@ -365,9 +1143,14 @@
   form.addEventListener('submit', async function (event) {
     event.preventDefault();
     const message = input.value.trim();
-    if (!message || busy) return;
+    if ((!message && !attachments.length) || busy) return;
     input.value = '';
-    await sendChat(message, true);
+    const sentFiles = attachments.slice();
+    const result = await sendChat(message, true, sentFiles);
+    if (result) {
+      attachments.splice(0, attachments.length);
+      renderAttachmentTray();
+    }
   });
 
   posForm.addEventListener('submit', async function (event) {
@@ -384,7 +1167,7 @@
     status.textContent = 'Uploading and validating the Daily POS preview…';
     try {
       const data = new FormData(posForm);
-      const response = await fetch(config.pos_preview, {
+      const response = await fetch(config.daily_sales_preview || config.pos_preview, {
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'X-WP-Nonce': config.nonce },
@@ -394,7 +1177,7 @@
       if (!response.ok) throw new Error(payload.message || 'Daily POS preview was not created');
       const jobId = payload.job_id || (payload.job && payload.job.id) || null;
       const resultStatus = payload.status || (payload.job && payload.job.status) || 'PREVIEW_CREATED';
-      addMessage('assistant', 'Daily POS preview created. Job #' + String(jobId || 'unknown') + ' · status ' + String(resultStatus) + '. No sales have been released or posted.');
+      addMessage('assistant', 'Daily POS preview created for the selected branch and business date. Job #' + String(jobId || 'unknown') + ' · status ' + String(resultStatus) + '. The native parser staged/reconciled the uploaded rows. No sales have been released or posted; the assigned Branch Manager must perform the sole final release in the Daily POS screen.');
       fileInput.value = '';
       if (jobId) {
         await sendChat('Review Daily POS preview job #' + String(jobId) + '. Explain its current status, row exceptions and reconciliation evidence. Keep this as preview only; do not release or commit.', true);
@@ -409,6 +1192,44 @@
     }
   });
 
+  productForm.addEventListener('submit', async function (event) {
+    event.preventDefault();
+    if (busy || !config.product_preview) return;
+    const fileInput = root.querySelector('#slAgentProductFile');
+    if (!fileInput.files || !fileInput.files[0]) return;
+    const file = fileInput.files[0];
+    if (file.size > 8 * 1024 * 1024) {
+      addMessage('assistant', 'The Product Master workbook exceeds the native Stockland 8 MB import limit.');
+      return;
+    }
+    productSend.disabled = true;
+    status.textContent = 'Running the native Product Master workbook parser…';
+    try {
+      const data = new FormData(productForm);
+      const response = await fetch(config.product_preview, {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'X-WP-Nonce': config.nonce },
+        body: data
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message || 'Product Master preview failed');
+      fileInput.value = '';
+      const result = payload.data || payload;
+      const summary = result.summary || result.preview || result;
+      const count = Number(summary.row_count || summary.total_rows || summary.rows_seen || 0);
+      const valid = Number(summary.valid_rows || summary.valid_count || 0);
+      const invalid = Number(summary.invalid_rows || summary.error_count || 0);
+      addMessage('assistant', 'Product Master preview validated by the native Stockland parser. Rows inspected: ' + count + (valid ? ' · valid: ' + valid : '') + (invalid ? ' · exceptions: ' + invalid : '') + '. No Product Master rows were committed. Review the complete preview in the Product Master import screen.');
+      status.textContent = 'Product Master preview completed · no commit performed';
+    } catch (error) {
+      addMessage('assistant', error.message || 'Product Master workbook preview failed. No catalogue changes were made.');
+      status.textContent = 'Product Master preview failed';
+    } finally {
+      productSend.disabled = false;
+    }
+  });
+
   const now = new Date();
   const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
   root.querySelector('#slAgentBusinessDate').value = localDate;
@@ -416,12 +1237,14 @@
   Promise.all([
     fetch(config.status, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } }),
     fetch(config.capabilities, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } }),
-    fetch(config.agents, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } })
+    fetch(config.agents, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } }),
+    fetch(config.import_context, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } })
   ]).then(async function (responses) {
-    if (!responses[0].ok || !responses[1].ok || !responses[2].ok) throw new Error('Agent status or specialist list unavailable');
+    if (!responses[0].ok || !responses[1].ok || !responses[2].ok || !responses[3].ok) throw new Error('Agent status, specialist or import context unavailable');
     const state = await responses[0].json();
     const capabilities = await responses[1].json();
     const registry = await responses[2].json();
+    const importContext = await responses[3].json();
     agentSelect.replaceChildren();
     (Array.isArray(registry.agents) ? registry.agents : []).forEach(function (agent) {
       const option = document.createElement('option');
@@ -431,23 +1254,51 @@
     });
     if (registry.selected_agent_id) agentSelect.value = registry.selected_agent_id;
     agentSelect.disabled = agentSelect.options.length < 2;
+    voiceStartButton.disabled = !state.available || !state.modalities || !state.modalities.live_voice;
+    if (photoButton) photoButton.disabled = !state.available || !state.modalities || !state.modalities.image;
+    if (audioButton) audioButton.disabled = !state.available || !state.modalities || !state.modalities.recorded_audio;
+    if (videoButton) videoButton.disabled = !state.available || !state.modalities || !state.modalities.recorded_video_frames;
+    if (attachButton) attachButton.disabled = !state.available;
+    if (photoButton && photoButton.disabled) photoButton.title = 'The configured provider does not currently declare image input.';
+    if (audioButton && audioButton.disabled) audioButton.title = 'The configured provider does not currently declare recorded-audio transcription.';
+    if (videoButton && videoButton.disabled) videoButton.title = 'The configured provider does not currently declare video frame/audio analysis.';
     if (!agentSelect.options.length) {
       status.textContent = 'No specialist is available for your Stockland role.';
     } else {
       status.textContent = state.available ? 'Ready' : 'AI provider not configured';
     }
-    posPanel.hidden = !Array.isArray(capabilities) || !capabilities.some(function (item) {
-      return item.name === 'stockland_pos_preview_daily_sales';
+    productPanel.hidden = !config.product_preview || !importContext.can_product_master_preview;
+    posPanel.hidden = !config.daily_sales_preview && !config.pos_preview || !importContext.can_daily_pos_preview;
+    posBranchSelect.replaceChildren();
+    const branchPlaceholder = document.createElement('option');
+    branchPlaceholder.value = '';
+    branchPlaceholder.textContent = 'Choose authorized branch…';
+    posBranchSelect.appendChild(branchPlaceholder);
+    (Array.isArray(importContext.locations) ? importContext.locations : []).forEach(function (location) {
+      const option = document.createElement('option');
+      option.value = String(location.id);
+      option.textContent = String(location.name) + (location.code ? ' · ' + String(location.code) : '');
+      posBranchSelect.appendChild(option);
     });
+    if (importContext.default_location_id) posBranchSelect.value = String(importContext.default_location_id);
+    if (!posBranchSelect.options.length || posBranchSelect.options.length === 1) {
+      posPanel.hidden = true;
+    }
   }).catch(function () {
     status.textContent = 'Agent status unavailable. The regular ERP is unaffected.';
     agentSelect.replaceChildren();
     posPanel.hidden = true;
+    productPanel.hidden = true;
   });
 
   const canvas = document.createElement('canvas');
   canvas.id = 'slAgentCameraCanvas';
   canvas.hidden = true;
   root.querySelector('.sl-agent-device-inner').appendChild(canvas);
-  window.addEventListener('pagehide', stopCamera);
+  window.addEventListener('pagehide', function () {
+    stopCamera();
+    releaseCaptureStream();
+    if (mediaRecorder && mediaRecorder.state === 'recording') mediaRecorder.stop();
+    if (voiceActive) stopLiveVoice();
+  });
 })();

@@ -52,6 +52,9 @@ for token, message in [
     ("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip", "builder emits a distinct upgrade artifact"),
     ("AGENT_TECHNOLOGY_UPGRADE_MANIFEST.json", "installer contains an embedded component/provenance manifest"),
     ("class-stockland-agent-gateway.php", "operational gateway is included in the plugin"),
+    ("class-stockland-agent-provider-interface.php", "replaceable provider interface is included in the plugin"),
+    ("class-stockland-agent-provider-config.php", "provider selection and endpoint policy are included in the plugin"),
+    ("class-stockland-agent-attachment-intake.php", "bounded private multimodal attachment intake is included in the plugin"),
     ("class-stockland-developer-agent-admin.php", "Admin Developer Agent is included in the plugin"),
     ("operational-agent-defaults.json", "operational specialist definitions are included"),
     ("stockland-device-kit.min.js", "camera/barcode/QR device bundle is included"),
@@ -64,6 +67,11 @@ for token, message in [
 require('"provider_enabled_by_default": False' in builder_text, "provider stays disabled until Owner configures it")
 require('"secrets_included": False' in builder_text, "no secrets are bundled")
 require('"business_posting_by_agent": False' in builder_text, "operational agents cannot post business transactions")
+require('"class-stockland-agent-provider-interface.php"' in builder_text, "integrated builder overlays the provider-neutral contract")
+require('"class-stockland-agent-attachment-intake.php"' in builder_text, "integrated builder overlays multimodal request intake")
+require('ROOT / "config/providers.json"' in builder_text and 'includes/providers.json' in builder_text, "integrated installer packages the replaceable provider manifest")
+require('"voice_session" in gateway and "voice_tool" in gateway', "live voice session and server-side tool callback routes are integrated")
+require('"Stockland_Agent_Attachment_Intake::receive" in gateway', "chat requests integrate authenticated file intake")
 require('"generic_sql_or_crud": False' in builder_text, "no generic SQL/CRUD capability is bundled")
 
 
@@ -83,30 +91,60 @@ automation_class = ROOT / "integration/stockland-agent-bridge/class-stockland-se
 automation = automation_class.read_text(encoding="utf-8")
 for token, message in [
     ("class Stockland_Server_Automation", "native PHP server automation class is present"),
-    ("TICK_INTERVAL = 900", "native scheduler uses a 15-minute due interval"),
-    ("add_action( 'init', array( __CLASS__, 'request_tick' ), 99 )", "scheduler runs inside the current server-side request"),
-    ("SERVER_SIDE_REQUEST_DRIVEN", "automation status identifies request-driven execution"),
-    ("autonomous_without_request", "scheduler explicitly records no execution without a real request"),
-    ("MEMORY_SKIP_RATIO = 0.82", "scheduler guards against running above the PHP memory budget"),
-    ("LOCK_TTL = 30", "scheduler uses a short-lived lock"),
+    ("TICK_INTERVAL = 60", "native ERP scheduler uses a one-minute interval"),
+    ("add_filter( 'cron_schedules'", "native WordPress schedule is registered"),
+    ("add_action( self::CRON_HOOK, array( __CLASS__, 'scheduled_tick' ) )", "scheduled job runs through the native WordPress cron hook"),
+    ("add_action( 'init', array( __CLASS__, 'request_tick' ), 99 )", "server request fallback is registered"),
+    ("WORDPRESS_CRON_WITH_REQUEST_FALLBACK", "automation status identifies the native scheduler mode"),
+    ("external_scheduler_required_for_quiet_site", "quiet-site execution limits are reported explicitly"),
+    ("LOCK_TTL = 40", "scheduler uses a short-lived atomic lock"),
     ("ON DUPLICATE KEY UPDATE option_value=IF", "scheduler lock acquisition is an atomic conditional MySQL upsert"),
     ("AND option_value=%s", "scheduler releases only its own matching lock token"),
-    ("MAX_EVENTS = 25", "internal event history is bounded"),
+    ("MAX_EVENTS = 100", "observability event ring is bounded separately from durable jobs"),
+    ("stockland_agent_jobs", "automation jobs use a durable MySQL table"),
+    ("stockland_agent_trigger_nonces", "signed trigger replay protection has a persistent nonce table"),
+    ("public static function enqueue_task", "code-owned handlers can enqueue durable tasks"),
+    ("private static function claim_job", "worker leases due jobs atomically"),
+    ("private static function finish_job", "worker stores completion and retry state"),
+    ("stockland_server_automation_budget_ms", "execution budget is configurable"),
+    ("stockland_server_automation_memory_reserve_bytes", "worker yields against actual PHP memory headroom"),
+    ("hash_hmac( 'sha256'", "external trigger authenticates its timestamp, nonce and request body"),
     ("stockland_server_automation_tick", "scheduler invokes only code-registered PHP tick listeners"),
     ("stockland_server_automation_event_", "business events are delivered to internal PHP listeners"),
     ("daily_pos_staged", "Daily POS staging event is allow-listed"),
     ("daily_pos_released", "verified Daily POS release event is allow-listed"),
     ("product_master_staged", "Product Master staging event is allow-listed"),
     ("product_master_imported", "committed Product Master event is allow-listed"),
-    ("/system/server-automation", "read-only server automation status endpoint is registered"),
+    ("'/system/server-automation'", "read-only server automation status endpoint is registered"),
+    ("'/system/server-automation/trigger'", "signed server automation trigger is registered"),
     ("current_user_can( 'stockland_manage_settings' )", "automation status is restricted to settings administrators"),
 ]:
     require(token in automation, message)
 
 require("wp_remote_get(" not in automation and "wp_remote_post(" not in automation, "scheduler does not create self-HTTP or remote requests")
 require("curl_exec(" not in automation and "shell_exec(" not in automation and "exec(" not in automation, "scheduler does not invoke shell commands")
-require("spawn_cron(" not in automation and "wp_cron(" not in automation, "scheduler does not use WP-Cron loopback")
 require("window.setInterval" not in automation and "setTimeout(" not in automation, "scheduler does not use browser timers")
+
+conversation_store = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-conversation-store.php").read_text(encoding="utf-8")
+gateway_source = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php").read_text(encoding="utf-8")
+provider_interface = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-provider-interface.php").read_text(encoding="utf-8")
+provider_source = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-openai-provider.php").read_text(encoding="utf-8")
+attachment_source = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-attachment-intake.php").read_text(encoding="utf-8")
+disposable_runner = (ROOT / "scripts/qa/run-disposable-wordpress-agent-install.sh").read_text(encoding="utf-8")
+require("class-stockland-agent-conversation-store.php" in gateway_source, "Gateway loads the persistent conversation archive")
+require("Stockland_Agent_Conversation_Store::append_message" in gateway_source, "assistant messages are stored in the MySQL archive")
+require("Stockland_Agent_Conversation_Store::context_messages" in gateway_source, "provider context is selected from persistent history")
+require("DAY_IN_SECONDS" not in gateway_source and "HISTORY_LIMIT" not in gateway_source, "the old one-day and 20-message history limits are removed")
+require("CREATE TABLE " in conversation_store and "longtext NOT NULL" in conversation_store, "conversation messages use additive persistent MySQL storage")
+require("public static function list_messages" in conversation_store and "public static function delete_conversation" in conversation_store, "conversation history is paginated and owner-deletable")
+require("public function capabilities()" in provider_interface and "public function capabilities()" in provider_source, "every provider adapter declares its modality support")
+require("provider_capabilities" in gateway_source, "Gateway reports capabilities declared by the selected provider")
+require("Stockland_Agent_Attachment_Intake::limits()" in gateway_source, "browser upload budget comes from server-computed host/provider limits")
+require("function limits()" in attachment_source and "ini_get( 'post_max_size' )" in attachment_source and "memory_get_usage( true )" in attachment_source, "attachment limits derive from actual PHP request and memory constraints")
+require("MediaRecorder" in (ROOT / "integration/stockland-agent-bridge/assets/agent-panel.js").read_text(encoding="utf-8"), "live assistant panel supports browser audio/video recording")
+require("test-server-automation-queue-integration.php" in disposable_runner, "MariaDB/MySQL disposable install runs durable queue E2E")
+require("test-agent-conversation-store-integration.php" in disposable_runner, "MariaDB/MySQL disposable install runs conversation archive E2E")
+require("class-stockland-agent-conversation-store.php" in builder_text, "integrated installer packages the persistent conversation store")
 
 require("DAILY_CHUNK   = 50" in builder_text and "PRODUCT_CHUNK = 100" in builder_text, "builder preserves the exact 16.2.18 shared-host import chunks")
 require("daily_stage_anchor" in builder_text and "product_stage_anchor" in builder_text, "builder attaches staged events to the existing PHP importer")
