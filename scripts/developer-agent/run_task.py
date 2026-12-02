@@ -117,20 +117,31 @@ def delete_file(path):
 
 def build_integrated_upgrade():
     source = ROOT / "build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
-    if not source.is_file():
-        return {"exit_code": 2, "stdout": "", "stderr": "Exact Owner installer artifact is missing; no substitute package is permitted."}
+    expected = os.environ.get("BASE_INSTALLER_SHA", "").lower()
+    source_commit = os.environ.get("BASE_SOURCE_COMMIT", "").lower()
+    source_branch = os.environ.get("BASE_SOURCE_BRANCH", "")
+    if not source.is_file() or not re.fullmatch(r"[a-f0-9]{64}", expected):
+        return {"exit_code": 2, "stdout": "", "stderr": "The exact canonical ERP source ZIP and SHA-256 are not present; refusing to use a historical substitute."}
+    actual = hashlib.sha256(source.read_bytes()).hexdigest()
+    if not hmac.compare_digest(actual, expected):
+        return {"exit_code": 2, "stdout": "", "stderr": "The generated canonical ERP source ZIP does not match its recorded SHA-256."}
+    if not re.fullmatch(r"[a-f0-9]{40}", source_commit) or source_branch != "delivery/stockland-full-erp-completion-2026-11-11":
+        return {"exit_code": 2, "stdout": "", "stderr": "The canonical ERP source branch/commit identity is missing or outside policy."}
     overlay_head = command(["git", "rev-parse", "HEAD"], 30)
     if overlay_head["exit_code"]:
         return overlay_head
-    os.environ["STOCKLAND_OVERLAY_HEAD_SHA"] = overlay_head["stdout"].strip()
+    env = sanitized_environment()
+    env["STOCKLAND_OVERLAY_HEAD_SHA"] = overlay_head["stdout"].strip()
     return command([
         "python3",
         "scripts/build/build-integrated-agent-upgrade.py",
         "--installer", str(source.relative_to(ROOT)),
-        "--expected-sha256", "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6",
-        "--source-artifact-id", "erp-installer-22b63464-development-base",
+        "--expected-sha256", expected,
+        "--source-artifact-id", "erp-delivery-" + source_commit,
+        "--source-repository-commit", source_commit,
+        "--source-repository-branch", source_branch,
         "--output", "build/integrated-output",
-    ], 900, env=sanitized_environment())
+    ], 900, env=env)
 
 
 def run_check(check):
@@ -185,9 +196,13 @@ def text_output(output):
 
 def main():
     parsed_provider = urllib.parse.urlparse(PROVIDER_URL)
-    if not all((API_KEY,MODEL,PROVIDER_URL,TASK_ID,REQUEST_TEXT,GITHUB_TOKEN,CALLBACK_SECRET)) or parsed_provider.scheme != "https" or not parsed_provider.netloc:
+    base_installer_sha = os.environ.get("BASE_INSTALLER_SHA", "").lower()
+    base_source_commit = os.environ.get("BASE_SOURCE_COMMIT", "").lower()
+    base_source_branch = os.environ.get("BASE_SOURCE_BRANCH", "")
+    if not all((API_KEY,MODEL,PROVIDER_URL,TASK_ID,REQUEST_TEXT,GITHUB_TOKEN,CALLBACK_SECRET,base_installer_sha)) or parsed_provider.scheme != "https" or not parsed_provider.netloc:
         raise RuntimeError("Owner-configured HTTPS Responses-compatible provider and required isolated runner credentials are not configured.")
     if BASE_REF!="upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30" or REPOSITORY!="aistockland-web/stockland-erp-16.2.18-agent-workbench": raise RuntimeError("Repository or branch outside configured Stockland scope.")
+    if not re.fullmatch(r"[a-f0-9]{40}", base_source_commit) or base_source_branch!="delivery/stockland-full-erp-completion-2026-11-11": raise RuntimeError("Exact canonical ERP source checkout identity is missing or invalid.")
     notify("running","Developer Agent started source inspection and implementation.")
     conversation=[{"role":"user","content":[{"type":"input_text","text":"Implement this Stockland ERP change:\n"+REQUEST_TEXT+"\n\nSupplied API/JSON specification:\n"+SPECIFICATION}]}]
     response=call_model(conversation); done=False; final=""
@@ -215,7 +230,7 @@ def main():
     sha=command(["git","rev-parse","HEAD"])["stdout"].strip()
     os.environ["STOCKLAND_OVERLAY_HEAD_SHA"]=sha
     branch=command(["git","branch","--show-current"])["stdout"].strip()
-    notify("running","Implementation committed on the isolated task branch. Building against the exact Owner-verified 16.2.18 installer.")
+    notify("running","Implementation committed on the isolated task branch. Rebuilding ERP 16.2.18 from the exact canonical delivery checkout.")
     checks=run_check("full")
     if checks["exit_code"]: raise RuntimeError("Full checks failed; no upgrade or PR published: "+checks.get("stderr","")[-3000:])
     package=ROOT/"build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip"
