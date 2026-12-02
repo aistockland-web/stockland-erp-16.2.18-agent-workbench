@@ -139,7 +139,7 @@ final class Stockland_Server_Automation {
 			'budget_ms' => $budget_ms,
 			'memory' => $memory,
 			'memory_headroom_bytes' => $memory_headroom,
-			'execution_mode' => 'WORDPRESS_MYSQL_DURABLE_QUEUE',
+			'execution_mode' => 'WORDPRESS_MYSQL_REQUEST_DRIVEN_DUE_WORK_QUEUE',
 			'trigger' => sanitize_key( (string) $trigger ),
 			'autonomous_without_request' => false,
 			'external_scheduler_required' => false,
