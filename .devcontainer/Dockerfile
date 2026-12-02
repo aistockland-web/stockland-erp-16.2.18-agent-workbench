@@ -4,7 +4,8 @@ USER root
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
     ca-certificates curl git jq mariadb-client ripgrep shellcheck unzip zip sudo \
     libcurl4-openssl-dev libicu-dev libonig-dev libxml2-dev libzip-dev libpng-dev \
-    && docker-php-ext-install -j"$(nproc)" curl dom gd intl mbstring mysqli opcache pdo_mysql simplexml xml xmlreader xmlwriter zip \
+    && docker-php-ext-install dom \
+    && docker-php-ext-install -j"$(nproc)" curl gd intl mbstring mysqli opcache pdo_mysql simplexml xml xmlreader xmlwriter zip \
     && useradd --create-home --shell /bin/bash vscode \
     && usermod -aG sudo vscode \
     && printf '%s\n' 'vscode ALL=(ALL) NOPASSWD:ALL' > /etc/sudoers.d/vscode \
