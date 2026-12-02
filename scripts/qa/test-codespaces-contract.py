@@ -41,6 +41,7 @@ check("../runtime/" not in compose, "Compose does not bind persistent DB or WP d
 check("STOCKLAND_QA_DB_PASSWORD:?Run .devcontainer/initialize-host.sh first" in compose, "database password is supplied through local ignored environment")
 check("stockland_qa_local_only" not in compose and "root_qa_local_only" not in compose, "Compose contains no fixed database passwords")
 check("wordpress:php8.3-apache" in compose and "mariadb:10.11" in compose, "local QA uses WordPress PHP 8.3 and MariaDB 10.11")
+check("STOCKLAND_AGENT_BRIDGE_SECRET" in compose, "the disposable WordPress runtime receives its generated bridge secret")
 check("docker-php-ext-install" in dockerfile and "mysqli" in dockerfile and "pdo_mysql" in dockerfile, "PHP database extensions are installed")
 check("secrets.token_urlsafe" in host_init and "chmod(path, 0o600)" in host_init, "local credentials are random and permission restricted")
 check(".env" in gitignore and "/build/" in gitignore, "environment values and generated build receipts are gitignored")
