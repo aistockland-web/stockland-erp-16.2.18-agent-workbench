@@ -37,7 +37,7 @@ for key, factory in required.items():
 
 if added or not path.exists():
     content = "\n".join(lines).strip() + "\n"
-    temp = path.with_suffix(".env.tmp")
+    temp = path.with_name(".env.tmp")
     temp.write_text(content, encoding="utf-8")
     os.chmod(temp, 0o600)
     temp.replace(path)
