@@ -30,6 +30,8 @@ final class Stockland_Server_Automation {
 	const LOCK_TTL = 90;
 	const MAX_EVENTS = 100;
 	const DEFAULT_JOB_ATTEMPTS = 5;
+	const TERMINAL_PAYLOAD_RETENTION_DAYS = 30;
+	const TERMINAL_PAYLOAD_PURGE_BATCH = 100;
 	private static $active_lock_value = '';
 
 	/** Register only legitimate-request, WP-CLI and explicitly signed trigger paths. */
@@ -63,16 +65,19 @@ final class Stockland_Server_Automation {
 	/** Check the persistent queue without creating schema or reading job payloads. */
 	private static function has_due_work() {
 		global $wpdb;
-		if ( '1.0.0' !== (string) get_option( self::QUEUE_SCHEMA_OPTION, '' ) ) {
+		if ( '1.1.0' !== (string) get_option( self::QUEUE_SCHEMA_OPTION, '' ) ) {
 			return false;
 		}
 		$table = self::queue_table();
 		$now = gmdate( 'Y-m-d H:i:s' );
+		$retention_days = self::terminal_payload_retention_days();
+		$retention_cutoff = gmdate( 'Y-m-d H:i:s', time() - ( DAY_IN_SECONDS * $retention_days ) );
 		$due = $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT 1 FROM {$table} WHERE ((status IN ('QUEUED','RETRY') AND run_after_gmt<=%s) OR (status='RUNNING' AND lease_expires_gmt<=%s)) LIMIT 1",
+				"SELECT 1 FROM {$table} WHERE ((status IN ('QUEUED','RETRY') AND run_after_gmt<=%s) OR (status='RUNNING' AND lease_expires_gmt<=%s) OR (status IN ('COMPLETE','DEAD') AND completed_at_gmt<%s AND (payload_json IS NOT NULL OR result_json IS NOT NULL OR last_error IS NOT NULL))) LIMIT 1",
 				$now,
-				$now
+				$now,
+				$retention_cutoff
 			)
 		);
 		return 1 === (int) $due;
@@ -109,6 +114,7 @@ final class Stockland_Server_Automation {
 				throw new RuntimeException( 'queue_schema_unavailable' );
 			}
 			self::compact_event_history();
+			self::purge_terminal_payloads();
 			$context = array(
 				'trigger' => sanitize_key( (string) $trigger ),
 				'current_time_gmt' => gmdate( 'c', $now ),
@@ -280,7 +286,7 @@ final class Stockland_Server_Automation {
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			job_id char(36) NOT NULL,
 			task_type varchar(96) NOT NULL,
-			payload_json longtext NOT NULL,
+			payload_json longtext NULL,
 			idempotency_key char(64) NOT NULL,
 			status varchar(16) NOT NULL DEFAULT 'QUEUED',
 			attempts smallint(5) unsigned NOT NULL DEFAULT 0,
@@ -311,7 +317,7 @@ final class Stockland_Server_Automation {
 		if ( $jobs !== $jobs_exists || $nonces !== $nonces_exists ) {
 			return new WP_Error( 'stockland_automation_schema_failed', 'Stockland automation tables could not be created.', array( 'status' => 500 ) );
 		}
-		update_option( self::QUEUE_SCHEMA_OPTION, '1.0.0', false );
+		update_option( self::QUEUE_SCHEMA_OPTION, '1.1.0', false );
 		return true;
 	}
 
@@ -329,6 +335,87 @@ final class Stockland_Server_Automation {
 			}
 		}
 		return $valid;
+	}
+
+	/** Allow only opaque identifiers and small enumerated execution metadata. */
+	private static function metadata_payload_is_safe( $payload, $depth = 0 ) {
+		if ( ! is_array( $payload ) || count( $payload ) > 32 || $depth > 2 ) {
+			return false;
+		}
+		$allowed = array(
+			'id', 'job_id', 'task_id', 'source_id', 'fixture_id', 'branch_id', 'warehouse_id',
+			'location_id', 'product_id', 'batch_id', 'run_id', 'request_id', 'event_id',
+			'status', 'type', 'kind', 'source', 'mode', 'version', 'processed', 'ok',
+			'attempt', 'attempts', 'count', 'offset', 'limit', 'cursor', 'sha256', 'hash',
+		);
+		$enum_fields = array( 'status', 'type', 'kind', 'source', 'mode', 'version' );
+		foreach ( $payload as $key => $value ) {
+			if ( is_int( $key ) ) {
+				if ( ! self::metadata_value_is_safe( $value, 'id', $depth + 1 ) ) {
+					return false;
+				}
+				continue;
+			}
+			$key = sanitize_key( (string) $key );
+			if ( ! in_array( $key, $allowed, true ) ) {
+				return false;
+			}
+			if ( ! self::metadata_value_is_safe( $value, $key, $depth + 1 ) ) {
+				return false;
+			}
+			if ( in_array( $key, $enum_fields, true ) && is_string( $value ) && ! preg_match( '/^[A-Za-z0-9_.:-]{1,48}$/', $value ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Validate each metadata value; arbitrary text, binary data and floats are not queue data. */
+	private static function metadata_value_is_safe( $value, $key, $depth ) {
+		if ( $depth > 3 ) {
+			return false;
+		}
+		if ( is_array( $value ) ) {
+			return self::metadata_payload_is_safe( $value, $depth );
+		}
+		if ( is_bool( $value ) || is_int( $value ) || null === $value ) {
+			return true;
+		}
+		if ( ! is_string( $value ) || '' === $value || strlen( $value ) > 128 ) {
+			return false;
+		}
+		if ( in_array( $key, array( 'status', 'type', 'kind', 'source', 'mode', 'version' ), true ) ) {
+			return (bool) preg_match( '/^[A-Za-z0-9_.:-]{1,48}$/', $value );
+		}
+		if ( preg_match( '/(?:^|_)id$/', $key ) ) {
+			return (bool) preg_match( '/^(?:[0-9]{1,20}|[a-f0-9]{32,64}|[0-9a-f-]{36})$/i', $value );
+		}
+		if ( in_array( $key, array( 'sha256', 'hash' ), true ) ) {
+			return (bool) preg_match( '/^[a-f0-9]{64}$/i', $value );
+		}
+		return (bool) preg_match( '/^[A-Za-z0-9_.:-]{1,64}$/', $value );
+	}
+
+	/** Retention period is configurable by trusted server code, bounded to one day–ten years. */
+	private static function terminal_payload_retention_days() {
+		$days = (int) apply_filters( 'stockland_server_automation_terminal_payload_retention_days', self::TERMINAL_PAYLOAD_RETENTION_DAYS );
+		return max( 1, min( 3650, $days ) );
+	}
+
+	/**
+	 * Purge payload/result/error content from old terminal jobs in a bounded batch.
+	 * Keep the row and its unique idempotency hash as a permanent duplicate tombstone.
+	 */
+	private static function purge_terminal_payloads() {
+		global $wpdb;
+		$table = self::queue_table();
+		$cutoff = gmdate( 'Y-m-d H:i:s', time() - ( DAY_IN_SECONDS * self::terminal_payload_retention_days() ) );
+		return $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$table} SET payload_json=NULL,result_json=NULL,last_error=NULL WHERE status IN ('COMPLETE','DEAD') AND completed_at_gmt<%s AND (payload_json IS NOT NULL OR result_json IS NOT NULL OR last_error IS NOT NULL) ORDER BY completed_at_gmt ASC LIMIT " . self::TERMINAL_PAYLOAD_PURGE_BATCH,
+				$cutoff
+			)
+		);
 	}
 
 	/**
@@ -352,8 +439,8 @@ final class Stockland_Server_Automation {
 		if ( ! isset( $handlers[ $task_type ] ) ) {
 			return new WP_Error( 'stockland_automation_handler_unregistered', 'The requested automation task has no installed, code-registered handler.', array( 'status' => 400 ) );
 		}
-		if ( ! is_array( $payload ) ) {
-			return new WP_Error( 'stockland_automation_payload_invalid', 'Automation task payload must be a bounded object.', array( 'status' => 400 ) );
+		if ( ! is_array( $payload ) || ! self::metadata_payload_is_safe( $payload ) ) {
+			return new WP_Error( 'stockland_automation_payload_invalid', 'Automation tasks accept only small opaque identifiers and enumerated metadata; business records, personal data and free text must be read from their authorized ERP service.', array( 'status' => 400 ) );
 		}
 		$payload_json = wp_json_encode( $payload );
 		if ( ! is_string( $payload_json ) || strlen( $payload_json ) > 65536 ) {
@@ -512,9 +599,10 @@ final class Stockland_Server_Automation {
 		$retry_delay = min( 3600, 15 * ( 2 ** min( 8, max( 0, $attempt - 1 ) ) ) );
 		$result_json = null;
 		if ( $success ) {
-			$result_json = wp_json_encode( $result );
+			$safe_result = is_array( $result ) && self::metadata_payload_is_safe( $result );
+			$result_json = $safe_result ? wp_json_encode( $result ) : wp_json_encode( array( 'stored' => false, 'notice' => 'Non-metadata handler output was omitted; authoritative business results remain in the ERP service.' ) );
 			if ( ! is_string( $result_json ) || strlen( $result_json ) > 16384 ) {
-				$result_json = wp_json_encode( array( 'stored' => false, 'notice' => 'Task result was larger than the 16 KB audit summary limit.' ) );
+				$result_json = wp_json_encode( array( 'stored' => false, 'notice' => 'Task result exceeded the bounded metadata summary limit.' ) );
 			}
 		}
 		$update = array(
