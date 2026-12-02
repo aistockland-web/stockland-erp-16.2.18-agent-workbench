@@ -298,7 +298,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installer", type=Path, required=True, help="Immutable source installer ZIP")
     parser.add_argument("--expected-sha256", help="Exact source ZIP SHA-256; overrides config only for this invocation")
-    parser.add_argument("--source-artifact-id", help="Exact source package identity for the current canonical ERP checkout")
+    parser.add_argument("--source-build-id", help="Deterministic source build identity for the exact canonical ERP checkout")
     parser.add_argument("--source-repository-commit", required=True, help="Full 40-character canonical ERP source commit")
     parser.add_argument("--source-repository-branch", required=True, help="Canonical ERP source branch")
     parser.add_argument("--output", type=Path, default=ROOT / "build/integrated-output")
@@ -355,6 +355,9 @@ def main() -> int:
     manifest_source = read_json(source_manifest)
     if manifest_source.get("application", {}).get("version") != "16.2.18":
         raise BuildError("Embedded source release manifest is not for 16.2.18.")
+    manifest_source_commit = str(manifest_source.get("source_lineage", {}).get("canonical_source_commit", "")).lower()
+    if not hmac.compare_digest(manifest_source_commit, source_commit):
+        raise BuildError("The embedded ERP source manifest commit does not match the requested canonical checkout commit.")
     bootstrap_anchor = "require_once STOCKLAND_PLUGIN_DIR . 'includes/rest/class-rest-sop-library.php';"
     if header.count(bootstrap_anchor) != 1:
         raise BuildError("Expected 16.2.18 bootstrap include anchor must occur exactly once.")
@@ -498,7 +501,7 @@ def main() -> int:
 
     branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or git_value(["branch", "--show-current"])
     commit = os.environ.get("STOCKLAND_OVERLAY_HEAD_SHA") or os.environ.get("GITHUB_SHA") or git_value(["rev-parse", "HEAD"])
-    artifact_id = args.source_artifact_id or str(config.get("source_artifact_id", "owner-supplied-local-copy"))
+    source_build_id = args.source_build_id or ("canonical-delivery-" + source_commit)
     payload = {
         "schema_version": "1.0.0",
         "product": "Stockland Ethiopia ERP",
@@ -507,7 +510,8 @@ def main() -> int:
         "upgrade_name": "Stockland integrated agent and technology upgrade",
         "source": {
             "artifact_repository": "aistockland-web/Erp-version-16.1.89",
-            "artifact_id": artifact_id,
+            "source_build_id": source_build_id,
+            "source_artifact_id": None,
             "canonical_source_branch": source_branch,
             "canonical_source_commit": source_commit,
             "inner_installer_sha256": source_hash_before,
@@ -817,7 +821,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "autonomous_schedule_without_request": False,
         "plugin_version": "16.2.18",
         "source_installer_sha256": source_hash_before,
-        "source_artifact_id": artifact_id,
+        "source_build_id": source_build_id,
+        "source_artifact_id": None,
         "source_repository": "aistockland-web/Erp-version-16.1.89",
         "source_repository_branch": source_branch,
         "source_repository_commit": source_commit,
