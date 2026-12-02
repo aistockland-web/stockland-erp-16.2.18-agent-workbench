@@ -38,6 +38,9 @@ class Stockland_Agent_Gateway {
 	const MESSAGE_LIMIT = 8000;
 	const OUTPUT_LIMIT = 12000;
 
+	/** The specialist currently authorizing one provider round-trip. */
+	private $active_agent = null;
+
 	/** Register gateway hooks. */
 	public function boot() {
 		add_action( 'rest_api_init', array( $this, 'routes' ) );
@@ -753,10 +756,13 @@ class Stockland_Agent_Gateway {
 		if ( is_wp_error( $provider ) ) {
 			return $provider;
 		}
+		$this->active_agent = $agent;
 		try {
 			$result = $provider->run( $history, $tools, $this->instructions( $agent ), $attachments );
 		} catch ( Throwable $error ) {
 			return new WP_Error( 'stockland_agent_provider_error', 'The provider could not complete the request. No ERP transaction was posted.', array( 'status' => 502 ) );
+		} finally {
+			$this->active_agent = null;
 		}
 
 		$reply = isset( $result['text'] ) ? trim( (string) $result['text'] ) : '';
@@ -794,16 +800,31 @@ class Stockland_Agent_Gateway {
 		);
 	}
 
+	/** Compare a profile's maximum action tier with the registered capability tier. */
+	private function capability_tier_allows_agent( $name, $agent_tier ) {
+		$ranks = array( 'A0' => 0, 'A1' => 1 );
+		$agent_tier = strtoupper( (string) $agent_tier );
+		$contract = $this->capability_contract( $name );
+		$capability_tier = is_array( $contract ) ? strtoupper( (string) ( $contract['action_tier'] ?? '' ) ) : '';
+		return isset( $ranks[ $agent_tier ], $ranks[ $capability_tier ] )
+			&& $ranks[ $capability_tier ] <= $ranks[ $agent_tier ];
+	}
+
 	/** Build only the current user's authorized server-side tool surface. */
 	private function tools_for_agent( $agent ) {
 		$assigned = isset( $agent['capabilities'] ) && is_array( $agent['capabilities'] ) ? $agent['capabilities'] : array();
 		$tools = array();
+		$agent_tier = isset( $agent['action_tier'] ) ? (string) $agent['action_tier'] : '';
 		foreach ( $this->tool_definitions() as $tool ) {
-			if ( in_array( $tool['name'], $assigned, true ) && $this->tool_allowed( $tool['name'] ) ) {
+			if ( in_array( $tool['name'], $assigned, true )
+				&& $this->capability_tier_allows_agent( $tool['name'], $agent_tier )
+				&& $this->tool_allowed( $tool['name'] ) ) {
 				$tools[] = $tool;
 			}
 		}
-		if ( in_array( 'stockland_agent_prepare_workflow_brief', $assigned, true ) && $this->tool_allowed( 'stockland_agent_prepare_workflow_brief' ) ) {
+		if ( in_array( 'stockland_agent_prepare_workflow_brief', $assigned, true )
+			&& $this->capability_tier_allows_agent( 'stockland_agent_prepare_workflow_brief', $agent_tier )
+			&& $this->tool_allowed( 'stockland_agent_prepare_workflow_brief' ) ) {
 			$tools[] = $this->workflow_brief_definition();
 		}
 		return $tools;
@@ -850,6 +871,7 @@ class Stockland_Agent_Gateway {
 		$name = sanitize_key( (string) $request->get_param( 'name' ) );
 		if ( ! preg_match( '/^stockland_[a-z0-9_]{1,55}$/', $name )
 			|| ! in_array( $name, (array) $agent['capabilities'], true )
+			|| ! $this->capability_tier_allows_agent( $name, $agent['action_tier'] ?? '' )
 			|| ! $this->tool_allowed( $name ) ) {
 			return new WP_Error( 'stockland_agent_voice_tool_rejected', 'The requested voice tool is not available for this Stockland role.', array( 'status' => 403 ) );
 		}
@@ -1401,8 +1423,13 @@ class Stockland_Agent_Gateway {
 		}
 	}
 
-	/** Public dispatch entry point for the provider adapter. */
+	/** Public dispatch entry point, bound to the active authenticated specialist. */
 	public function invoke_capability( $name, $arguments ) {
+		if ( ! is_array( $this->active_agent )
+			|| ! in_array( $name, (array) ( $this->active_agent['capabilities'] ?? array() ), true )
+			|| ! $this->capability_tier_allows_agent( $name, $this->active_agent['action_tier'] ?? '' ) ) {
+			return array( 'ok' => false, 'error' => 'agent_capability_not_assigned' );
+		}
 		return $this->dispatch_tool( $name, $arguments );
 	}
 
