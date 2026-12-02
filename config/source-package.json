@@ -1,14 +1,14 @@
 {
   "schema_version": "1.1.0",
-  "source_name": "Stockland ERP 16.2.18 Master WordPress Installer (delivery build, SBOM-refreshed)",
+  "source_name": "Stockland ERP 16.2.18 master installer — historical development snapshot (not active build input)",
   "repository_path": "installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip",
   "recorded_size_bytes": 2334839,
   "expected_sha256": "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6",
   "artifact_repository": "aistockland-web/Erp-version-16.1.89",
   "artifact_workflow_run_id": null,
-  "source_artifact_id": "erp-installer-22b63464",
+  "source_artifact_id": null,
   "outer_artifact_sha256": null,
-  "note": "Historical development snapshot only. This committed ZIP remains byte-for-byte unchanged and is not an active integrated-build input. Current builds regenerate a fresh 16.2.18 installer from the exact canonical delivery branch checkout and record that commit and new SHA-256. The Owner reference artifact is separate and immutable; it is never superseded by a later build.",
+  "note": "Historical development snapshot only. This committed ZIP remains byte-for-byte unchanged and is not an active integrated-build input. Current builds regenerate a fresh 16.2.18 installer from the exact canonical delivery branch checkout and record that commit and new SHA-256. The Owner reference artifact is separate and immutable; it is never superseded or rebuilt.",
   "target_plugin_version": "16.2.18",
   "expected_main_plugin_file": "stockland-inventory.php",
   "expected_rest_namespace": "stockland/v16",
@@ -27,5 +27,6 @@
     "immutable": true,
     "usage": "Reference and rollback identity only; never replaced or rebuilt."
   },
-  "repository_snapshot_role": "historical_development_snapshot_not_active_build_input"
+  "repository_snapshot_role": "historical_development_snapshot_not_active_build_input",
+  "source_build_id": "historical-development-snapshot-22b63464"
 }
