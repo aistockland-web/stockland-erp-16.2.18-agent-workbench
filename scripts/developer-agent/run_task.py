@@ -171,7 +171,7 @@ Read AGENTS.md, README.md, docs/WORK_AGREEMENT.md, architecture docs and the acc
 This branch uses synthetic data only. No production database, production secrets, unrestricted shell or deployment. You have 32 tool rounds, 40 writes and 160 KB per file. Inspect, implement, run contracts/build/full tests, repair failures and rerun. If a genuine owner decision/credential is missing, complete independent work and document the exact blocker. Finish with changes and PASS/FAIL/NOT RUN evidence."""
 def call_model(items):
     data=json.dumps({"model":MODEL,"instructions":SYSTEM,"input":items,"tools":TOOLS,"parallel_tool_calls":False,"store":False,"max_output_tokens":4200}).encode()
-    req=urllib.request.Request("https://api.openai.com/v1/responses",data=data,method="POST",headers={"Authorization":"Bearer "+API_KEY,"Content-Type":"application/json"})
+    req=urllib.request.Request(PROVIDER_URL,data=data,method="POST",headers={"Authorization":"Bearer "+API_KEY,"Content-Type":"application/json"})
     with urllib.request.urlopen(req,timeout=90) as response: return json.loads(response.read())
 
 def invoke(name,args):
