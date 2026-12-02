@@ -9,6 +9,7 @@
  */
 
 define( 'ABSPATH', __DIR__ );
+if ( ! defined( 'DAY_IN_SECONDS' ) ) { define( 'DAY_IN_SECONDS', 86400 ); }
 
 class WP_REST_Server {
 	const READABLE = 'GET';
@@ -193,6 +194,10 @@ final class Stockland_Automation_QA_Fake_DB {
 			return 0;
 		}
 
+		if ( 0 === strpos( $sql, 'UPDATE wp_stockland_agent_jobs SET payload_json=NULL' ) ) {
+			return 1;
+		}
+
 		if ( 0 === strpos( $sql, 'DELETE FROM' ) ) {
 			if ( 3 !== count( $args ) ) {
 				return false;
@@ -219,6 +224,12 @@ require dirname( __DIR__, 2 ) . '/integration/stockland-agent-bridge/class-stock
 
 Stockland_Server_Automation::ensure_queue_schema();
 qa_assert( ! empty( $GLOBALS['qa_dbdelta'] ), 'durable MySQL queue and replay-protection tables are created' );
+$schema_option = Stockland_Server_Automation::QUEUE_SCHEMA_OPTION;
+$GLOBALS['qa_options'][ $schema_option ] = '1.0.0';
+$delta_before_upgrade = count( $GLOBALS['qa_dbdelta'] );
+$schema_upgrade = Stockland_Server_Automation::ensure_queue_schema();
+qa_assert( true === $schema_upgrade && '1.1.0' === get_option( $schema_option ), '1.0.0 queue schema is migrated to 1.1.0 instead of returning early' );
+qa_assert( count( $GLOBALS['qa_dbdelta'] ) > $delta_before_upgrade, 'queue schema upgrade re-runs additive dbDelta table definitions' );
 qa_assert( isset( $GLOBALS['qa_actions']['init'] ), 'native automation checks due work during legitimate WordPress requests' );
 qa_assert( ! isset( $GLOBALS['qa_actions']['cron_schedules'] ), 'the ERP does not register a fixed recurring cron schedule' );
 qa_assert( ! isset( $GLOBALS['qa_actions'][ Stockland_Server_Automation::CRON_HOOK ] ), 'the old scheduled worker hook is no longer registered' );
@@ -273,6 +284,15 @@ $reclaimed_state = get_option( Stockland_Server_Automation::STATE_OPTION, array(
 qa_assert( ! empty( $reclaimed_state['last_tick_epoch'] ), 'a later request can reclaim an expired lock' );
 qa_assert( '' === $wpdb->lock_value, 'reclaimed lock is released by its matching owner' );
 
+$metadata_method = new ReflectionMethod( 'Stockland_Server_Automation', 'metadata_payload_is_safe' );
+$metadata_method->setAccessible( true );
+qa_assert( true === $metadata_method->invoke( null, array( 'fixture_id' => 16218, 'processed' => true, 'attempt' => 1 ) ), 'opaque synthetic metadata is accepted by the durable queue boundary' );
+qa_assert( false === $metadata_method->invoke( null, array( 'employee_email' => 'synthetic@example.invalid', 'amount' => 123 ) ), 'personal and financial payload fields are rejected by the durable queue boundary' );
+$purge_method = new ReflectionMethod( 'Stockland_Server_Automation', 'purge_terminal_payloads' );
+$purge_method->setAccessible( true );
+$purge_method->invoke( null );
+$purge_queries = array_filter( $wpdb->queries, static function ( $sql ) { return false !== strpos( $sql, 'UPDATE wp_stockland_agent_jobs SET payload_json=NULL,result_json=NULL,last_error=NULL' ); } );
+qa_assert( ! empty( $purge_queries ) && false !== strpos( end( $purge_queries ), 'LIMIT 100' ), 'terminal payload cleanup is bounded and preserves the job row/idempotency key' );
 $budget_method = new ReflectionMethod( 'Stockland_Server_Automation', 'execution_budget_ms' );
 $budget_method->setAccessible( true );
 qa_assert( null === $budget_method->invoke( null, array( 'max_execution_time_seconds' => 0 ) ), 'unlimited PHP execution derives no artificial fixed deadline' );
