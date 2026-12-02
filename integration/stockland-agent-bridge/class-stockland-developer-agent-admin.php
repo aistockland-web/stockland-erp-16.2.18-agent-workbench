@@ -274,6 +274,28 @@ class Stockland_Developer_Agent_Admin {
 		return rest_ensure_response( array( 'agent' => $agents[ $id ], 'message' => $enabled ? 'Validated and saved as an active operational-agent definition.' : 'Validated and saved as a paused operational-agent definition.' ) );
 	}
 
+	/** Atomically consume a signed callback nonce and prune at most 100 expired records. */
+	private function consume_callback_nonce( $nonce ) {
+		$key = 'stockland_dev_cb_' . hash( 'sha256', (string) $nonce );
+		$expires_at = time() + 600;
+		if ( ! add_option( $key, $expires_at, '', false ) ) {
+			if ( null !== get_option( $key, null ) ) {
+				return false;
+			}
+			return new WP_Error( 'stockland_developer_callback_nonce_store', 'The callback replay guard could not record this nonce.', array( 'status' => 503 ) );
+		}
+		global $wpdb;
+		$prefix = $wpdb->esc_like( 'stockland_dev_cb_' ) . '%';
+		$wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND CAST(option_value AS UNSIGNED) < %d LIMIT 100",
+				$prefix,
+				time()
+			)
+		);
+		return true;
+	}
+
 	public function runner_callback( WP_REST_Request $request ) {
 		$secret = $this->secret_value( 'STOCKLAND_DEVELOPER_CALLBACK_SECRET' );
 		$raw = $request->get_body();
@@ -285,9 +307,9 @@ class Stockland_Developer_Agent_Admin {
 		}
 		$expected = hash_hmac( 'sha256', $timestamp . '.' . $nonce . '.' . $raw, $secret );
 		if ( ! hash_equals( $expected, $signature ) ) { return new WP_Error( 'stockland_developer_callback_signature', 'Callback signature rejected.', array( 'status' => 401 ) ); }
-		$replay_key = 'stockland_dev_cb_' . hash( 'sha256', $nonce );
-		if ( get_transient( $replay_key ) ) { return new WP_Error( 'stockland_developer_callback_replay', 'Callback nonce has already been used.', array( 'status' => 409 ) ); }
-		set_transient( $replay_key, 1, 10 * MINUTE_IN_SECONDS );
+		$nonce_result = $this->consume_callback_nonce( $nonce );
+		if ( is_wp_error( $nonce_result ) ) { return $nonce_result; }
+		if ( false === $nonce_result ) { return new WP_Error( 'stockland_developer_callback_replay', 'Callback nonce has already been used.', array( 'status' => 409 ) ); }
 		$body = $request->get_json_params();
 		if ( ! is_array( $body ) || empty( $body['task_id'] ) || empty( $body['status'] ) ) { return new WP_Error( 'stockland_developer_callback_body', 'Callback task and status are required.', array( 'status' => 400 ) ); }
 		$status = sanitize_key( $body['status'] );
