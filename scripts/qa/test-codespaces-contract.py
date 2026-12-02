@@ -29,7 +29,7 @@ for php_guard in (
     text = php_guard.read_text()
     check("STOCKLAND_CODESPACES_COMPOSE" in text, f"{php_guard.name} recognizes isolated Codespaces mode")
     check("stockland_qa" in text and "db:3306" in text, f"{php_guard.name} requires the expected Codespaces DB identity")
-    check("'wordpress' !== DB_NAME" in text, f"{php_guard.name} retains the original CI guard")
+    check("$expected_db !== DB_NAME" in text, f"{php_guard.name} enforces the environment-specific database name")
 
 check(devcontainer["workspaceFolder"] == "/workspaces/stockland-erp-16.2.18-agent-workbench", "Codespaces opens the Agent Workbench folder")
 check(devcontainer["postCreateCommand"] == "bash scripts/qa/bootstrap-codespace.sh", "Codespaces runs the dedicated verified bootstrap")
@@ -49,7 +49,7 @@ check(source["application_version"] == "16.2.18", "preview source remains ERP pr
 check(source["source_commit"] == "bc8074c224b3bd200b3dddaf63b5f491545f2289", "preview source is bound to the supplied canonical source commit")
 check(re.fullmatch(r"[0-9a-f]{64}", source["sha256"]) is not None, "preview installer pin is a full SHA-256")
 check(source["size_bytes"] == 2316009 and source["manifest_file_count"] == 128, "preview installer size and manifest file count are pinned")
-check("STOCKLAND_DISPOSABLE_SITE" in bootstrap, "bootstrap explicitly marks all QA work disposable")
+check('STOCKLAND_DISPOSABLE_SITE: "yes"' in compose and 'STOCKLAND_CODESPACES_COMPOSE: "yes"' in compose, "Codespaces WP-CLI QA is explicitly marked disposable")
 
 if errors:
     print(f"CODESPACES WORKBENCH CONTRACT FAILED: {len(errors)}")
