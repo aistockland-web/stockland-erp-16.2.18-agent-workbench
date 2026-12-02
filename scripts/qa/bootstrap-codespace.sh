@@ -99,14 +99,15 @@ wpq rewrite flush
 
 PAGE_ID="$(wpq post list --post_type=page --name=stockland-erp --field=ID --format=ids)"
 if [[ -z "$PAGE_ID" ]]; then
-  wpq post create \
+  PAGE_ID="$(wpq post create \
     --post_type=page \
     --post_name=stockland-erp \
     --post_title="Stockland ERP" \
     --post_status=publish \
     --post_content='[stockland_app]' \
-    --porcelain
+    --porcelain)"
 fi
+wpq option update stockland_app_page_id "$PAGE_ID"
 
 cat > "$ROOT/build/verification/wp-qa-login.txt" <<EOF
 Disposable Stockland ERP 16.2.18 QA login
