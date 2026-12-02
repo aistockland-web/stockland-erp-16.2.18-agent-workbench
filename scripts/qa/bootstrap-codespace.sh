@@ -58,7 +58,7 @@ else
 fi
 
 wpcli_container() {
-  docker ps --filter "label=com.docker.compose.service=wpcli" --format '{{.ID}}' | head -n 1
+  docker ps --filter "label=com.docker.compose.service=wpcli" --filter "label=com.stockland.agent-workbench=16.2.18-codespaces-qa" --format '{{.ID}}' | head -n 1
 }
 
 echo "=== Wait for the disposable WordPress volume ==="
