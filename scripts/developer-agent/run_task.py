@@ -138,7 +138,7 @@ def build_integrated_upgrade():
         "scripts/build/build-integrated-agent-upgrade.py",
         "--installer", str(source.relative_to(ROOT)),
         "--expected-sha256", expected,
-        "--source-artifact-id", "erp-delivery-" + source_commit,
+        "--source-build-id", "canonical-delivery-" + source_commit,
         "--source-repository-commit", source_commit,
         "--source-repository-branch", source_branch,
         "--output", "build/integrated-output",
