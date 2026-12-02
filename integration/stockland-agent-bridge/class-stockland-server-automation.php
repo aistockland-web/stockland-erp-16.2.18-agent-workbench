@@ -2,13 +2,13 @@
 /**
  * Native Stockland server automation and durable job runner.
  *
- * WordPress/MySQL remains the scheduler and durable queue. Work is executed
- * inside a legitimate WordPress PHP request, WP-Cron event, WP-CLI command or
- * signed external trigger. No second ERP, database or provider is required.
+ * WordPress/MySQL remains the durable queue and system of record. Due work is
+ * considered on legitimate WordPress requests, an explicitly invoked WP-CLI
+ * command, or an Owner-configured signed trigger. No polling timer or external
+ * scheduler is required by the ERP.
  *
- * No PHP process can run while the host starts no PHP requests. For unattended
- * wall-clock execution, a host cron or external scheduler may call the signed
- * trigger; this is an optional trigger, not a new system of record.
+ * When the site is idle, queued work waits until the next legitimate request
+ * or an explicitly configured trigger. No autonomous clock execution is claimed.
  *
  * @package Stockland_ERP
  */
@@ -27,86 +27,77 @@ final class Stockland_Server_Automation {
 	const EVENTS_OPTION = 'stockland_server_automation_events_v2';
 	const QUEUE_SCHEMA_OPTION = 'stockland_server_automation_queue_schema_v1';
 	const CRON_HOOK = 'stockland_server_automation_scheduled_tick';
-	const TICK_INTERVAL = 60;
-	const LOCK_TTL = 40;
+	const LOCK_TTL = 90;
 	const MAX_EVENTS = 100;
 	const DEFAULT_JOB_ATTEMPTS = 5;
-	const DEFAULT_JOB_BATCH = 10;
-	const DEFAULT_BUDGET_MS = 4000;
-	const MEMORY_RESERVE_BYTES = 16 * 1024 * 1024;
 	private static $active_lock_value = '';
 
-	/** Register request, native WP-Cron, CLI and authenticated trigger paths. */
+	/** Register only legitimate-request, WP-CLI and explicitly signed trigger paths. */
 	public static function boot() {
-		add_filter( 'cron_schedules', array( __CLASS__, 'add_cron_schedule' ) );
-		add_action( 'init', array( __CLASS__, 'ensure_scheduled' ), 20 );
+		add_action( 'init', array( __CLASS__, 'remove_legacy_scheduled_event' ), 20 );
 		add_action( 'init', array( __CLASS__, 'request_tick' ), 99 );
-		add_action( self::CRON_HOOK, array( __CLASS__, 'scheduled_tick' ) );
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ), 40 );
 		if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) && method_exists( 'WP_CLI', 'add_command' ) ) {
 			WP_CLI::add_command( 'stockland-automation-run', array( __CLASS__, 'cli_run' ) );
 		}
 	}
 
-	/** Add a one-minute native WordPress schedule. */
-	public static function add_cron_schedule( $schedules ) {
-		$schedules['stockland_minutely'] = array(
-			'interval' => self::TICK_INTERVAL,
-			'display' => 'Stockland every minute',
-		);
-		return $schedules;
+	/** Remove the old recurring event created by historical builds. */
+	public static function remove_legacy_scheduled_event() {
+		if ( function_exists( 'wp_clear_scheduled_hook' ) ) {
+			wp_clear_scheduled_hook( self::CRON_HOOK );
+		}
 	}
 
-	/** Ensure the recurring WP-Cron event exists; no loopback request is made. */
-	public static function ensure_scheduled() {
-		if ( ! function_exists( 'wp_next_scheduled' ) || ! function_exists( 'wp_schedule_event' ) ) {
-			return false;
-		}
-		if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
-			wp_schedule_event( time() + 60, 'stockland_minutely', self::CRON_HOOK );
-		}
-		return true;
-	}
-
-	/** Ordinary request fallback; WP-Cron and CLI use their dedicated callbacks. */
+	/** Run only when an actual due queue record exists; no timer is used. */
 	public static function request_tick() {
 		if ( ( defined( 'DOING_CRON' ) && DOING_CRON ) || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
-			return;
+			return array( 'status' => 'NOT_REQUEST_CONTEXT' );
 		}
-		self::run_tick( 'REQUEST_FALLBACK', false );
+		if ( ! self::has_due_work() ) {
+			return array( 'status' => 'NO_DUE_WORK' );
+		}
+		return self::run_tick( 'REQUEST' );
 	}
 
-	/** Scheduled WP-Cron callback. Unlike the request fallback, this is allowed during DOING_CRON. */
-	public static function scheduled_tick() {
-		return self::run_tick( 'WORDPRESS_CRON', true );
+	/** Check the persistent queue without creating schema or reading job payloads. */
+	private static function has_due_work() {
+		global $wpdb;
+		if ( '1.0.0' !== (string) get_option( self::QUEUE_SCHEMA_OPTION, '' ) ) {
+			return false;
+		}
+		$table = self::queue_table();
+		$now = gmdate( 'Y-m-d H:i:s' );
+		$due = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT 1 FROM {$table} WHERE ((status IN ('QUEUED','RETRY') AND run_after_gmt<=%s) OR (status='RUNNING' AND lease_expires_gmt<=%s)) LIMIT 1",
+				$now,
+				$now
+			)
+		);
+		return 1 === (int) $due;
 	}
 
 	/** Optional WP-CLI operation: wp stockland-automation-run */
 	public static function cli_run() {
-		$result = self::run_tick( 'WP_CLI', true );
+		$result = self::run_tick( 'WP_CLI' );
 		if ( class_exists( 'WP_CLI' ) ) {
 			WP_CLI::log( wp_json_encode( $result ) );
 		}
 		return $result;
 	}
 
-	/** Execute one bounded batch from the persistent queue. */
-	public static function run_tick( $trigger = 'INTERNAL', $force = false ) {
+	/** Execute due queue work under a host-derived execution budget. */
+	public static function run_tick( $trigger = 'INTERNAL' ) {
 		$now = time();
-		$state = get_option( self::STATE_OPTION, array() );
-		$last_tick = is_array( $state ) ? absint( $state['last_tick_epoch'] ?? 0 ) : 0;
-		if ( ! $force && $last_tick > 0 && ( $now - $last_tick ) < self::TICK_INTERVAL ) {
-			return array( 'status' => 'NOT_DUE', 'next_due_after_epoch' => $last_tick + self::TICK_INTERVAL );
-		}
-
+		$memory = self::memory_snapshot();
+		$budget_ms = self::execution_budget_ms( $memory );
 		$token = wp_generate_uuid4();
 		if ( ! self::acquire_lock( $token, $now ) ) {
 			return array( 'status' => 'LOCKED' );
 		}
 
 		$started = microtime( true );
-		$memory = self::memory_snapshot();
-		$budget_ms = self::execution_budget_ms( $memory );
 		$memory_headroom = self::memory_headroom_bytes( $memory );
 		$queue = array( 'processed' => 0, 'completed' => 0, 'retried' => 0, 'dead' => 0, 'yield_reason' => '' );
 		$error_code = '';
@@ -124,7 +115,7 @@ final class Stockland_Server_Automation {
 				'memory' => $memory,
 				'memory_headroom_bytes' => $memory_headroom,
 				'budget_ms' => $budget_ms,
-				'deadline_monotonic' => microtime( true ) + ( $budget_ms / 1000 ),
+				'deadline_monotonic' => null === $budget_ms ? null : microtime( true ) + ( $budget_ms / 1000 ),
 			);
 			do_action( 'stockland_server_automation_tick', $context );
 			$queue = self::process_queue( $context );
@@ -143,7 +134,6 @@ final class Stockland_Server_Automation {
 		$state = array(
 			'last_tick_epoch' => $now,
 			'last_tick_gmt' => gmdate( 'c', $now ),
-			'next_due_after_epoch' => $now + self::TICK_INTERVAL,
 			'status' => $status,
 			'elapsed_ms' => $elapsed_ms,
 			'budget_ms' => $budget_ms,
@@ -152,7 +142,8 @@ final class Stockland_Server_Automation {
 			'execution_mode' => 'WORDPRESS_MYSQL_DURABLE_QUEUE',
 			'trigger' => sanitize_key( (string) $trigger ),
 			'autonomous_without_request' => false,
-			'external_scheduler_required_for_quiet_site' => true,
+			'external_scheduler_required' => false,
+			'execution_waits_for_next_request_when_idle' => true,
 			'error_code' => $error_code,
 			'queue' => $queue,
 		);
@@ -199,20 +190,22 @@ final class Stockland_Server_Automation {
 		if ( $limit <= 0 ) {
 			return PHP_INT_MAX;
 		}
-		$reserve = max( 8 * 1024 * 1024, (int) apply_filters( 'stockland_server_automation_memory_reserve_bytes', self::MEMORY_RESERVE_BYTES, $memory ) );
+		$reserve_ratio = (float) apply_filters( 'stockland_server_automation_memory_reserve_ratio', 0.10, $memory );
+		$reserve_ratio = max( 0.0, min( 0.50, $reserve_ratio ) );
+		$reserve = (int) ceil( $limit * $reserve_ratio );
 		return max( 0, $limit - (int) ( $memory['used_bytes'] ?? 0 ) - $reserve );
 	}
 
-	/** Derive a batch time budget from the host's configured PHP execution window. */
+	/** Derive the work window from the active PHP execution limit; unlimited hosts process one job per request. */
 	private static function execution_budget_ms( $memory ) {
-		$requested = (int) apply_filters( 'stockland_server_automation_budget_ms', self::DEFAULT_BUDGET_MS, $memory );
-		$requested = max( 500, min( 15000, $requested ) );
 		$max_execution = (int) ( $memory['max_execution_time_seconds'] ?? 0 );
-		if ( $max_execution > 0 ) {
-			$host_budget = max( 500, ( $max_execution - 2 ) * 1000 );
-			$requested = min( $requested, $host_budget );
+		if ( $max_execution <= 0 ) {
+			return null;
 		}
-		return $requested;
+		$ratio = (float) apply_filters( 'stockland_server_automation_execution_budget_ratio', 0.80, $memory );
+		$ratio = max( 0.10, min( 0.90, $ratio ) );
+		$budget = (int) floor( $max_execution * $ratio * 1000 );
+		return $budget > 0 ? $budget : null;
 	}
 
 	/** Atomic lock via the WordPress options table. */
@@ -442,16 +435,17 @@ final class Stockland_Server_Automation {
 	/** Execute registered task handlers in bounded chunks. */
 	private static function process_queue( $context ) {
 		$handlers = self::task_handlers();
-		$max_jobs = max( 1, min( 50, (int) apply_filters( 'stockland_server_automation_max_jobs_per_tick', self::DEFAULT_JOB_BATCH, $context ) ) );
-		$deadline = (float) ( $context['deadline_monotonic'] ?? ( microtime( true ) + 4 ) );
+		$default_jobs = null === ( $context['budget_ms'] ?? null ) ? 1 : PHP_INT_MAX;
+		$max_jobs = max( 1, (int) apply_filters( 'stockland_server_automation_max_jobs_per_tick', $default_jobs, $context ) );
+		$deadline = isset( $context['deadline_monotonic'] ) ? (float) $context['deadline_monotonic'] : null;
 		$processed = 0;
 		$completed = 0;
 		$retried = 0;
 		$dead = 0;
 		$yield_reason = '';
-		while ( $processed < $max_jobs && microtime( true ) < $deadline ) {
+		while ( $processed < $max_jobs && ( null === $deadline || microtime( true ) < $deadline ) ) {
 			$memory = self::memory_snapshot();
-			if ( self::memory_headroom_bytes( $memory ) < 4 * 1024 * 1024 ) {
+			if ( self::memory_headroom_bytes( $memory ) <= 0 ) {
 				$yield_reason = 'MEMORY_HEADROOM';
 				break;
 			}
@@ -493,9 +487,9 @@ final class Stockland_Server_Automation {
 				}
 			}
 		}
-		if ( $processed >= $max_jobs && microtime( true ) < $deadline ) {
+		if ( $processed >= $max_jobs && ( null === $deadline || microtime( true ) < $deadline ) ) {
 			$yield_reason = 'JOB_BATCH_LIMIT';
-		} elseif ( microtime( true ) >= $deadline ) {
+		} elseif ( null !== $deadline && microtime( true ) >= $deadline ) {
 			$yield_reason = 'TIME_BUDGET';
 		}
 		return array(
@@ -644,7 +638,7 @@ final class Stockland_Server_Automation {
 	}
 
 	public static function signed_trigger() {
-		return rest_ensure_response( self::run_tick( 'SIGNED_EXTERNAL_TRIGGER', true ) );
+		return rest_ensure_response( self::run_tick( 'SIGNED_EXTERNAL_TRIGGER' ) );
 	}
 
 	/** Current user settings endpoint is independent from the provider and worker endpoints. */
@@ -665,12 +659,13 @@ final class Stockland_Server_Automation {
 			'events' => is_array( $events ) ? array_slice( $events, 0, 10 ) : array(),
 			'queue' => $queue,
 			'scheduler' => array(
-				'mode' => 'WORDPRESS_CRON_WITH_REQUEST_FALLBACK',
-				'tick_interval_seconds' => self::TICK_INTERVAL,
+				'mode' => 'REQUEST_DRIVEN_DUE_WORK_QUEUE',
 				'runs_in_real_wordpress_request' => true,
-				'wp_cron_configured' => function_exists( 'wp_next_scheduled' ) ? (bool) wp_next_scheduled( self::CRON_HOOK ) : false,
+				'wp_cron_scheduled' => false,
 				'autonomous_without_any_request_or_trigger' => false,
-				'signed_external_trigger_available' => true,
+				'external_scheduler_required' => false,
+				'waits_for_next_request_when_idle' => true,
+				'signed_external_trigger_available_as_optional_adapter' => true,
 				'wp_cli_command' => 'wp stockland-automation-run',
 				'browser_timer_used' => false,
 				'separate_database_or_server_required' => false,
