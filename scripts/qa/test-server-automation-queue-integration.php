@@ -65,7 +65,7 @@ $duplicate = Stockland_Server_Automation::enqueue_task(
 );
 stockland_queue_assert( is_array( $duplicate ) && ! empty( $duplicate['duplicate'] ) && $duplicate['job_id'] === $job['job_id'], 'idempotency key returns the same job instead of inserting a duplicate' );
 
-$first_tick = Stockland_Server_Automation::run_tick( 'DISPOSABLE_QUEUE_QA', true );
+$first_tick = Stockland_Server_Automation::run_tick( 'DISPOSABLE_QUEUE_QA' );
 stockland_queue_assert( 'COMPLETED' === ( $first_tick['status'] ?? '' ) || 'YIELDED' === ( $first_tick['status'] ?? '' ), 'worker executes a bounded queue tick' );
 stockland_queue_assert( 1 === $processed, 'idempotent job invokes its handler exactly once' );
 
@@ -85,7 +85,7 @@ $retry_job = Stockland_Server_Automation::enqueue_task(
 );
 stockland_queue_assert( is_array( $retry_job ) && ! empty( $retry_job['job_id'] ), 'retry fixture job is persisted' );
 
-Stockland_Server_Automation::run_tick( 'DISPOSABLE_QUEUE_RETRY_QA', true );
+Stockland_Server_Automation::run_tick( 'DISPOSABLE_QUEUE_RETRY_QA' );
 $retry_row = $wpdb->get_row(
 	$wpdb->prepare( "SELECT status,attempts FROM {$table} WHERE job_id=%s LIMIT 1", $retry_job['job_id'] ),
 	ARRAY_A
@@ -106,7 +106,13 @@ $retry_row = $wpdb->get_row(
 );
 stockland_queue_assert( is_array( $retry_row ) && 'COMPLETE' === $retry_row['status'] && 2 === (int) $retry_row['attempts'], 'retry succeeds on the next attempt without creating a second job' );
 
-stockland_queue_assert( (bool) wp_next_scheduled( Stockland_Server_Automation::CRON_HOOK ), 'native WordPress recurring scheduler is registered in the disposable site' );
+wp_schedule_single_event( time() + 60, Stockland_Server_Automation::CRON_HOOK );
+Stockland_Server_Automation::remove_legacy_scheduled_event();
+stockland_queue_assert( false === wp_next_scheduled( Stockland_Server_Automation::CRON_HOOK ), 'legacy recurring/single cron events are removed and the ERP does not register a timer' );
+$runtime_status = Stockland_Server_Automation::read_status();
+stockland_queue_assert( 'REQUEST_DRIVEN_DUE_WORK_QUEUE' === ( $runtime_status['scheduler']['mode'] ?? '' ), 'runtime status describes the request-driven due-work queue' );
+stockland_queue_assert( false === ( $runtime_status['scheduler']['external_scheduler_required'] ?? true ), 'external scheduler is optional and not required' );
+stockland_queue_assert( true === ( $runtime_status['scheduler']['waits_for_next_request_when_idle'] ?? false ), 'idle work waits for the next legitimate request' );
 
 if ( ! defined( 'STOCKLAND_AUTOMATION_TRIGGER_SECRET' ) ) {
 	define( 'STOCKLAND_AUTOMATION_TRIGGER_SECRET', 'stockland-disposable-trigger-secret-16218-qa-only-2026' );
