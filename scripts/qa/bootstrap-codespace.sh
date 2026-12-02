@@ -45,7 +45,9 @@ bash scripts/qa/run-static-tests.sh
 npm test --prefix runtime/core
 
 echo "=== Install optional local Codex CLI ==="
-if bash scripts/codex/install.sh; then
+if [[ "$(printenv STOCKLAND_CODESPACES_CI || true)" == "1" ]]; then
+  echo "Codex CLI installation is skipped on the disposable CI runner; Codespaces can install it locally."
+elif bash scripts/codex/install.sh; then
   echo "PASS Codex CLI is installed. User sign-in remains an explicit local account action."
 else
   echo "Codex CLI installation was not completed; the PHP/Node/WordPress QA environment remains usable."
