@@ -298,7 +298,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installer", type=Path, required=True, help="Immutable source installer ZIP")
     parser.add_argument("--expected-sha256", help="Exact source ZIP SHA-256; overrides config only for this invocation")
-    parser.add_argument("--source-artifact-id", help="Owner reference GitHub Actions artifact ID")
+    parser.add_argument("--source-artifact-id", help="Exact source package identity for the current canonical ERP checkout")
+    parser.add_argument("--source-repository-commit", required=True, help="Full 40-character canonical ERP source commit")
+    parser.add_argument("--source-repository-branch", required=True, help="Canonical ERP source branch")
     parser.add_argument("--output", type=Path, default=ROOT / "build/integrated-output")
     args = parser.parse_args()
 
@@ -306,8 +308,14 @@ def main() -> int:
     source_zip = args.installer.resolve()
     output_dir = args.output.resolve()
     expected = (args.expected_sha256 or config.get("expected_sha256") or "").lower()
+    source_commit = str(args.source_repository_commit).lower()
+    source_branch = str(args.source_repository_branch)
     if not re.fullmatch(r"[a-f0-9]{64}", expected):
-        raise BuildError("A valid pinned source SHA-256 is required.")
+        raise BuildError("A valid exact-checkout source installer SHA-256 is required.")
+    if not re.fullmatch(r"[a-f0-9]{40}", source_commit):
+        raise BuildError("A full canonical ERP source commit SHA is required.")
+    if source_branch != "delivery/stockland-full-erp-completion-2026-11-11":
+        raise BuildError("Integrated package source must come from the Owner-designated canonical delivery branch.")
     if not source_zip.is_file():
         raise BuildError(f"Source installer does not exist: {source_zip}")
     if source_zip == output_dir or output_dir in source_zip.parents:
@@ -498,12 +506,14 @@ def main() -> int:
         "package_type": "installable_wordpress_plugin_upgrade",
         "upgrade_name": "Stockland integrated agent and technology upgrade",
         "source": {
-            "artifact_repository": config.get("artifact_repository", "owner-supplied"),
+            "artifact_repository": "aistockland-web/Erp-version-16.1.89",
             "artifact_id": artifact_id,
-            "outer_artifact_sha256": config.get("outer_artifact_sha256"),
+            "canonical_source_branch": source_branch,
+            "canonical_source_commit": source_commit,
             "inner_installer_sha256": source_hash_before,
             "inner_installer_bytes": source_zip.stat().st_size,
             "immutable_input": True,
+            "owner_protected_reference": config.get("owner_protected_reference", {}),
         },
         "overlay": {
             "repository": "aistockland-web/stockland-erp-16.2.18-agent-workbench",
@@ -808,6 +818,10 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "plugin_version": "16.2.18",
         "source_installer_sha256": source_hash_before,
         "source_artifact_id": artifact_id,
+        "source_repository": "aistockland-web/Erp-version-16.1.89",
+        "source_repository_branch": source_branch,
+        "source_repository_commit": source_commit,
+        "owner_protected_reference": config.get("owner_protected_reference", {}),
         "workbench_commit": commit,
         "workbench_branch": branch,
         "upgrade_zip": OUTPUT_NAME,
