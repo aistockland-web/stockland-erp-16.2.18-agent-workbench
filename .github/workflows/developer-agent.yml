@@ -71,7 +71,7 @@ jobs:
           mkdir -p build/source
           GITHUB_SHA="$PRODUCT_SOURCE_SHA" python3 product-source/scripts/release/build_master_installer.py --update-manifest --out-dir "$GITHUB_WORKSPACE/build/source"
           INSTALLER="build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
-          sha256sum -c "$INSTALLER.sha256"
+          (cd "$(dirname "$INSTALLER")" && sha256sum -c "$(basename "$INSTALLER").sha256")
           unzip -tq "$INSTALLER"
           BASE_INSTALLER_SHA="$(sha256sum "$INSTALLER" | awk '{print $1}')"
           echo "BASE_SOURCE_BRANCH=$PRODUCT_BRANCH" >> "$GITHUB_ENV"
