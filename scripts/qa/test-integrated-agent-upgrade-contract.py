@@ -178,8 +178,8 @@ require("'POSTED' === (string) ( $verify['status'] ?? '' )" in builder_text, "Da
 require("'POSTED' === (string) $status" in builder_text, "Product Master completion event requires a committed POSTED status")
 require("class-stockland-server-automation.php" in builder_text and "automation_include" in builder_text, "native PHP automation is copied and loaded by the existing plugin bootstrap")
 gateway = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php").read_text(encoding="utf-8")
-product_preview = gateway.split("public function preview_product_master", 1)[1].split("public function preview_daily_pos", 1)[0]
-pos_preview = gateway.split("public function preview_daily_pos", 1)[1].split("private function provider_ready", 1)[0]
+product_preview = gateway.split("public function preview_product_master", 1)[1].split("\\n\\t}\\n\\n\\t/**", 1)[0]
+pos_preview = gateway.split("public function preview_daily_pos", 1)[1].split("\\n\\t}\\n\\n\\t/**", 1)[0]
 require("$inner->set_file_params( $files )" in product_preview and "stockland/v16/import/products/preview" in product_preview, "Product Master upload is passed to its distinct canonical preview importer")
 require("$inner->set_file_params( $files )" in pos_preview and "stockland/v16/import/daily-sales/preview" in pos_preview, "Daily POS upload remains on its distinct canonical preview importer")
 require("commit" not in product_preview.lower() and "release" not in pos_preview.lower(), "Import preview handlers do not expose commit or release operations")
@@ -190,7 +190,7 @@ require('archive_path("includes/class-stockland-server-automation.php")' in buil
 require("class-stockland-agent-readonly-bridge.php" not in builder_text and "bridge_include" not in builder_text, "provider-specific signed bridge is not packaged")
 require("runtime_source" not in builder_text and 'plugin_out / "agent-runtime/cloudflare/stockland-agent-runtime"' not in builder_text, "provider-specific Worker source is not copied into the installer")
 require("build_sbom(ROOT)" in builder_text and "build_sbom(ROOT, runtime_source)" not in builder_text, "SBOM covers only installer build dependencies, not a cloud runtime")
-require("PHP_REQUEST_DRIVEN_DUE_WORK_QUEUE" in builder_text, "manifest and receipt identify request-driven due-work execution")
+require("ERP_OWNED_MYSQL_QUEUE_WITH_FIRST_PARTY_PHP_WORKER_AND_REQUEST_FALLBACK" in builder_text, "integrated manifest identifies the ERP-owned queue and first-party worker")
 runtime_harness = ROOT / "scripts/qa/test-server-automation-runtime.php"
 static_runner = (ROOT / "scripts/qa/run-static-tests.sh").read_text(encoding="utf-8")
 developer_runner = (ROOT / "scripts/developer-agent/run_task.py").read_text(encoding="utf-8")
@@ -198,19 +198,19 @@ require(runtime_harness.is_file(), "standalone request-scheduler runtime harness
 require("test-server-automation-runtime.php" in static_runner, "static CI invokes the request-scheduler runtime harness")
 require('"scripts/qa/test-server-automation-runtime.php"' in developer_runner, "Developer Agent cannot edit its mandatory automation runtime harness")
 require("STOCKLAND_STANDALONE_WORDPRESS_PHP_MYSQL" in builder_text, "manifest identifies a standalone ERP rather than a host vendor")
-require("external_cron_or_n8n_dependency" in builder_text, "manifest states external cron/n8n are not required")
-require('agent-runtime/cloudflare/' in builder_text, "builder rejects any accidental Cloudflare runtime files in the output archive")
+require('"external_scheduler_dependency": False' in builder_text and '"provider_specific_runtime_in_installer": False' in builder_text, "manifest confirms no external scheduler or provider-specific runtime dependency")
+require('name.startswith("agent-runtime/")' in builder_text, "builder rejects external runtime directories from the product installer")
 
 intake_manifest = json.loads((ROOT / "intake/SOURCE_MANIFEST.json").read_text(encoding="utf-8"))
-require(intake_manifest["target"]["automation_mode"] == "PHP_REQUEST_DRIVEN_DUE_WORK_QUEUE", "intake manifest records the native due-work queue choice")
+require(intake_manifest["target"]["automation_mode"] == "ERP_OWNED_MYSQL_QUEUE_WITH_FIRST_PARTY_PHP_WORKER_AND_REQUEST_FALLBACK", "intake manifest records the ERP-owned first-party worker")
 require(intake_manifest["target"]["external_scheduler_dependency"] is False, "intake manifest records no external scheduler dependency")
 require("daily_pos_chunk_rows" not in intake_manifest["target"] and "product_master_chunk_rows" not in intake_manifest["target"], "intake manifest does not impose fixed business import row caps")
 require(intake_manifest["target"]["durable_operational_task_queue_enabled"] is True, "intake manifest records the native durable task queue")
 require("TICK_INTERVAL" not in automation and "add_cron_schedule" not in automation and "ensure_scheduled" not in automation, "active ERP queue has no fixed periodic scheduler")
-require(intake_manifest["target"]["oracle_docker_n8n_runtime_in_installer"] is False, "intake manifest records Oracle/Docker/n8n as reference only")
-require((ROOT / "intake/reference/oracle-free/config/cron-loop.sh").is_file(), "original Oracle cron loop is preserved as reference")
-require((ROOT / "intake/reference/oracle-free/config/backup-loop.sh").is_file(), "original Oracle backup loop is preserved as reference")
-require((ROOT / "intake/reference/oracle-free/n8n/gmail-pos-export-to-erp-api.workflow.json").is_file(), "original Gmail/n8n trigger is preserved as reference")
+require(intake_manifest["target"]["provider_specific_runtime_in_installer"] is False, "intake manifest records no provider-specific runtime package")
+require(intake_manifest["target"]["external_business_database_dependency"] is False, "intake manifest retains one ERP business database")
+require((ROOT / "deploy/systemd/stockland-erp-worker.service.example").is_file(), "generic ERP-owned worker supervision example is present")
+require((ROOT / "docs/operations/first-party-worker-operations.md").is_file(), "first-party worker operations runbook is present")
 require((ROOT / "intake/STOCKLAND_ERP_INTELLIGENT_TECHNOLOGY_LAYER_2026-11-29.md").is_file(), "source technology-layer specification is preserved verbatim")
 require((ROOT / "intake/16.2.18_CANONICAL_BASELINE_AND_BUILD_ORDER_2026-11-28.md").is_file(), "16.2.18 baseline/build-order reference is preserved")
 
