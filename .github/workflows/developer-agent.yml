@@ -99,6 +99,7 @@ jobs:
           SPECIFICATION: ${{ inputs.specification }}
           BASE_REF: ${{ inputs.base_ref }}
           CALLBACK_URL: ${{ inputs.callback_url }}
+          STOCKLAND_ERP_OVERLAY_SOURCE_DIR: ${{ github.workspace }}/product-overlay-source
           CALLBACK_SECRET: ${{ secrets.STOCKLAND_DEVELOPER_CALLBACK_SECRET }}
           GITHUB_REPOSITORY: ${{ github.repository }}
         run: python3 scripts/developer-agent/run_task.py
