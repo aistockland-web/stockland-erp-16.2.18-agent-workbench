@@ -33,6 +33,7 @@ final class Stockland_Server_Automation {
 	const TERMINAL_PAYLOAD_RETENTION_DAYS = 30;
 	const TERMINAL_PAYLOAD_PURGE_BATCH = 100;
 	private static $active_lock_value = '';
+	private static $worker_should_stop = false;
 
 	/** Register only legitimate-request, WP-CLI and explicitly signed trigger paths. */
 	public static function boot() {
@@ -41,6 +42,7 @@ final class Stockland_Server_Automation {
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ), 40 );
 		if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) && method_exists( 'WP_CLI', 'add_command' ) ) {
 			WP_CLI::add_command( 'stockland-automation-run', array( __CLASS__, 'cli_run' ) );
+			WP_CLI::add_command( 'stockland-automation-worker', array( __CLASS__, 'cli_worker' ) );
 		}
 	}
 
@@ -89,13 +91,168 @@ final class Stockland_Server_Automation {
 		return 1 === (int) $due;
 	}
 
-	/** Optional WP-CLI operation: wp stockland-automation-run */
+	/** Optional one-shot WP-CLI operation: wp stockland-automation-run */
 	public static function cli_run() {
-		$result = self::run_tick( 'WP_CLI' );
+		$result = self::worker_step( 'WP_CLI' );
 		if ( class_exists( 'WP_CLI' ) ) {
 			WP_CLI::log( wp_json_encode( $result ) );
 		}
 		return $result;
+	}
+
+	/**
+	 * Run one due-work step from the persistent ERP-owned queue.
+	 *
+	 * This method is shared by the one-shot CLI command and the supervised
+	 * worker. Queue claims, leases, retries and all domain authority remain
+	 * inside the existing WordPress/MySQL ERP runtime.
+	 *
+	 * @param string $trigger Execution source.
+	 * @return array Structured worker result.
+	 */
+	public static function worker_step( $trigger = 'WP_CLI_WORKER' ) {
+		if ( '1.1.0' !== (string) get_option( self::QUEUE_SCHEMA_OPTION, '' ) ) {
+			$schema = self::ensure_queue_schema();
+			if ( is_wp_error( $schema ) ) {
+				return array( 'status' => 'SCHEMA_UNAVAILABLE' );
+			}
+		}
+		if ( ! self::has_due_work() ) {
+			return array(
+				'status' => 'NO_DUE_WORK',
+				'queue'  => array( 'processed' => 0, 'completed' => 0, 'retried' => 0, 'dead' => 0 ),
+			);
+		}
+		return self::run_tick( $trigger );
+	}
+
+	/** Request a graceful worker stop after the current bounded queue tick. */
+	public static function request_worker_stop( $signal = 0 ) {
+		self::$worker_should_stop = true;
+	}
+
+	/**
+	 * Supervised first-party worker: wp stockland-automation-worker.
+	 *
+	 * Supported options:
+	 * --idle-sleep=N   Idle delay in seconds (1..30, default 2).
+	 * --max-runtime=N  Maximum process life in seconds (0 means supervised/infinite).
+	 * --max-ticks=N    Maximum queue checks (0 means supervised/infinite).
+	 *
+	 * SIGTERM/SIGINT stops the loop after the current bounded tick. If pcntl is
+	 * unavailable, the process supervisor may terminate the process; the queue
+	 * lease expiry safely recovers an interrupted job.
+	 */
+	public static function cli_worker( $args = array(), $assoc_args = array() ) {
+		$assoc_args = is_array( $assoc_args ) ? $assoc_args : array();
+		$integer_option = static function ( $name, $default, $minimum, $maximum ) use ( $assoc_args ) {
+			if ( ! array_key_exists( $name, $assoc_args ) ) {
+				return $default;
+			}
+			$value = filter_var( $assoc_args[ $name ], FILTER_VALIDATE_INT );
+			if ( false === $value || $value < $minimum || $value > $maximum ) {
+				if ( class_exists( 'WP_CLI' ) ) {
+					WP_CLI::error( sprintf( 'Invalid --%1$s value. Expected an integer from %2$d to %3$d.', $name, $minimum, $maximum ) );
+				}
+				throw new InvalidArgumentException( 'Invalid worker option: ' . $name );
+			}
+			return (int) $value;
+		};
+
+		$idle_sleep  = $integer_option( 'idle-sleep', 2, 1, 30 );
+		$max_runtime = $integer_option( 'max-runtime', 0, 0, 604800 );
+		$max_ticks   = $integer_option( 'max-ticks', 0, 0, 1000000 );
+		self::$worker_should_stop = false;
+
+		$signal_support = function_exists( 'pcntl_signal' ) && function_exists( 'pcntl_signal_dispatch' );
+		if ( $signal_support ) {
+			if ( function_exists( 'pcntl_async_signals' ) ) {
+				pcntl_async_signals( true );
+			}
+			pcntl_signal( SIGTERM, array( __CLASS__, 'request_worker_stop' ) );
+			pcntl_signal( SIGINT, array( __CLASS__, 'request_worker_stop' ) );
+		}
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 0 );
+		}
+
+		$started = microtime( true );
+		$ticks = 0;
+		$processed = 0;
+		$completed = 0;
+		$retried = 0;
+		$dead = 0;
+		$last_status = 'STARTED';
+
+		if ( class_exists( 'WP_CLI' ) ) {
+			WP_CLI::log( 'Stockland first-party worker started; business data and queue remain in this ERP installation.' );
+		}
+
+		while ( ! self::$worker_should_stop ) {
+			if ( $signal_support ) {
+				pcntl_signal_dispatch();
+			}
+			if ( self::$worker_should_stop ) {
+				break;
+			}
+			if ( $max_runtime > 0 && ( microtime( true ) - $started ) >= $max_runtime ) {
+				$last_status = 'MAX_RUNTIME_REACHED';
+				break;
+			}
+
+			$result = self::worker_step( 'WP_CLI_WORKER' );
+			++$ticks;
+			$last_status = sanitize_key( strtolower( (string) ( $result['status'] ?? 'unknown' ) ) );
+			$queue = isset( $result['queue'] ) && is_array( $result['queue'] ) ? $result['queue'] : array();
+			$step_processed = absint( $queue['processed'] ?? 0 );
+			$processed += $step_processed;
+			$completed += absint( $queue['completed'] ?? 0 );
+			$retried += absint( $queue['retried'] ?? 0 );
+			$dead += absint( $queue['dead'] ?? 0 );
+
+			if ( $step_processed > 0 || in_array( $last_status, array( 'failed', 'schema_unavailable' ), true ) ) {
+				if ( class_exists( 'WP_CLI' ) ) {
+					WP_CLI::log( wp_json_encode( array(
+						'status'    => $last_status,
+						'ticks'     => $ticks,
+						'processed' => $step_processed,
+						'completed' => absint( $queue['completed'] ?? 0 ),
+						'retried'   => absint( $queue['retried'] ?? 0 ),
+						'dead'      => absint( $queue['dead'] ?? 0 ),
+					) ) );
+				}
+			}
+
+			if ( $max_ticks > 0 && $ticks >= $max_ticks ) {
+				$last_status = 'MAX_TICKS_REACHED';
+				break;
+			}
+			if ( self::$worker_should_stop ) {
+				break;
+			}
+
+			// Avoid spinning when idle or when another worker owns the queue lock.
+			if ( 0 === $step_processed || in_array( $last_status, array( 'locked', 'failed', 'schema_unavailable', 'no_due_work' ), true ) ) {
+				sleep( $idle_sleep );
+			} else {
+				usleep( 250000 );
+			}
+		}
+
+		$summary = array(
+			'status'        => self::$worker_should_stop ? 'STOPPED' : $last_status,
+			'elapsed_ms'    => (int) round( ( microtime( true ) - $started ) * 1000 ),
+			'ticks'         => $ticks,
+			'processed'     => $processed,
+			'completed'     => $completed,
+			'retried'       => $retried,
+			'dead'          => $dead,
+			'signal_support' => $signal_support,
+		);
+		if ( class_exists( 'WP_CLI' ) ) {
+			WP_CLI::log( 'Stockland first-party worker stopped: ' . wp_json_encode( $summary ) );
+		}
+		return $summary;
 	}
 
 	/** Execute due queue work under a host-derived execution budget. */
