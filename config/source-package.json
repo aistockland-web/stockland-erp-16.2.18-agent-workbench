@@ -1,6 +1,6 @@
 {
-  "schema_version": "1.1.0",
-  "source_name": "Stockland ERP 16.2.18 master installer — historical development snapshot (not active build input)",
+  "schema_version": "1.2.0",
+  "source_name": "Stockland ERP 16.2.18 master installer — immutable repository source",
   "repository_path": "installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip",
   "recorded_size_bytes": 2334839,
   "expected_sha256": "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6",
@@ -8,7 +8,7 @@
   "artifact_workflow_run_id": null,
   "source_artifact_id": null,
   "outer_artifact_sha256": null,
-  "note": "Historical development snapshot only. This committed ZIP remains byte-for-byte unchanged and is not an active integrated-build input. Current builds regenerate a fresh 16.2.18 installer from the exact canonical delivery branch checkout and record that commit and new SHA-256. The Owner reference artifact is separate and immutable; it is never superseded or rebuilt.",
+  "note": "This exact committed ZIP is the active, immutable ERP 16.2.18 build input. CI verifies its recorded size, SHA-256 sidecar, ZIP CRC, plugin version, REST namespace and embedded canonical source commit before copying the same bytes into the integrated build workspace. The upstream repository is checked out at that embedded commit for business regression fixtures only; its build script is never used to replace or regenerate this source ZIP. The protected Owner reference is separate and unchanged.",
   "target_plugin_version": "16.2.18",
   "expected_main_plugin_file": "stockland-inventory.php",
   "expected_rest_namespace": "stockland/v16",
@@ -17,7 +17,7 @@
     "repository": "aistockland-web/Erp-version-16.1.89",
     "branch": "delivery/stockland-full-erp-completion-2026-11-11",
     "build_script": "scripts/release/build_master_installer.py",
-    "selection": "Resolve the branch head at workflow start, build from that exact checkout, and record its 40-character commit in the overlay manifest and receipt."
+    "selection": "The committed installer ZIP and SHA-256 sidecar are the authoritative build input; the embedded 40-character source commit identifies the exact upstream source revision used only for E2E regression fixtures."
   },
   "owner_protected_reference": {
     "workflow_run_id": "45048006970",
@@ -27,6 +27,6 @@
     "immutable": true,
     "usage": "Reference and rollback identity only; never replaced or rebuilt."
   },
-  "repository_snapshot_role": "historical_development_snapshot_not_active_build_input",
-  "source_build_id": "historical-development-snapshot-22b63464"
+  "repository_snapshot_role": "active_pinned_installer_input",
+  "source_build_id": "repository-pinned-installer-22b63464"
 }
