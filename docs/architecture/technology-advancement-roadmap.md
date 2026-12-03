@@ -1,57 +1,62 @@
-# Stockland ERP — Technology Advancement and Full-Operation Baseline
+# Stockland ERP 16.2.18 — Technology Advancement and Full-Operation Roadmap
 
-## 1. Principle
-Make the existing Stockland ERP capable of adopting current technology and future capabilities without replacing its core. The current ERP scope is delivered as working, end-to-end processes now. Future unknown business lines and connectors are added by the in-product Developer Agent as complete modules, not left as placeholder menus.
+## 1. Product decision
 
-The workbench adapts useful architecture patterns from the supplied blueprint but preserves Stockland's PHP/WordPress/MySQL platform and real retail/wholesale business.
+Advance the existing Stockland Ethiopia ERP as one complete WordPress/PHP application, one authoritative MySQL/MariaDB business database and two integrated agent planes. Do not replace it with another ERP or make business operations depend on an unrelated hosting provider, cloud service, scheduler, queue product or model vendor.
 
-## 2. Two live agent planes
-### Admin Developer Agent
-A persistent software-development agent within Stockland Admin. It receives natural-language requests, APIs, OpenAPI, JSON/JSON Schema and sample documents; inspects the current source; develops full frontend/backend/domain changes; tests in an isolated runner; builds one integrated upgrade; and applies it under the Admin release policy. It is not a separate user-managed Codex workspace.
+The environment is specified by Stockland's workloads and service objectives. There is no product-wide capacity tier or legacy hosting ceiling. Numeric server sizing is derived from reproducible workload benchmarks of the exact installer and overlay.
 
-### Operational specialist agents
-Agents in the normal ERP experience handle current business operations: Product Master, retail/POS, WMS, Receiving, wholesale, procurement, accounting, HR/payroll, Management Intelligence and future configured roles. They coordinate through typed capabilities and events. They do not receive repository editing tools.
+## 2. Two integrated agent planes
 
-The Agent Configuration Room lets Admin configure these operational agents with forms and versioned, validated JSON. If a capability is missing, the Developer Agent implements it once and registers it for reuse.
+### ERP Developer Agent — Stockland Admin
 
-## 3. Current technology that belongs in the product
-- Provider-neutral model gateway with server-held provider credentials, structured tool/function calling, strict JSON Schema validation and normalized errors.
-- Supervisor/specialist routing, bounded handoffs, task continuity and role-aware context.
-- In the current InfinityFree deployment, bounded schedules and business triggers run in server-side PHP during legitimate ERP/WordPress requests. The 15-minute due check is not an autonomous daemon: it runs late on quiet sites until another real request arrives. The PHP runtime uses internal events after committed ERP actions; no browser timer or external scheduler is required.
-- Retrieval over approved SOPs, manuals, product/business knowledge and historical exceptions, with user/branch scope filters and source references.
-- Document intelligence for the distinct Product Master, Daily POS, Receiving/New Arrival, supplier/accounting and SOP purposes remains separately gated. Gmail/n8n, file download, OCR and external document intake are not enabled by the InfinityFree installer.
-- Multimodal inputs for actual ERP work: image/file understanding, camera capture, QR/barcode scan/generation, print/export and voice where target devices and HTTPS support it.
-- Observability: trace/task IDs, model/provider/version, capability/tool calls, specialist handoffs, authorization decisions, approval references, outcome, latency, token/cost and error class.
-- Evaluation suites for accuracy, extraction, security, tool routing, task recovery and business-specific golden cases.
-- Connector registry for reviewed REST/OpenAPI, MCP-compatible endpoints, approved storage/messaging/supplier/POS services and device adapters.
-- Versioned extension manifests, dependency/license checks, signed build provenance, checksums, safe migrations, backup, health checks and rollback.
+The Developer Agent accepts change requests and structured input such as API/OpenAPI, JSON/JSON Schema, configurations and sample files. It inspects the exact product source and capability registry, implements complete frontend/backend/domain changes in an isolated versioned branch, runs targeted and regression tests, and creates one deterministic integrated upgrade with source identity, manifest, SBOM, SHA-256, receipt and rollback instructions.
 
-## 4. Full current Stockland business scope
-All existing current processes are part of the present delivery target and must be operational end to end: Product Master and SKU variants; sales and retail POS; third-party Daily POS import/reconciliation; Central and User Warehouse Management; receiving/new arrivals; requisitions/reservations/transfers/receipts/returns/damage/adjustments/counts/daily close; wholesale; customers/suppliers/procurement; AP/AR/expenses/cash/bank/VAT/COGS/journals/GL/PLEDGER; complete HR lifecycle, attendance/time, leave, compensation and Ethiopian payroll/remittance/final settlement; reporting, notifications, audit/history, SOP/knowledge, imports, printing/export and responsive PWA.
+The Admin page remains the user's control surface. The runner is a bounded implementation detail, not a separate user-operated application. It cannot access live production data or secrets, approve its own output or bypass policy and tests.
 
-A current business function cannot be downgraded to a mock, draft or future adapter. Missing implementation is work to complete. A workflow is not called active until its real tests pass.
+### Operational agents — normal ERP experience
 
-## 5. Devices and channels
-The present device kit includes camera access, barcode detection/fallback, manual/keyboard scanner entry, exact Product Master identity lookup, Code 128/QR label generation and browser print. Interactive mobile/browser/device acceptance is still required before claiming hardware operation.
+Operational agents participate in real Stockland work through typed, role/location-aware capabilities: Product Master, POS, Central and User Warehouse Management, Receiving/New Arrival, requisitions, transfers, stock counts, wholesale, procurement, supplier/customer, accounting, HR/payroll and management reporting.
 
-Voice, RFID, payment terminals, cash drawers, scales, attendance devices, industrial readers and other peripheral protocols must be exposed through the common adapter system. Activate them when their actual supported hardware/API contract and tests exist; do not display disconnected devices as active. This does not defer any current ERP business process.
+The Agent Configuration Room manages operational profiles, triggers, approved knowledge, provider adapters and capability permissions. A profile cannot create a missing business capability; the Developer Agent must implement and test that reusable function first.
 
-## 6. Future business expansion
-When requested, the Developer Agent extends the existing ERP to support manufacturing or another business line with complete domain screens, schemas, services, permissions, master data, integrations, reporting, migrations, tests, upgrade and rollback. Manufacturing is not silently assumed to be a current Stockland operation, but the platform must be capable of implementing it without a replacement ERP.
+## 3. First-party execution and data
 
-## 7. Platform baseline
-- Existing WordPress/PHP 8.3/8.4 plugin and Stockland REST/domain services.
-- Existing MySQL 8/MariaDB database and current stock/financial ledgers.
-- Existing standalone JavaScript/PWA shell; no Angular migration.
-- Strict JSON Schemas and provider/device/connector adapters.
-- Isolated remote build/test runner; user-facing Developer Agent stays inside Stockland Admin.
-- Keep normal ERP operation available when model, provider, device, runner or internet is unavailable.
+- The existing ERP PHP application and MySQL/MariaDB database remain authoritative.
+- Durable background work uses the ERP-owned MySQL queue and first-party PHP CLI worker. The one-shot CLI run and request-driven fallback remain available.
+- The worker uses the same installed plugin, authorization, handlers and domain services. It does not expose generic SQL or post around Stockland business authority.
+- Queue jobs use atomic claims, leases, idempotency, bounded execution/memory budgets, retry/backoff, terminal-state retention and recovery.
+- Process supervision is a deployment-level OS function that keeps the ERP's own worker alive; it is not another SaaS or business-system dependency.
+- AI/model, document, device, POS connector and storage integrations use replaceable adapters and remain optional. Core ERP operations must continue when an adapter is unavailable.
 
-## 8. InfinityFree server-automation boundary
+## 4. Complete current business scope
 
-The current installable target uses `Stockland_Server_Automation` inside the existing plugin. It runs only on a real PHP request, performs a due check every 15 minutes, takes a short atomic option lock, measures PHP memory and skips housekeeping when peak usage is at or above 82% of a finite `memory_limit`. The PHP importer emits internal server-side events after commit for Daily POS staging/release and Product Master staging/commit. The events carry metadata only and do not approve or post a transaction. Daily POS/Product Master chunk limits remain 50/100 rows. There is no WP-Cron loopback, external cron, Oracle VM, Docker, n8n, Cloudflare Worker/D1 or browser scheduler in the installed product.
+Current ERP scope includes Product Master and variants; retail/wholesale POS; third-party Daily POS import/reconciliation; Central and User Warehouse Management; Receiving/New Arrival; requisitions, reservations, transfers, returns, damage, adjustments, physical counts and daily close; customers/suppliers/procurement; AP/AR, expenses, cash/bank, VAT, COGS, journals, GL/PLEDGER and reports; HR lifecycle, attendance, leave, compensation and Ethiopian payroll/remittance/final settlement; notifications, audit/history, documents, printing/export, SOP/knowledge and responsive PWA.
 
-The 510 MB host-memory figure remains an Owner-provided design constraint, not a benchmark measured by this branch. No host memory or execution-time limits are increased. A real idle-time cron daemon, unattended backup loop and Gmail polling are not available in the chosen free hosting model; do not claim those behaviors.
+No current function may be downgraded to a mock, empty screen or provider-dependent placeholder. A workflow is described as active only after its real end-to-end tests pass.
 
-## 9. Evidence and status
-The branch contains an initial gateway/provider/panel/device implementation. The handover marks interactive provider, role, mobile/device and workflow tests as NOT RUN or pending. Those items must be executed and repaired; source presence and a CI syntax check do not constitute full operation. Do not mark a capability active without exact evidence.
+## 5. Workload-derived environment
+
+Measure web/API concurrency, PHP request RSS and latency, database query/lock/working-set behavior, import sizes and validation cost, POS peaks, stock movement concurrency, reporting and payroll batches, agent queue depth, worker CPU/RSS, file growth, backup size and restore time.
+
+Benchmark the exact package using baseline, expected-peak, burst, soak, DB contention, Product Master import, POS preview/reconciliation, transfer/count, finance close, payroll, queue recovery and backup/restore tests. Publish numeric CPU/RAM/IOPS/storage/worker sizing only from those measurements plus explicit headroom. An unrelated VM catalogue or old hosting plan is not a capacity study.
+
+## 6. Per-installation white-label identity
+
+An authorized settings administrator can change ERP display name, company/organization name, tagline and uploaded logo. Defaults remain Stockland ERP and Stockland Ethiopia. Uploaded logos are validated raster images stored in the installation's WordPress Media Library and referenced from audited ERP settings.
+
+This is installation-level white-labelling, not multi-tenant data isolation. Internal class names, database prefixes, API namespaces, audit keys, package provenance and product version do not change with branding.
+
+## 7. Implementation sequence
+
+1. Preserve exact canonical 16.2.18 source and immutable Owner reference; keep generated-source and integrated-package hashes separate.
+2. Retain provider-neutral Developer Agent and operational-agent foundations, with server-side credentials, allow-listed HTTPS egress, bounded tool execution and replay-safe callbacks.
+3. Complete the ERP-owned worker lifecycle, shutdown/restart/recovery, multi-worker contention and resource/queue observability tests.
+4. Integrate the audited branding service into installer bootstrap, REST settings, app shell, login and PWA metadata; test allow/deny, image validation and clean-install/upgrade behavior.
+5. Build workload benchmark fixtures and capacity reporting using synthetic business data, then publish measured reference environment sizing.
+6. Build one integrated upgrade, verify manifest/SBOM/checksum, PHP/database matrix, fresh-install and upgrade paths, business authority invariants and rollback.
+7. Keep PR and CI review open until exact-head verification passes. No merge, formal release or production install without the configured Owner release decision.
+
+## 8. Evidence discipline
+
+A design document, adapter interface, source-contract assertion, ZIP build or local preview is not proof of a live external connection, resident worker, production capacity or full business acceptance. Record exact commit, source hash, overlay hash, CI run, environment, test result and artifact identity. Do not invent a PASS or a numeric capacity result.
