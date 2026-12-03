@@ -31,7 +31,7 @@ stockland_registry_assert( in_array( 'stockland_product_search', $known, true ) 
 
 $current = Stockland_Agent_Registry_Store::load( $known );
 stockland_registry_assert( is_array( $current ) && '2.0.0' === $current['schema_version'], 'v2 registry loads on the installed ERP' );
-stockland_registry_assert( 0 === count( $current['profiles'] ), 'generic runtime starts with an empty named-agent registry' );
+stockland_registry_assert( 5 === count( $current['profiles'] ), 'five baseline specialists are loaded from the implemented v2 registry' );
 
 $response = $gateway->list_available_agents();
 $data = $response instanceof WP_REST_Response ? $response->get_data() : array();
@@ -39,7 +39,7 @@ $generic_found = false;
 foreach ( (array) ( $data['agents'] ?? array() ) as $agent ) {
 	if ( 'stockland_general_runtime' === ( $agent['id'] ?? '' ) ) { $generic_found = true; }
 }
-stockland_registry_assert( $generic_found, 'generic Stockland assistant is available with zero named profiles' );
+stockland_registry_assert( $generic_found, 'generic Stockland assistant remains available alongside the five baseline specialists' );
 
 $profile = array(
 	'id' => 'warehouse-e2e',
@@ -63,7 +63,7 @@ $replacement = array(
 );
 $preview = Stockland_Agent_Registry_Store::preview( $replacement, (int) $current['revision'], $known );
 stockland_registry_assert( is_array( $preview ) && 1 === (int) $preview['diff']['counts']['added'], 'Owner preview calculates a complete registry diff without activating it' );
-stockland_registry_assert( 0 === count( Stockland_Agent_Registry_Store::load( $known )['profiles'] ), 'preview does not change live registry state' );
+stockland_registry_assert( 5 === count( Stockland_Agent_Registry_Store::load( $known )['profiles'] ), 'preview does not change the five baseline live profiles' );
 
 $invalid = $replacement;
 $invalid['profiles'][0]['capabilities'][] = 'stockland_arbitrary_sql';
