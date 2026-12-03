@@ -42,10 +42,22 @@ def safe_path(value,writing=False):
     if any(p.startswith(".env") or p in {"secrets","credentials"} for p in rel.parts): raise ValueError("Secret-bearing paths are protected.")
     if writing and (name in PROTECTED or name.endswith((".zip",".sha256"))): raise ValueError("Immutable source and runner policy files are protected.")
     if writing and not name.startswith(("integration/","config/","docs/","tests/","scripts/qa/")): raise ValueError("Write path is not in the approved workbench source tree.")
-    return ROOT/rel
+    candidate=ROOT/rel
+    current=ROOT
+    for part in rel.parts:
+        current=current/part
+        if current.is_symlink(): raise ValueError("Symbolic links are outside the isolated workspace.")
+    resolved=candidate.resolve(strict=False)
+    if resolved!=ROOT and ROOT not in resolved.parents: raise ValueError("Resolved path escapes the repository workspace.")
+    return resolved
 
-def command(args,timeout=900):
-    p=subprocess.run(args,cwd=ROOT,text=True,capture_output=True,timeout=timeout)
+def sanitized_environment():
+    blocked=("TOKEN","SECRET","PASSWORD","API_KEY","CREDENTIAL","PRIVATE_KEY","AUTHORIZATION")
+    return {key:value for key,value in os.environ.items() if not any(part in key.upper() for part in blocked)}
+
+def command(args,timeout=900,env=None):
+    safe_env=sanitized_environment() if env is None else env
+    p=subprocess.run(args,cwd=ROOT,text=True,capture_output=True,timeout=timeout,env=safe_env)
     return {"exit_code":p.returncode,"stdout":p.stdout[-10000:],"stderr":p.stderr[-10000:]}
 
 def notify(status,message,extra=None):
@@ -64,7 +76,7 @@ def list_files(path):
     if not base.exists(): return {"entries":[]}
     out=[]
     for item in sorted(base.iterdir()):
-        if item.name in {".git","runtime","build","node_modules"} or item.name.startswith(".env"): continue
+        if item.is_symlink() or item.name in {".git","runtime","build","node_modules"} or item.name.startswith(".env"): continue
         out.append({"name":item.name,"type":"directory" if item.is_dir() else "file"})
     return {"entries":out[:200]}
 
@@ -76,8 +88,10 @@ def search_files(query):
         base=ROOT/folder
         if not base.exists(): continue
         for path in base.rglob("*"):
-            if not path.is_file() or path.stat().st_size>MAX_FILE_BYTES: continue
-            try: lines=path.read_text(encoding="utf-8").splitlines()
+            try: confined=safe_path(path.relative_to(ROOT).as_posix())
+            except (ValueError,OSError): continue
+            if not confined.is_file() or confined.stat().st_size>MAX_FILE_BYTES: continue
+            try: lines=confined.read_text(encoding="utf-8").splitlines()
             except (UnicodeDecodeError,OSError): continue
             for n,line in enumerate(lines,1):
                 if q in line.lower():
@@ -116,10 +130,11 @@ def build_integrated_upgrade():
     actual_sha = hashlib.sha256(source.read_bytes()).hexdigest()
     if not hmac.compare_digest(expected_sha, actual_sha):
         return {"exit_code": 2, "stdout": "", "stderr": "Generated canonical installer SHA-256 does not match the workflow receipt."}
-    overlay_head = command(["git", "rev-parse", "HEAD"], 30)
+    overlay_head = command(["git", "rev-parse", "HEAD"], 30, env=sanitized_environment())
     if overlay_head["exit_code"]:
         return overlay_head
-    os.environ["STOCKLAND_OVERLAY_HEAD_SHA"] = overlay_head["stdout"].strip()
+    env = sanitized_environment()
+    env["STOCKLAND_OVERLAY_HEAD_SHA"] = overlay_head["stdout"].strip()
     return command([
         "python3",
         "scripts/build/build-integrated-agent-upgrade.py",
@@ -129,14 +144,14 @@ def build_integrated_upgrade():
         "--source-repository-commit", source_commit,
         "--source-repository-branch", source_branch,
         "--output", "build/integrated-output",
-    ], 900)
+    ], 900, env=env)
 
 
 def run_check(check):
     if check == "php_lint":
-        return command(["bash", "-lc", "find integration scripts/build scripts/qa -name '*.php' -print0 | xargs -0 -r -n1 php -l"], 300)
+        return command(["bash", "-lc", "find integration scripts/build scripts/qa -name '*.php' -print0 | xargs -0 -r -n1 php -l"], 300, env=sanitized_environment())
     if check == "contracts":
-        return command(["bash", "scripts/qa/run-static-tests.sh"], 900)
+        return command(["bash", "scripts/qa/run-static-tests.sh"], 900, env=sanitized_environment())
     if check in ("build", "full"):
         jobs = [
             ["npm", "run", "build:devices"],
@@ -144,7 +159,7 @@ def run_check(check):
             ["bash", "-lc", "set -e; for dir in tests scripts/qa; do if [[ -d \"$dir\" ]] && find \"$dir\" -type f -name 'test_*.py' -print -quit | grep -q .; then python3 -m unittest discover -s \"$dir\" -p 'test_*.py'; fi; done"],
         ]
         for job in jobs:
-            result = command(job, 900)
+            result = command(job, 900, env=sanitized_environment())
             if result["exit_code"]:
                 return result
         result = build_integrated_upgrade()
@@ -153,7 +168,7 @@ def run_check(check):
         return command([
             "bash", "-lc",
             "find build/integrated-output/stockland-erp-agent -name '*.php' -print0 | xargs -0 -r -n1 php -l",
-        ], 900)
+        ], 900, env=sanitized_environment())
     raise ValueError("Allowed: php_lint, contracts, build, full.")
 
 TOOLS=[
