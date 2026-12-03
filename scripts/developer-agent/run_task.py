@@ -26,6 +26,8 @@ PROTECTED={
     ".github/workflows/agent-workbench.yml",
     ".github/workflows/developer-agent.yml",
     "scripts/build/build-integrated-agent-upgrade.py",
+    "scripts/build/verify-pinned-source.py",
+    "scripts/qa/test-pinned-source-package.py",
     "scripts/qa/run-static-tests.sh",
     "scripts/qa/validate-agent-contracts.py",
     "scripts/qa/test-operational-agent-platform.py",
@@ -121,12 +123,12 @@ def delete_file(path):
 def build_integrated_upgrade():
     source = ROOT / "build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
     if not source.is_file():
-        return {"exit_code": 2, "stdout": "", "stderr": "Fresh installer from the exact canonical ERP checkout is missing; refusing to use a repository snapshot."}
+        return {"exit_code": 2, "stdout": "", "stderr": "Pinned repository installer is missing; refusing to build without the verified 16.2.18 source ZIP."}
     expected_sha = os.environ.get("BASE_INSTALLER_SHA", "").strip().lower()
     source_commit = os.environ.get("BASE_SOURCE_COMMIT", "").strip().lower()
     source_branch = os.environ.get("BASE_SOURCE_BRANCH", "").strip()
     if len(expected_sha) != 64 or len(source_commit) != 40 or not source_branch:
-        return {"exit_code": 2, "stdout": "", "stderr": "Exact canonical ERP source commit, branch and generated installer SHA are required."}
+        return {"exit_code": 2, "stdout": "", "stderr": "The embedded source commit, pinned branch and repository installer SHA are required."}
     actual_sha = hashlib.sha256(source.read_bytes()).hexdigest()
     if not hmac.compare_digest(expected_sha, actual_sha):
         return {"exit_code": 2, "stdout": "", "stderr": "Generated canonical installer SHA-256 does not match the workflow receipt."}
@@ -140,7 +142,7 @@ def build_integrated_upgrade():
         "scripts/build/build-integrated-agent-upgrade.py",
         "--installer", str(source.relative_to(ROOT)),
         "--expected-sha256", expected_sha,
-        "--source-build-id", "canonical-delivery-" + source_commit,
+        "--source-build-id", os.environ.get("BASE_SOURCE_BUILD_ID", "repository-pinned-installer-" + expected_sha[:8]),
         "--source-repository-commit", source_commit,
         "--source-repository-branch", source_branch,
         "--output", "build/integrated-output",
@@ -213,7 +215,7 @@ def text_output(output):
 def main():
     if not all((API_KEY,MODEL,PROVIDER_RESPONSES_URL,PROVIDER_ALLOWED_HOSTS,TASK_ID,REQUEST_TEXT,GITHUB_TOKEN,CALLBACK_SECRET)): raise RuntimeError("Required Developer Agent environment configuration is missing.")
     validate_provider_configuration()
-    if BASE_REF!="main" or REPOSITORY!="aistockland-web/stockland-erp-16.2.18-agent-workbench": raise RuntimeError("Repository or branch outside configured Stockland scope.")
+    if BASE_REF!="upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30" or REPOSITORY!="aistockland-web/stockland-erp-16.2.18-agent-workbench": raise RuntimeError("Repository or branch outside configured Stockland integration scope.")
     notify("running","Developer Agent started source inspection and implementation.")
     conversation=[{"role":"user","content":[{"type":"input_text","text":"Implement this Stockland ERP change:\n"+REQUEST_TEXT+"\n\nSupplied API/JSON specification:\n"+SPECIFICATION}]}]
     response=call_model(conversation); done=False; final=""
@@ -241,7 +243,7 @@ def main():
     sha=command(["git","rev-parse","HEAD"])["stdout"].strip()
     os.environ["STOCKLAND_OVERLAY_HEAD_SHA"]=sha
     branch=command(["git","branch","--show-current"])["stdout"].strip()
-    notify("running","Implementation committed on the isolated task branch. Building against the exact Owner-verified 16.2.18 installer.")
+    notify("running","Implementation committed on the isolated task branch. Building against the SHA-256-pinned repository 16.2.18 installer; the separate Owner reference remains unchanged.")
     checks=run_check("full")
     if checks["exit_code"]: raise RuntimeError("Full checks failed; no upgrade or PR published: "+checks.get("stderr","")[-3000:])
     package=ROOT/"build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip"
@@ -252,7 +254,7 @@ def main():
         raise RuntimeError("Integrated upgrade checksum sidecar is missing or does not match.")
     push=command(["git","push","origin",branch],300)
     if push["exit_code"]: raise RuntimeError("Git push failed: "+push["stderr"][-2000:])
-    body={"title":"Stockland Developer Agent implementation","head":branch,"base":BASE_REF,"draft":True,"body":"## Implementation\n\n"+final[:4500]+"\n\n## Verification\n- Integrated 16.2.18 build/static/package/PHP lint: PASS against Owner artifact 14764621822\n- Integrated upgrade SHA-256: "+digest+"\n- Source installer hash rechecked by the overlay build.\n\nSource artifact 14764621822 was hash-verified; the original source ZIP was read-only. Isolated task branch; no production database was accessed. Review the distinct additive upgrade artifact before installation."}
+    body={"title":"Stockland Developer Agent implementation","head":branch,"base":BASE_REF,"draft":True,"body":"## Implementation\n\n"+final[:4500]+"\n\n## Verification\n- Integrated 16.2.18 build/static/package/PHP lint: PASS against the repository-pinned installer\n- Integrated upgrade SHA-256: "+digest+"\n- Source installer hash rechecked by the overlay build.\n\nThe repository source ZIP was read-only; the protected Owner reference was not modified. Isolated task branch; no production database was accessed. Review the distinct additive upgrade artifact before installation."}
     req=urllib.request.Request("https://api.github.com/repos/"+REPOSITORY+"/pulls",data=json.dumps(body).encode(),method="POST",headers={"Authorization":"Bearer "+GITHUB_TOKEN,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"})
     with urllib.request.urlopen(req,timeout=30) as response: pr=json.loads(response.read())
     result={"branch":branch,"commit":sha,"pull_request":pr.get("html_url",""),"artifact_sha256":digest,"workflow_run_url":os.environ.get("GITHUB_SERVER_URL","https://github.com")+"/"+REPOSITORY+"/actions/runs/"+os.environ.get("GITHUB_RUN_ID","")}
