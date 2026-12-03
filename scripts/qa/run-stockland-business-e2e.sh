@@ -3,6 +3,7 @@ set -euo pipefail
 
 : "${STOCKLAND_DISPOSABLE_SITE:?This suite is disposable-site only}"
 : "${STOCKLAND_SOURCE_E2E_DIR:?Set the exact canonical source E2E directory}"
+: "${STOCKLAND_ERP_OVERLAY_E2E_DIR:?Set the exact pinned ERP overlay E2E directory}"
 : "${WP_PATH:?Set the disposable WordPress installation path}"
 : "${WP_DB_NAME:?Set the disposable WordPress database name}"
 
@@ -24,6 +25,11 @@ esac
   echo "REFUSED: E2E source is not the checked-out canonical Stockland ERP source tree." >&2
   exit 2
 }
+[[ "$STOCKLAND_ERP_OVERLAY_E2E_DIR" == "$GITHUB_WORKSPACE/product-overlay-source/scripts/release/e2e" ]] || {
+  echo "REFUSED: ERP overlay E2E source is not the separately pinned source checkout." >&2
+  exit 2
+}
+[[ -f "$STOCKLAND_ERP_OVERLAY_E2E_DIR/s27_sop_document_management.php" ]] || { echo "REFUSED: pinned ERP SOP E2E fixture is missing." >&2; exit 2; }
 
 export STOCKLAND_E2E_SITE_URL="${STOCKLAND_QA_HTTP_BASE_URL:-http://127.0.0.1:8080}"
 export STOCKLAND_DISPOSABLE_DB_NAME="$WP_DB_NAME"
@@ -85,6 +91,8 @@ SCENARIOS=(
 for scenario in "${SCENARIOS[@]}"; do
   if [[ "$scenario" == "s16_payroll_cycle" ]]; then
     test_file="$GITHUB_WORKSPACE/scripts/qa/business-e2e/s16_payroll_cycle.php"
+  elif [[ "$scenario" == "s27_sop_document_management" ]]; then
+    test_file="$STOCKLAND_ERP_OVERLAY_E2E_DIR/$scenario.php"
   else
     test_file="$STOCKLAND_SOURCE_E2E_DIR/$scenario.php"
   fi
