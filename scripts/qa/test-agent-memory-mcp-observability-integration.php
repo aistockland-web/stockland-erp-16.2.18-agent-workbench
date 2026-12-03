@@ -56,14 +56,14 @@ $secret_note = Stockland_Agent_Memory_Store::save_for_user( $owner_id, 'QA prefe
 stockland_memory_mcp_assert( is_array( $secret_note ) && ! empty( $secret_note['id'] ), 'explicit user note is stored successfully' );
 $items = Stockland_Agent_Memory_Store::list_for_user( $owner_id );
 stockland_memory_mcp_assert( is_array( $items ) && 1 === count( $items ) && false !== strpos( $items[0]['content'], 'exact Stockland SKU' ), 'Owner can read back the decrypted personal note' );
-$reflection = new ReflectionClass( 'Stockland_Agent_Memory_Store' );
-$table_method = $reflection->getMethod( 'table_name' );
-$table_method->setAccessible( true );
-$memory_table = $table_method->invoke( null );
+$memory_table = $wpdb->prefix . 'stockland_agent_memories';
 $ciphertext = (string) $wpdb->get_var( $wpdb->prepare( "SELECT content_ciphertext FROM {$memory_table} WHERE id=%d AND user_id=%d", $secret_note['id'], $owner_id ) );
 stockland_memory_mcp_assert( '' !== $ciphertext && false === strpos( $ciphertext, 'exact Stockland SKU' ), 'stored memory body is ciphertext and does not expose plaintext in the database' );
+$secret_rejected = Stockland_Agent_Memory_Store::save_for_user( $owner_id, 'Unsafe QA key', 'provider api_key = do-not-store-this-value' );
+stockland_memory_mcp_assert( is_wp_error( $secret_rejected ) && 'stockland_agent_memory_secret_rejected' === $secret_rejected->get_error_code(), 'credential-like notes are rejected before persistence' );
 $owner_context = Stockland_Agent_Memory_Store::context_for_user( $owner_id, 'product-master' );
 stockland_memory_mcp_assert( false !== strpos( $owner_context, 'exact Stockland SKU' ), 'enabled and explicitly saved note appears in the bounded specialist context' );
+stockland_memory_mcp_assert( array() === Stockland_Agent_Memory_Store::list_for_user( $secondary_id ), 'another ERP account cannot list the Owner personal notes' );
 stockland_memory_mcp_assert( '' === Stockland_Agent_Memory_Store::context_for_user( $secondary_id, 'product-master' ), 'another ERP account cannot receive the Owner personal memory context' );
 $cross_delete = Stockland_Agent_Memory_Store::delete_for_user( $secondary_id, $secret_note['id'] );
 stockland_memory_mcp_assert( false === $cross_delete, 'another ERP account cannot delete the Owner note' );
