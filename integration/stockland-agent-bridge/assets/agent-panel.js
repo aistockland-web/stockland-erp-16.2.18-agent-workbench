@@ -30,7 +30,8 @@
     '<div id="slAgentMessages" class="sl-agent-messages" aria-live="polite"></div>',
     '<div id="slAgentAttachmentTray" class="sl-agent-attachment-tray" aria-live="polite"></div>',
     '<form id="slAgentForm" class="sl-agent-form"><label class="screen-reader-text" for="slAgentInput">Message Stockland Agent</label><input id="slAgentFiles" type="file" multiple accept=".pdf,.doc,.docx,.rtf,.odt,.ppt,.pptx,.txt,.md,.json,.xml,.csv,.tsv,.xls,.xlsx,image/*,audio/*,video/mp4,video/quicktime,video/webm" hidden><div class="sl-agent-composer-tools"><button id="slAgentAttach" class="sl-agent-tool" type="button">＋ Attach files</button><button id="slAgentPhoto" class="sl-agent-tool" type="button">▧ Camera photo</button><button id="slAgentAudio" class="sl-agent-tool" type="button">♫ Record audio</button><button id="slAgentVideo" class="sl-agent-tool" type="button">▣ Record video</button><button id="slAgentVoiceStart" class="sl-agent-tool" type="button" disabled>● Live voice</button><button id="slAgentVoiceStop" class="sl-agent-tool" type="button" hidden>Stop voice</button></div><textarea id="slAgentInput" rows="2" maxlength="8000" placeholder="Ask about a Stockland workflow…"></textarea><button id="slAgentSend" type="submit">Send</button></form>',
-    '<details id="slAgentMemoryDetails" class="sl-agent-memory"><summary>My saved context · optional personal memory</summary><p>Memory is off until you enable it. Only notes you explicitly save are stored for your ERP account. Saved notes are encrypted at rest and are not shared with other user accounts. Do not save passwords, API keys, tokens, payroll, customer or employee confidential information.</p><label class="sl-agent-memory-toggle"><input id="slAgentMemoryEnabled" type="checkbox"> Let Stockland Agent use my saved notes</label><form id="slAgentMemoryForm"><label for="slAgentMemoryTitle">Note title</label><input id="slAgentMemoryTitle" type="text" maxlength="120" required><label for="slAgentMemoryContent">Note text</label><textarea id="slAgentMemoryContent" rows="3" maxlength="2000" required></textarea><button id="slAgentMemorySave" type="submit">Save this note</button></form><div id="slAgentMemoryList" aria-live="polite"></div><button id="slAgentMemoryClear" type="button">Delete all notes and turn memory off</button><p id="slAgentMemoryStatus" role="status" aria-live="polite"></p></details>',    '<p class="sl-agent-notice">Agent answers and drafts are assistance, not approvals or ERP postings.</p>',
+    '<details id="slAgentMemoryDetails" class="sl-agent-memory"><summary>My saved context · optional personal memory</summary><p>Memory is off until you enable it. Only notes you explicitly save are stored for your ERP account. Saved notes are encrypted at rest and are not shared with other user accounts. Do not save passwords, API keys, tokens, payroll, customer or employee confidential information.</p><label class="sl-agent-memory-toggle"><input id="slAgentMemoryEnabled" type="checkbox"> Let Stockland Agent use my saved notes</label><form id="slAgentMemoryForm"><label for="slAgentMemoryTitle">Note title</label><input id="slAgentMemoryTitle" type="text" maxlength="120" required><label for="slAgentMemoryContent">Note text</label><textarea id="slAgentMemoryContent" rows="3" maxlength="2000" required></textarea><button id="slAgentMemorySave" type="submit">Save this note</button></form><div id="slAgentMemoryList" aria-live="polite"></div><button id="slAgentMemoryClear" type="button">Delete all notes and turn memory off</button><p id="slAgentMemoryStatus" role="status" aria-live="polite"></p></details>',    '<details id="slAgentDocumentsDetails" class="sl-agent-documents"><summary>Private document library</summary><p>Original files are encrypted outside the web root. Only your ERP account and users explicitly granted access by Stockland Owner can search them. Retrieved document text is treated as untrusted source material.</p><form id="slAgentDocumentsForm"><label for="slAgentDocumentFile">Upload a searchable document</label><input id="slAgentDocumentFile" name="document" type="file" accept=".pdf,.docx,.xlsx,.pptx,.odt,.txt,.md,.csv,.tsv,.png,.jpg,.jpeg,.webp" required><button id="slAgentDocumentUpload" type="submit">Upload and index</button></form><form id="slAgentDocumentSearchForm"><label for="slAgentDocumentSearch">Search my documents</label><input id="slAgentDocumentSearch" type="search" maxlength="200" placeholder="Enter a phrase or topic"><button type="submit">Search</button></form><button id="slAgentDocumentRefresh" type="button">Refresh library</button><div id="slAgentDocumentResults" aria-live="polite"></div><div id="slAgentDocumentList" aria-live="polite"></div><p id="slAgentDocumentStatus" role="status" aria-live="polite"></p></details>',
+    '<p class="sl-agent-notice">Agent answers and drafts are assistance, not approvals or ERP postings.</p>',
     '</section>'
   ].join('');
   document.body.appendChild(root);
@@ -66,6 +67,15 @@
   const memoryList = root.querySelector('#slAgentMemoryList');
   const memoryStatus = root.querySelector('#slAgentMemoryStatus');
   const memoryClear = root.querySelector('#slAgentMemoryClear');
+  const documentsForm = root.querySelector('#slAgentDocumentsForm');
+  const documentFile = root.querySelector('#slAgentDocumentFile');
+  const documentUpload = root.querySelector('#slAgentDocumentUpload');
+  const documentSearchForm = root.querySelector('#slAgentDocumentSearchForm');
+  const documentSearchInput = root.querySelector('#slAgentDocumentSearch');
+  const documentResults = root.querySelector('#slAgentDocumentResults');
+  const documentList = root.querySelector('#slAgentDocumentList');
+  const documentStatus = root.querySelector('#slAgentDocumentStatus');
+  const documentRefresh = root.querySelector('#slAgentDocumentRefresh');
   let historyCursor = 0;
   const mediaPanel = root.querySelector('#slAgentMediaCapture');
   const mediaVideo = root.querySelector('#slAgentMediaPreview');
@@ -1290,6 +1300,189 @@
       }
     });
   }
+
+
+  function renderDocumentList(items) {
+    if (!documentList) return;
+    documentList.replaceChildren();
+    (Array.isArray(items) ? items : []).forEach(function (item) {
+      const card = document.createElement('article');
+      card.className = 'sl-agent-document-card';
+      const name = document.createElement('strong');
+      name.textContent = String(item.name || 'Private document');
+      const meta = document.createElement('small');
+      meta.textContent = String(item.status || 'STORED') + ' · ' + String(item.page_count || 0) + ' pages · ' + String(item.chunk_count || 0) + ' indexed chunks';
+      const actions = document.createElement('div');
+      actions.className = 'sl-agent-document-actions';
+      if (item.download_url) {
+        const download = document.createElement('a');
+        download.href = String(item.download_url);
+        download.textContent = 'Download';
+        download.rel = 'nofollow';
+        actions.appendChild(download);
+      }
+      if (item.status !== 'INDEXED' && config.documents) {
+        const reindex = document.createElement('button');
+        reindex.type = 'button';
+        reindex.textContent = 'Retry indexing';
+        reindex.addEventListener('click', async function () {
+          reindex.disabled = true;
+          try {
+            const response = await fetch(config.documents + '/' + encodeURIComponent(item.id) + '/reindex', {
+              method: 'POST', credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce }
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.message || 'Reindex could not be queued.');
+            documentStatus.textContent = 'Document indexing was queued again.';
+          } catch (error) {
+            documentStatus.textContent = error.message || 'Reindex could not be queued.';
+            reindex.disabled = false;
+          }
+        });
+        actions.appendChild(reindex);
+      }
+      if (item.can_share) {
+        const shareInput = document.createElement('input');
+        shareInput.type = 'number';
+        shareInput.min = '1';
+        shareInput.step = '1';
+        shareInput.placeholder = 'Active ERP user ID';
+        shareInput.setAttribute('aria-label', 'Active Stockland ERP user ID to share with');
+        const share = document.createElement('button');
+        share.type = 'button';
+        share.textContent = 'Share';
+        share.addEventListener('click', async function () {
+          const target = Number(shareInput.value);
+          if (!Number.isSafeInteger(target) || target < 1) {
+            documentStatus.textContent = 'Enter a valid active Stockland ERP user ID.';
+            return;
+          }
+          share.disabled = true;
+          try {
+            const response = await fetch(config.documents + '/' + encodeURIComponent(item.id) + '/share', {
+              method: 'POST', credentials: 'same-origin',
+              headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce },
+              body: JSON.stringify({ user_id: target })
+            });
+            const payload = await response.json();
+            if (!response.ok) throw new Error(payload.message || 'Document sharing failed.');
+            shareInput.value = '';
+            documentStatus.textContent = 'Explicit document access granted to the selected active ERP account.';
+          } catch (error) {
+            documentStatus.textContent = error.message || 'Document sharing failed.';
+          } finally {
+            share.disabled = false;
+          }
+        });
+        actions.append(shareInput, share);
+      }
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Delete';
+      remove.addEventListener('click', async function () {
+        if (!window.confirm('Delete this private document and its search index?')) return;
+        remove.disabled = true;
+        try {
+          const response = await fetch(config.documents + '/' + encodeURIComponent(item.id), {
+            method: 'DELETE', credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce }
+          });
+          const payload = await response.json();
+          if (!response.ok) throw new Error(payload.message || 'Document could not be deleted.');
+          documentStatus.textContent = 'Private document deleted.';
+          await loadDocuments();
+        } catch (error) {
+          documentStatus.textContent = error.message || 'Document could not be deleted.';
+          remove.disabled = false;
+        }
+      });
+      actions.appendChild(remove);
+      card.append(name, meta, actions);
+      documentList.appendChild(card);
+    });
+  }
+
+  async function loadDocuments() {
+    if (!config.documents || !documentList) return;
+    try {
+      const response = await fetch(config.documents, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message || 'Private document library is unavailable.');
+      renderDocumentList(payload.documents);
+      documentStatus.textContent = 'Private library loaded. INDEXED documents are available for search and grounded Agent answers.';
+    } catch (error) {
+      documentStatus.textContent = error.message || 'Private document library is unavailable.';
+    }
+  }
+
+  async function searchDocuments(query) {
+    if (!config.document_search || !documentResults) return;
+    const term = String(query || '').trim();
+    if (term.length < 3) {
+      documentResults.textContent = 'Enter at least three characters to search indexed documents.';
+      return;
+    }
+    documentResults.textContent = 'Searching your authorized documents…';
+    try {
+      const url = config.document_search + '?q=' + encodeURIComponent(term) + '&limit=10';
+      const response = await fetch(url, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message || 'Document search could not be completed.');
+      documentResults.replaceChildren();
+      const items = Array.isArray(payload.documents) ? payload.documents : [];
+      if (!items.length) {
+        documentResults.textContent = 'No matching indexed documents were found in your authorized library.';
+        return;
+      }
+      items.forEach(function (item) {
+        const card = document.createElement('article');
+        card.className = 'sl-agent-document-result';
+        const title = document.createElement('strong');
+        title.textContent = String(item.name || 'Document') + ' · page ' + String(item.page || 1);
+        const excerpt = document.createElement('p');
+        excerpt.textContent = String(item.excerpt || '');
+        const cite = document.createElement('small');
+        cite.textContent = '[Stockland Document: ' + String(item.name || 'Document') + ', page ' + String(item.page || 1) + ']';
+        card.append(title, excerpt, cite);
+        documentResults.appendChild(card);
+      });
+      documentStatus.textContent = 'Results are scoped to documents you own or that Stockland Owner explicitly shared with you.';
+    } catch (error) {
+      documentResults.textContent = error.message || 'Document search failed.';
+    }
+  }
+
+  if (documentsForm && config.documents) {
+    documentsForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      if (!documentFile.files || !documentFile.files[0]) return;
+      documentUpload.disabled = true;
+      documentStatus.textContent = 'Encrypting the private file and queuing indexing…';
+      try {
+        const body = new FormData();
+        body.append('document', documentFile.files[0], documentFile.files[0].name);
+        const response = await fetch(config.documents, {
+          method: 'POST', credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce }, body: body
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.message || 'Document upload failed.');
+        documentFile.value = '';
+        documentStatus.textContent = 'Stored privately. Indexing: ' + String(payload.indexing || 'QUEUED') + (payload.queue_error ? ' · ' + String(payload.queue_error) : '');
+        await loadDocuments();
+      } catch (error) {
+        documentStatus.textContent = error.message || 'Document upload failed.';
+      } finally {
+        documentUpload.disabled = false;
+      }
+    });
+  }
+  if (documentSearchForm) {
+    documentSearchForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      searchDocuments(documentSearchInput.value);
+    });
+  }
+  if (documentRefresh) documentRefresh.addEventListener('click', loadDocuments);
+  if (config.documents) loadDocuments();
 
   form.addEventListener('submit', async function (event) {
     event.preventDefault();
