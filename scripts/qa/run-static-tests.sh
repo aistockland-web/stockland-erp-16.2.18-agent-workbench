@@ -19,6 +19,9 @@ bash -n scripts/qa/*.sh
 bash -n scripts/codex/*.sh
 python3 -m py_compile scripts/developer-agent/run_task.py
 python3 -m py_compile scripts/build/build-integrated-agent-upgrade.py
+python3 -m py_compile scripts/build/verify-pinned-source.py
+python3 -m py_compile scripts/qa/test-pinned-source-package.py
+python3 scripts/qa/test-pinned-source-package.py
 python3 -m py_compile scripts/qa/test-integrated-agent-upgrade-contract.py
 python3 -m py_compile scripts/qa/test-management-intelligence-presentation.py
 python3 -m py_compile scripts/build/white_label_overlay.py
