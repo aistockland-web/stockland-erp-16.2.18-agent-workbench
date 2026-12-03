@@ -21,7 +21,8 @@
       ],
       "capabilities": [
         "stockland_product_search",
-        "stockland_agent_prepare_workflow_brief"
+        "stockland_agent_prepare_workflow_brief",
+        "stockland_document_search"
       ],
       "action_tier": "A1",
       "enabled": true,
@@ -44,7 +45,8 @@
       "capabilities": [
         "stockland_inventory_get_stock",
         "stockland_product_search",
-        "stockland_agent_prepare_workflow_brief"
+        "stockland_agent_prepare_workflow_brief",
+        "stockland_document_search"
       ],
       "action_tier": "A1",
       "enabled": true,
@@ -65,7 +67,8 @@
       "capabilities": [
         "stockland_pos_list_import_jobs",
         "stockland_pos_get_import_job",
-        "stockland_agent_prepare_workflow_brief"
+        "stockland_agent_prepare_workflow_brief",
+        "stockland_document_search"
       ],
       "action_tier": "A1",
       "enabled": true,
@@ -89,7 +92,8 @@
         "stockland_purchase_order_prepare_create",
         "stockland_purchase_order_prepare_submit",
         "stockland_purchase_order_prepare_approve",
-        "stockland_purchase_order_prepare_receive"
+        "stockland_purchase_order_prepare_receive",
+        "stockland_document_search"
       ],
       "action_tier": "A1",
       "enabled": true,
@@ -108,7 +112,8 @@
       ],
       "capabilities": [
         "stockland_management_dashboard",
-        "stockland_agent_prepare_workflow_brief"
+        "stockland_agent_prepare_workflow_brief",
+        "stockland_document_search"
       ],
       "action_tier": "A1",
       "enabled": true,
