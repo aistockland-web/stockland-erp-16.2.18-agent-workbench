@@ -147,6 +147,10 @@ function rest_ensure_response( $value ) {
 	return $value;
 }
 
+function wp_json_encode( $value, $options = 0, $depth = 512 ) {
+	return json_encode( $value, $options, $depth );
+}
+
 final class Stockland_Automation_QA_Fake_DB {
 	public $options = 'wp_options';
 	public $prefix = 'wp_';
@@ -350,11 +354,10 @@ qa_assert( false === Stockland_Server_Automation::can_read_status(), 'status rou
 $GLOBALS['qa_caps'] = array( 'stockland_manage_settings' );
 qa_assert( true === Stockland_Server_Automation::can_read_status(), 'status route allows existing settings administrators' );
 $status = Stockland_Server_Automation::read_status();
-qa_assert( isset( $status['scheduler']['mode'] ) && 'REQUEST_DRIVEN_DUE_WORK_QUEUE' === $status['scheduler']['mode'], 'status reports the native request-driven due-work queue' );
+qa_assert( isset( $status['scheduler']['mode'] ) && 'ERP_OWNED_DURABLE_MYSQL_QUEUE' === $status['scheduler']['mode'], 'status reports the ERP-owned durable MySQL queue' );
 qa_assert( false === ( $status['scheduler']['wp_cron_scheduled'] ?? true ), 'status confirms no recurring WordPress cron schedule is required' );
 qa_assert( false === ( $status['scheduler']['external_scheduler_required'] ?? true ), 'status does not require an external scheduler' );
-qa_assert( true === ( $status['scheduler']['waits_for_next_request_when_idle'] ?? false ), 'status accurately describes idle queue behavior' );
-qa_assert( true === ( $status['scheduler']['signed_external_trigger_available_as_optional_adapter'] ?? false ), 'signed trigger remains an optional adapter' );
+qa_assert( true === ( $status['scheduler']['waits_for_next_request_when_no_worker_is_running'] ?? false ), 'status accurately describes request fallback when the first-party worker is not running' );
 qa_assert( 'wp stockland-automation-run' === ( $status['scheduler']['wp_cli_command'] ?? '' ), 'WP-CLI one-shot run command is documented' );
 qa_assert( 'wp stockland-automation-worker --idle-sleep=2' === ( $status['scheduler']['wp_cli_worker_command'] ?? '' ), 'first-party supervised worker command is documented' );
 qa_assert( true === ( $status['scheduler']['first_party_supervised_worker_available'] ?? false ), 'the ERP exposes its own supervised CLI worker without a vendor scheduler' );
