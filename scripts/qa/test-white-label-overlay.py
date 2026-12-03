@@ -87,7 +87,7 @@ with tempfile.TemporaryDirectory(prefix="stockland-branding-") as temp:
         "installation identity Settings panel": "Installation identity",
         "logo upload form": 'id="brandLogoForm"',
         "default logo action": "slBrandLogoReset",
-        "same-origin logo upload route": "api('/app/branding/logo'",
+        "same-origin logo upload route": "api16('/app/branding/logo'",
         "multipart form submission": "new FormData(f)",
     }
     for label, marker in js_expectations.items():
