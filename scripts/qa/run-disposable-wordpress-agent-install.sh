@@ -63,9 +63,25 @@ wp eval-file "$GITHUB_WORKSPACE/scripts/qa/verify-baseline-disposable.php" --pat
 # Apply the additive agent/technology update over the already-installed plugin slug.
 wp plugin install "$INTEGRATED_UPGRADE_ZIP" --path="$WP_PATH" --force --activate
 
+# Configure real WordPress rewrite rules for the REST API. The built-in
+# PHP server router below forwards requests to index.php but does not emulate
+# Apache/Nginx rewrite configuration by itself.
+wp option update permalink_structure '/%postname%/' --path="$WP_PATH"
+wp rewrite flush --path="$WP_PATH"
+
 cat > "$WP_PATH/router.php" <<'PHP'
 <?php
 $path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$content_type = isset($_SERVER['CONTENT_TYPE']) ? (string) $_SERVER['CONTENT_TYPE'] : '';
+$content_length = isset($_SERVER['CONTENT_LENGTH']) ? (string) $_SERVER['CONTENT_LENGTH'] : '';
+$auth_present = isset($_SERVER['HTTP_AUTHORIZATION']) || isset($_SERVER['PHP_AUTH_USER']);
+error_log(
+    'STOCKLAND_E2E_HTTP method=' . ( $_SERVER['REQUEST_METHOD'] ?? 'UNKNOWN' ) .
+    ' path=' . ( is_string( $path ) ? $path : '/' ) .
+    ' content_type=' . substr( $content_type, 0, 100 ) .
+    ' content_length=' . substr( $content_length, 0, 20 ) .
+    ' auth_present=' . ( $auth_present ? 'yes' : 'no' )
+);
 $file = __DIR__ . $path;
 if ('/' !== $path && is_file($file)) {
     return false;
@@ -85,16 +101,38 @@ cleanup() {
 }
 trap cleanup EXIT
 
+REST_ROOT_FILE="$WP_PATH/rest-root.json"
+REST_ROOT_READY=false
 for attempt in $(seq 1 30); do
-  if curl --fail --silent http://127.0.0.1:8080/wp-json/ >/dev/null; then
-    break
+  if curl --fail --silent --show-error http://127.0.0.1:8080/wp-json/ --output "$REST_ROOT_FILE"; then
+    if php -r '
+      $root = json_decode( file_get_contents( $argv[1] ), true );
+      exit(
+        is_array( $root ) &&
+        isset( $root["namespaces"] ) &&
+        is_array( $root["namespaces"] ) &&
+        in_array( "stockland/v16", $root["namespaces"], true )
+          ? 0
+          : 1
+      );
+    ' "$REST_ROOT_FILE"; then
+      REST_ROOT_READY=true
+      break
+    fi
   fi
   if [[ "$attempt" -eq 30 ]]; then
+    echo "WordPress REST API did not return a valid JSON index containing stockland/v16."
+    if [[ -f "$REST_ROOT_FILE" ]]; then
+      head -c 1200 "$REST_ROOT_FILE" || true
+      echo
+    fi
     cat "$WP_PATH/http-server.log"
     exit 1
   fi
   sleep 1
 done
+[[ "$REST_ROOT_READY" == true ]] || { echo "REST API readiness was not established." >&2; exit 1; }
+rm -f "$REST_ROOT_FILE"
 
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/verify-agent-plugin-install.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-role-e2e.php" --path="$WP_PATH"
