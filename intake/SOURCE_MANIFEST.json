@@ -6,18 +6,28 @@
     "repository": "aistockland-web/stockland-erp-16.2.18-agent-workbench",
     "branch": "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30",
     "product": "Stockland Ethiopia ERP 16.2.18",
-    "hosting_target": "Standalone WordPress/PHP/MySQL; actual host capabilities validated at integration",
-    "automation_mode": "PHP_REQUEST_DRIVEN_DUE_WORK_QUEUE",
-    "autonomous_clock_execution_without_real_request": false,
+    "environment_model": "PROVIDER_NEUTRAL_PRODUCT_OWNED",
+    "automation_mode": "ERP_OWNED_MYSQL_QUEUE_WITH_FIRST_PARTY_PHP_WORKER_AND_REQUEST_FALLBACK",
+    "interactive_web_operations_remain_available_without_worker": true,
+    "first_party_worker_can_process_without_interactive_web_requests": true,
     "external_scheduler_dependency": false,
+    "external_business_database_dependency": false,
+    "external_erp_dependency": false,
     "external_automation_provider_dependency": false,
+    "provider_specific_runtime_in_installer": false,
     "browser_scheduler": false,
     "wp_cron_loopback_dependency": false,
-    "cloudflare_runtime_in_installer": false,
-    "oracle_docker_n8n_runtime_in_installer": false,
+    "agent_or_trigger_business_posting": false,
+    "installation_local_branding": true,
+    "installation_local_branding_fields": [
+      "erp_display_name",
+      "business_name",
+      "tagline",
+      "brand_logo_attachment_id"
+    ],
+    "multi_tenant_data_isolation": false,
     "document_intake_enabled": false,
     "persistent_agent_memory_enabled": false,
-    "agent_or_trigger_business_posting": false,
     "short_lived_conversation_context": "USER_SCOPED_PER_AGENT_MAX_20_MESSAGES_24_HOUR_EXPIRY_ON_ACCESS",
     "curated_shared_knowledge_memory_enabled": false,
     "durable_operational_task_queue_enabled": true
@@ -49,66 +59,15 @@
       }
     ]
   },
-  "oracle_reference": {
-    "repository": "aistockland-web/Erp-version-16.1.89",
-    "branch": "delivery/stockland-full-erp-completion-2026-11-11",
-    "files": [
-      {
-        "source": "deploy/oracle-free/README.md",
-        "target": "intake/reference/oracle-free/README.source.md",
-        "blob": "eb23fdd874f549ab66da173d92f0a2da4bb7cb48"
-      },
-      {
-        "source": "deploy/oracle-free/docker-compose.yml",
-        "target": "intake/reference/oracle-free/docker-compose.yml",
-        "blob": "593495dce01ac4a2a3654e6bc36087549a92b7e5"
-      },
-      {
-        "source": "deploy/oracle-free/config/cron-loop.sh",
-        "target": "intake/reference/oracle-free/config/cron-loop.sh",
-        "blob": "e57ad8b03a17162c16afa61d08503fa9197fae4b"
-      },
-      {
-        "source": "deploy/oracle-free/config/backup-loop.sh",
-        "target": "intake/reference/oracle-free/config/backup-loop.sh",
-        "blob": "c12d45a1440f7f245fa5cc1f7bfdff8ec2dce0aa"
-      },
-      {
-        "source": "deploy/oracle-free/n8n/gmail-pos-export-to-erp-api.workflow.json",
-        "target": "intake/reference/oracle-free/n8n/gmail-pos-export-to-erp-api.workflow.json",
-        "blob": "7c75ee6aa1706e6f265399a66b4b9b95eedacd7a"
-      },
-      {
-        "source": "deploy/oracle-free/config/stockland-php.ini",
-        "target": "intake/reference/oracle-free/config/stockland-php.ini",
-        "blob": "9bf567d42e2faf75d25cf291060b14faa87e5036"
-      },
-      {
-        "source": "deploy/oracle-free/.env.example",
-        "target": "intake/reference/oracle-free/.env.example",
-        "blob": "436b8f08a2f8095037ef6c95f22a66853376585a"
-      }
-    ],
-    "included_in_installer": false,
-    "runtime_dependency": false
-  },
-  "cloudflare_reference": {
-    "repository": "aistockland-web/stockland-erp-16.2.18-agent-workbench",
-    "pre_port_branch_head": "6f1031d400372d8bc715612a41d5b292c701a775",
-    "target_folder": "intake/reference/cloudflare-worker/",
-    "included_in_installer": false,
-    "deployed": false,
-    "dependency": false
-  },
   "engineering_status": {
-    "native_php_scheduler": "source_contracts_and_executable_php_harness_passed_at_f77125bc7c04577e8cd121bc4d54b1698ece4e29; live_host_not_verified",
-    "internal_import_events": "source_contracts_and_executable_php_harness_passed_at_f77125bc7c04577e8cd121bc4d54b1698ece4e29; disposable_database_integration_not_run",
-    "backup_loop": "not_enabled_on_shared_host",
-    "gmail_n8n_trigger": "reference_only_not_enabled",
+    "first_party_php_worker": "implemented_in_workbench_review_branch; exact_head_ci_and_installed_package_verification_pending",
+    "worker_recovery": "queue_claim_leases_retry_idempotency_preserved; lifecycle_ci_pending",
+    "branding": "installation_local_settings_and_validated_media_upload_implemented_in_overlay; exact_head_ci_pending",
+    "environment_capacity": "workload_requirements_documented; numeric_production_sizing_pending_measured_workload_benchmarks",
+    "canonical_source": "fresh_master_installer_generated_from_exact_canonical_delivery_checkout_by_integrated_ci",
     "live_site": "not_accessed",
     "production_deployment": "not_performed",
-    "integrated_installer_build": "blocked_owner_artifact_read_secret_missing; no_output_artifact",
-    "persistent_shared_memory": "not_implemented"
+    "integrated_installer_build": "not_verified_until_exact_head_ci_passes"
   },
   "erp_builder_lineage": {
     "product_version": "16.2.18",
