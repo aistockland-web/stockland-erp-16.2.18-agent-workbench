@@ -41,6 +41,28 @@ def apply_white_label_overlay(plugin_root: Path) -> None:
     )
     for old, new, expected, label in php_replacements:
         php = replace_exact(php, old, new, expected, label)
+    # The PWA manifest uses the uploaded logo for this installation, falling back to the packaged icon set.
+    pwa_icons_anchor = """'icons'                       => array(
+				array(
+					'src'     => STOCKLAND_PLUGIN_URL . 'assets/icon-192.png',
+					'sizes'   => '192x192',
+					'type'    => 'image/png',
+					'purpose' => 'any',
+				),
+				array(
+					'src'     => STOCKLAND_PLUGIN_URL . 'assets/icon-512.png',
+					'sizes'   => '512x512',
+					'type'    => 'image/png',
+					'purpose' => 'any',
+				),
+				array(
+					'src'     => STOCKLAND_PLUGIN_URL . 'assets/icon-512-maskable.png',
+					'sizes'   => '512x512',
+					'type'    => 'image/png',
+					'purpose' => 'maskable',
+				),
+			),"""
+    php = replace_exact(php, pwa_icons_anchor, "'icons'                       => Stockland_Branding::pwa_icons(),", 1, "PWA application icons")
     start = php.find("$assets    = array(")
     end = php.find(");", start)
     if start < 0 or end < 0:
