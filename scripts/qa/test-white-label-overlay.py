@@ -66,6 +66,7 @@ with tempfile.TemporaryDirectory(prefix="stockland-branding-") as temp:
         "installation-local login logo": "Stockland_Branding::logo_url()",
         "installation-local login company": "Stockland_Branding::company_name()",
         "installation-local service worker logo": "Stockland_Branding::logo_url(),",
+        "installation-local PWA icon array": "'icons'                       => Stockland_Branding::pwa_icons(),",
     }
     for label, marker in php_expectations.items():
         if marker not in frontend:
@@ -130,6 +131,7 @@ for marker in (
     "includes/class-stockland-branding.php",
     "'erp_display_name'",
     "Stockland_Branding::logo_url()",
+    "Stockland_Branding::pwa_icons()",
 ):
     if marker not in builder:
         raise SystemExit("Integrated builder is missing white-label packaging: " + marker)
