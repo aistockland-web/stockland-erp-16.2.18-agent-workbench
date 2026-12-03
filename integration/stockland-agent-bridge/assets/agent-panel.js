@@ -30,7 +30,7 @@
     '<div id="slAgentMessages" class="sl-agent-messages" aria-live="polite"></div>',
     '<div id="slAgentAttachmentTray" class="sl-agent-attachment-tray" aria-live="polite"></div>',
     '<form id="slAgentForm" class="sl-agent-form"><label class="screen-reader-text" for="slAgentInput">Message Stockland Agent</label><input id="slAgentFiles" type="file" multiple accept=".pdf,.doc,.docx,.rtf,.odt,.ppt,.pptx,.txt,.md,.json,.xml,.csv,.tsv,.xls,.xlsx,image/*,audio/*,video/mp4,video/quicktime,video/webm" hidden><div class="sl-agent-composer-tools"><button id="slAgentAttach" class="sl-agent-tool" type="button">＋ Attach files</button><button id="slAgentPhoto" class="sl-agent-tool" type="button">▧ Camera photo</button><button id="slAgentAudio" class="sl-agent-tool" type="button">♫ Record audio</button><button id="slAgentVideo" class="sl-agent-tool" type="button">▣ Record video</button><button id="slAgentVoiceStart" class="sl-agent-tool" type="button" disabled>● Live voice</button><button id="slAgentVoiceStop" class="sl-agent-tool" type="button" hidden>Stop voice</button></div><textarea id="slAgentInput" rows="2" maxlength="8000" placeholder="Ask about a Stockland workflow…"></textarea><button id="slAgentSend" type="submit">Send</button></form>',
-    '<p class="sl-agent-notice">Agent answers and drafts are assistance, not approvals or ERP postings.</p>',
+    '<details id="slAgentMemoryDetails" class="sl-agent-memory"><summary>My saved context · optional personal memory</summary><p>Memory is off until you enable it. Only notes you explicitly save are stored for your ERP account. Saved notes are encrypted at rest and are not shared with other user accounts. Do not save passwords, API keys, tokens, payroll, customer or employee confidential information.</p><label class="sl-agent-memory-toggle"><input id="slAgentMemoryEnabled" type="checkbox"> Let Stockland Agent use my saved notes</label><form id="slAgentMemoryForm"><label for="slAgentMemoryTitle">Note title</label><input id="slAgentMemoryTitle" type="text" maxlength="120" required><label for="slAgentMemoryContent">Note text</label><textarea id="slAgentMemoryContent" rows="3" maxlength="2000" required></textarea><button id="slAgentMemorySave" type="submit">Save this note</button></form><div id="slAgentMemoryList" aria-live="polite"></div><button id="slAgentMemoryClear" type="button">Delete all notes and turn memory off</button><p id="slAgentMemoryStatus" role="status" aria-live="polite"></p></details>',    '<p class="sl-agent-notice">Agent answers and drafts are assistance, not approvals or ERP postings.</p>',
     '</section>'
   ].join('');
   document.body.appendChild(root);
@@ -58,6 +58,14 @@
   const draftsPanel = root.querySelector('#slAgentDraftList');
   const historyButton = root.querySelector('#slAgentHistory');
   const historyOlderButton = root.querySelector('#slAgentHistoryOlder');
+  const memoryDetails = root.querySelector('#slAgentMemoryDetails');
+  const memoryEnabled = root.querySelector('#slAgentMemoryEnabled');
+  const memoryForm = root.querySelector('#slAgentMemoryForm');
+  const memoryTitle = root.querySelector('#slAgentMemoryTitle');
+  const memoryContent = root.querySelector('#slAgentMemoryContent');
+  const memoryList = root.querySelector('#slAgentMemoryList');
+  const memoryStatus = root.querySelector('#slAgentMemoryStatus');
+  const memoryClear = root.querySelector('#slAgentMemoryClear');
   let historyCursor = 0;
   const mediaPanel = root.querySelector('#slAgentMediaCapture');
   const mediaVideo = root.querySelector('#slAgentMediaPreview');
@@ -1140,6 +1148,149 @@
     }
   });
 
+  function renderMemoryItems(items) {
+    memoryList.replaceChildren();
+    if (!Array.isArray(items) || !items.length) {
+      memoryList.textContent = 'No saved notes in this ERP account.';
+      return;
+    }
+    items.forEach(function (item) {
+      const card = document.createElement('article');
+      card.className = 'sl-agent-memory-item';
+      const title = document.createElement('strong');
+      title.textContent = String(item.title || 'Saved note');
+      const body = document.createElement('p');
+      body.textContent = String(item.content || '');
+      const remove = document.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Delete note';
+      remove.addEventListener('click', async function () {
+        remove.disabled = true;
+        try {
+          const response = await fetch(config.memory + '/' + encodeURIComponent(item.id), {
+            method: 'DELETE',
+            credentials: 'same-origin',
+            headers: { 'X-WP-Nonce': config.nonce }
+          });
+          const payload = await response.json();
+          if (!response.ok) throw new Error(payload.message || 'Could not delete this note.');
+          memoryStatus.textContent = 'Saved note deleted.';
+          await loadMemory();
+        } catch (error) {
+          memoryStatus.textContent = error.message || 'Could not delete this note.';
+          remove.disabled = false;
+        }
+      });
+      card.append(title, body, remove);
+      memoryList.appendChild(card);
+    });
+  }
+
+  async function loadMemory() {
+    if (!config.memory || !memoryDetails) {
+      if (memoryDetails) memoryDetails.hidden = true;
+      return;
+    }
+    try {
+      const response = await fetch(config.memory, {
+        credentials: 'same-origin',
+        headers: { 'X-WP-Nonce': config.nonce }
+      });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.message || 'Personal memory is unavailable.');
+      memoryEnabled.checked = !!payload.enabled;
+      renderMemoryItems(payload.memories);
+      memoryStatus.textContent = payload.enabled ? 'Personal memory is enabled for this ERP account.' : 'Personal memory is off. Your notes are not included in assistant context.';
+    } catch (error) {
+      memoryStatus.textContent = error.message || 'Personal memory is unavailable.';
+      memoryEnabled.disabled = true;
+      memoryForm.hidden = true;
+      memoryClear.hidden = true;
+    }
+  }
+
+  if (memoryEnabled && config.memory) {
+    memoryEnabled.addEventListener('change', async function () {
+      memoryEnabled.disabled = true;
+      try {
+        const response = await fetch(config.memory, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce },
+          body: JSON.stringify({ enabled: memoryEnabled.checked })
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.message || 'Memory setting could not be changed.');
+        memoryStatus.textContent = payload.enabled ? 'Personal memory enabled. Only notes you explicitly save will be used.' : 'Personal memory disabled. Saved notes remain in your account but are no longer included in assistant context.';
+      } catch (error) {
+        memoryEnabled.checked = !memoryEnabled.checked;
+        memoryStatus.textContent = error.message || 'Memory setting could not be changed.';
+      } finally {
+        memoryEnabled.disabled = false;
+      }
+    });
+  }
+
+  if (memoryForm && config.memory) {
+    memoryForm.addEventListener('submit', async function (event) {
+      event.preventDefault();
+      const title = memoryTitle.value.trim();
+      const content = memoryContent.value.trim();
+      if (!memoryEnabled.checked) {
+        memoryStatus.textContent = 'Enable personal memory before saving a note.';
+        return;
+      }
+      if (!title || !content) {
+        memoryStatus.textContent = 'Enter both a note title and note text.';
+        return;
+      }
+      const save = root.querySelector('#slAgentMemorySave');
+      save.disabled = true;
+      memoryStatus.textContent = 'Saving encrypted note…';
+      try {
+        const response = await fetch(config.memory, {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce },
+          body: JSON.stringify({ title: title, content: content })
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.message || 'Note could not be saved.');
+        memoryTitle.value = '';
+        memoryContent.value = '';
+        memoryStatus.textContent = 'Note saved to your private ERP account memory.';
+        await loadMemory();
+      } catch (error) {
+        memoryStatus.textContent = error.message || 'Note could not be saved.';
+      } finally {
+        save.disabled = false;
+      }
+    });
+  }
+
+  if (memoryClear && config.memory) {
+    memoryClear.addEventListener('click', async function () {
+      if (!window.confirm('Delete every personal memory note from this ERP account and turn memory off?')) return;
+      memoryClear.disabled = true;
+      try {
+        const response = await fetch(config.memory, {
+          method: 'DELETE',
+          credentials: 'same-origin',
+          headers: { 'X-WP-Nonce': config.nonce }
+        });
+        const payload = await response.json();
+        if (!response.ok) throw new Error(payload.message || 'Personal memory could not be cleared.');
+        memoryEnabled.checked = false;
+        memoryStatus.textContent = 'All personal notes deleted and memory turned off.';
+        renderMemoryItems([]);
+      } catch (error) {
+        memoryStatus.textContent = error.message || 'Personal memory could not be cleared.';
+      } finally {
+        memoryClear.disabled = false;
+      }
+    });
+  }
+
   form.addEventListener('submit', async function (event) {
     event.preventDefault();
     const message = input.value.trim();
@@ -1229,6 +1380,8 @@
       productSend.disabled = false;
     }
   });
+
+  loadMemory();
 
   const now = new Date();
   const localDate = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
