@@ -107,6 +107,7 @@ expected_provider_tools = {
     "stockland_purchase_order_prepare_submit",
     "stockland_purchase_order_prepare_approve",
     "stockland_purchase_order_prepare_receive",
+    "stockland_document_search",
 }
 for name in expected_provider_tools:
     require(f"'name'        => '{name}'" in gateway or f"'name' => '{name}'" in gateway, f"runtime tool registered: {name}")
@@ -210,7 +211,7 @@ require(agent_schema.get("additionalProperties") is False, "operational agent JS
 require(agent_schema.get("properties", {}).get("action_tier", {}).get("enum") == ["A0", "A1"], "configuration only publishes currently implemented low-risk operational tiers")
 require(agent_schema.get("properties", {}).get("provider", {}).get("type") == "string" and "enum" not in agent_schema.get("properties", {}).get("provider", {}), "agent profiles are not locked to one provider vendor")
 require(set(agent_schema.get("properties", {}).get("roles", {}).get("items", {}).get("enum", [])) == {"owner","management","branch_manager","sales_employee","warehouse_employee","warehouse_manager","auditor"}, "agent schema uses the canonical Stockland role model")
-require(set(agent_schema.get("properties", {}).get("capabilities", {}).get("items", {}).get("enum", [])) == set(admin_class_caps := ["stockland_product_search", "stockland_inventory_get_stock", "stockland_pos_list_import_jobs", "stockland_pos_get_import_job", "stockland_management_dashboard", "stockland_agent_prepare_workflow_brief", "stockland_supplier_search", "stockland_purchase_orders_list", "stockland_purchase_order_get", "stockland_purchase_order_prepare_create", "stockland_purchase_order_prepare_submit", "stockland_purchase_order_prepare_approve", "stockland_purchase_order_prepare_receive"]), "agent schema contains only registered runtime capabilities")
+require(set(agent_schema.get("properties", {}).get("capabilities", {}).get("items", {}).get("enum", [])) == set(admin_class_caps := ["stockland_product_search", "stockland_inventory_get_stock", "stockland_pos_list_import_jobs", "stockland_pos_get_import_job", "stockland_management_dashboard", "stockland_agent_prepare_workflow_brief", "stockland_supplier_search", "stockland_purchase_orders_list", "stockland_purchase_order_get", "stockland_purchase_order_prepare_create", "stockland_purchase_order_prepare_submit", "stockland_purchase_order_prepare_approve", "stockland_purchase_order_prepare_receive", "stockland_document_search"]), "agent schema contains only registered runtime capabilities")
 
 if errors:
     print(f"FINAL WORKBENCH CONTRACT CHECKS FAILED: {len(errors)}")
