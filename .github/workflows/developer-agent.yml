@@ -15,7 +15,7 @@ on:
         required: false
         type: string
       base_ref:
-        description: Approved integration branch
+        description: Approved integrated-upgrade branch
         required: true
         type: string
       callback_url:
@@ -26,7 +26,7 @@ permissions:
   contents: write
   pull-requests: write
 concurrency:
-  group: "stockland-developer-${{ inputs.task_id }}"
+  group: "stockland-developer-\${{ inputs.task_id }}"
   cancel-in-progress: false
 jobs:
   develop:
@@ -35,19 +35,19 @@ jobs:
     steps:
       - name: Validate repository and branch scope
         env:
-          BASE_REF: ${{ inputs.base_ref }}
-          TASK_ID: ${{ inputs.task_id }}
+          BASE_REF: \${{ inputs.base_ref }}
+          TASK_ID: \${{ inputs.task_id }}
         run: |
-          test "$BASE_REF" = "main"
+          test "$BASE_REF" = "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"
           [[ "$TASK_ID" =~ ^[a-f0-9-]{36}$ ]]
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.base_ref }}
+          ref: \${{ inputs.base_ref }}
           fetch-depth: 0
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.3"
-          extensions: mysqli, pdo_mysql, zip, xmlreader, intl
+          extensions: mysqli, pdo_mysql, zip, xmlreader, intl, curl
           coverage: none
       - uses: actions/setup-node@v4
         with:
@@ -55,65 +55,48 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Resolve and install the pinned device-kit dependency graph
-        run: |
-          npm install --package-lock-only --ignore-scripts --no-fund
-          test -s package-lock.json
-          npm ci --ignore-scripts --no-fund
-      - name: Audit installed npm dependencies
+      - name: Install the exact lockfile-pinned device-kit dependencies
+        run: npm ci --ignore-scripts --no-fund
+      - name: Audit pinned npm dependencies
         run: npm audit --audit-level=high
-
-      - name: Checkout exact canonical Stockland ERP source branch
+      - name: Verify and materialize the committed 16.2.18 installer
+        id: source
+        run: python3 scripts/build/verify-pinned-source.py
+      - name: Checkout matching ERP source revision for business E2E fixtures only
         uses: actions/checkout@v4
         with:
           repository: aistockland-web/Erp-version-16.1.89
-          ref: delivery/stockland-full-erp-completion-2026-11-11
+          ref: \${{ steps.source.outputs.source_commit }}
           path: product-source
-          fetch-depth: 0
+          fetch-depth: 1
           persist-credentials: false
-      - name: Build master installer from exact canonical ERP checkout
-        id: source
-        run: |
-          set -euo pipefail
-          PRODUCT_BRANCH="delivery/stockland-full-erp-completion-2026-11-11"
-          PRODUCT_SOURCE_SHA="$(git -C product-source rev-parse --verify HEAD)"
-          mkdir -p build/source
-          GITHUB_SHA="$PRODUCT_SOURCE_SHA" python3 product-source/scripts/release/build_master_installer.py --update-manifest --out-dir "$GITHUB_WORKSPACE/build/source"
-          INSTALLER="build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
-          (cd "$(dirname "$INSTALLER")" && sha256sum -c "$(basename "$INSTALLER").sha256")
-          unzip -tq "$INSTALLER"
-          BASE_INSTALLER_SHA="$(sha256sum "$INSTALLER" | awk '{print $1}')"
-          echo "BASE_SOURCE_BRANCH=$PRODUCT_BRANCH" >> "$GITHUB_ENV"
-          echo "BASE_SOURCE_COMMIT=$PRODUCT_SOURCE_SHA" >> "$GITHUB_ENV"
-          echo "BASE_INSTALLER_SHA=$BASE_INSTALLER_SHA" >> "$GITHUB_ENV"
-          echo "## Canonical source build: PASS ($PRODUCT_SOURCE_SHA / $BASE_INSTALLER_SHA)" >> "$GITHUB_STEP_SUMMARY"
       - name: Create isolated task branch
         env:
-          TASK_ID: ${{ inputs.task_id }}
+          TASK_ID: \${{ inputs.task_id }}
         run: |
           git config user.name "Stockland ERP Developer Agent"
           git config user.email "stockland-developer-agent@users.noreply.github.com"
-          git checkout -b "agent/${TASK_ID}"
+          git checkout -b "agent/\${TASK_ID}"
       - name: Run in-product Developer Agent
         env:
-          STOCKLAND_DEVELOPER_PROVIDER_API_KEY: ${{ secrets.STOCKLAND_DEVELOPER_PROVIDER_API_KEY }}
-          STOCKLAND_DEVELOPER_PROVIDER_MODEL: ${{ vars.STOCKLAND_DEVELOPER_PROVIDER_MODEL }}
-          STOCKLAND_DEVELOPER_PROVIDER_RESPONSES_URL: ${{ vars.STOCKLAND_DEVELOPER_PROVIDER_RESPONSES_URL }}
-          STOCKLAND_DEVELOPER_PROVIDER_ALLOWED_HOSTS: ${{ vars.STOCKLAND_DEVELOPER_PROVIDER_ALLOWED_HOSTS }}
-          GITHUB_TOKEN: ${{ github.token }}
-          TASK_ID: ${{ inputs.task_id }}
-          REQUEST_TEXT: ${{ inputs.request_text }}
-          SPECIFICATION: ${{ inputs.specification }}
-          BASE_REF: ${{ inputs.base_ref }}
-          CALLBACK_URL: ${{ inputs.callback_url }}
-          CALLBACK_SECRET: ${{ secrets.STOCKLAND_DEVELOPER_CALLBACK_SECRET }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
+          STOCKLAND_DEVELOPER_PROVIDER_API_KEY: \${{ secrets.STOCKLAND_DEVELOPER_PROVIDER_API_KEY }}
+          STOCKLAND_DEVELOPER_PROVIDER_MODEL: \${{ vars.STOCKLAND_DEVELOPER_PROVIDER_MODEL }}
+          STOCKLAND_DEVELOPER_PROVIDER_RESPONSES_URL: \${{ vars.STOCKLAND_DEVELOPER_PROVIDER_RESPONSES_URL }}
+          STOCKLAND_DEVELOPER_PROVIDER_ALLOWED_HOSTS: \${{ vars.STOCKLAND_DEVELOPER_PROVIDER_ALLOWED_HOSTS }}
+          GITHUB_TOKEN: \${{ github.token }}
+          TASK_ID: \${{ inputs.task_id }}
+          REQUEST_TEXT: \${{ inputs.request_text }}
+          SPECIFICATION: \${{ inputs.specification }}
+          BASE_REF: \${{ inputs.base_ref }}
+          CALLBACK_URL: \${{ inputs.callback_url }}
+          CALLBACK_SECRET: \${{ secrets.STOCKLAND_DEVELOPER_CALLBACK_SECRET }}
+          GITHUB_REPOSITORY: \${{ github.repository }}
         run: python3 scripts/developer-agent/run_task.py
-      - name: Upload integrated upgrade artifact
+      - name: Upload cumulative integrated upgrade artifact
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: "stockland-integrated-upgrade-${{ inputs.task_id }}"
+          name: "stockland-integrated-upgrade-\${{ inputs.task_id }}"
           path: |
             build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
             build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
