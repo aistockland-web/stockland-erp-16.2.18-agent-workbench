@@ -357,16 +357,34 @@ if ( empty( $completed_data['ok'] ) || empty( $completed_data['replayed'] ) ) {
 $pass( 'Completed action replay returns stored result without a second transaction' );
 
 // An A0 profile cannot expose or invoke an A1 capability even if misconfigured.
+// Use the versioned Owner registry that the installed Gateway actually reads;
+// the legacy option is consulted only once during migration to schema v2.
 wp_set_current_user( $fixtures['owner'] );
-$original_definitions = get_option( 'stockland_agent_definitions', array() );
-update_option( 'stockland_agent_definitions', array(
-	'stockland_qa_a0_profile' => array(
-		'id' => 'stockland_qa_a0_profile', 'name' => 'Disposable A0 QA Profile',
-		'purpose' => 'Verify tier enforcement with synthetic configuration only.', 'domain' => 'qa',
-		'roles' => array( 'owner' ), 'capabilities' => array( 'stockland_product_search', 'stockland_agent_prepare_workflow_brief' ),
-		'provider' => 'primary', 'action_tier' => 'A0', 'enabled' => true,
+$known_capabilities = $gateway->registered_capability_names();
+$original_registry = Stockland_Agent_Registry_Store::load( $known_capabilities );
+if ( is_wp_error( $original_registry ) ) { $fail( 'Could not load the saved versioned agent registry for A0 QA: ' . $original_registry->get_error_message() ); }
+$a0_registry = array(
+	'schema_version' => '2.0.0',
+	'registry_id' => 'stockland-operational-agents',
+	'revision' => (int) $original_registry['revision'],
+	'description' => 'Disposable A0 role-tier enforcement fixture.',
+	'profiles' => array(
+		array(
+			'id' => 'stockland_qa_a0_profile',
+			'version' => '1.0.0',
+			'name' => 'Disposable A0 QA Profile',
+			'purpose' => 'Verify tier enforcement with synthetic configuration only.',
+			'domain' => 'qa',
+			'roles' => array( 'owner' ),
+			'capabilities' => array( 'stockland_product_search', 'stockland_agent_prepare_workflow_brief' ),
+			'action_tier' => 'A0',
+			'enabled' => true,
+			'instructions' => 'Synthetic QA fixture; no business transaction authority.',
+		),
 	),
-), false );
+);
+$a0_saved = Stockland_Agent_Registry_Store::replace( $a0_registry, (int) $original_registry['revision'], $known_capabilities, $fixtures['owner'] );
+if ( is_wp_error( $a0_saved ) ) { $fail( 'Could not save the synthetic A0 registry fixture: ' . $a0_saved->get_error_message() ); }
 $a0 = $gateway->resolve_agent_for_user( 'stockland_qa_a0_profile' );
 if ( ! is_array( $a0 ) ) { $fail( 'A valid synthetic A0 specialist profile should resolve.' ); }
 $tier_method = new ReflectionMethod( 'Stockland_Agent_Gateway', 'capability_tier_allows_agent' );
@@ -379,7 +397,21 @@ $a0_names = array_map( static function ( $tool ) { return $tool['name']; }, $a0_
 if ( ! in_array( 'stockland_product_search', $a0_names, true ) || in_array( 'stockland_agent_prepare_workflow_brief', $a0_names, true ) ) { $fail( 'A0 specialist model tool surface did not exclude A1 workflow-brief capability.' ); }
 $outside_context = $gateway->invoke_capability( 'stockland_product_search', array( 'q' => 'synthetic', 'limit' => 1 ) );
 if ( 'agent_capability_not_assigned' !== ( $outside_context['error'] ?? '' ) ) { $fail( 'Provider capability invocation outside an active specialist context was not rejected.' ); }
-if ( is_array( $original_definitions ) && ! empty( $original_definitions ) ) { update_option( 'stockland_agent_definitions', $original_definitions, false ); } else { delete_option( 'stockland_agent_definitions' ); }
+$current_registry = Stockland_Agent_Registry_Store::load( $known_capabilities );
+if ( is_wp_error( $current_registry ) ) { $fail( 'A0 registry fixture could not be reloaded for cleanup.' ); }
+$restored = Stockland_Agent_Registry_Store::replace(
+	array(
+		'schema_version' => '2.0.0',
+		'registry_id' => 'stockland-operational-agents',
+		'revision' => (int) $current_registry['revision'],
+		'description' => (string) ( $original_registry['description'] ?? 'Restored original Owner registry.' ),
+		'profiles' => $original_registry['profiles'],
+	),
+	(int) $current_registry['revision'],
+	$known_capabilities,
+	$fixtures['owner']
+);
+if ( is_wp_error( $restored ) ) { $fail( 'Could not restore the original agent registry after A0 QA: ' . $restored->get_error_message() ); }
 $pass( 'A0 specialist cannot expose A1 capability and provider dispatch requires the active assigned specialist' );
 
 // Finite PHP memory/post budgets that reach zero must disable intake, never restore defaults.
