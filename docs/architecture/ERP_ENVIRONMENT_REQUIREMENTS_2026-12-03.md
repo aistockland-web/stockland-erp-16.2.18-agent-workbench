@@ -81,7 +81,7 @@ For each service, use:
 
 The acceptance evidence must include a repeatable baseline, expected-peak test, burst test, soak test, database contention test, large Product Master import, POS preview/reconciliation test, stock-transfer/count workload, month-end financial reports, payroll calculation batch, agent queue recovery and backup/restore. Record exact application/source hashes and the test environment definition.
 
-**Current evidence boundary:** this repository has not supplied a complete customer workload envelope or a measured end-to-end load benchmark for the production 16.2.18 system. Therefore no numeric server specification is claimed as a proven final capacity. The next implementation must add the first-party worker and benchmark harness, then publish a numeric reference deployment from measured evidence—not from a provider's available VM size.
+**Current evidence boundary:** this repository has not supplied a complete customer workload envelope or a measured end-to-end load benchmark for the production 16.2.18 system. Therefore no numeric server specification is claimed as a proven final capacity. The first-party PHP CLI worker and operational runbook are now implemented in the reviewed workbench branch. Exact-head CI must verify the worker lifecycle and integrated package before it is described as production-ready. A repeatable capacity benchmark harness and measured production workload envelope are still required before publishing a numeric reference deployment.
 
 ## 5. Operational safety is not a hosting profile
 
