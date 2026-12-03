@@ -409,13 +409,18 @@ def main() -> int:
             raise BuildError("Selected ERP source overlay is missing a valid Git blob SHA-1.")
         seen_overlay_targets.add(target_rel)
         overlay_candidate = erp_overlay_source_dir / source_rel
-        if overlay_candidate.is_symlink() or not overlay_candidate.is_file():
-            raise BuildError("Selected ERP source overlay file is missing or linked: " + source_rel)
+        overlay_cursor = erp_overlay_source_dir
+        for part in PurePosixPath(source_rel).parts:
+            overlay_cursor = overlay_cursor / part
+            if overlay_cursor.is_symlink():
+                raise BuildError("Selected ERP source overlay path contains a symbolic link: " + source_rel)
+        if not overlay_candidate.is_file():
+            raise BuildError("Selected ERP source overlay file is missing: " + source_rel)
         overlay_source = overlay_candidate.resolve()
         if erp_overlay_source_dir not in overlay_source.parents:
             raise BuildError("Selected ERP source overlay file escapes its checkout: " + source_rel)
         blob = overlay_source.read_bytes()
-        actual_blob = hashlib.sha1(b"blob " + str(len(blob)).encode("ascii") + b"\\0" + blob).hexdigest()
+        actual_blob = hashlib.sha1(b"blob " + str(len(blob)).encode("ascii") + b"\0" + blob).hexdigest()
         if not hmac.compare_digest(expected_blob, actual_blob):
             raise BuildError("Selected ERP source overlay Git blob SHA mismatch: " + source_rel)
         destination = plugin_out / target_rel
