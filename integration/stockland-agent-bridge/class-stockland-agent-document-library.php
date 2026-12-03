@@ -966,7 +966,7 @@ final class Stockland_Agent_Document_Library {
 		if ( is_wp_error( $ready ) ) { return $ready; }
 		$rows = self::accessible_documents( $user_id );
 		return array_map(
-			static function ( $row ) {
+			static function ( $row ) use ( $user_id ) {
 				return array(
 					'id' => (string) $row['document_id'],
 					'name' => (string) $row['original_name'],
@@ -985,6 +985,7 @@ final class Stockland_Agent_Document_Library {
 					home_url( '/' )
 				),
 					'visibility' => (string) ( $row['visibility'] ?? 'PRIVATE' ),
+					'can_share' => class_exists( 'Stockland_Authority' ) && Stockland_Authority::is_owner( absint( $user_id ) ),
 					'created_at_gmt' => (string) $row['created_at_gmt'],
 					'updated_at_gmt' => (string) $row['updated_at_gmt'],
 				);
@@ -1153,6 +1154,11 @@ final class Stockland_Agent_Document_Library {
 			status_header( 403 );
 			exit;
 		}
+		// A previously issued download URL must not outlive the user's active ERP profile.
+		if ( ! class_exists( 'Stockland_Authority' ) || is_wp_error( Stockland_Authority::assert_profile() ) ) {
+			status_header( 403 );
+			exit;
+		}
 		$document = self::get_for_user( $document_id, get_current_user_id() );
 		if ( ! is_array( $document ) || 'DELETED' === (string) $document['status'] ) {
 			status_header( 404 );
@@ -1188,3 +1194,6 @@ final class Stockland_Agent_Document_Library {
 }
 
 add_filter( 'stockland_server_automation_task_handlers', array( 'Stockland_Agent_Document_Library', 'register_task_handlers' ) );
+
+// Register the authenticated download handler; list_for_user() generates links to this route.
+add_action( 'template_redirect', array( 'Stockland_Agent_Document_Library', 'download_request' ), 0 );
