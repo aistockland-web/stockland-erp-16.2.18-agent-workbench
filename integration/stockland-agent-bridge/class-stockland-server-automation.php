@@ -615,24 +615,24 @@ final class Stockland_Server_Automation {
 		$now = time();
 		$job_id = wp_generate_uuid4();
 		$table = self::queue_table();
-		$inserted = $wpdb->insert(
-			$table,
-			array(
-				'job_id' => $job_id,
-				'task_type' => $task_type,
-				'payload_json' => $payload_json,
-				'idempotency_key' => $idempotency_key,
-				'status' => 'QUEUED',
-				'attempts' => 0,
-				'max_attempts' => max( 1, min( 10, absint( $max_attempts ) ) ),
-				'run_after_gmt' => gmdate( 'Y-m-d H:i:s', $now + max( 0, absint( $delay_seconds ) ) ),
-				'created_at_gmt' => gmdate( 'Y-m-d H:i:s', $now ),
-				'updated_at_gmt' => gmdate( 'Y-m-d H:i:s', $now ),
+		$inserted = $wpdb->query(
+			$wpdb->prepare(
+				"INSERT IGNORE INTO {$table}
+					(job_id,task_type,payload_json,idempotency_key,status,attempts,max_attempts,run_after_gmt,created_at_gmt,updated_at_gmt)
+				 VALUES (%s,%s,%s,%s,'QUEUED',0,%d,%s,%s,%s)",
+				$job_id,
+				$task_type,
+				$payload_json,
+				$idempotency_key,
+				max( 1, min( 10, absint( $max_attempts ) ) ),
+				gmdate( 'Y-m-d H:i:s', $now + max( 0, absint( $delay_seconds ) ) ),
+				gmdate( 'Y-m-d H:i:s', $now ),
+				gmdate( 'Y-m-d H:i:s', $now )
 			)
 		);
-		if ( false === $inserted ) {
+		if ( 1 !== (int) $inserted ) {
 			$existing = $wpdb->get_row( $wpdb->prepare( "SELECT job_id,status,attempts,created_at_gmt FROM {$table} WHERE idempotency_key=%s LIMIT 1", $idempotency_key ), ARRAY_A );
-			if ( is_array( $existing ) ) {
+			if ( 0 === (int) $inserted && is_array( $existing ) ) {
 				return array( 'job_id' => $existing['job_id'], 'status' => $existing['status'], 'duplicate' => true );
 			}
 			return new WP_Error( 'stockland_automation_enqueue_failed', 'The automation job could not be persisted.', array( 'status' => 500 ) );
