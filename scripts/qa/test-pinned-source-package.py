@@ -29,6 +29,12 @@ def main() -> int:
     require(CONFIG.get("immutable_source") is True, "source installer remains immutable")
     require(CONFIG.get("expected_sha256") == "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6", "the main-branch 22b63464 source package provenance is preserved")
     require(CONFIG.get("owner_protected_reference", {}).get("inner_installer_sha256") == "54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601", "Owner protected reference remains separately pinned")
+    overlay = CONFIG.get("erp_source_overlay", {})
+    require(overlay.get("repository") == "aistockland-web/Erp-version-16.1.89", "selected ERP improvements are sourced from the canonical ERP repository")
+    require(overlay.get("baseline_commit") == "471bfc55a4100b2b3fe330de305c50e3f3941515", "selected ERP overlay is based on the installer-embedded source commit")
+    require(overlay.get("commit") == "9f945a0fe5f38bb4dd135e5ea18d46ecdba524a0", "selected ERP improvements are pinned to the reviewed immutable 16-commit source revision")
+    require(len(overlay.get("files", [])) == 14, "selected ERP overlay contains the explicit 14-file application source allow-list")
+    require(overlay.get("e2e_scenarios", [{}])[0].get("source_path") == "scripts/release/e2e/s27_sop_document_management.php", "the SOP regression is sourced from the exact ERP overlay commit")
 
     with tempfile.TemporaryDirectory(prefix="stockland-pinned-source-") as temp:
         temp_path = Path(temp)
@@ -62,6 +68,8 @@ def main() -> int:
         require(env["BASE_INSTALLER_SHA"] == EXPECTED, "GitHub Actions receives the pinned installer digest")
         require(env["BASE_SOURCE_COMMIT"] == output["source_commit"], "CI fixture checkout and build receipt use embedded source commit")
         require(env["BASE_SOURCE_BUILD_ID"] == CONFIG["source_build_id"], "CI preserves the deterministic repository package build ID")
+        require(env["BASE_ERP_OVERLAY_COMMIT"] == overlay["commit"], "CI receives the separately pinned ERP overlay commit")
+        require(output["erp_overlay_source_commit"] == overlay["commit"], "source verifier emits the ERP overlay commit for the exact checkout")
     return 0
 
 
