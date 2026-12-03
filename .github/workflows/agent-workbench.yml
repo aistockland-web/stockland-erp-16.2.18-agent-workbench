@@ -12,7 +12,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: stockland-integrated-agent-upgrade-\${{ github.event.pull_request.number || github.ref }}
+  group: stockland-integrated-agent-upgrade-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -20,7 +20,7 @@ permissions:
 
 jobs:
   integrated-build-and-test:
-    name: PHP \${{ matrix.php }} · pinned 16.2.18 base · MariaDB/MySQL
+    name: PHP ${{ matrix.php }} · pinned 16.2.18 base · MariaDB/MySQL
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -56,7 +56,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: \${{ matrix.php }}
+          php-version: ${{ matrix.php }}
           extensions: mysqli, pdo_mysql, zip, xmlreader, intl, curl
           coverage: none
       - uses: actions/setup-node@v4
@@ -78,13 +78,13 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: aistockland-web/Erp-version-16.1.89
-          ref: \${{ steps.source.outputs.source_commit }}
+          ref: ${{ steps.source.outputs.source_commit }}
           path: product-source
           fetch-depth: 1
           persist-credentials: false
       - name: Run source and security contract tests
         env:
-          STOCKLAND_BASELINE_ERP_INSTALLER_ZIP: \${{ github.workspace }}/installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+          STOCKLAND_BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
         run: |
           python3 scripts/qa/test-pinned-source-package.py
           bash scripts/qa/run-static-tests.sh
@@ -92,7 +92,7 @@ jobs:
       - name: Build integrated Stockland ERP 16.2.18 upgrade from the pinned ZIP
         if: steps.source.outputs.ready == 'true'
         env:
-          STOCKLAND_OVERLAY_HEAD_SHA: \${{ github.event.pull_request.head.sha || github.sha }}
+          STOCKLAND_OVERLAY_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           python3 scripts/build/build-integrated-agent-upgrade.py \
             --installer "build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" \
@@ -109,8 +109,8 @@ jobs:
       - name: Upgrade the pinned ERP 16.2.18 baseline on MariaDB 10.11
         if: steps.source.outputs.ready == 'true'
         env:
-          BASELINE_ERP_INSTALLER_ZIP: \${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
-          INTEGRATED_UPGRADE_ZIP: \${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+          INTEGRATED_UPGRADE_ZIP: ${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
           WP_DB_NAME: wordpress
           WP_DB_USER: root
           WP_DB_PASSWORD: root
@@ -120,8 +120,8 @@ jobs:
       - name: Upgrade the pinned ERP 16.2.18 baseline on MySQL 8.0
         if: steps.source.outputs.ready == 'true'
         env:
-          BASELINE_ERP_INSTALLER_ZIP: \${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
-          INTEGRATED_UPGRADE_ZIP: \${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+          INTEGRATED_UPGRADE_ZIP: ${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
           WP_DB_NAME: wordpress
           WP_DB_USER: root
           WP_DB_PASSWORD: root
@@ -150,8 +150,8 @@ jobs:
       - name: Record exact build disposition
         if: always()
         run: |
-          if [[ "\${{ steps.source.outputs.ready }}" == "true" ]]; then
-            echo "Integrated package is based on repository-pinned ZIP SHA-256 $BASE_INSTALLER_SHA and was tested on PHP \${{ matrix.php }}, MariaDB 10.11 and MySQL 8.0." >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${{ steps.source.outputs.ready }}" == "true" ]]; then
+            echo "Integrated package is based on repository-pinned ZIP SHA-256 $BASE_INSTALLER_SHA and was tested on PHP ${{ matrix.php }}, MariaDB 10.11 and MySQL 8.0." >> "$GITHUB_STEP_SUMMARY"
             echo "The embedded source lineage commit is used to resolve regression fixtures only; the upstream repository does not rebuild or replace the source ZIP." >> "$GITHUB_STEP_SUMMARY"
             echo "The Owner-verified 54d510b2... installer remains a separate immutable reference." >> "$GITHUB_STEP_SUMMARY"
           else
