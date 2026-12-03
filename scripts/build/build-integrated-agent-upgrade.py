@@ -731,13 +731,13 @@ def main() -> int:
         "finance loading state"
     )
     app_replace_once(
-        "async function loadFinance(force){\\nconst viewAtStart=state.view;\\ntry{",
-        "async function loadFinance(force){\\nconst viewAtStart=state.view;\\nstate.financeLoading=true;\\ntry{",
+        "async function loadFinance(force){\nconst viewAtStart=state.view;\ntry{",
+        "async function loadFinance(force){\nconst viewAtStart=state.view;\nstate.financeLoading=true;\ntry{",
         "finance bootstrap start"
     )
     app_replace_once(
-        "state.financeLoaded=true;\\nif(force||(viewAtStart==='finance'&&state.view==='finance'))render();\\n}catch(e){toast(e.message,true)}",
-        "state.financeLoaded=true;state.financeLoading=false;\\nif(force||(viewAtStart==='finance'&&state.view==='finance')||(viewAtStart==='wholesale'&&state.view==='wholesale'))render();\\n}catch(e){state.financeLoading=false;toast(e.message,true)}",
+        "state.financeLoaded=true;\nif(force||(viewAtStart==='finance'&&state.view==='finance'))render();\n}catch(e){toast(e.message,true)}",
+        "state.financeLoaded=true;state.financeLoading=false;\nif(force||(viewAtStart==='finance'&&state.view==='finance')||(viewAtStart==='wholesale'&&state.view==='wholesale'))render();\n}catch(e){state.financeLoading=false;toast(e.message,true)}",
         "finance bootstrap completion"
     )
     app_replace_once(
@@ -765,7 +765,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     render_anchor = "if(state.view==='dashboard'&&state.boot.user?.role==='owner'&&state.boot.user?.capabilities?.wholesale)loadWholesaleSurplusAdvice(false);"
     if app_text.count(render_anchor) != 1:
         raise BuildError("Wholesale Customer Master finance bootstrap render anchor changed.")
-    app_text = app_text.replace(render_anchor, render_anchor + "\\nif(state.view==='wholesale'&&!state.financeLoaded&&!state.financeLoading)loadFinance(true);")
+    app_text = app_text.replace(render_anchor, render_anchor + "\nif(state.view==='wholesale'&&!state.financeLoaded&&!state.financeLoading)loadFinance(true);")
 
     app_replace_once(
         """ const d=Object.fromEntries(fd),sku=String(d.sku||'').trim(),quantity=Number(d.quantity);
