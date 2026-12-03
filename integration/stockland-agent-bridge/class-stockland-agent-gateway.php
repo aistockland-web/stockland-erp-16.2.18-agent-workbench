@@ -39,6 +39,7 @@ class Stockland_Agent_Gateway {
 	const NS = 'stockland-agent/v1';
 	const MESSAGE_LIMIT = 8000;
 	const OUTPUT_LIMIT = 12000;
+	const MCP_PROTOCOL_VERSION = '2026-07-28';
 
 	/** The specialist currently authorizing one provider round-trip. */
 	private $active_agent = null;
@@ -401,6 +402,140 @@ class Stockland_Agent_Gateway {
 			return $events;
 		}
 		return rest_ensure_response( array( 'summary' => $summary, 'events' => $events, 'privacy' => 'Prompts, replies, attachments and provider payloads are not stored in this telemetry table.' ) );
+	}
+
+	/** Stateless MCP Streamable HTTP endpoint; only the authenticated user's A0 read tools are exposed. */
+	public function mcp_endpoint( WP_REST_Request $request ) {
+		$protocol = trim( (string) $request->get_header( 'mcp-protocol-version' ) );
+		$method_header = trim( (string) $request->get_header( 'mcp-method' ) );
+		$name_header = trim( (string) $request->get_header( 'mcp-name' ) );
+		$accept = strtolower( (string) $request->get_header( 'accept' ) );
+		$content_type = strtolower( (string) $request->get_header( 'content-type' ) );
+		$body = $request->get_json_params();
+
+		if ( false === strpos( $accept, 'application/json' ) || false === strpos( $accept, 'text/event-stream' ) || false === strpos( $content_type, 'application/json' ) ) {
+			return new WP_REST_Response( array( 'jsonrpc' => '2.0', 'id' => null, 'error' => array( 'code' => -32600, 'message' => 'MCP requires application/json request content and application/json plus text/event-stream response support.' ) ), 406 );
+		}
+		if ( self::MCP_PROTOCOL_VERSION !== $protocol ) {
+			return new WP_REST_Response( array( 'jsonrpc' => '2.0', 'id' => null, 'error' => array( 'code' => -32600, 'message' => 'Unsupported MCP protocol version.', 'data' => array( 'supported' => array( self::MCP_PROTOCOL_VERSION ) ) ) ), 400 );
+		}
+		if ( ! is_array( $body ) || '2.0' !== ( $body['jsonrpc'] ?? '' ) || ! is_string( $body['method'] ?? null ) ) {
+			return new WP_REST_Response( array( 'jsonrpc' => '2.0', 'id' => null, 'error' => array( 'code' => -32600, 'message' => 'Invalid JSON-RPC request.' ) ), 400 );
+		}
+		$rpc_method = (string) $body['method'];
+		if ( $method_header !== $rpc_method ) {
+			return new WP_REST_Response( array( 'jsonrpc' => '2.0', 'id' => $body['id'] ?? null, 'error' => array( 'code' => -32600, 'message' => 'Mcp-Method header does not match the JSON-RPC method.' ) ), 400 );
+		}
+		$params = isset( $body['params'] ) && is_array( $body['params'] ) ? $body['params'] : array();
+		$meta = isset( $params['_meta'] ) && is_array( $params['_meta'] ) ? $params['_meta'] : array();
+		$meta_version = $meta['io.modelcontextprotocol/protocolVersion'] ?? '';
+		if ( self::MCP_PROTOCOL_VERSION !== $meta_version || ! isset( $meta['io.modelcontextprotocol/clientCapabilities'] ) || ! is_array( $meta['io.modelcontextprotocol/clientCapabilities'] ) ) {
+			return new WP_REST_Response( array( 'jsonrpc' => '2.0', 'id' => $body['id'] ?? null, 'error' => array( 'code' => -32600, 'message' => 'Request metadata must declare the matching MCP protocol version and client capabilities.' ) ), 400 );
+		}
+		if ( 'tools/call' === $rpc_method ) {
+			$body_name = isset( $params['name'] ) ? (string) $params['name'] : '';
+			if ( '' === $body_name || $name_header !== $body_name ) {
+				return new WP_REST_Response( array( 'jsonrpc' => '2.0', 'id' => $body['id'] ?? null, 'error' => array( 'code' => -32600, 'message' => 'Mcp-Name header does not match params.name.' ) ), 400 );
+			}
+		} elseif ( '' !== $name_header ) {
+			return new WP_REST_Response( array( 'jsonrpc' => '2.0', 'id' => $body['id'] ?? null, 'error' => array( 'code' => -32600, 'message' => 'Mcp-Name is only valid for methods that identify a named resource or tool.' ) ), 400 );
+		}
+
+		// Stateless Streamable HTTP notifications receive 202 without a JSON-RPC body.
+		if ( ! array_key_exists( 'id', $body ) ) {
+			return new WP_REST_Response( null, 202 );
+		}
+		$id = $body['id'];
+		if ( ! is_string( $id ) && ! is_int( $id ) ) {
+			return new WP_REST_Response( array( 'jsonrpc' => '2.0', 'id' => null, 'error' => array( 'code' => -32600, 'message' => 'JSON-RPC id must be a string or integer.' ) ), 400 );
+		}
+		$base = array(
+			'jsonrpc' => '2.0',
+			'id' => $id,
+		);
+		$server_meta = array(
+			'_meta' => array(
+				'io.modelcontextprotocol/serverInfo' => array( 'name' => 'Stockland ERP MCP Server', 'version' => '16.2.18' ),
+			),
+		);
+
+		if ( 'ping' === $rpc_method ) {
+			return new WP_REST_Response( array_merge( $base, array( 'result' => (object) array_merge( array(), $server_meta ) ) ), 200 );
+		}
+		if ( 'tools/list' === $rpc_method ) {
+			$agent = $this->resolve_agent_for_user( 'stockland_general_runtime' );
+			if ( ! is_array( $agent ) ) {
+				return new WP_REST_Response( array_merge( $base, array( 'error' => array( 'code' => -32001, 'message' => 'No authorized Stockland ERP assistant is available.' ) ) ), 403 );
+			}
+			$tools = array();
+			foreach ( $this->tool_definitions() as $tool ) {
+				$name = (string) ( $tool['name'] ?? '' );
+				if ( 'A0' !== ( $tool['risk'] ?? '' )
+					|| ! in_array( $name, (array) $agent['capabilities'], true )
+					|| ! $this->capability_tier_allows_agent( $name, $agent['action_tier'] ?? '' )
+					|| ! $this->tool_allowed( $name ) ) {
+					continue;
+				}
+				$tools[] = array(
+					'name' => $name,
+					'title' => $name,
+					'description' => (string) ( $tool['description'] ?? 'Read-only Stockland ERP capability.' ),
+					'inputSchema' => isset( $tool['parameters'] ) && is_array( $tool['parameters'] ) ? $tool['parameters'] : array( 'type' => 'object', 'properties' => (object) array(), 'additionalProperties' => false ),
+					'annotations' => array( 'readOnlyHint' => true, 'destructiveHint' => false, 'idempotentHint' => true, 'openWorldHint' => false ),
+				);
+			}
+			usort( $tools, static function ( $left, $right ) { return strcmp( $left['name'], $right['name'] ); } );
+			$result = array_merge(
+				array(
+					'tools' => $tools,
+					'ttlMs' => 30000,
+					'cacheScope' => 'user',
+				),
+				$server_meta
+			);
+			return new WP_REST_Response( array_merge( $base, array( 'result' => $result ) ), 200 );
+		}
+		if ( 'tools/call' === $rpc_method ) {
+			$name = (string) $params['name'];
+			$args = isset( $params['arguments'] ) && is_array( $params['arguments'] ) ? $params['arguments'] : array();
+			$agent = $this->resolve_agent_for_user( 'stockland_general_runtime' );
+			$tool = false;
+			foreach ( $this->tool_definitions() as $candidate ) {
+				if ( $name === ( $candidate['name'] ?? '' ) ) {
+					$tool = $candidate;
+					break;
+				}
+			}
+			if ( ! is_array( $agent ) || ! is_array( $tool ) || 'A0' !== ( $tool['risk'] ?? '' )
+				|| ! in_array( $name, (array) $agent['capabilities'], true )
+				|| ! $this->capability_tier_allows_agent( $name, $agent['action_tier'] ?? '' )
+				|| ! $this->tool_allowed( $name ) ) {
+				$result = array( 'content' => array( array( 'type' => 'text', 'text' => 'The requested tool is not available to the current Stockland role.' ) ), 'isError' => true );
+				return new WP_REST_Response( array_merge( $base, array( 'result' => $result ) ), 200 );
+			}
+			$started = microtime( true );
+			$this->active_request_id = wp_generate_uuid4();
+			$this->active_agent = $agent;
+			try {
+				$value = $this->invoke_capability( $name, $args );
+			} finally {
+				$this->active_agent = null;
+			}
+			if ( is_wp_error( $value ) ) {
+				$text_value = $value->get_error_message();
+				$is_error = true;
+			} else {
+				$text_value = wp_json_encode( $value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE );
+				$is_error = is_array( $value ) && isset( $value['ok'] ) && false === $value['ok'];
+			}
+			$result = array(
+				'content' => array( array( 'type' => 'text', 'text' => (string) $text_value ) ),
+				'isError' => $is_error,
+				'structuredContent' => is_array( $value ) ? $value : array( 'message' => (string) $text_value ),
+			);
+			return new WP_REST_Response( array_merge( $base, array( 'result' => $result ) ), 200 );
+		}
+		return new WP_REST_Response( array_merge( $base, array( 'error' => array( 'code' => -32601, 'message' => 'MCP method not found.' ) ) ), 404 );
 	}
 
 	/** Product Master import preview uses the native Product Master import capability. */
