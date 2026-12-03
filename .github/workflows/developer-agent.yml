@@ -72,6 +72,14 @@ jobs:
           path: product-source
           fetch-depth: 1
           persist-credentials: false
+      - name: Checkout the separately pinned ERP improvement source commit
+        uses: actions/checkout@v4
+        with:
+          repository: aistockland-web/Erp-version-16.1.89
+          ref: ${{ steps.source.outputs.erp_overlay_source_commit }}
+          path: product-overlay-source
+          fetch-depth: 1
+          persist-credentials: false
       - name: Create isolated task branch
         env:
           TASK_ID: ${{ inputs.task_id }}
