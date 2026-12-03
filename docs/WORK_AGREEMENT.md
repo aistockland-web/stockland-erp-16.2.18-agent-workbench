@@ -1,60 +1,70 @@
 # Work Agreement — Stockland ERP Agent Workbench
 
-**Repository:** `aistockland-web/stockland-erp-16.2.18-agent-workbench`  
-**Integration base:** `work/agent-native-integration`  
-**Product:** the existing Stockland Ethiopia ERP 16.2.18, evolved as one integrated WordPress/PHP application.
+**Repository:** aistockland-web/stockland-erp-16.2.18-agent-workbench  
+**Product:** the existing Stockland Ethiopia ERP 16.2.18, evolved as one integrated WordPress/PHP application and one authoritative MySQL/MariaDB database.
 
 ## 1. Objective
-Deliver a fully operational ERP with two connected agent planes:
-- **ERP Developer Agent:** a persistent developer inside Stockland Admin. It receives a natural-language feature request, API/OpenAPI document, JSON configuration or sample file; inspects the current ERP; develops the frontend/backend/domain changes; tests and packages the upgrade; and applies an authorized update to the existing ERP.
-- **Operational agents:** specialist agents inside the business ERP that participate in live Stockland work through registered capabilities and current ERP authority.
 
-This is not a separate ERP builder. The code execution environment is an implementation detail behind the Admin page. The owner interacts with the Developer Agent inside the ERP, not by copying source code or operating a developer terminal.
+Deliver the complete current ERP with two connected agent planes:
+- **ERP Developer Agent:** a continuing capability inside Stockland Admin that inspects, implements, tests, packages and prepares authorized upgrades to this ERP.
+- **Operational agents:** role/location-aware specialists inside the business ERP that call existing Stockland capabilities and domain services.
 
-## 2. Admin workspaces
-### Developer Agent
-Inspect → plan → implement → test → build → upgrade → verify → rollback when needed. It can create or extend complete ERP modules, screens, services, data models, API/device adapters, workflows and tests in a controlled versioned workspace. It must work on the existing plugin and preserve the business system of record.
+The code runner is an implementation detail behind the Admin experience. The Owner should not need to copy code or operate a developer terminal to request a normal ERP change.
 
-### Agent Configuration Room
-Manage operational agent definitions through an accessible UI and validated versioned JSON/JSON Schema. Assign approved tools, capabilities, knowledge, events, role/location scopes, providers, limits, handoffs and policies. New agents should be configurable without agent-specific code when their required capabilities already exist. When they do not, the Developer Agent builds the missing reusable capability first.
+## 2. Product-owned environment
 
-## 3. Current ERP scope — deliver now
-The active implementation scope includes Product Master and SKU/variants; retail and wholesale POS; Central and User Warehouse Management; receiving/new arrivals; requisitions, reservations, transfers, receipts, returns, damage, adjustments, physical counts and daily close; customers and suppliers; procurement; AP/AR, expenses, cash/bank, VAT, COGS, journals, GL/PLEDGER and reports; HR lifecycle, attendance/time, leave, compensation and Ethiopian payroll/remittance/final settlement; notifications, audit/history, document import, printing/export, SOP/knowledge and the responsive PWA.
+The ERP defines the environment it requires from its own workloads. Do not inherit resource limits, import caps, scheduler intervals or feature restrictions from a hosting offer, VM catalogue, external ERP, workflow service or another provider's app.
 
-No current business process may be left in the UI as a draft or empty placeholder. Incomplete implementation is work to finish in this delivery, not a future roadmap item. The project must report test evidence honestly and must not claim an untested workflow is live.
+The environment consists of the current application/runtime, the single authoritative database, the ERP's first-party PHP CLI worker, persistent file/document storage, backups, telemetry and recovery. These components may be colocated or scaled separately based on measurements. A process supervisor is an OS-level deployment mechanism for the ERP's own worker, not a second business system.
 
-## 4. Platform and source of truth
-Preserve the existing WordPress/PHP 8.3/8.4 plugin, MySQL 8 or MariaDB, Stockland REST routes, domain services, role/location permissions, inventory identity, audit and financial ledgers. The uploaded production installer is immutable input. Integrate changes as a deterministic overlay and produce one integrated upgrade package for the same ERP. Do not import another project's Laravel/PostgreSQL/Angular stack or create a second ledger/database.
+Publish numeric server sizing only after the exact package has been load-tested against concurrent sessions, POS peaks, large catalog imports, warehouse movements, financial close, payroll batches, documents, agent queue recovery and backup/restore.
+
+## 3. Current ERP scope
+
+The active implementation scope includes Product Master/SKU variants; retail and wholesale POS; separate Daily POS, Product Master and Receiving/New Arrival imports; Central and User Warehouse Management; requisitions, reservations, transfers, receipts, returns, damage, adjustments, physical counts and daily close; customers/suppliers/procurement; AP/AR, expenses, cash/bank, VAT, COGS, journals, GL/PLEDGER and reports; HR lifecycle, attendance/time, leave, compensation and Ethiopian payroll/remittance/final settlement; notifications, audit/history, documents, printing/export, SOP/knowledge and responsive PWA.
+
+No current process may remain a placeholder or be called live before its exact workflow tests pass.
+
+## 4. Branding and company identity
+
+Each installation uses Stockland ERP and Stockland Ethiopia as initial defaults. Authorized settings administrators can replace the ERP display name, company/organization name, tagline and logo. Logos are verified raster files saved in that installation's Media Library; the attachment reference is stored through the existing audited settings service.
+
+This is white-labelling of one installation, not multi-tenant isolation. Branding cannot change internal application namespaces, database prefixes, audit identifiers, package provenance or product version.
 
 ## 5. Developer Agent execution
-- The Admin page is the user-facing control surface; an isolated, short-lived runner performs source editing, builds and tests.
-- Use repository-scoped, time-limited credentials; no live production database, user data, HR vault, production secrets or direct production shell in the code runner.
-- The agent may edit application files, add complete modules, produce additive schema migrations, run test/build commands from an allowlist, create a versioned branch and prepare a single upgrade package.
-- Every package records source installer hash, workbench commit, overlay/build ID, migration plan, compatibility, checksum, dependency notices/SBOM, test results and rollback path.
-- Avoid repeated developer sign-offs. Routine changes progress through the automated pipeline. Low-risk reversible changes may use a pre-authorized auto-apply policy; sensitive production releases retain one clear authorization boundary and tested backup/rollback.
-- A failed test or policy check blocks packaging/application; the agent may repair and rerun without asking the owner to repeat the original request.
+
+- The Admin page is the user-facing control surface; an isolated, short-lived runner performs source editing and builds.
+- Use repository-scoped/time-limited credentials; no live production database, business data or production secrets in the runner.
+- The runner edits approved source paths, executes the fixed tests, builds one upgrade package and records source/overlay/package identity, checksum, SBOM, receipt and rollback.
+- Routine repair/test/re-run work proceeds from the original request without repeated Owner sign-offs. Sensitive production changes retain the existing authorized release boundary and recovery controls.
+- A model-generated patch is untrusted until independently tested; the agent cannot remove its own guardrails or approve its own work.
 
 ## 6. Operational agent policy
-Use typed JSON Schema tools and registered capabilities only. Each invocation resolves the current ERP user, permission, branch/location and record scope on the server and rechecks before any action. The model cannot set identity, approver, role or location scope.
+
+Every invocation resolves the current ERP user, role, branch/location and record scope on the server. Model inputs cannot set identity or approver. Mutations use typed capabilities and the existing Stockland domain services, validation, transactions, idempotency and audit.
 
 | Tier | Meaning | Control |
 |---|---|---|
 | A0 | Read/explain | Current access only |
 | A1 | Draft/recommend | Visible, non-posting draft |
 | A2 | Reversible low impact | Existing scoped permission and audit |
-| A3 | Material transaction | Explicit user confirmation plus existing ERP authorization/approval |
+| A3 | Material transaction | User confirmation plus existing ERP authorization/approval |
 | A4 | High impact | Authorized Owner/Management/professional approval |
 
-Agents cannot approve their own work. The Developer Agent's source-editing tools are not exposed to operational agents or ordinary business roles.
+Agents cannot approve their own work. Developer Agent code tools are not exposed to ordinary operational roles.
 
-## 7. Fixed Stockland workflows
-- Daily POS: upload → validate → stage → reconcile → Branch Manager review → Branch Manager "RELEASE TO ERP" → exactly-once posting. Branch Manager remains the final and sole business release authority. Do not insert an additional Owner approval.
-- Product Master import and Receiving/New Arrival are independent workflows; do not combine them with Daily POS.
-- Preserve existing finance, stock, procurement and HR maker-checker and posting rules.
-- The supplied Ethiopian payroll/legal evidence is authoritative. Map it into effective-dated rules and tests without inventing values or reopening evidence requests already satisfied.
+## 7. Fixed business authority
 
-## 8. Future expansion without ERP replacement
-A request for manufacturing, another business line, a new external API, a device or a new provider is handled by the same Admin Developer Agent. It extends the same plugin with complete screens, services, schemas, events, permissions, reports, accounting/stock integration, migrations, tests and rollback. The new capability is then added to the registry so operational agents can use it. Do not create future placeholder modules or promise configuration alone can implement a capability that does not yet exist.
+- Daily POS: upload → validate → stage → reconcile → Branch Manager review → Branch Manager "RELEASE TO ERP" → exactly-once posting. Branch Manager remains the final and sole business release authority.
+- Product Master catalog import and Receiving/New Arrival remain independent workflows.
+- Preserve current inventory, finance, procurement and HR maker/checker and posting rules.
+- Use Owner-supplied Ethiopian payroll/legal evidence as the authoritative source and do not invent statutory values or effective dates.
+- ERP business operations continue when an AI model, optional connector, network or worker is unavailable; queued work resumes through the ERP's own worker when it is running.
+
+## 8. Future expansion
+
+New business domains, devices, APIs and agents extend this same plugin with complete screens, schemas, services, permissions, reporting, migrations, tests and rollback. Do not create future placeholder modules or claim that profile configuration alone implements a missing business capability.
 
 ## 9. Handover
-Each completed change includes business purpose/role, affected API and files, data/permission impact, positive/negative/duplicate/concurrency/outage tests, privacy/performance checks, migration/rollback, exact commit/CI/artifact/hash and accurate PASS/FAIL/NOT RUN/BLOCKED status. A design or partial slice is not the completed ERP.
+
+Each completed change includes exact source and overlay commit, package hash/artifact, affected APIs/files, data/permission impact, positive/negative/duplicate/concurrency/outage tests, migration/rollback and accurate PASS/FAIL/NOT RUN/NOT APPLICABLE evidence. A design or partial test is not a completed workflow.
