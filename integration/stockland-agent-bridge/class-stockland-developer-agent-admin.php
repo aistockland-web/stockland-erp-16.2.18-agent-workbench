@@ -48,6 +48,7 @@ class Stockland_Developer_Agent_Admin {
 			'data-registry-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry' ) ),
 			'data-registry-preview-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry/preview' ) ),
 			'data-registry-rollback-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry/rollback' ) ),
+			'data-observability-url' => esc_url( rest_url( 'stockland-agent/v1/observability' ) ),
 			'data-nonce' => wp_create_nonce( 'wp_rest' ),
 			'data-repository' => self::REPOSITORY,
 			'data-base-ref' => self::BASE_REF,
@@ -66,6 +67,7 @@ class Stockland_Developer_Agent_Admin {
 				<nav class="sl-admin-agent-tabs" aria-label="Agent administration">
 					<button type="button" data-agent-tab="developer" class="active" aria-selected="true">Developer Agent</button>
 					<button type="button" data-agent-tab="configuration" aria-selected="false">Agent Configuration Room</button>
+					<button type="button" data-agent-tab="observability" aria-selected="false">Runtime observability</button>
 				</nav>
 				<section class="sl-admin-agent-view" data-agent-view="developer">
 					<h3>Develop and upgrade Stockland ERP</h3>
@@ -113,6 +115,12 @@ class Stockland_Developer_Agent_Admin {
 					</section>
 					<section class="sl-admin-agent-card"><h4>Registered operational agents</h4><button type="button" class="sl-admin-agent-secondary" id="slAgentRefresh">Refresh</button><div id="slAgentList">Loading agents…</div></section>
 					<p class="description">Configuration combines existing capabilities. A missing API, device driver, data model or business process is developed once through the Developer Agent, then becomes reusable here.</p>
+				</section>
+				<section class="sl-admin-agent-view" data-agent-view="observability" hidden>
+					<h3>Agent runtime observability</h3>
+					<p class="description">Owner-only operational telemetry. It stores request identifiers, role-authorized specialist/tool IDs, status, duration and error codes. Prompts, replies, file contents, attachments and provider request/response bodies are not stored here. Events are retained for up to 90 days.</p>
+					<section class="sl-admin-agent-card"><h4>Last 24 hours</h4><button type="button" class="sl-admin-agent-secondary" id="slAgentObservabilityRefresh">Refresh metrics</button><div id="slAgentObservabilitySummary" aria-live="polite">Loading telemetry…</div></section>
+					<section class="sl-admin-agent-card"><h4>Recent Agent events</h4><div id="slAgentObservabilityEvents" aria-live="polite">Loading events…</div></section>
 				</section>
 			</div>
 		</div>
