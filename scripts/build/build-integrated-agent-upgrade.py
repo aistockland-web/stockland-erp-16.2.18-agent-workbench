@@ -408,9 +408,12 @@ def main() -> int:
         if not re.fullmatch(r"[a-f0-9]{40}", expected_blob):
             raise BuildError("Selected ERP source overlay is missing a valid Git blob SHA-1.")
         seen_overlay_targets.add(target_rel)
-        overlay_source = (erp_overlay_source_dir / source_rel).resolve()
-        if erp_overlay_source_dir not in overlay_source.parents or overlay_source.is_symlink() or not overlay_source.is_file():
-            raise BuildError("Selected ERP source overlay file is missing, linked, or escapes its checkout: " + source_rel)
+        overlay_candidate = erp_overlay_source_dir / source_rel
+        if overlay_candidate.is_symlink() or not overlay_candidate.is_file():
+            raise BuildError("Selected ERP source overlay file is missing or linked: " + source_rel)
+        overlay_source = overlay_candidate.resolve()
+        if erp_overlay_source_dir not in overlay_source.parents:
+            raise BuildError("Selected ERP source overlay file escapes its checkout: " + source_rel)
         blob = overlay_source.read_bytes()
         actual_blob = hashlib.sha1(b"blob " + str(len(blob)).encode("ascii") + b"\\0" + blob).hexdigest()
         if not hmac.compare_digest(expected_blob, actual_blob):
@@ -960,7 +963,10 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         for marker in ("class Stockland_REST_SOP_Library", "/hr/sops", "ERP_SOP_REVISION_PUBLISHED"):
             if marker not in packaged_sop_library:
                 raise BuildError("Packaged SOP document management service is missing: " + marker)
-        packaged_sop_manifest = read_json_from_zip(built, archive_path("resources/erp-sops/manifest.json"))
+        try:
+            packaged_sop_manifest = json.loads(built.read(archive_path("resources/erp-sops/manifest.json")).decode("utf-8"))
+        except (KeyError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            raise BuildError("Packaged Owner-approved SOP manifest is missing or invalid: " + str(exc)) from exc
         if packaged_sop_manifest.get("status") != "APPROVED" or len(packaged_sop_manifest.get("documents", [])) != 24:
             raise BuildError("Packaged Owner-approved SOP manifest must contain exactly 24 APPROVED procedures.")
         packaged_document_library = built.read(archive_path("includes/class-stockland-agent-document-library.php")).decode("utf-8", errors="replace")
