@@ -50,8 +50,10 @@ wp core install \
 
 export STOCKLAND_DISPOSABLE_SITE=yes
 export STOCKLAND_AGENT_BRIDGE_SECRET="stockland-disposable-bridge-secret-32-characters"
+# Isolated random key for document-library tests; never reused outside this disposable CI job.
+export STOCKLAND_AGENT_DOCUMENT_KEY="$(php -r 'echo bin2hex(random_bytes(32));')"
 
-# Install and initialize the exact Owner-verified 16.2.18 plugin before upgrading it.
+# Install and initialize the exact repository-pinned 16.2.18 plugin before upgrading it.
 wp plugin install "$BASELINE_ERP_INSTALLER_ZIP" --path="$WP_PATH" --activate
 
 # Complete the original 16.2.18 schema only in this disposable database.
