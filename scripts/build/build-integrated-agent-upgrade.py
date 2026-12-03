@@ -526,7 +526,7 @@ def main() -> int:
     sale_status_patch = """\t\t\t\t\t'payment_status'     => $payment_status,"""
     wholesale_text = wholesale_replace_once(wholesale_text, sale_status_anchor, sale_status_patch, "stored settlement state")
 
-    ledger_invoice_anchor = """\t\t\tif ( false === Stockland_Ledger::record( $wh, $sku, 'WHOLESALE_SALE', -$q, 'wholesale_sale', $id, $date, get_current_user_id(), $id ) ) {
+    ledger_invoice_anchor = """\t\t\tif ( false === Stockland_Ledger::record( $wh, $sku, 'WHOLESALE_SALE', -$quantity_raw, 'wholesale_sale', $id, $date, get_current_user_id(), $id ) ) {
 \t\t\t\tthrow new Exception( 'Ledger post failed.' );
 \t\t\t}
 \t\t\t// Wholesale is an authoritative business order. It must have the same"""
