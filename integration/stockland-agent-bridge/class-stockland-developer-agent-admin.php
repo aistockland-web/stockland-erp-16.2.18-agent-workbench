@@ -422,6 +422,34 @@ class Stockland_Developer_Agent_Admin {
 		) );
 	}
 
+	/**
+	 * Atomically consume a signed-runner callback nonce to reject replayed deliveries.
+	 *
+	 * WordPress option_name has a unique index; add_option() makes this a
+	 * single-winner operation when callbacks arrive concurrently.
+	 */
+	private function consume_callback_nonce( $nonce ) {
+		$nonce = sanitize_text_field( (string) $nonce );
+		if ( ! preg_match( '/^[a-f0-9-]{16,64}$/i', $nonce ) ) {
+			return false;
+		}
+		$key = 'stockland_dev_cb_' . hash( 'sha256', $nonce );
+		if ( ! add_option( $key, time(), '', false ) ) {
+			return false;
+		}
+		// Keep replay keys slightly longer than the five-minute signature window.
+		global $wpdb;
+		$cutoff = time() - ( 10 * MINUTE_IN_SECONDS );
+		$wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND CAST(option_value AS UNSIGNED) < %d",
+				$wpdb->esc_like( 'stockland_dev_cb_' ) . '%',
+				$cutoff
+			)
+		);
+		return true;
+	}
+
 	public function runner_callback( WP_REST_Request $request ) {
 		$secret = $this->secret_value( 'STOCKLAND_DEVELOPER_CALLBACK_SECRET' );
 		$raw = $request->get_body();
@@ -433,23 +461,9 @@ class Stockland_Developer_Agent_Admin {
 		}
 		$expected = hash_hmac( 'sha256', $timestamp . '.' . $nonce . '.' . $raw, $secret );
 		if ( ! hash_equals( $expected, $signature ) ) { return new WP_Error( 'stockland_developer_callback_signature', 'Callback signature rejected.', array( 'status' => 401 ) ); }
-		$key = 'stockland_dev_cb_' . hash( 'sha256', $nonce );
-		// add_option() is backed by the unique option_name index, so two
-		// concurrent callbacks cannot both consume the same nonce.
-		if ( ! add_option( $key, time(), '', false ) ) {
+		if ( ! $this->consume_callback_nonce( $nonce ) ) {
 			return new WP_Error( 'stockland_developer_callback_replay', 'Callback nonce has already been used.', array( 'status' => 409 ) );
 		}
-		// A fresh signed timestamp is accepted for at most five minutes. Keep
-		// replay keys slightly longer and purge expired keys without storing payloads.
-		global $wpdb;
-		$cutoff = time() - ( 10 * MINUTE_IN_SECONDS );
-		$wpdb->query(
-			$wpdb->prepare(
-				"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND CAST(option_value AS UNSIGNED) < %d",
-				$wpdb->esc_like( 'stockland_dev_cb_' ) . '%',
-				$cutoff
-			)
-		);
 		$body = $request->get_json_params();
 		if ( ! is_array( $body ) || empty( $body['task_id'] ) || empty( $body['status'] ) ) { return new WP_Error( 'stockland_developer_callback_body', 'Callback task and status are required.', array( 'status' => 400 ) ); }
 		$status = sanitize_key( $body['status'] );
