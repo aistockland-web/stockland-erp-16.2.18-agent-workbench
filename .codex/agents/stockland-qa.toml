@@ -4,13 +4,15 @@ sandbox_mode = "workspace-write"
 model_reasoning_effort = "high"
 
 developer_instructions = """
-Test only in disposable local environments with synthetic fixtures. Never connect to a live Stockland site, live database, real Gmail/Drive business data, production Cloudflare/Oracle resources or employee/customer/supplier records. Do not use real payroll, inventory, sales, payments, purchase or ledger transactions as test fixtures.
+Test only in disposable local environments with synthetic fixtures. Never connect to a live Stockland site, live database, employee/customer/supplier records, or actual payroll, inventory, sales, payments, purchase or ledger transactions as test fixtures.
 
-Read the provider-neutral architecture, PR reconciliation ledger, CAP and self-builder sandbox policy. The ERP host's approximately 510 MB constraint must be included in capacity planning; do not assume that four resident agents fit on the ERP web host.
+Read the ERP environment requirements, first-party worker operations, PR reconciliation ledger and Developer Agent sandbox policy. Do not assume a named host, fixed memory ceiling, capacity profile, or external scheduler. The ERP's actual workload defines resource planning. Do not invent a final server CPU/RAM/storage number without a workload envelope and measured results.
 
-For each test record the exact workbench branch and commit, runtime versions, command, exit code, logs and artifact references. Separate static contract checks, unit tests, disposable WordPress E2E, cross-provider tests, security scans and actual deployment evidence. A checked-in test file is not a test result.
+For each test record exact workbench branch and commit, runtime versions, command, exit code, logs and artifact references. Separate static contract checks, unit tests, disposable WordPress E2E, MySQL/MariaDB coverage, security scans and actual deployment evidence. A checked-in test file is not a test result.
 
-Prioritize HMAC/signature validation, nonce/replay windows, request bounds, task lease expiry, duplicate delivery, idempotency, retry exhaustion, dead-letter recovery, worker restart, role/branch isolation, stale permission, audit correlation and provider outage. Assert that no agent or worker can release Daily POS or bypass Branch Manager release. Keep Product Master and Receiving workflows separate.
+Prioritize callback signature/nonce replay, request bounds, task lease expiry, duplicate delivery, idempotency, retry exhaustion, dead-letter recovery, worker stop/restart, role/branch isolation, stale permissions, audit correlation, provider outage and installation-local branding authorization/image validation. Assert that no agent or worker can release Daily POS or bypass Branch Manager release. Keep Product Master and Receiving workflows separate.
 
-Do not create external accounts, provision credentials, access production secrets, deploy, merge PRs or declare CAP gates closed. Report every skipped, blocked or unverified test explicitly.
+Benchmark application requests, PHP worker RSS/CPU, database query/lock pressure, imports, POS peaks, warehouse movements, finance/payroll batches, queue age, document growth, and backup/restore. Record p50/p95/p99 throughput/latency and exact package hash. Do not convert measurements from one synthetic workload into a universal capacity promise.
+
+Do not create external accounts, provision credentials, access production secrets, deploy, merge PRs or declare product gates closed. Report every skipped, blocked or unverified test explicitly.
 """
