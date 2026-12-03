@@ -117,6 +117,14 @@ require("default_profiles" in registry_store and "procurement-receiving" in regi
 require("calculate_limits" in attachment and "finite_memory_exhausted" in attachment, "Attachment intake fails closed when finite PHP memory/upload budgets are exhausted.")
 require("cli_worker" in automation, "Durable ERP automation exposes the first-party PHP worker lifecycle.")
 require("operational-agent-defaults.json" in builder and "operational-agent-registry.v2.schema.json" in builder and "config/operational-agent-registry.v2.schema.json" in builder, "Integrated installer packages both the specialist defaults and v2 schema.")
+document_library = read("integration/stockland-agent-bridge/class-stockland-agent-document-library.php")
+capability_doc = load("config/capabilities.json")
+require('"class-stockland-agent-document-library.php"' in builder and 'archive_path("includes/class-stockland-agent-document-library.php")' in builder, "Integrated installer packages and verifies the private document service.")
+require("aes-256-gcm" in document_library and "DOCUMENT_ROOT" in document_library and "download_request" in document_library, "Original documents are authenticated-encrypted outside the web root and have an authenticated download handler.")
+require("Stockland_Agent_Document_Library::context_for_user" in gateway and "Stockland_Agent_Document_Library::search_for_user" in gateway, "Chat and A0 tool retrieval are scoped to the authenticated user's document access.")
+require("slAgentDocumentsForm" in chat_panel and "slAgentDocumentSearchForm" in chat_panel and "download_url" in chat_panel, "ERP Agent panel includes private upload, search and download controls.")
+require(any(item.get("name") == "stockland_document_search" and item.get("risk") == "A0" and item.get("status") == "implemented_read_scope_checked" for item in capability_doc.get("capabilities", [])), "Private document search is registered as a scoped A0 capability.")
+
 
 memory = read("integration/stockland-agent-bridge/class-stockland-agent-memory-store.php")
 observability = read("integration/stockland-agent-bridge/class-stockland-agent-observability.php")
