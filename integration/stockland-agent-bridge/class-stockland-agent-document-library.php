@@ -156,10 +156,16 @@ final class Stockland_Agent_Document_Library {
 	}
 
 	private static function encryption_key() {
-		if ( ! function_exists( 'wp_salt' ) || '' === (string) wp_salt( 'auth' ) ) {
-			return new WP_Error( 'stockland_agent_document_key_unavailable', 'The WordPress authentication salt is unavailable; document encryption is disabled.', array( 'status' => 503 ) );
+		// Document encryption must remain independent from WordPress auth salts,
+		// which may be rotated to revoke login sessions. Keep this key stable and
+		// server-side; it must never be stored in the ERP database or repository.
+		$secret = defined( 'STOCKLAND_AGENT_DOCUMENT_KEY' )
+			? (string) STOCKLAND_AGENT_DOCUMENT_KEY
+			: (string) getenv( 'STOCKLAND_AGENT_DOCUMENT_KEY' );
+		if ( strlen( $secret ) < 32 ) {
+			return new WP_Error( 'stockland_agent_document_key_unavailable', 'Configure a stable STOCKLAND_AGENT_DOCUMENT_KEY of at least 32 bytes in server-side configuration; document encryption is disabled until it is present.', array( 'status' => 503 ) );
 		}
-		return hash_hmac( 'sha256', 'stockland-agent-document-v1', (string) wp_salt( 'auth' ), true );
+		return hash_hmac( 'sha256', 'stockland-agent-document-v1', $secret, true );
 	}
 
 	private static function write_all( $handle, $bytes ) {
