@@ -25,7 +25,7 @@ Short interactive work (login, POS screens, item lookup, stock availability, pre
 
 ### Durable background path
 
-The first-party worker boots the same installed WordPress/ERP plugin, claims due work using the ERP-owned durable queue, and invokes registered handlers through existing domain services. It is run as a supervised CLI process in the ERP environment. The service can run alongside the web/database node or on additional compute under the customer's control.
+The first-party worker is implemented as the WP-CLI command wp stockland-automation-worker. It boots the same installed WordPress/ERP plugin, claims due work using the ERP-owned durable queue, and invokes registered handlers through existing domain services. It is run as a supervised CLI process in the ERP environment. The service can run alongside the web/database node or on additional compute under the customer's control. The worker implementation and operations runbook are present in the current review branch; exact-head CI and integration tests determine its verified delivery status.
 
 A process supervisor is an operating-system facility used to keep the ERP's own worker alive; it is not a business-system dependency or another SaaS. The worker and its deployment template are shipped by the ERP workbench. The request-driven tick remains a safe fallback and local development path, not the only possible execution mode for installations that require continuous processing.
 
@@ -72,7 +72,7 @@ The environment must include:
 - alerting for oldest queued task, repeated retries, dead-letter work, disk pressure, database saturation, PHP worker exhaustion and backup failure;
 - an upgrade/rollback mechanism based on the exact installed package identity.
 
-Recovery objectives (RPO/RTO) and numeric sizing must be recorded from the Owner's business continuity requirements and demonstrated in restore drills. Do not invent a claim that an unmeasured backup, service or worker is available.
+Recovery objectives (RPO/RTO) and numeric sizing must be recorded from the Owner's business continuity requirements and demonstrated in restore drills. Do not invent a claim that an unmeasured backup, service or worker is available. Worker operations are documented in docs/operations/first-party-worker-operations.md.
 
 ## Implementation evidence
 
