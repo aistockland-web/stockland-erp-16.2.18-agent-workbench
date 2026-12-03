@@ -377,11 +377,11 @@ def main() -> int:
     wholesale_text = wholesale_controller.read_text(encoding="utf-8")
     quantity_anchor = "$q        = (float) ( $p['quantity'] ?? 0 );"
     quantity_patch = (
-        "$quantity_raw = trim( (string) ( $p['quantity'] ?? '' ) );\\n"
-        "\\t\\tif ( ! preg_match( '/^\\\\d{1,10}(?:\\\\.\\\\d{1,2})?$/D', $quantity_raw ) ) {\\n"
-        "\\t\\t\\treturn new WP_Error( 'invalid_quantity', 'Wholesale quantity must be a positive decimal with no more than two fractional digits.', array( 'status' => 400 ) );\\n"
-        "\\t\\t}\\n"
-        "\\t\\t$q        = (float) $quantity_raw;"
+        "$quantity_raw = trim( (string) ( $p['quantity'] ?? '' ) );\n"
+        "\t\tif ( ! preg_match( '/^\\d{1,10}(?:\\.\\d{1,2})?$/D', $quantity_raw ) ) {\n"
+        "\t\t\treturn new WP_Error( 'invalid_quantity', 'Wholesale quantity must be a positive decimal with no more than two fractional digits.', array( 'status' => 400 ) );\n"
+        "\t\t}\n"
+        "\t\t$q        = (float) $quantity_raw;"
     )
     if wholesale_text.count(quantity_anchor) != 1:
         raise BuildError("The wholesale quantity validation anchor changed; refusing to patch the canonical controller.")
