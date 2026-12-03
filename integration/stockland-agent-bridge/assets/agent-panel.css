@@ -126,3 +126,20 @@
  .sl-agent-media-capture video{max-height:190px}
  .sl-agent-history-card{grid-template-columns:1fr auto}
 }
+
+
+/* Private Agent document library */
+.sl-agent-documents{padding:10px 12px;border-top:1px solid #e3e9f0;background:#f8fafc;font-size:12px}
+.sl-agent-documents>summary{font-weight:750;color:#294765;cursor:pointer}
+.sl-agent-documents p{font-size:11px;line-height:1.45;color:#586b80}
+.sl-agent-documents form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:7px;margin:8px 0}
+.sl-agent-documents form label{grid-column:1/-1;font-size:11px;font-weight:650}
+.sl-agent-documents input{min-width:0;max-width:100%;border:1px solid #cbd5e1;border-radius:7px;padding:7px}
+.sl-agent-documents button,.sl-agent-document-actions a{border:1px solid #cbd5e1;border-radius:7px;padding:7px 9px;background:#fff;color:#294765;font-size:11px;font-weight:650;text-decoration:none}
+.sl-agent-document-card,.sl-agent-document-result{display:grid;gap:5px;background:#fff;border:1px solid #e2e8f0;border-radius:8px;padding:9px;margin:6px 0;min-width:0}
+.sl-agent-document-card small,.sl-agent-document-result small{font-size:10px;color:#66758a;overflow-wrap:anywhere}
+.sl-agent-document-result p{white-space:pre-wrap;overflow-wrap:anywhere;color:#334e68}
+.sl-agent-document-actions{display:flex;gap:7px;flex-wrap:wrap}
+.sl-agent-document-actions input{width:132px}
+#slAgentDocumentStatus{font-size:11px;color:#53677f;overflow-wrap:anywhere}
+@media(max-width:560px){.sl-agent-documents form{grid-template-columns:1fr}.sl-agent-documents form label{grid-column:1}.sl-agent-document-card,.sl-agent-document-result{padding:8px}}
