@@ -434,6 +434,117 @@ def main() -> int:
     if len(applied_erp_overlay_files) != len(erp_overlay_files):
         raise BuildError("Not all selected ERP source overlay files were applied.")
 
+    # Migrate legacy 16.2.18 wholesale sales to the variant-aware schema.
+    # The old installer schema omitted variant_id although the REST controller
+    # inserts it. This idempotent boot-time migration protects existing installs.
+    activator_file = plugin_out / "includes/class-stockland-activator.php"
+    activator_text = activator_file.read_text(encoding="utf-8")
+    migration_method = r'''
+    public static function upgrade_wholesale_sales_variant_identity() {
+        global $wpdb;
+
+        $migration_option = 'stockland_wholesale_sales_variant_identity_schema';
+        if ( '1' === (string) get_option( $migration_option, '' ) ) {
+            return;
+        }
+
+        $sales_table    = $wpdb->prefix . 'stock_wholesale_sales';
+        $products_table = $wpdb->prefix . 'stock_products';
+        if ( ! self::table_exists_static( $sales_table ) ) {
+            return;
+        }
+
+        $variant_column = $wpdb->get_var(
+            $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $sales_table, 'variant_id' )
+        );
+        if ( ! $variant_column ) {
+            $result = $wpdb->query(
+                $wpdb->prepare(
+                    'ALTER TABLE %i ADD COLUMN %i BIGINT UNSIGNED NULL AFTER %i',
+                    $sales_table,
+                    'variant_id',
+                    'sku'
+                )
+            );
+            if ( false === $result ) {
+                throw new RuntimeException( 'Could not add wholesale_sales.variant_id: ' . $wpdb->last_error );
+            }
+        }
+
+        $variant_index = $wpdb->get_var(
+            $wpdb->prepare( 'SHOW INDEX FROM %i WHERE Key_name = %s', $sales_table, 'variant_id' )
+        );
+        if ( ! $variant_index ) {
+            $result = $wpdb->query(
+                $wpdb->prepare(
+                    'ALTER TABLE %i ADD KEY %i (%i)',
+                    $sales_table,
+                    'variant_id',
+                    'variant_id'
+                )
+            );
+            if ( false === $result ) {
+                throw new RuntimeException( 'Could not add wholesale_sales.variant_id index: ' . $wpdb->last_error );
+            }
+        }
+
+        if ( self::table_exists_static( $products_table ) ) {
+            $product_variant_column = $wpdb->get_var(
+                $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $products_table, 'variant_id' )
+            );
+            if ( $product_variant_column ) {
+                $result = $wpdb->query(
+                    $wpdb->prepare(
+                        'UPDATE %i AS ws
+                         INNER JOIN %i AS p ON p.sku = ws.sku
+                         SET ws.variant_id = p.variant_id
+                         WHERE ws.variant_id IS NULL AND p.variant_id IS NOT NULL',
+                        $sales_table,
+                        $products_table
+                    )
+                );
+                if ( false === $result ) {
+                    throw new RuntimeException( 'Could not backfill wholesale_sales.variant_id: ' . $wpdb->last_error );
+                }
+            }
+        }
+
+        update_option( $migration_option, '1', false );
+    }
+'''
+    if "public static function upgrade_wholesale_sales_variant_identity()" not in activator_text:
+        class_close = activator_text.rfind("\n}")
+        if class_close < 0:
+            raise BuildError("Could not locate the Stockland_Activator class terminator for the wholesale schema migration.")
+        activator_text = activator_text[:class_close] + "\n" + migration_method + activator_text[class_close:]
+        activator_file.write_text(activator_text, encoding="utf-8", newline="\n")
+    elif "stock_wholesale_sales" not in activator_text or "stockland_wholesale_sales_variant_identity_schema" not in activator_text:
+        raise BuildError("Existing wholesale variant identity migration method does not match the required schema contract.")
+
+    entry_file = plugin_out / "stockland-inventory.php"
+    entry_text = entry_file.read_text(encoding="utf-8")
+    boot_call = "Stockland_Activator::upgrade_wholesale_sales_variant_identity();"
+    if boot_call not in entry_text:
+        function_start = entry_text.find("function stockland_init_plugin")
+        if function_start < 0:
+            raise BuildError("Could not locate stockland_init_plugin() for the wholesale schema migration.")
+        function_open = entry_text.find("{", function_start)
+        if function_open < 0:
+            raise BuildError("Could not locate stockland_init_plugin() opening brace.")
+        boot_block = """
+    // Keep legacy installs schema-compatible before any wholesale REST route is registered.
+    try {
+        Stockland_Activator::upgrade_wholesale_sales_variant_identity();
+    } catch ( Throwable $migration_error ) {
+        error_log( 'Stockland wholesale schema migration failed: ' . $migration_error->getMessage() );
+        return;
+    }
+"""
+        entry_text = entry_text[:function_open + 1] + boot_block + entry_text[function_open + 1:]
+        entry_file.write_text(entry_text, encoding="utf-8", newline="\n")
+    elif "wholesale schema migration failed" not in entry_text:
+        raise BuildError("Existing wholesale migration boot call is not fail-closed.")
+
     # The wholesale order, stock ledger and financial values all persist two-decimal
     # quantities. Reject over-precision before any transaction starts, and retain the
     # validated decimal string for exact monetary arithmetic and DECIMAL storage.
