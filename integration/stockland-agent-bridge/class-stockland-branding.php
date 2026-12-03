@@ -43,6 +43,47 @@ final class Stockland_Branding {
 		return esc_url_raw( STOCKLAND_PLUGIN_URL . 'assets/stockland-logo.jpg' );
 	}
 
+	/** Use the installation logo for PWA installation when one is configured. */
+	public static function pwa_icons() {
+		$attachment_id = absint( Stockland_DB::get_setting( self::LOGO_SETTING, '0' ) );
+		if ( $attachment_id && 'attachment' === get_post_type( $attachment_id ) ) {
+			$metadata = wp_get_attachment_metadata( $attachment_id );
+			$mime     = get_post_mime_type( $attachment_id );
+			$width    = is_array( $metadata ) ? absint( $metadata['width'] ?? 0 ) : 0;
+			$height   = is_array( $metadata ) ? absint( $metadata['height'] ?? 0 ) : 0;
+			if ( $width >= 32 && $height >= 32 && in_array( $mime, array( 'image/png', 'image/jpeg', 'image/webp' ), true ) ) {
+				return array(
+					array(
+						'src'     => self::logo_url(),
+						'sizes'   => $width . 'x' . $height,
+						'type'    => $mime,
+						'purpose' => 'any',
+					),
+				);
+			}
+		}
+		return array(
+			array(
+				'src'     => STOCKLAND_PLUGIN_URL . 'assets/icon-192.png',
+				'sizes'   => '192x192',
+				'type'    => 'image/png',
+				'purpose' => 'any',
+			),
+			array(
+				'src'     => STOCKLAND_PLUGIN_URL . 'assets/icon-512.png',
+				'sizes'   => '512x512',
+				'type'    => 'image/png',
+				'purpose' => 'any',
+			),
+			array(
+				'src'     => STOCKLAND_PLUGIN_URL . 'assets/icon-512-maskable.png',
+				'sizes'   => '512x512',
+				'type'    => 'image/png',
+				'purpose' => 'maskable',
+			),
+		);
+	}
+
 	public static function client_config() {
 		return array(
 			'erp_display_name' => self::erp_name(),
