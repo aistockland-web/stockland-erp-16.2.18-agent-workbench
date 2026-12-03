@@ -71,6 +71,16 @@ def apply_white_label_overlay(plugin_root: Path) -> None:
         "<strong>'+esc(state.boot.settings.erp_display_name||'Stockland ERP')+'</strong><small>'+esc(state.boot.settings.business_name||'Stockland Ethiopia')+'</small>",
         1, "mobile navigation brand"
     )
+    js = replace_exact(
+        js, "<h1>'+esc(state.boot.settings.business_name)+'</h1><small>'+esc(state.boot.settings.tagline)+'</small>",
+        "<h1>'+esc(state.boot.settings.erp_display_name||'Stockland ERP')+'</h1><small>'+esc(state.boot.settings.business_name||'Stockland Ethiopia')+'</small>",
+        1, "top navigation title"
+    )
+    js = replace_exact(
+        js, 'alt="Stockland Ethiopia"',
+        'alt="'+esc(state.boot.settings.business_name||"Company logo")+'"',
+        3, "installation logo alternative text"
+    )
     logo_preview = '<div class="sl-block"><div class="sl-block-head"><h3>Enterprise identity</h3><small>Premium operational design with live business data</small></div><div class="sl-block-body sl-brand-block"><img src="' + dollar + '{esc(s.brand_logo||A.logo)}" alt="Stockland logo"><div><h3>Stockland Ethiopia ERP</h3><p>Global Brands. Local Access.</p><p>Variant-first inventory • transactional ledger • manual/on-demand POS imports • no Cron dependency.</p></div></div></div>'
     logo_panel = '<div class="sl-block"><div class="sl-block-head"><h3>Installation identity</h3><small>Local company name, ERP name and logo for this installation</small></div><div class="sl-block-body sl-brand-block"><img id="slBrandLogoPreview" src="' + dollar + '{esc(s.brand_logo||A.logo)}" alt="' + dollar + "{esc(s.business_name||'Company logo')}" + '"><div><h3>' + dollar + "{esc(s.erp_display_name||'Stockland ERP')}" + '</h3><p>' + dollar + "{esc(s.business_name||'Stockland Ethiopia')}" + '</p><p>' + dollar + "{esc(s.tagline||'')}" + '</p><form id="brandLogoForm" class="sl-form" enctype="multipart/form-data"><div class="sl-field full"><label for="slBrandLogoFile">Upload company logo (PNG, JPEG or WebP; maximum 5 MB)</label><input id="slBrandLogoFile" name="logo" type="file" accept="image/png,image/jpeg,image/webp" required></div><div class="sl-field full"><button class="sl-btn primary" type="submit">UPLOAD LOGO</button><button class="sl-btn" type="button" id="slBrandLogoReset">USE PACKAGED DEFAULT</button><span class="sl-sub">This logo is stored in this installation’s Media Library; it does not affect another company installation.</span></div></form></div></div></div>'
     js = replace_exact(js, logo_preview, logo_panel, 1, "installation identity Settings panel")
