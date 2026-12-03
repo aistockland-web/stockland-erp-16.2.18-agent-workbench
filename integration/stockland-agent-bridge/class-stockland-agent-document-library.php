@@ -129,8 +129,11 @@ final class Stockland_Agent_Document_Library {
 		if ( false === $wordpress_root ) {
 			return new WP_Error( 'stockland_agent_document_root_unavailable', 'The WordPress installation path cannot be resolved.', array( 'status' => 503 ) );
 		}
+		$document_root = isset( $_SERVER['DOCUMENT_ROOT'] ) ? realpath( (string) $_SERVER['DOCUMENT_ROOT'] ) : $wordpress_root;
+		if ( false === $document_root ) { $document_root = $wordpress_root; }
 		$configured = defined( 'STOCKLAND_AGENT_DOCUMENT_DIR' ) ? (string) STOCKLAND_AGENT_DOCUMENT_DIR : (string) getenv( 'STOCKLAND_AGENT_DOCUMENT_DIR' );
-		$root = '' !== trim( $configured ) ? $configured : dirname( $wordpress_root ) . DIRECTORY_SEPARATOR . 'stockland-private-documents';
+		// Put the default beside (not inside) the web root, even when WP is installed in a subdirectory.
+		$root = '' !== trim( $configured ) ? $configured : dirname( $document_root ) . DIRECTORY_SEPARATOR . 'stockland-private-documents';
 		if ( is_link( $root ) ) {
 			return new WP_Error( 'stockland_agent_document_storage_symlink', 'The private document directory cannot be a symbolic link.', array( 'status' => 503 ) );
 		}
@@ -138,8 +141,13 @@ final class Stockland_Agent_Document_Library {
 			return new WP_Error( 'stockland_agent_document_storage_unavailable', 'The private document directory could not be created.', array( 'status' => 503 ) );
 		}
 		$real_root = realpath( $root );
-		if ( false === $real_root || $real_root === $wordpress_root || 0 === strpos( $real_root . DIRECTORY_SEPARATOR, rtrim( $wordpress_root, DIRECTORY_SEPARATOR ) . DIRECTORY_SEPARATOR ) ) {
-			return new WP_Error( 'stockland_agent_document_storage_public', 'Document storage must resolve outside the WordPress web root.', array( 'status' => 503 ) );
+		$wordpress_prefix = rtrim( $wordpress_root, DIRECTORY_SEPARATOR ) . DIRECTORY_SEPARATOR;
+		$document_prefix = rtrim( $document_root, DIRECTORY_SEPARATOR ) . DIRECTORY_SEPARATOR;
+		if ( false === $real_root
+			|| $real_root === $wordpress_root || 0 === strpos( $real_root . DIRECTORY_SEPARATOR, $wordpress_prefix )
+			|| $real_root === $document_root || 0 === strpos( $real_root . DIRECTORY_SEPARATOR, $document_prefix ) ) {
+			return new WP_Error( 'stockland_agent_document_storage_public', 'Document storage must resolve outside both the WordPress installation and web document root.', array( 'status' => 503 ) );
+		}
 		}
 		if ( ! is_writable( $real_root ) ) {
 			return new WP_Error( 'stockland_agent_document_storage_unwritable', 'The private document directory is not writable by PHP.', array( 'status' => 503 ) );
@@ -328,7 +336,10 @@ final class Stockland_Agent_Document_Library {
 		if ( ! in_array( $extension, $allowed, true ) ) {
 			return new WP_Error( 'stockland_agent_document_type_invalid', 'Supported documents are PDF, DOCX, XLSX, PPTX, ODT, TXT, Markdown, CSV, TSV, PNG, JPG and WebP.', array( 'status' => 415 ) );
 		}
-		$finfo = function_exists( 'finfo_open' ) ? finfo_open( FILEINFO_MIME_TYPE ) : false;
+		if ( ! function_exists( 'finfo_open' ) ) {
+			return new WP_Error( 'stockland_agent_document_fileinfo_unavailable', 'The PHP fileinfo extension is required for secure document intake.', array( 'status' => 503 ) );
+		}
+		$finfo = finfo_open( FILEINFO_MIME_TYPE );
 		$mime = $finfo ? (string) finfo_file( $finfo, $path ) : '';
 		if ( $finfo ) {
 			finfo_close( $finfo );
@@ -427,7 +438,14 @@ final class Stockland_Agent_Document_Library {
 			$stat = $zip->statIndex( $i );
 			$name = is_array( $stat ) ? (string) ( $stat['name'] ?? '' ) : '';
 			$size = is_array( $stat ) ? (int) ( $stat['size'] ?? 0 ) : 0;
-			if ( '' === $name || 0 === strpos( $name, '/' ) || false !== strpos( $name, '\\' ) || preg_match( '#(^|/)\.\.?(/|$)#', $name ) || $size < 0 ) {
+			$compressed_size = is_array( $stat ) ? (int) ( $stat['comp_size'] ?? 0 ) : 0;
+			$external_attributes = 0;
+			$creator_os = 0;
+			if ( method_exists( $zip, 'getExternalAttributesIndex' ) ) {
+				$zip->getExternalAttributesIndex( $i, $creator_os, $external_attributes );
+			}
+			$file_mode = ( $external_attributes >> 16 ) & 0170000;
+			if ( '' === $name || 0 === strpos( $name, '/' ) || false !== strpos( $name, '\\' ) || preg_match( '#(^|/)\.\.?(/|$)#', $name ) || $size < 0 || 0120000 === $file_mode || ( $size > 0 && ( $compressed_size < 1 || $size > ( $compressed_size * 100 ) ) ) ) {
 				$valid = false;
 				break;
 			}
@@ -913,6 +931,13 @@ final class Stockland_Agent_Document_Library {
 					'error_code' => (string) $row['error_code'],
 					'page_count' => (int) $row['page_count'],
 					'chunk_count' => (int) $row['chunk_count'],
+				'download_url' => add_query_arg(
+					array(
+						'stockland_agent_document_download' => (string) $row['document_id'],
+						'_wpnonce' => wp_create_nonce( 'stockland_agent_document_download_' . (string) $row['document_id'] ),
+					),
+					home_url( '/' )
+				),
 					'visibility' => (string) ( $row['visibility'] ?? 'PRIVATE' ),
 					'created_at_gmt' => (string) $row['created_at_gmt'],
 					'updated_at_gmt' => (string) $row['updated_at_gmt'],
@@ -1015,8 +1040,14 @@ final class Stockland_Agent_Document_Library {
 		}
 		if ( empty( $ids ) ) { return array(); }
 		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%s' ) );
-		$sql = 'SELECT document_id,page_number,content FROM ' . self::chunks_table() . ' WHERE document_id IN (' . $placeholders . ') ORDER BY document_id,chunk_index LIMIT 500';
-		$chunks = $wpdb->get_results( $wpdb->prepare( $sql, $ids ), ARRAY_A );
+		$conditions = array();
+		$like_args = array();
+		foreach ( $terms as $term ) {
+			$conditions[] = 'content LIKE %s';
+			$like_args[] = '%' . $wpdb->esc_like( $term ) . '%';
+		}
+		$sql = 'SELECT document_id,page_number,content FROM ' . self::chunks_table() . ' WHERE document_id IN (' . $placeholders . ') AND (' . implode( ' OR ', $conditions ) . ') ORDER BY document_id,chunk_index LIMIT 500';
+		$chunks = $wpdb->get_results( $wpdb->prepare( $sql, array_merge( $ids, $like_args ) ), ARRAY_A );
 		$matches = array();
 		foreach ( (array) $chunks as $chunk ) {
 			$content = (string) $chunk['content'];
@@ -1054,6 +1085,52 @@ final class Stockland_Agent_Document_Library {
 		}
 		return array( 'context' => substr( $context, 0, 9000 ), 'sources' => $sources );
 	}
+
+	/**
+	 * Authenticated file download. Decrypted bytes exist only in a private temp file.
+	 */
+	public static function download_request() {
+		$document_id = isset( $_GET['stockland_agent_document_download'] )
+			? sanitize_text_field( wp_unslash( $_GET['stockland_agent_document_download'] ) )
+			: '';
+		if ( '' === $document_id ) { return; }
+		$nonce = isset( $_GET['_wpnonce'] ) ? sanitize_text_field( wp_unslash( $_GET['_wpnonce'] ) ) : '';
+		if ( ! is_user_logged_in() || ! wp_is_uuid( $document_id ) || ! wp_verify_nonce( $nonce, 'stockland_agent_document_download_' . $document_id ) ) {
+			status_header( 403 );
+			exit;
+		}
+		$document = self::get_for_user( $document_id, get_current_user_id() );
+		if ( ! is_array( $document ) || 'DELETED' === (string) $document['status'] ) {
+			status_header( 404 );
+			exit;
+		}
+		$root = self::storage_root();
+		if ( is_wp_error( $root ) ) { status_header( 503 ); exit; }
+		$storage_name = (string) $document['storage_name'];
+		if ( ! preg_match( '/^[a-f0-9]{32}\\.stkdoc$/', $storage_name ) ) { status_header( 404 ); exit; }
+		$temporary = tempnam( $root, 'download-' );
+		if ( false === $temporary ) { status_header( 503 ); exit; }
+		@chmod( $temporary, 0600 );
+		$verified = self::decrypt_file( $root . DIRECTORY_SEPARATOR . $storage_name, $temporary, $document_id, (string) $document['sha256'] );
+		if ( is_wp_error( $verified ) ) {
+			wp_delete_file( $temporary );
+			status_header( 500 );
+			exit;
+		}
+		$filename = sanitize_file_name( (string) $document['original_name'] );
+		if ( '' === $filename ) { $filename = 'stockland-document'; }
+		$ascii_name = preg_replace( '/[^A-Za-z0-9._-]/', '_', $filename );
+		nocache_headers();
+		header( 'Content-Type: application/octet-stream' );
+		header( 'Content-Disposition: attachment; filename="' . $ascii_name . '"; filename*=UTF-8\'\'' . rawurlencode( $filename ) );
+		header( 'Content-Length: ' . (string) filesize( $temporary ) );
+		header( 'X-Content-Type-Options: nosniff' );
+		header( 'Cache-Control: private, no-store, max-age=0' );
+		readfile( $temporary );
+		wp_delete_file( $temporary );
+		exit;
+	}
+
 }
 
 add_filter( 'stockland_server_automation_task_handlers', array( 'Stockland_Agent_Document_Library', 'register_task_handlers' ) );
