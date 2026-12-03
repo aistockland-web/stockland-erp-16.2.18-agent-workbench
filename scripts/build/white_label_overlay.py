@@ -132,7 +132,7 @@ def apply_white_label_overlay(plugin_root: Path) -> None:
     submit_anchor = "try{\nif(f.id==='userForm')"
     submit_handling = (
         "try{\n"
-        "if(f.id==='brandLogoForm'){const file=fd.get('logo');if(!(file instanceof File)||!file.size)throw new Error('Choose a logo image first.');const saved=await api('/app/branding/logo',{method:'POST',body:fd});successMessage=saved.message||'Company logo updated';toast(successMessage);await load();return}\n"
+        "if(f.id==='brandLogoForm'){const file=fd.get('logo');if(!(file instanceof File)||!file.size)throw new Error('Choose a logo image first.');const saved=await api16('/app/branding/logo',{method:'POST',body:fd});successMessage=saved.message||'Company logo updated';toast(successMessage);await load();return}\n"
         "if(f.id==='userForm')"
     )
     js = replace_exact(js, submit_anchor, submit_handling, 1, "form submit dispatcher")
@@ -140,7 +140,7 @@ def apply_white_label_overlay(plugin_root: Path) -> None:
     remove_logo = (
         "if($('#slBrandLogoReset'))$('#slBrandLogoReset').onclick=async()=>{"
         "try{const fd=new FormData();fd.set('remove_logo','1');"
-        "const saved=await api('/app/branding/logo',{method:'POST',body:fd});"
+        "const saved=await api16('/app/branding/logo',{method:'POST',body:fd});"
         "toast(saved.message||'Default logo restored');await load()"
         "}catch(err){toast(err.message,true)}};\n    document.querySelectorAll('.sl-nav [data-view], [data-view]')"
     )
