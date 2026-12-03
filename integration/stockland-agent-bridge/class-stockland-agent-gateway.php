@@ -17,6 +17,7 @@ require_once __DIR__ . '/class-stockland-agent-provider-interface.php';
 require_once __DIR__ . '/class-stockland-agent-provider-config.php';
 require_once __DIR__ . '/class-stockland-agent-attachment-intake.php';
 require_once __DIR__ . '/class-stockland-agent-openai-provider.php';
+require_once __DIR__ . '/class-stockland-agent-ollama-provider.php';
 require_once __DIR__ . '/class-stockland-agent-conversation-store.php';
 require_once __DIR__ . '/class-stockland-agent-memory-store.php';
 require_once __DIR__ . '/class-stockland-agent-observability.php';
