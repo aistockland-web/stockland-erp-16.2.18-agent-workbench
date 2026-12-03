@@ -66,7 +66,7 @@ require('pull_request:' in workflow and '- "main"' in workflow and f'- "{TARGET_
 require("build-integrated-agent-upgrade.py" in developer_runner, "Developer Agent invokes the integrated 16.2.18 builder")
 require("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip" in developer_runner, "Developer Agent emits the distinct additive 16.2.18 upgrade")
 require('git","add","--","integration","config","docs","tests","scripts/qa' in developer_runner, "Developer Agent stages only approved source/config/docs/tests, not generated artifacts")
-require('pull_request:' in workflow and '- "main"' in workflow and "work/agent-native-integration" not in workflow and "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30" not in workflow, "integrated installer CI validates PRs against main and publishes on main pushes")
+require('pull_request:' in workflow and '- "main"' in workflow and '- "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"' in workflow and "work/agent-native-integration" not in workflow, "integrated installer CI validates main and the designated integrated-upgrade branch")
 require("https://api.openai.com/v1/responses" not in developer_runner and "validate_provider_configuration" in developer_runner and "urllib.request.Request(endpoint" in developer_runner, "Developer Agent runner uses an Owner-selected HTTPS endpoint and hostname allowlist")
 require("draft" in developer_runner, "Developer Agent-created PRs are created in Draft")
 
