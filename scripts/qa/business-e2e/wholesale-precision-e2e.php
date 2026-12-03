@@ -330,7 +330,7 @@ $allocation = Stockland_DB::read_row(
 	ARRAY_A
 );
 $allocated_total = Stockland_DB::read_var(
-	$wpdb->prepare( "SELECT COALESCE(SUM(amount),0) FROM %i a INNER JOIN %i p ON p.id=a.payment_id WHERE a.invoice_type='AR' AND a.invoice_id=%d AND p.status='POSTED'", Stockland_DB::table( 'payment_allocations' ), Stockland_DB::table( 'payments' ), $invoice_id )
+	$wpdb->prepare( "SELECT COALESCE(SUM(a.amount),0) FROM %i a INNER JOIN %i p ON p.id=a.payment_id WHERE a.invoice_type='AR' AND a.invoice_id=%d AND p.status='POSTED'", Stockland_DB::table( 'payment_allocations' ), Stockland_DB::table( 'payments' ), $invoice_id )
 );
 $expected_outstanding = Stockland_Money::subtract( $expected_gross, '5.00' );
 $paid_sale = Stockland_DB::read_row(
