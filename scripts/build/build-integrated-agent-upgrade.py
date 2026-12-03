@@ -378,6 +378,7 @@ def main() -> int:
         "class-stockland-agent-conversation-store.php": plugin_out / "includes/class-stockland-agent-conversation-store.php",
         "class-stockland-server-automation.php": plugin_out / "includes/class-stockland-server-automation.php",
         "class-stockland-developer-agent-admin.php": plugin_out / "includes/class-stockland-developer-agent-admin.php",
+        "class-stockland-branding.php": plugin_out / "includes/class-stockland-branding.php",
         "assets/agent-panel.js": plugin_out / "assets/agent-panel.js",
         "assets/agent-panel.css": plugin_out / "assets/agent-panel.css",
         "assets/admin-agent.js": plugin_out / "assets/admin-agent.js",
@@ -467,6 +468,12 @@ def main() -> int:
     gateway_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-agent-gateway.php';"
     developer_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-developer-agent-admin.php';"
     automation_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-server-automation.php';"
+    branding_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-branding.php';"
+    settings_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-settings.php';"
+    if bootstrap_text.count(settings_include) != 1:
+        raise BuildError("The existing settings bootstrap include anchor is missing or ambiguous.")
+    if branding_include not in bootstrap_text:
+        bootstrap_text = bootstrap_text.replace(settings_include, settings_include + "\n\t\t" + branding_include)
     if gateway_include not in bootstrap_text:
         bootstrap_text = bootstrap_text.replace(
             bootstrap_anchor,
@@ -481,6 +488,40 @@ def main() -> int:
     if gateway_include not in bootstrap_text or developer_include not in bootstrap_text or automation_include not in bootstrap_text:
         raise BuildError("Could not deterministically register both ERP agent planes and native PHP automation.")
     write_text(bootstrap, bootstrap_text)
+
+    # Add audited, installation-local white-label identity to the existing ERP APIs.
+    rest_app = plugin_out / "includes/rest/class-rest-app.php"
+    if not rest_app.is_file():
+        raise BuildError("The canonical ERP REST application controller is missing.")
+    rest_text = rest_app.read_text(encoding="utf-8")
+    allowed_settings_anchor = "$allowed = array( 'vat_rate', 'vat_basis', 'business_name', 'tagline', 'branch_reorder_alert_level'"
+    if rest_text.count(allowed_settings_anchor) != 1:
+        raise BuildError("The canonical settings allow-list anchor changed; refusing to patch branding settings.")
+    rest_text = rest_text.replace(
+        allowed_settings_anchor,
+        "$allowed = array( 'vat_rate', 'vat_basis', 'erp_display_name', 'business_name', 'tagline', 'branch_reorder_alert_level'",
+    )
+    rest_settings = {
+        "'business_name'               => Stockland_DB::get_setting( 'business_name', 'Stockland Ethiopia' ),":
+            "'erp_display_name'            => Stockland_Branding::erp_name(),\n\t\t\t\t\t'business_name'               => Stockland_Branding::company_name(),",
+        "'tagline'                     => Stockland_DB::get_setting( 'tagline', 'Brand Apparel — Central Warehouse & Branch Retail' ),":
+            "'tagline'                     => Stockland_Branding::tagline(),",
+        "'brand_logo'                  => STOCKLAND_PLUGIN_URL . 'assets/stockland-logo.jpg',":
+            "'brand_logo'                  => Stockland_Branding::logo_url(),",
+        "'brand_logo_source'           => 'WordPress Media Library asset supplied by Stockland',":
+            "'brand_logo_source'           => 'Installation-local WordPress Media Library logo or packaged default',",
+        "'name'        => 'Stockland Ethiopia',":
+            "'name'        => Stockland_Branding::company_name(),",
+        "'tagline'     => 'Global Brands. Local Access.',":
+            "'tagline'     => Stockland_Branding::tagline(),",
+        "'description' => 'Addis Ababa retailer and distributor of export-quality American and European brand-name apparel sourced through Ethiopia’s apparel and industrial-park supply chain, serving retail customers, wholesale buyers and online resellers.',":
+            "'description' => 'Installation identity and presentation settings for this ERP workspace.',",
+    }
+    for old_text, new_text in rest_settings.items():
+        if rest_text.count(old_text) != 1:
+            raise BuildError("A Stockland-specific bootstrap branding anchor changed or is ambiguous: " + old_text[:90])
+        rest_text = rest_text.replace(old_text, new_text)
+    write_text(rest_app, rest_text)
 
     # Mount the Stockland Admin workbench in the existing standalone ERP shell.
     frontend = plugin_out / "includes/class-stockland-frontend.php"
