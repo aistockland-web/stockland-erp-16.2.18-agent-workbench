@@ -43,9 +43,13 @@ path = Path(sys.argv[1])
 source = path.read_text(encoding="utf-8")
 old = "array( '127.0.0.1', 'localhost', '::1', '127.0.0.1:3306', 'localhost:3306' )"
 new = "array( '127.0.0.1', 'localhost', '::1', '127.0.0.1:3306', 'localhost:3306', '127.0.0.1:3307', '127.0.0.1:3308' )"
-if source.count(old) != 1:
-    raise SystemExit(f"Refusing unrecognized disposable E2E guard in {path.name}")
-source = source.replace(old, new, 1)
+if source.count(old) == 1 and source.count("'127.0.0.1:3307'") == 0 and source.count("'127.0.0.1:3308'") == 0:
+    source = source.replace(old, new, 1)
+elif source.count(new) == 1 and source.count(old) == 0:
+    # Already patched by an earlier CI step: this exact allow-list is idempotent.
+    pass
+else:
+    raise SystemExit(f"Refusing unrecognized or ambiguous disposable E2E guard in {path.name}")
 if source.count("'127.0.0.1:3307'") != 1 or source.count("'127.0.0.1:3308'") != 1:
     raise SystemExit(f"Exact CI loopback ports were not added to {path.name}")
 path.write_text(source, encoding="utf-8")
