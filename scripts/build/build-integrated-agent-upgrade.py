@@ -709,7 +709,86 @@ def main() -> int:
 \t\t\tStockland_DB::release_named_lock( $request_lock );
 \t\t\treturn new WP_Error( 'wholesale_failed', $e->getMessage(), array( 'status' => 409 ) );}"""
     wholesale_text = wholesale_replace_once(wholesale_text, marker_anchor, marker_patch, "atomic idempotency marker commit/release")
+
     wholesale_controller.write_text(wholesale_text, encoding="utf-8")
+
+    # Align the Owner UI with the Customer Master, invoice, collection and
+    # idempotency contract implemented above.
+    app_asset = plugin_out / "assets/app.js"
+    if not app_asset.is_file():
+        raise BuildError("The canonical ERP app bundle is missing.")
+    app_text = app_asset.read_text(encoding="utf-8")
+
+    def app_replace_once(old_text, new_text, label):
+        nonlocal app_text
+        if app_text.count(old_text) != 1:
+            raise BuildError("Wholesale UI integration anchor changed (" + label + "); refusing to patch.")
+        app_text = app_text.replace(old_text, new_text)
+
+    app_replace_once(
+        "finance:null,financeLoaded:false,unreadNotifications:0",
+        "finance:null,financeLoaded:false,financeLoading:false,unreadNotifications:0",
+        "finance loading state"
+    )
+    app_replace_once(
+        "async function loadFinance(force){\\nconst viewAtStart=state.view;\\ntry{",
+        "async function loadFinance(force){\\nconst viewAtStart=state.view;\\nstate.financeLoading=true;\\ntry{",
+        "finance bootstrap start"
+    )
+    app_replace_once(
+        "state.financeLoaded=true;\\nif(force||(viewAtStart==='finance'&&state.view==='finance'))render();\\n}catch(e){toast(e.message,true)}",
+        "state.financeLoaded=true;state.financeLoading=false;\\nif(force||(viewAtStart==='finance'&&state.view==='finance')||(viewAtStart==='wholesale'&&state.view==='wholesale'))render();\\n}catch(e){state.financeLoading=false;toast(e.message,true)}",
+        "finance bootstrap completion"
+    )
+    app_replace_once(
+        "const seed=state.wholesalePrefill||{};",
+        """const seed=state.wholesalePrefill||{},f=state.finance||{};
+const customers=(Array.isArray(f.customer_rows)?f.customer_rows:[]).filter(x=>x&&Number(x.id)>0);
+const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.customer_name||('Customer #'+x.id))+' · '+esc(x.customer_code||'')+' · AR '+money(x.balance||0)+'</option>').join('');""",
+        "Customer Master form data"
+    )
+    app_replace_once(
+        """'<div class="sl-panel"><div class="sl-block-head"><div><div class="sl-eyebrow">OWNER-AUTHORIZED TRANSACTION</div><h3>Complete a wholesale sale</h3><small>Only the Owner may submit. Server recalculates protected surplus at submission.</small></div><button class="sl-btn sl-btn-sm" type="button" data-view="dashboard">Back to Owner dashboard</button></div><form id="whForm" class="sl-form"><div class="sl-field"><label>Customer</label><input name="customer" maxlength="190" required></div>""",
+        """'<div class="sl-panel"><div class="sl-block-head"><div><div class="sl-eyebrow">OWNER-AUTHORIZED TRANSACTION</div><h3>Complete a wholesale sale</h3><small>Only the Owner may submit. Every sale creates a Customer Master-linked AR invoice; actual collections are posted and allocated in the same transaction.</small></div><button class="sl-btn sl-btn-sm" type="button" data-view="dashboard">Back to Owner dashboard</button></div><form id="whForm" class="sl-form"><input type="hidden" name="request_key" value="'+esc(newRequestKey())+'"><div class="sl-field"><label>Customer Master account</label><select name="customer_id" required><option value="">Select an active customer…</option>'+customerOptions+'</select></div>""",
+        "Customer Master field"
+    )
+    app_replace_once(
+        """<div class="sl-field"><label>Sale quantity</label><input name="quantity" type="number" min="1" step="1" value="'+esc(seed.quantity||'')+'" required></div>""",
+        """<div class="sl-field"><label>Sale quantity</label><input name="quantity" type="number" min="0.01" step="0.01" inputmode="decimal" value="'+esc(seed.quantity||'')+'" required></div>""",
+        "wholesale decimal quantity input"
+    )
+    app_replace_once(
+        """<div class="sl-field"><label>Payment status</label><select name="payment_status"><option>Paid</option><option selected>Unpaid</option><option>Partial</option></select></div>""",
+        """<div class="sl-field"><label>Amount collected now (ETB)</label><input name="payment_amount" type="number" min="0" step="0.01" inputmode="decimal" value="0.00" required><small>0.00 = Unpaid; less than invoice total = Partial; full invoice total = Paid.</small></div><div class="sl-field"><label>Collection method</label><select name="payment_method"><option value="CASH">Cash</option><option value="BANK">Bank</option></select></div>""",
+        "real payment amount/method inputs"
+    )
+    render_anchor = "if(state.view==='dashboard'&&state.boot.user?.role==='owner'&&state.boot.user?.capabilities?.wholesale)loadWholesaleSurplusAdvice(false);"
+    if app_text.count(render_anchor) != 1:
+        raise BuildError("Wholesale Customer Master finance bootstrap render anchor changed.")
+    app_text = app_text.replace(render_anchor, render_anchor + "\\nif(state.view==='wholesale'&&!state.financeLoaded&&!state.financeLoading)loadFinance(true);")
+
+    app_replace_once(
+        """ const d=Object.fromEntries(fd),sku=String(d.sku||'').trim(),quantity=Number(d.quantity);
+ if(!sku||!Number.isFinite(quantity)||quantity<=0)throw new Error('Select a live Product Master SKU and enter a positive sale quantity.');""",
+        r""" const d=Object.fromEntries(fd),sku=String(d.sku||'').trim(),quantityRaw=String(d.quantity||'').trim(),quantity=Number(quantityRaw);
+ const customer=(Array.isArray(state.finance?.customer_rows)?state.finance.customer_rows:[]).find(x=>Number(x.id)===Number(d.customer_id));
+ if(!customer)throw new Error('Select an active Customer Master account. Free-text customers cannot create an Accounts Receivable balance.');
+ if(!sku||!Number.isFinite(quantity)||quantity<=0||!/^\d{1,10}(?:\.\d{1,2})?$/.test(quantityRaw))throw new Error('Select a live Product Master SKU and enter a positive quantity with no more than two decimal places.');""",
+        "Customer Master submit validation"
+    )
+    app_replace_once(
+        """ const payload={...d,sku,quantity,advisory_surplus_qty:safe};
+ if(String(d.price??'').trim()!==''){payload.price=Number(d.price)}else{delete payload.price}""",
+        """ const payload={customer_id:Number(customer.id),customer:String(customer.customer_name||''),request_key:String(d.request_key||newRequestKey()),sku,quantity:quantityRaw,payment_amount:String(d.payment_amount||'0'),payment_method:String(d.payment_method||'CASH'),advisory_surplus_qty:safe};
+ if(String(d.price??'').trim()!==''){payload.price=String(d.price).trim()}else{delete payload.price}""",
+        "Customer Master and payment submission payload"
+    )
+    app_replace_once(
+        """const saved=await api('/wholesale',{method:'POST',body:JSON.stringify(payload)});state.wholesalePrefill=null;state.wholesaleAdvice=null;successMessage='Wholesale sale '+String(saved.sale_id||'')+' completed and posted through the existing order, stock ledger, accounting and audit workflow.';""",
+        """const saved=await api('/wholesale',{method:'POST',body:JSON.stringify(payload)});state.wholesalePrefill=null;state.wholesaleAdvice=null;state.financeLoaded=false;successMessage='Wholesale sale '+String(saved.sale_id||'')+' posted. Customer invoice '+String(saved.invoice_number||saved.invoice_id||'')+'; settlement '+String(saved.payment_status||'UNPAID')+'; outstanding '+money(saved.outstanding_amount||0)+'. '+(saved.replayed?'The original posted transaction was returned; no duplicate sale was created.':'Stock, AR, collection, PLEDGER/GL and audit were committed together.');""",
+        "invoice/payment success response"
+    )
+    app_asset.write_text(app_text, encoding="utf-8")
 
     bridge = ROOT / "integration/stockland-agent-bridge"
     overlay = {
