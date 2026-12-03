@@ -4,7 +4,7 @@
   "captured_on": "2026-11-30",
   "target": {
     "repository": "aistockland-web/stockland-erp-16.2.18-agent-workbench",
-    "branch": "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30",
+    "branch": "main",
     "product": "Stockland Ethiopia ERP 16.2.18",
     "environment_model": "PROVIDER_NEUTRAL_PRODUCT_OWNED",
     "automation_mode": "ERP_OWNED_MYSQL_QUEUE_WITH_FIRST_PARTY_PHP_WORKER_AND_REQUEST_FALLBACK",
@@ -28,9 +28,22 @@
     "multi_tenant_data_isolation": false,
     "document_intake_enabled": false,
     "persistent_agent_memory_enabled": false,
-    "short_lived_conversation_context": "USER_SCOPED_PER_AGENT_MAX_20_MESSAGES_24_HOUR_EXPIRY_ON_ACCESS",
+    "short_lived_conversation_context": "PERSISTENT_USER_SCOPED_PER_AGENT_ARCHIVE_WITH_BOUNDED_PROVIDER_CONTEXT",
     "curated_shared_knowledge_memory_enabled": false,
-    "durable_operational_task_queue_enabled": true
+    "durable_operational_task_queue_enabled": true,
+    "document_image_pdf_attachment_ingress_enabled": true,
+    "semantic_document_extraction_and_search_enabled": false,
+    "multimodal_image_audio_video_ingress_enabled": true,
+    "mcp_server_and_tools_enabled": false,
+    "persistent_agent_conversation_archive_enabled": true,
+    "agent_observability_enabled": false,
+    "baseline_operational_specialists": 5,
+    "provider_configuration_enabled": false,
+    "provider_adapter_contract_present": true,
+    "configured_provider_adapters": [
+      "openai_responses_realtime"
+    ],
+    "alternative_provider_adapters_enabled": false
   },
   "owner_installer": {
     "repository": "aistockland-web/Erp-version-16.1.89",
@@ -60,14 +73,21 @@
     ]
   },
   "engineering_status": {
-    "first_party_php_worker": "implemented_in_workbench_review_branch; exact_head_ci_and_installed_package_verification_pending",
-    "worker_recovery": "queue_claim_leases_retry_idempotency_preserved; lifecycle_ci_pending",
-    "branding": "installation_local_settings_and_validated_media_upload_implemented_in_overlay; exact_head_ci_pending",
+    "first_party_php_worker": "implemented_in_finalization_branch; exact_main_head_CI_pending",
+    "worker_recovery": "durable_mysql_queue_claim_leases_retry_backoff_and_idempotency_preserved; exact_main_head_CI_pending",
+    "branding": "installation_local_settings_and_validated_media_upload_implemented_in_finalization_branch; exact_main_head_CI_pending",
     "environment_capacity": "workload_requirements_documented; numeric_production_sizing_pending_measured_workload_benchmarks",
     "canonical_source": "fresh_master_installer_generated_from_exact_canonical_delivery_checkout_by_integrated_ci",
     "live_site": "not_accessed",
     "production_deployment": "not_performed",
-    "integrated_installer_build": "not_verified_until_exact_head_ci_passes"
+    "integrated_installer_build": "not_verified_until_exact_main_head_CI_passes",
+    "capability_security": "request_scoped_specialist_assignment_and_A0_A1_capability_ceiling_implemented; exact_main_head_CI_pending",
+    "operational_specialists": "five_v2_profiles_seeded_from_installed_capabilities; owner_can_replace_preview_and_rollback",
+    "multimodal_intake": "authenticated_request_scoped_image_pdf_office_spreadsheet_audio_video_upload; no_durable_document_library_or_RAG",
+    "provider_integrations": "single_OpenAI_Responses_Realtime_adapter; provider_neutral_interface_and_server_configuration; additional_adapters_not_implemented",
+    "mcp_tools": "not_implemented",
+    "persistent_memory": "not_implemented; conversation_archive_is_not_memory",
+    "observability": "not_implemented_beyond_existing_audit_records_and_CI_receipts"
   },
   "erp_builder_lineage": {
     "product_version": "16.2.18",
