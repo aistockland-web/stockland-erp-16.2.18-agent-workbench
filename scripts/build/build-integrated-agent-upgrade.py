@@ -389,6 +389,7 @@ def main() -> int:
     exact_quantity_replacements = (
         ("Stockland_Money::multiply( $q, $price )", "Stockland_Money::multiply( $quantity_raw, $price )"),
         ("Stockland_Money::multiply( $q, $prod['purchase_cost'] )", "Stockland_Money::multiply( $quantity_raw, $prod['purchase_cost'] )"),
+        ("'WHOLESALE_SALE', -$q, 'wholesale_sale'", "'WHOLESALE_SALE', -$quantity_raw, 'wholesale_sale'"),
         ("'quantity'           => $q,", "'quantity'           => $quantity_raw,"),
     )
     for old_text, new_text in exact_quantity_replacements:
