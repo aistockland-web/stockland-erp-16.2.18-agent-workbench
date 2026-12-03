@@ -569,9 +569,9 @@ def main() -> int:
         "included_components": [
             "existing-stockland-erp-plugin-and-domain-services",
             "operational-specialist-gateway-and-role-scoped-chat-panel",
-            "native-php-request-driven-server-side-scheduler",
+            "first-party-php-durable-queue-worker",
             "native-php-internal-import-event-triggers",
-            "bounded-memory-and-import-chunk-controls",
+            "runtime-derived-bounded-execution-budgets",
             "agent-configuration-room",
             "admin-developer-agent-control-surface",
             "openai-responses-provider-adapter-disabled-until-owner-configuration",
@@ -595,17 +595,19 @@ def main() -> int:
         "activation": {
             "provider_enabled_by_default": False,
             "developer_runner_connected_by_default": False,
-            "server_automation": "PHP_REQUEST_DRIVEN_DUE_WORK_QUEUE",
+            "server_automation": "ERP_OWNED_MYSQL_QUEUE_WITH_FIRST_PARTY_PHP_WORKER_AND_REQUEST_FALLBACK",
             "external_scheduler_required": False,
-            "autonomous_clock_without_a_real_request": False,
+            "first_party_worker_can_process_without_interactive_web_requests": True,
             "secrets_included": False,
         },
         "hosting_model": {
             "target": "STOCKLAND_STANDALONE_WORDPRESS_PHP_MYSQL",
-            "execution": "REQUEST_DRIVEN_DUE_WORK_QUEUE",
+            "execution": "ERP_OWNED_DURABLE_QUEUE_WITH_SUPERVISED_FIRST_PARTY_PHP_WORKER",
             "browser_scheduler": False,
             "wp_cron_loopback_dependency": False,
-            "external_cron_or_n8n_dependency": False,
+            "external_scheduler_dependency": False,
+            "external_business_database_dependency": False,
+            "provider_specific_runtime_in_installer": False,
             "agent_business_posting": False,
         },
         "file_inventory": inventory(plugin_out),
@@ -615,34 +617,35 @@ def main() -> int:
     write_text(plugin_out / SBOM_NAME, json.dumps(build_sbom(ROOT), indent=2, sort_keys=True) + "\n")
     write_text(
         plugin_out / OWNER_CONFIG_NAME,
-        """# Owner configuration — Stockland ERP 16.2.18 integrated agent layer
+        """# Stockland ERP 16.2.18 — installation and environment configuration
 
-This integrated upgrade runs inside the existing Stockland WordPress/PHP/MySQL installation. It does not require Oracle, Docker, n8n, Cloudflare Worker/D1, a resident worker, shell loop, external cron or a second always-on application server.
+This integrated upgrade runs in the existing Stockland WordPress/PHP application and its single authoritative MySQL/MariaDB database. It adds the ERP-owned durable queue worker, installation-local branding, and the integrated agent capabilities. It is a single ERP product, not a second application or data store.
 
-## Native PHP server-side scheduler and event triggers
-- The in-product queue checks for due MySQL jobs during legitimate WordPress/ERP requests. Requests with no due work perform no queue execution. A MySQL-atomic lock and job leases prevent concurrent duplicate execution.
-- No fixed recurring interval, WP-Cron schedule, browser timer, self-HTTP loopback, or external scheduler is required. When the site is idle, work waits until the next legitimate request; no autonomous wall-clock execution is claimed. Owner-configured WP-CLI and signed-trigger adapters remain optional invocation paths.
-- The existing PHP importer emits internal server-side events after its own transaction: Daily POS staged, Daily POS released only after verified POSTED, Product Master staged and Product Master imported only after POSTED.
-- Event listeners are code-registered PHP hooks. Events carry bounded job/location/status metadata only. They do not grant permission or execute a business commit by themselves.
-- The scheduler cannot release POS, commit Product Master, receive a PO, move stock, create journals or finalize payroll. Existing ERP actions, live role checks and approval chains remain authoritative.
-- Queue execution derives its time window from the active PHP max-execution setting and derives memory headroom from the actual runtime. Hosts without a finite execution limit process one due task per request. The overlay does not raise PHP limits or impose additional import-row/file-size caps; existing ERP importers remain authoritative.
+## First-party background execution
+- The durable queue, leases, retry state and idempotency metadata are stored in the ERP database.
+- The first-party PHP CLI worker command is `wp stockland-automation-worker --idle-sleep=2`. A bounded one-shot operation is `wp stockland-automation-run`.
+- The worker loads this same WordPress installation and invokes registered handlers through existing Stockland domain services. It uses the existing atomic queue claims, leases, retry/backoff and transaction/idempotency controls.
+- A customer's operating-system process supervisor keeps the ERP's own worker running. No third-party scheduler, queue service, second ERP or second business database is required.
+- The request-driven due-work tick remains a safe fallback when no worker is running. Normal interactive ERP actions remain available when the worker is stopped.
+- Queue resource budgets are derived from the active PHP runtime and measured operation costs. They do not define a separate reduced edition or fixed host-provider tier.
+- The worker cannot release Daily POS, approve its own actions or bypass current role/location scope, maker/checker, audit, inventory or financial authority.
 
-## Host and provider independence
-The ERP is not designed around one hosting company, PHP memory tier, scheduler product or cloud provider. Validate the selected host's PHP, WordPress, MySQL, filesystem, HTTPS and execution capabilities during installation and integration testing. Core business modules remain operable when optional AI or external execution adapters are unavailable.
+## Product-owned environment and capacity
+The application, authoritative database, worker compute, file/document storage, backups and monitoring are provisioned from Stockland ERP workload measurements. Measure concurrent ERP sessions, PHP RSS/latency, database working set and lock waits, Product Master import, POS peak periods, warehouse movements, finance close, payroll batches, management reports, document growth, queue age and restore time. Numeric production CPU/RAM/storage sizing is published only after exact-package baseline, expected-peak, burst, soak, database contention, regression and backup/restore benchmarks. No vendor VM catalogue or external application sets ERP capacity.
 
-## Backups and external intake
-- Oracle backup-loop files are preserved as reference material in the workbench intake only; they are not installed. This shared-host package does not claim automated daily mysqldump or off-site backup. Continue to use the Owner-approved hosting/database backup and tested restore process.
-- The Gmail/n8n template is preserved as reference only. This package does not poll Gmail, download email attachments or configure n8n. Existing ERP POS import remains its own upload/staging/reconciliation/release process.
-- Daily POS, Product Master and Receiving remain three separate intake purposes. No agent/trigger can bypass their established human approvals.
+## Installation-local branding
+Each installation may change its ERP display name, company/organization name, tagline and uploaded logo from authorized ERP Settings. The initial Stockland identity is a replaceable default. A logo is content-verified, raster-only and stored in this installation's WordPress Media Library; its attachment reference is persisted through audited ERP settings. Branding does not alter product version, internal code namespaces, database prefixes, REST namespaces or installer provenance. This is per-installation white-labelling, not multi-tenant database isolation.
 
-## Operational agent provider
-- The ERP-native Agent Gateway and specialist panel are part of the same plugin. The model provider remains disabled until the Owner separately configures server-side credentials and completes privacy/retention review.
-- The current operational agent set remains limited to its registered A0/A1 capabilities. Do not label Finance, HR/Payroll, Procurement, Receiving or document intake fully agent-operational without implementation and exact test evidence.
-- The Admin Developer Agent uses the isolated GitHub Actions engineering runner for build/test work. GitHub Actions is not the ERP runtime scheduler and is not needed for day-to-day ERP operation.
+## Agent configuration and business authority
+- The ERP-native Agent Gateway and specialist panel are part of this plugin. Optional model and connector adapters remain disabled until the Owner configures protected server-side credentials, allowed HTTPS destinations, privacy/retention and evaluations.
+- The Developer Agent performs source edits in a bounded isolated engineering runner; it has no production data or business-system credentials. The Admin page remains the user's control surface.
+- Operational agents use only registered, typed and role/location-scoped capabilities through existing Stockland services.
+- Daily POS, Product Master and Receiving/New Arrival remain separate workflows. The assigned Branch Manager remains the final and sole Daily POS release authority.
+- No agent or worker may approve or post POS, receipts, inventory movement, transfers, adjustments, journals, payroll, payments or payouts outside the existing ERP authorities.
 - No secrets or provider credentials are bundled.
 
-## Business controls
-Operational agents and triggers cannot approve or post POS, receiving, inventory movement, transfers, adjustments, journals, payroll, payments or payouts. The assigned Branch Manager remains the final and sole Daily POS release approver.
+## Installation and verification
+Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner configuration, rollback instructions, PHP compatibility and disposable 16.2.18 installation/upgrade results before installation. CI package verification is not live production deployment or Owner business acceptance.
 """,
     )
     write_text(
@@ -795,8 +798,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             if selector not in mi_module:
                 raise BuildError("Packaged Management Intelligence responsive CSS is missing: " + selector)
 
-        if any("agent-runtime/cloudflare/" in name for name in names):
-            raise BuildError("Provider-specific Cloudflare runtime must not be shipped in the standalone Stockland ERP 16.2.18 installer.")
+        if any(name.startswith("agent-runtime/") for name in names):
+            raise BuildError("External runtime directories are not part of the Stockland ERP 16.2.18 product installer.")
         capability_manifest = json.loads(built.read(archive_path("includes/capabilities.json")).decode("utf-8"))
         capability_schema = json.loads(built.read(archive_path("includes/capability-contract.schema.json")).decode("utf-8"))
         if capability_manifest.get("catalogue_version") != "1.0.0" or len(capability_manifest.get("capabilities", [])) != 14:
