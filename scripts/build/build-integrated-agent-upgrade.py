@@ -376,6 +376,8 @@ def main() -> int:
         "class-stockland-agent-attachment-intake.php": plugin_out / "includes/class-stockland-agent-attachment-intake.php",
         "class-stockland-agent-openai-provider.php": plugin_out / "includes/class-stockland-agent-openai-provider.php",
         "class-stockland-agent-conversation-store.php": plugin_out / "includes/class-stockland-agent-conversation-store.php",
+        "class-stockland-agent-memory-store.php": plugin_out / "includes/class-stockland-agent-memory-store.php",
+        "class-stockland-agent-observability.php": plugin_out / "includes/class-stockland-agent-observability.php",
         "class-stockland-server-automation.php": plugin_out / "includes/class-stockland-server-automation.php",
         "cli/stockland-erp-worker.php": plugin_out / "includes/cli/stockland-erp-worker.php",
         "class-stockland-developer-agent-admin.php": plugin_out / "includes/class-stockland-developer-agent-admin.php",
@@ -570,6 +572,9 @@ def main() -> int:
         "included_components": [
             "existing-stockland-erp-plugin-and-domain-services",
             "operational-specialist-gateway-and-role-scoped-chat-panel",
+            "explicit-encrypted-user-controlled-agent-memory",
+            "privacy-minimized-owner-agent-observability",
+            "stateless-mcp-read-only-tools-bound-to-erp-user-role",
             "first-party-php-durable-queue-worker",
             "native-php-internal-import-event-triggers",
             "runtime-derived-bounded-execution-budgets",
@@ -732,6 +737,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/class-stockland-agent-provider-config.php"),
             archive_path("includes/class-stockland-agent-attachment-intake.php"),
             archive_path("includes/class-stockland-agent-openai-provider.php"),
+            archive_path("includes/class-stockland-agent-memory-store.php"),
+            archive_path("includes/class-stockland-agent-observability.php"),
             archive_path("includes/providers.json"),
             archive_path("includes/class-stockland-server-automation.php"),
             archive_path("includes/cli/stockland-erp-worker.php"),
@@ -834,6 +841,20 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
                 raise BuildError("Current A0/A1 capability unexpectedly permits business posting: " + name)
             if capability.get("timeout_contract", {}).get("readiness") != "GAP_RECORDED_NOT_CLOSED":
                 raise BuildError("Capability timeout readiness is misrepresented: " + name)
+        packaged_memory = built.read(archive_path("includes/class-stockland-agent-memory-store.php")).decode("utf-8", errors="replace")
+        packaged_observability = built.read(archive_path("includes/class-stockland-agent-observability.php")).decode("utf-8", errors="replace")
+        for marker in ("aes-256-gcm", "MAX_ITEMS", "MAX_NOTE_CHARS", "set_enabled", "delete_all_for_user", "context_for_user"):
+            if marker not in packaged_memory:
+                raise BuildError("Packaged encrypted, explicit user memory contract is missing: " + marker)
+        for marker in ("RETENTION_DAYS", "stored_payloads", "duration_ms", "function summary"):
+            if marker not in packaged_observability:
+                raise BuildError("Packaged privacy-minimized telemetry contract is missing: " + marker)
+        for marker in ("class-stockland-agent-memory-store.php", "class-stockland-agent-observability.php", "MCP_PROTOCOL_VERSION", "mcp_endpoint", "Stockland_Agent_Memory_Store::context_for_user", "Stockland_Agent_Observability::record"):
+            if marker not in packaged_gateway:
+                raise BuildError("Packaged Agent gateway is missing a connected memory/MCP/observability feature: " + marker)
+        for marker in ("'/memory'", "'/observability'", "'/mcp'"):
+            if marker not in packaged_gateway:
+                raise BuildError("Packaged Agent REST route is missing: " + marker)
         packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
         for marker in ("private function capability_registry()", "private function registered_capability_names()", "private function capability_input_matches_schema( $name, $arguments )", "private function capability_output_matches_schema( $name, $data )"):
             if marker not in packaged_gateway:
