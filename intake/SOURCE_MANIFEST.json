@@ -4,7 +4,7 @@
   "captured_on": "2026-11-30",
   "target": {
     "repository": "aistockland-web/stockland-erp-16.2.18-agent-workbench",
-    "branch": "main",
+    "branch": "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30",
     "product": "Stockland Ethiopia ERP 16.2.18",
     "environment_model": "PROVIDER_NEUTRAL_PRODUCT_OWNED",
     "automation_mode": "ERP_OWNED_MYSQL_QUEUE_WITH_FIRST_PARTY_PHP_WORKER_AND_REQUEST_FALLBACK",
@@ -57,7 +57,14 @@
     "document_ocr_enabled": "OPTIONAL_LOCAL_POPPLER_TESSERACT; status remains NEEDS_OCR when unavailable",
     "vector_document_search_enabled": false,
     "retrieval_augmented_generation_enabled": false,
-    "document_file_storage": "Original document bytes and extracted search chunks are AES-256-GCM encrypted at rest using the installation's WordPress authentication salt-derived key. Original files are stored outside the web root; extracted chunk ciphertext is stored in the ERP database."
+    "document_file_storage": "Original document bytes are stored outside the WordPress installation and web document root using AES-256-GCM authenticated encryption; extracted search chunks are independently AES-256-GCM encrypted before storage in MySQL. Both use a separate stable server-side STOCKLAND_AGENT_DOCUMENT_KEY, supplied as an environment variable or protected wp-config.php constant (minimum 32 bytes). It is independent of WordPress authentication salts; preserve a protected backup and never rotate it while documents exist without a reviewed decrypt/re-encrypt migration.",
+    "repository_installer_sha256": "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6",
+    "repository_installer_role": "active_immutable_build_input",
+    "document_encryption_key_required": true,
+    "document_encryption_key_name": "STOCKLAND_AGENT_DOCUMENT_KEY",
+    "document_encryption_key_minimum_bytes": 32,
+    "document_encryption_key_source": "server environment variable or protected wp-config.php constant; never bundled in installer, repository, browser, database or logs",
+    "document_key_rotation_policy": "stable across login-salt rotations; a key change requires a reviewed migration of all stored originals and indexed chunks"
   },
   "owner_installer": {
     "repository": "aistockland-web/Erp-version-16.1.89",
@@ -91,10 +98,10 @@
     "worker_recovery": "durable_mysql_queue_claim_leases_retry_backoff_and_idempotency_preserved; exact_main_head_CI_pending",
     "branding": "installation_local_settings_and_validated_media_upload_implemented_in_finalization_branch; exact_main_head_CI_pending",
     "environment_capacity": "Workload requirements documented; numerical production sizing remains pending measured throughput, concurrency and storage benchmarks",
-    "canonical_source": "fresh_master_installer_generated_from_exact_canonical_delivery_checkout_by_integrated_ci",
+    "canonical_source": "immutable repository installer SHA-256 22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6 is the active product base; the embedded canonical source commit identifies regression fixtures only and cannot regenerate or replace the installer",
     "live_site": "not_accessed",
     "production_deployment": "not_performed",
-    "integrated_installer_build": "Not verified until final exact-main-head PHP 8.3/8.4 plus MariaDB/MySQL CI and packaged archive verification pass",
+    "integrated_installer_build": "Not verified until the latest intended-upgrade-branch PHP 8.3/8.4 plus MariaDB/MySQL pipeline passes, installer archive verification succeeds, and the single cumulative artifact is published",
     "capability_security": "request_scoped_specialist_assignment_and_A0_A1_capability_ceiling_implemented; exact_main_head_CI_pending",
     "operational_specialists": "five_v2_profiles_seeded_from_installed_capabilities; owner_can_replace_preview_and_rollback",
     "multimodal_intake": "Authenticated transient image/audio/video attachment ingress plus a durable private document library for PDF, Office, spreadsheet, text and image files. Original files use AES-256-GCM encrypted storage outside the web root. Local extraction and keyword retrieval are implemented. OCR requires optional local Poppler/Tesseract; semantic embeddings, vector search and RAG are not implemented.",
@@ -102,7 +109,7 @@
     "mcp_tools": "Stateless MCP Streamable HTTP protocol 2026-07-28 endpoint; authenticated through current WordPress ERP session and Stockland role; A0 read-only capabilities only; no proposal or posting tools; exact-main-head CI pending",
     "persistent_memory": "Explicit opt-in per Stockland user; user-saved notes only; AES-256-GCM encrypted at rest; maximum 20 notes and 2000 characters each; individual and full erase; only inserted as bounded untrusted context when enabled; exact-main-head CI pending",
     "observability": "Owner/platform-admin-only event telemetry; event type, user ID, specialist, capability, status, latency and error code; no prompt, reply, attachment or provider payload storage; 90-day retention; exact-main-head CI pending",
-    "document_intelligence": "Private upload, durable indexing queue, bounded text extraction, optional local OCR, keyword search, page/file citations and Owner-managed per-user grants are implemented and covered by a disposable WordPress E2E test. Both original files and extracted search chunks use AES-256-GCM authenticated encryption at rest."
+    "document_intelligence": "Private upload, durable indexing queue, bounded text extraction, optional local OCR, keyword search, page/file citations and Owner-managed per-user grants are implemented and covered by disposable WordPress E2E. Original files and extracted chunks use AES-256-GCM with a separate stable STOCKLAND_AGENT_DOCUMENT_KEY (minimum 32 bytes), independent of WordPress authentication salts."
   },
   "erp_builder_lineage": {
     "product_version": "16.2.18",
