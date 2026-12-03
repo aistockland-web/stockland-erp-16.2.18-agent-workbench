@@ -1,0 +1,30 @@
+[Unit]
+Description=Stockland ERP first-party durable queue worker
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=stockland-erp
+Group=www-data
+WorkingDirectory=/srv/stockland-erp/site
+Environment=WP_CLI_CACHE_DIR=/var/cache/stockland-erp/wp-cli
+ExecStart=/usr/local/bin/wp --path=/srv/stockland-erp/site stockland-automation-worker --idle-sleep=2
+Restart=always
+RestartSec=3
+KillSignal=SIGTERM
+TimeoutStopSec=120
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+StateDirectory=stockland-erp-worker
+CacheDirectory=stockland-erp
+ReadWritePaths=/srv/stockland-erp/site/wp-content/uploads
+ReadWritePaths=/var/cache/stockland-erp
+
+# Replace the example installation path, service identity, group and WP-CLI
+# executable with the values established by the customer's own environment.
+# The worker reads the same wp-config.php and ERP database as the web app.
+# No credentials, database password, API key or provider endpoint belongs here.
