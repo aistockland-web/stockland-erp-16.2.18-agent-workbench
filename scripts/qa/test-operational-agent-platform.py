@@ -109,13 +109,6 @@ require("calculate_limits" in attachment and "finite_memory_exhausted" in attach
 require("cli_worker" in automation, "Durable ERP automation exposes the first-party PHP worker lifecycle.")
 require("operational-agent-defaults.json" in builder and "operational-agent-registry.v2.schema.json" in builder, "Integrated installer packages both the specialist defaults and v2 schema.")
 
-if errors:
-    print(f"OPERATIONAL AGENT CONTRACTS FAILED: {len(errors)}")
-    for error in errors:
-        print(f"- {error}")
-    sys.exit(1)
-
-
 memory = read("integration/stockland-agent-bridge/class-stockland-agent-memory-store.php")
 observability = read("integration/stockland-agent-bridge/class-stockland-agent-observability.php")
 gateway = read("integration/stockland-agent-bridge/class-stockland-agent-gateway.php")
@@ -135,7 +128,7 @@ require("duration_ms" in observability and "error_code" in observability and "fu
 require("Stockland_Agent_Memory_Store::context_for_user" in gateway and "Stockland_Agent_Memory_Store::set_enabled" in gateway, "Memory controls and user-approved context are wired into the Agent gateway.")
 require("Stockland_Agent_Observability::record" in gateway and "Stockland_Agent_Observability::summary" in gateway, "Runtime event telemetry is recorded and queryable.")
 require("MCP_PROTOCOL_VERSION = '2026-07-28'" in gateway and "public function mcp_endpoint" in gateway, "Gateway provides the current stateless MCP endpoint.")
-require("Mcp-Protocol-Version" in gateway and "mcp_origin_allowed" in gateway and "tools/list" in gateway and "tools/call" in gateway, "MCP verifies transport metadata, Origin and tools RPC methods.")
+require("mcp-protocol-version" in gateway and "mcp_origin_allowed" in gateway and "tools/list" in gateway and "tools/call" in gateway, "MCP verifies transport metadata, Origin and tools RPC methods.")
 require("'A0' !== ( $tool['risk'] ?? '' )" in gateway, "MCP only exposes read-only A0 tools, not A1 proposals or commit paths.")
 require("'/memory'" in gateway and "'/observability'" in gateway and "'/mcp'" in gateway, "Memory, Owner telemetry and MCP routes are registered.")
 require("slAgentMemoryEnabled" in chat_panel and "slAgentMemoryClear" in chat_panel and "DELETE" in chat_panel, "ERP chat has user-facing memory opt-in and erase controls.")
@@ -145,4 +138,9 @@ require('"class-stockland-agent-memory-store.php"' in builder and '"class-stockl
 require('archive_path("includes/class-stockland-agent-memory-store.php")' in builder and 'archive_path("includes/class-stockland-agent-observability.php")' in builder, "Integrated archive verifier requires both runtime service classes.")
 require("'class-stockland-agent-memory-store.php'" in php_overlay and "'class-stockland-agent-observability.php'" in php_overlay, "PHP bridge overlay copies both runtime service classes.")
 
+if errors:
+    print(f"OPERATIONAL AGENT CONTRACTS FAILED: {len(errors)}")
+    for error in errors:
+        print(f"- {error}")
+    sys.exit(1)
 print("OPERATIONAL AGENT CONTRACTS PASS")
