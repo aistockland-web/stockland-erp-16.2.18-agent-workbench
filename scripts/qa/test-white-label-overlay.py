@@ -128,16 +128,18 @@ if "image/svg" in branding.lower() or "'svg'" in branding.lower():
     raise SystemExit("Active SVG logo uploads must not be accepted.")
 
 builder = (ROOT / "scripts/build/build-integrated-agent-upgrade.py").read_text(encoding="utf-8")
+overlay_helper = (ROOT / "scripts/build/white_label_overlay.py").read_text(encoding="utf-8")
 for marker in (
     "class-stockland-branding.php",
     "apply_white_label_overlay",
     "includes/class-stockland-branding.php",
     "'erp_display_name'",
     "Stockland_Branding::logo_url()",
-    "Stockland_Branding::pwa_icons()",
 ):
     if marker not in builder:
         raise SystemExit("Integrated builder is missing white-label packaging: " + marker)
+if "Stockland_Branding::pwa_icons()" not in overlay_helper:
+    raise SystemExit("The exact-source overlay helper does not patch the installation-specific PWA icon list.")
 
 print("WHITE-LABEL SOURCE CONTRACT PASS")
 print("PASS editable ERP/company/tagline identity")
