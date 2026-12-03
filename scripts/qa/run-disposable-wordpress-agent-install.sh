@@ -99,4 +99,5 @@ wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-role-e2e.php" --path="$WP_
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-registry-v2-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-server-automation-queue-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-conversation-store-integration.php" --path="$WP_PATH"
+wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-memory-mcp-observability-integration.php" --path="$WP_PATH"
 wp plugin list --path="$WP_PATH" --status=active --format=table
