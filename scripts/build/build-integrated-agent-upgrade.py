@@ -1085,6 +1085,12 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             raise BuildError("Packaged Owner-approved SOP manifest is missing or invalid: " + str(exc)) from exc
         if packaged_sop_manifest.get("status") != "APPROVED" or len(packaged_sop_manifest.get("documents", [])) != 24:
             raise BuildError("Packaged Owner-approved SOP manifest must contain exactly 24 APPROVED procedures.")
+        packaged_activator = built.read(archive_path("includes/class-stockland-activator.php")).decode("utf-8", errors="replace")
+        packaged_plugin_entry = built.read(archive_path("stockland-inventory.php")).decode("utf-8", errors="replace")
+        if "public static function upgrade_wholesale_sales_variant_identity()" not in packaged_activator:
+            raise BuildError("Packaged activator is missing the wholesale variant identity schema migration.")
+        if "Stockland_Activator::upgrade_wholesale_sales_variant_identity();" not in packaged_plugin_entry:
+            raise BuildError("Packaged plugin bootstrap does not run the wholesale variant identity schema migration.")
         packaged_document_library = built.read(archive_path("includes/class-stockland-agent-document-library.php")).decode("utf-8", errors="replace")
         for marker in ("aes-256-gcm", "agent_document_index", "context_for_user", "search_for_user", "DOCUMENT_ROOT"):
             if marker not in packaged_document_library:
@@ -1176,6 +1182,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "required_agent_components": "PASS",
         "management_intelligence_ui": "PASS",
         "capability_registry": "PASS",
+        "wholesale_variant_identity_schema_migration": "PASS",
         "selected_erp_source_overlay": "PASS",
         "sop_document_management": "PASS",
         "management_intelligence_ui": "PASS",
