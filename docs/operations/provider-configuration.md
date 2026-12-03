@@ -1,23 +1,29 @@
-# Provider Configuration — Runtime Secret Boundary
+# Model and Connector Adapter Configuration — Runtime Secret Boundary
 
-The runtime bridge is disabled by default. Enable it only when a model ID and API key are configured on the server. The JSON registry declares adapter and environment variable names; it never contains credentials.
+The Stockland ERP agent gateway is disabled by default. A model adapter can be enabled only after an authorized administrator has configured a registered adapter, an approved HTTPS endpoint, the correct authentication secret, model identifier, timeout and evaluation policy.
 
-Configure in local Codespaces/WordPress server configuration (never in Git or browser JavaScript):
+The product configuration contains adapter identifiers and environment-variable names only. Credentials are read by the server-side adapter from the installation's protected environment/secret facility. Never store a credential in Git, browser JavaScript, a JSON agent profile, the ERP business database or an installer artifact.
 
-```php
-define( 'STOCKLAND_AGENT_ENABLED', true );
-define( 'STOCKLAND_AGENT_MODEL', 'your-enabled-model-id' );
-define( 'STOCKLAND_AGENT_API_KEY', getenv( 'STOCKLAND_AGENT_API_KEY' ) );
-```
+## Configuration responsibilities
 
-Set `STOCKLAND_AGENT_API_KEY` in the server environment or Codespaces secret. Do not commit a real key, paste it into chat, or put it in a JSON config. Reload the WordPress service and call authenticated `stockland-agent/v1/status`. The response reports only configured/not-configured state and never echoes secrets.
+1. Confirm the requested model/connector implements the registered Stockland adapter contract.
+2. Register the adapter through the server-side adapter registry. The ERP validates the class/interface and the selected identifier; business capabilities do not contain provider-specific SDK calls.
+3. Configure its endpoint and permitted HTTPS host names through protected server configuration. The runtime must reject destinations outside the Owner-configured allow-list, including redirects to an unapproved host.
+4. Configure credentials in the server's secret facility. Never pass a secret into the browser, task prompt, logs or user-readable system status.
+5. Select a supported model/connector identifier, request timeout, bounded tool rounds, retry behavior, rate/cost budget and retention controls.
+6. Run capability, authorization, prompt-injection, schema, timeout, data-retention, provider-outage and golden-evaluation tests before enabling it.
+7. Verify that ERP business operations continue when this adapter is disabled, disconnected or unavailable.
 
-Provider swap:
-1. Implement a class using the normalized adapter contract.
-2. Verify the official endpoint, API/auth and function-call semantics.
-3. Change `config/providers.json` selection without changing ERP domain tools.
-4. Re-run capability, prompt-injection, timeout, privacy and golden evaluation tests.
-5. Enable using a server-side flag.
-6. Confirm provider outage leaves regular ERP functions available.
+## Replace or remove an adapter
 
-OpenAI Responses is the only runtime adapter implemented in the first slice. Copilot Studio and custom service are unconnected until their callable endpoints and auth are provided. Codex is developer tooling, not a runtime data provider.
+A replacement must implement the same adapter interface and structured input/output contract. Run the complete contract and evaluation suite before changing the installation's selected adapter. Disabling an adapter must not remove operational capabilities that do not require model calls. The original adapter may be removed only when no active profile/configuration depends on it and its replacement has passed the same tests.
+
+The current workbench contains one concrete model adapter implementation. It is optional and disabled by default; it is not a mandatory ERP dependency or the only allowed architecture. Additional implementations require a real endpoint, authentication, egress policy, error handling and end-to-end test evidence.
+
+## Developer Agent credentials
+
+The Developer Agent runner uses a separate server-held model/API credential and callback-signing secret. Those secrets are delivered to the isolated job through protected CI secret variables. The model never receives repository-write tokens, source-artifact read tokens, callback secrets or live ERP credentials. The browser receives none of them.
+
+## Status and incident response
+
+The authenticated status endpoint reports only whether the adapter is enabled/configured and its non-secret adapter identity. It never echoes endpoint credentials, tokens, headers or private key material. An adapter outage is recorded as a provider/runtime error with request correlation, not as a failure of the ERP business database. Pause the adapter, rotate its server-side secret, review its allowed destinations and run the evaluation suite before re-enabling.
