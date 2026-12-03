@@ -368,6 +368,35 @@ def main() -> int:
     plugin_out.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(plugin_source, plugin_out)
 
+    # The wholesale order, stock ledger and financial values all persist two-decimal
+    # quantities. Reject over-precision before any transaction starts, and retain the
+    # validated decimal string for exact monetary arithmetic and DECIMAL storage.
+    wholesale_controller = plugin_out / "includes/rest/class-rest-wholesale.php"
+    if not wholesale_controller.is_file():
+        raise BuildError("The canonical wholesale controller is missing.")
+    wholesale_text = wholesale_controller.read_text(encoding="utf-8")
+    quantity_anchor = "$q        = (float) ( $p['quantity'] ?? 0 );"
+    quantity_patch = (
+        "$quantity_raw = trim( (string) ( $p['quantity'] ?? '' ) );\\n"
+        "\\t\\tif ( ! preg_match( '/^\\\\d{1,10}(?:\\\\.\\\\d{1,2})?$/D', $quantity_raw ) ) {\\n"
+        "\\t\\t\\treturn new WP_Error( 'invalid_quantity', 'Wholesale quantity must be a positive decimal with no more than two fractional digits.', array( 'status' => 400 ) );\\n"
+        "\\t\\t}\\n"
+        "\\t\\t$q        = (float) $quantity_raw;"
+    )
+    if wholesale_text.count(quantity_anchor) != 1:
+        raise BuildError("The wholesale quantity validation anchor changed; refusing to patch the canonical controller.")
+    wholesale_text = wholesale_text.replace(quantity_anchor, quantity_patch)
+    exact_quantity_replacements = (
+        ("Stockland_Money::multiply( $q, $price )", "Stockland_Money::multiply( $quantity_raw, $price )"),
+        ("Stockland_Money::multiply( $q, $prod['purchase_cost'] )", "Stockland_Money::multiply( $quantity_raw, $prod['purchase_cost'] )"),
+        ("'quantity'           => $q,", "'quantity'           => $quantity_raw,"),
+    )
+    for old_text, new_text in exact_quantity_replacements:
+        if wholesale_text.count(old_text) != 1:
+            raise BuildError("A wholesale precision-sensitive calculation or persistence anchor changed: " + old_text)
+        wholesale_text = wholesale_text.replace(old_text, new_text)
+    wholesale_controller.write_text(wholesale_text, encoding="utf-8")
+
     bridge = ROOT / "integration/stockland-agent-bridge"
     overlay = {
         "class-stockland-agent-gateway.php": plugin_out / "includes/class-stockland-agent-gateway.php",
