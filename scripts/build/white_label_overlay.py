@@ -19,6 +19,11 @@ def apply_white_label_overlay(plugin_root: Path) -> None:
     php_replacements = (
         ("'logo'           => esc_url_raw( STOCKLAND_PLUGIN_URL . 'assets/stockland-logo.jpg' ),",
          "'logo'           => Stockland_Branding::logo_url(),\n\t\t\t'branding'       => Stockland_Branding::client_config(),", 1, "client configuration logo"),
+        ("'post_title'     => 'Stockland Ethiopia ERP',",
+         "'post_title'     => Stockland_Branding::erp_name(),", 1, "created ERP entry page title"),
+        ("esc_html__( 'Stockland ERP' )",
+         "esc_html( Stockland_Branding::erp_name() )", 1, "WordPress login error title"),
+
         ("'name'                        => 'Stockland Ethiopia ERP',", "'name'                        => Stockland_Branding::erp_name(),", 1, "PWA name"),
         ("'short_name'                  => 'Stockland ERP',", "'short_name'                  => Stockland_Branding::erp_name(),", 1, "PWA short name"),
         ("'description'                 => 'Stockland Ethiopia operational ERP for sales, inventory, warehouse, finance and reporting.',",
