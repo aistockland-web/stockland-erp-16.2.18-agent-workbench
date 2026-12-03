@@ -1,6 +1,9 @@
 name: Stockland ERP 16.2.18 Integrated Agent Installer
 
 on:
+  push:
+    branches:
+      - "main"
   pull_request:
     branches:
       - "main"
