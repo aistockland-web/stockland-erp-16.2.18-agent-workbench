@@ -20,6 +20,7 @@ require_once __DIR__ . '/class-stockland-agent-openai-provider.php';
 require_once __DIR__ . '/class-stockland-agent-ollama-provider.php';
 require_once __DIR__ . '/class-stockland-agent-conversation-store.php';
 require_once __DIR__ . '/class-stockland-agent-memory-store.php';
+require_once __DIR__ . '/class-stockland-agent-document-library.php';
 require_once __DIR__ . '/class-stockland-agent-observability.php';
 
 add_action(
@@ -258,6 +259,47 @@ class Stockland_Agent_Gateway {
 		);
 		register_rest_route(
 			self::NS,
+			'/documents',
+			array(
+				array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'list_documents' ), 'permission_callback' => array( $this, 'permission' ) ),
+				array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'upload_document' ), 'permission_callback' => array( $this, 'permission' ) ),
+			)
+		);
+		register_rest_route(
+			self::NS,
+			'/documents/search',
+			array(
+				'methods' => WP_REST_Server::READABLE,
+				'callback' => array( $this, 'search_documents' ),
+				'permission_callback' => array( $this, 'permission' ),
+				'args' => array(
+					'q' => array( 'type' => 'string', 'required' => true, 'maxLength' => 200, 'sanitize_callback' => 'sanitize_text_field' ),
+					'limit' => array( 'type' => 'integer', 'required' => false, 'minimum' => 1, 'maximum' => 10, 'default' => 10 ),
+				),
+			)
+		);
+		register_rest_route(
+			self::NS,
+			'/documents/(?P<document_id>[a-f0-9-]{36})/reindex',
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'reindex_document' ), 'permission_callback' => array( $this, 'permission' ) )
+		);
+		register_rest_route(
+			self::NS,
+			'/documents/(?P<document_id>[a-f0-9-]{36})/share',
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'share_document' ), 'permission_callback' => array( $this, 'permission' ) )
+		);
+		register_rest_route(
+			self::NS,
+			'/documents/(?P<document_id>[a-f0-9-]{36})/share/(?P<user_id>\d+)',
+			array( 'methods' => WP_REST_Server::DELETABLE, 'callback' => array( $this, 'revoke_document_share' ), 'permission_callback' => array( $this, 'permission' ) )
+		);
+		register_rest_route(
+			self::NS,
+			'/documents/(?P<document_id>[a-f0-9-]{36})',
+			array( 'methods' => WP_REST_Server::DELETABLE, 'callback' => array( $this, 'delete_document' ), 'permission_callback' => array( $this, 'permission' ) )
+		);
+		register_rest_route(
+			self::NS,
 			'/observability',
 			array(
 				'methods' => WP_REST_Server::READABLE,
@@ -329,6 +371,78 @@ class Stockland_Agent_Gateway {
 		return strtolower( $origin_parts['scheme'] ) === strtolower( $home_parts['scheme'] )
 			&& strtolower( $origin_parts['host'] ) === strtolower( $home_parts['host'] )
 			&& $origin_port === $home_port;
+	}
+
+	/** List documents owned by or explicitly shared with the current ERP user. */
+	public function list_documents() {
+		$documents = Stockland_Agent_Document_Library::list_for_user( get_current_user_id() );
+		return is_wp_error( $documents ) ? $documents : rest_ensure_response( array( 'documents' => $documents ) );
+	}
+
+	/** Store a private document and queue durable local indexing. */
+	public function upload_document( WP_REST_Request $request ) {
+		$files = $request->get_file_params();
+		$file = $files['document'] ?? null;
+		if ( ! is_array( $file ) || ! isset( $file['tmp_name'], $file['name'] ) || ! empty( $file['error'] ) ) {
+			return new WP_Error( 'stockland_agent_document_upload_missing', 'Choose a supported document to upload.', array( 'status' => 400 ) );
+		}
+		$document = Stockland_Agent_Document_Library::store_file( (string) $file['tmp_name'], (string) $file['name'], get_current_user_id(), true );
+		if ( is_wp_error( $document ) ) {
+			return $document;
+		}
+		$queue = Stockland_Agent_Document_Library::enqueue_index( $document['id'] );
+		return new WP_REST_Response(
+			array(
+				'document' => $document,
+				'indexing' => is_wp_error( $queue ) ? 'QUEUE_FAILED_RETRY_AVAILABLE' : ( ! empty( $queue['duplicate'] ) ? 'ALREADY_QUEUED' : 'QUEUED' ),
+				'queue_error' => is_wp_error( $queue ) ? $queue->get_error_code() : '',
+				'notice' => 'The original file is encrypted outside the web root. Search becomes available after the private document worker finishes indexing.',
+			),
+			202
+		);
+	}
+
+	/** Search only document chunks visible to the signed-in Stockland user. */
+	public function search_documents( WP_REST_Request $request ) {
+		$matches = Stockland_Agent_Document_Library::search_for_user(
+			get_current_user_id(),
+			(string) $request->get_param( 'q' ),
+			absint( $request->get_param( 'limit' ) ) ?: 10
+		);
+		return is_wp_error( $matches ) ? $matches : rest_ensure_response( array( 'documents' => $matches ) );
+	}
+
+	/** Requeue extraction for an owned document; recipients cannot alter its index. */
+	public function reindex_document( WP_REST_Request $request ) {
+		$id = strtolower( (string) $request['document_id'] );
+		$document = Stockland_Agent_Document_Library::get_for_user( $id, get_current_user_id() );
+		if ( ! is_array( $document ) || ( (int) $document['owner_user_id'] !== get_current_user_id() && ! Stockland_Authority::is_owner( get_current_user_id() ) ) ) {
+			return new WP_Error( 'stockland_agent_document_reindex_forbidden', 'Only the document owner or Stockland Owner can reindex this document.', array( 'status' => 403 ) );
+		}
+		$queued = Stockland_Agent_Document_Library::enqueue_index( $id );
+		return is_wp_error( $queued ) ? $queued : new WP_REST_Response( array( 'queued' => true, 'job' => $queued ), 202 );
+	}
+
+	/** Delete an owned private document or one explicitly removed by the Stockland Owner. */
+	public function delete_document( WP_REST_Request $request ) {
+		$deleted = Stockland_Agent_Document_Library::delete_document( (string) $request['document_id'], get_current_user_id() );
+		return is_wp_error( $deleted ) ? $deleted : rest_ensure_response( array( 'deleted' => true ) );
+	}
+
+	/** Explicitly grant an active ERP user access; only Stockland Owner may grant. */
+	public function share_document( WP_REST_Request $request ) {
+		$body = $request->get_json_params();
+		if ( ! is_array( $body ) || empty( $body['user_id'] ) ) {
+			return new WP_Error( 'stockland_agent_document_share_invalid', 'Select an active Stockland ERP user ID.', array( 'status' => 400 ) );
+		}
+		$granted = Stockland_Agent_Document_Library::grant_access( (string) $request['document_id'], absint( $body['user_id'] ), get_current_user_id() );
+		return is_wp_error( $granted ) ? $granted : rest_ensure_response( array( 'shared' => true ) );
+	}
+
+	/** Revoke one explicit Owner-created document access grant. */
+	public function revoke_document_share( WP_REST_Request $request ) {
+		$revoked = Stockland_Agent_Document_Library::revoke_access( (string) $request['document_id'], absint( $request['user_id'] ), get_current_user_id() );
+		return is_wp_error( $revoked ) ? $revoked : rest_ensure_response( array( 'revoked' => true ) );
 	}
 
 	/** Return the current user's explicit, encrypted personal memory settings and notes. */
@@ -1051,6 +1165,13 @@ class Stockland_Agent_Gateway {
 		if ( '' !== $saved_memory ) {
 			$instructions .= "\n\n" . $saved_memory;
 		}
+		$document_retrieval = '' !== $message
+			? Stockland_Agent_Document_Library::context_for_user( $user_id, $message )
+			: array( 'context' => '', 'sources' => array() );
+		$document_sources = is_array( $document_retrieval ) && isset( $document_retrieval['sources'] ) ? $document_retrieval['sources'] : array();
+		if ( is_array( $document_retrieval ) && '' !== (string) ( $document_retrieval['context'] ?? '' ) ) {
+			$instructions .= "\n\n" . $document_retrieval['context'];
+		}
 		$this->active_agent = $agent;
 		try {
 			$result = $provider->run( $history, $tools, $instructions, $attachments );
@@ -1093,6 +1214,7 @@ class Stockland_Agent_Gateway {
 				'reply'           => $reply,
 				'tool_events'     => isset( $result['tool_events'] ) ? $result['tool_events'] : array(),
 				'attachments'     => $attachment_receipts,
+				'document_sources' => $document_sources,
 				'message_count'   => (int) ( Stockland_Agent_Conversation_Store::create_or_get( $conversation, $user_id, $agent['id'] )['message_count'] ?? 0 ),
 				'context_budget_bytes' => (int) apply_filters( 'stockland_agent_context_budget_bytes', 262144, $user_id, $agent['id'] ),
 				'notice'          => 'Conversation history is stored in the private Stockland account archive until the user deletes it. The provider receives a bounded recent context; uploaded file bytes are request-scoped and are not stored in public WordPress Media.',
@@ -1672,6 +1794,20 @@ class Stockland_Agent_Gateway {
 				),
 			),
 		);
+			array(
+				'name' => 'stockland_document_search',
+				'risk' => 'A0',
+				'description' => 'Search private Stockland documents owned by or explicitly shared with the authenticated ERP account. Returns bounded filename/page excerpts. Read-only.',
+				'parameters' => array(
+					'type' => 'object',
+					'properties' => array(
+						'query' => array( 'type' => 'string', 'minLength' => 3, 'maxLength' => 160 ),
+						'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 10 ),
+					),
+					'required' => array( 'query', 'limit' ),
+					'additionalProperties' => false,
+				),
+			),
 	}
 
 	/** A1 draft tool; it never writes to a business ledger or approval state. */
@@ -1701,6 +1837,8 @@ class Stockland_Agent_Gateway {
 			return false;
 		}
 		switch ( $name ) {
+			case 'stockland_document_search':
+				return ! is_wp_error( Stockland_Authority::assert_profile() );
 			case 'stockland_product_search':
 			case 'stockland_inventory_get_stock':
 				return ! is_wp_error( Stockland_Authority::assert_profile() );
@@ -1783,6 +1921,13 @@ class Stockland_Agent_Gateway {
 		}
 		if ( ! $this->tool_allowed( $name ) ) {
 			return array( 'ok' => false, 'error' => 'not_authorized' );
+		}
+		if ( 'stockland_document_search' === $name ) {
+			$matches = Stockland_Agent_Document_Library::search_for_user( get_current_user_id(), $arguments['query'], $arguments['limit'] );
+			if ( is_wp_error( $matches ) ) {
+				return array( 'ok' => false, 'error' => $matches->get_error_code() );
+			}
+			return array( 'ok' => true, 'status' => 200, 'data' => $this->bound_output( array( 'documents' => $matches ) ) );
 		}
 
 		$routes = array(
@@ -2015,6 +2160,11 @@ class Stockland_Agent_Gateway {
 		$keys = array_keys( $arguments );
 		sort( $keys );
 		switch ( $name ) {
+			case 'stockland_document_search':
+				if ( array( 'limit', 'query' ) !== $keys || ! is_string( $arguments['query'] ) || strlen( $arguments['query'] ) < 3 || strlen( $arguments['query'] ) > 160 || ! is_int( $arguments['limit'] ) || $arguments['limit'] < 1 || $arguments['limit'] > 10 ) {
+					return new WP_Error( 'invalid_document_search_arguments' );
+				}
+				break;
 			case 'stockland_product_search':
 				if ( array( 'limit', 'q' ) !== $keys || ! is_string( $arguments['q'] ) || '' === trim( $arguments['q'] ) || strlen( $arguments['q'] ) > 100 || ! is_int( $arguments['limit'] ) || $arguments['limit'] < 1 || $arguments['limit'] > 30 ) {
 					return new WP_Error( 'invalid_product_search_arguments' );
@@ -2151,6 +2301,8 @@ class Stockland_Agent_Gateway {
 				'voice_session'  => esc_url_raw( rest_url( self::NS . '/voice/session' ) ),
 				'voice_tool'     => esc_url_raw( rest_url( self::NS . '/voice/tool' ) ),
 				'memory' => esc_url_raw( rest_url( self::NS . '/memory' ) ),
+				'documents' => esc_url_raw( rest_url( self::NS . '/documents' ) ),
+				'document_search' => esc_url_raw( rest_url( self::NS . '/documents/search' ) ),
 				'observability' => esc_url_raw( rest_url( self::NS . '/observability' ) ),
 				'mcp_endpoint' => esc_url_raw( rest_url( self::NS . '/mcp' ) ),
 				'action_confirm' => esc_url_raw( rest_url( self::NS . '/actions/confirm' ) ),
