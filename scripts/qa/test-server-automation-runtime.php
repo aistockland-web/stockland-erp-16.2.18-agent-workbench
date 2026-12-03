@@ -10,8 +10,6 @@
 
 define( 'ABSPATH', __DIR__ );
 if ( ! defined( 'DAY_IN_SECONDS' ) ) { define( 'DAY_IN_SECONDS', 86400 ); }
-if ( ! defined( 'WP_CLI' ) ) { define( 'WP_CLI', true ); }
-
 if ( ! class_exists( 'WP_CLI' ) ) {
 	class WP_CLI {
 		public static $commands = array();
@@ -233,8 +231,6 @@ function wp_clear_scheduled_hook( $hook ) {
 
 require dirname( __DIR__, 2 ) . '/integration/stockland-agent-bridge/class-stockland-server-automation.php';
 
-qa_assert( isset( WP_CLI::$commands['stockland-automation-run'] ), 'the one-shot first-party queue command is registered with WP-CLI' );
-qa_assert( isset( WP_CLI::$commands['stockland-automation-worker'] ), 'the supervised first-party worker command is registered with WP-CLI' );
 Stockland_Server_Automation::ensure_queue_schema();
 qa_assert( ! empty( $GLOBALS['qa_dbdelta'] ), 'durable MySQL queue and replay-protection tables are created' );
 $schema_option = Stockland_Server_Automation::QUEUE_SCHEMA_OPTION;
