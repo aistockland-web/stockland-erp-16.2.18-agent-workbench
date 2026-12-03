@@ -174,12 +174,15 @@ require("class-stockland-agent-conversation-store.php" in builder_text, "integra
 require("DAILY_CHUNK   = 50" not in builder_text and "PRODUCT_CHUNK = 100" not in builder_text and "daily_pos_chunk_rows" not in builder_text, "overlay does not impose fixed importer row ceilings")
 require(
     'ledger_invoice_anchor = """' in builder_text
-    and "ledger_invoice_anchor = " in builder_text
     and "Stockland_Ledger::record( $wh, $sku, 'WHOLESALE_SALE', -$quantity_raw," in builder_text
-    and "('WHOLESALE_SALE', -$q, 'wholesale_sale', '-$quantity_raw" not in builder_text
-    and "('WHOLESALE_SALE', -$q, 'wholesale_sale', 'Stockland_Money" not in builder_text
-    and "('WHOLESALE_SALE', -$q, 'wholesale_sale')" in builder_text,
-    "wholesale invoice overlay anchors the transformed exact decimal quantity and preserves the canonical q-to-decimal mapping",
+    and (
+        "\"'WHOLESALE_SALE', -$q, 'wholesale_sale'\""
+        in builder_text
+        and "\"'WHOLESALE_SALE', -$quantity_raw, 'wholesale_sale'\""
+        in builder_text
+    )
+    and "Stockland_Money::multiply( $quantity_raw, $price )" in builder_text,
+    "wholesale invoice overlay anchors the exact decimal ledger quantity after the canonical q-to-string replacement",
 )
 require("daily_stage_anchor" in builder_text and "product_stage_anchor" in builder_text, "builder attaches staged events to the existing PHP importer")
 require("daily_commit_anchor" in builder_text and "product_commit_anchor" in builder_text, "builder attaches completion events to the existing PHP commit paths")
