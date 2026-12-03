@@ -533,7 +533,7 @@ def main() -> int:
         position = frontend_text.rfind("</body>")
         if position < 0:
             raise BuildError("The existing standalone ERP closing body marker is missing.")
-        frontend_text = frontend_text[:position] + hook + "\\n" + frontend_text[position:]
+        frontend_text = frontend_text[:position] + hook + "\n" + frontend_text[position:]
     write_text(frontend, frontend_text)
 
     # Apply exact-anchor white-label changes to the extracted installable product copy.
