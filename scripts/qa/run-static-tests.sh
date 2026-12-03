@@ -23,6 +23,7 @@ python3 -m py_compile scripts/qa/test-integrated-agent-upgrade-contract.py
 python3 -m py_compile scripts/qa/test-management-intelligence-presentation.py
 python3 -m py_compile scripts/build/white_label_overlay.py
 python3 -m py_compile scripts/qa/test-white-label-overlay.py
+python3 -m py_compile scripts/qa/test-first-party-php-worker.py
 
 echo "== JSON syntax =="
 python3 - <<'PY'
@@ -35,6 +36,7 @@ PY
 
 echo "== Installation-local branding and white-label source contract =="
 python3 scripts/qa/test-white-label-overlay.py
+python3 scripts/qa/test-first-party-php-worker.py
 
 echo "== Native PHP server automation and agent/installer contracts =="
 python3 scripts/qa/validate-agent-contracts.py
