@@ -84,6 +84,14 @@ jobs:
           path: product-source
           fetch-depth: 1
           persist-credentials: false
+      - name: Checkout the separately pinned ERP improvement source commit
+        uses: actions/checkout@v4
+        with:
+          repository: aistockland-web/Erp-version-16.1.89
+          ref: ${{ steps.source.outputs.erp_overlay_source_commit }}
+          path: product-overlay-source
+          fetch-depth: 1
+          persist-credentials: false
       - name: Run source and security contract tests
         env:
           STOCKLAND_BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
@@ -102,6 +110,7 @@ jobs:
             --source-build-id "$BASE_SOURCE_BUILD_ID" \
             --source-repository-commit "$BASE_SOURCE_COMMIT" \
             --source-repository-branch "$BASE_SOURCE_BRANCH" \
+            --erp-overlay-source-dir "product-overlay-source" \
             --output "build/integrated-output"
 
       - name: Lint every PHP file in the built plugin
