@@ -68,6 +68,7 @@ stockland_memory_mcp_assert( '' === Stockland_Agent_Memory_Store::context_for_us
 $cross_delete = Stockland_Agent_Memory_Store::delete_for_user( $secondary_id, $secret_note['id'] );
 stockland_memory_mcp_assert( false === $cross_delete, 'another ERP account cannot delete the Owner note' );
 stockland_memory_mcp_assert( true === Stockland_Agent_Memory_Store::set_enabled( $owner_id, false ), 'user can disable future memory use' );
+stockland_memory_mcp_assert( false === Stockland_Agent_Memory_Store::enabled( $owner_id ), 'disabled memory preference is persisted for the user' );
 stockland_memory_mcp_assert( '' === Stockland_Agent_Memory_Store::context_for_user( $owner_id, 'product-master' ), 'disabled memory is excluded from assistant context' );
 stockland_memory_mcp_assert( 1 === Stockland_Agent_Memory_Store::delete_all_for_user( $owner_id ), 'user can erase every saved personal note' );
 stockland_memory_mcp_assert( array() === Stockland_Agent_Memory_Store::list_for_user( $owner_id ), 'full erase leaves no personal notes' );
