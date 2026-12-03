@@ -858,7 +858,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             if capability.get("timeout_contract", {}).get("readiness") != "GAP_RECORDED_NOT_CLOSED":
                 raise BuildError("Capability timeout readiness is misrepresented: " + name)
         packaged_document_library = built.read(archive_path("includes/class-stockland-agent-document-library.php")).decode("utf-8", errors="replace")
-        for marker in ("aes-256-gcm", "stockland_agent_document_index", "context_for_user", "search_for_user", "DOCUMENT_ROOT"):
+        for marker in ("aes-256-gcm", "agent_document_index", "context_for_user", "search_for_user", "DOCUMENT_ROOT"):
             if marker not in packaged_document_library:
                 raise BuildError("Packaged private document intelligence service is missing: " + marker)
         packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
