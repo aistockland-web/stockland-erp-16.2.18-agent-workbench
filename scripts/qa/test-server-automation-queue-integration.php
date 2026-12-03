@@ -127,10 +127,13 @@ stockland_queue_assert( is_array( $retry_row ) && 'COMPLETE' === $retry_row['sta
 wp_schedule_single_event( time() + 60, Stockland_Server_Automation::CRON_HOOK );
 Stockland_Server_Automation::remove_legacy_scheduled_event();
 stockland_queue_assert( false === wp_next_scheduled( Stockland_Server_Automation::CRON_HOOK ), 'legacy recurring/single cron events are removed and the ERP does not register a timer' );
-$runtime_status = Stockland_Server_Automation::read_status();
-stockland_queue_assert( 'REQUEST_DRIVEN_DUE_WORK_QUEUE' === ( $runtime_status['scheduler']['mode'] ?? '' ), 'runtime status describes the request-driven due-work queue' );
-stockland_queue_assert( false === ( $runtime_status['scheduler']['external_scheduler_required'] ?? true ), 'external scheduler is optional and not required' );
-stockland_queue_assert( true === ( $runtime_status['scheduler']['waits_for_next_request_when_idle'] ?? false ), 'idle work waits for the next legitimate request' );
+$runtime_response = Stockland_Server_Automation::read_status();
+$runtime_status = is_object( $runtime_response ) && method_exists( $runtime_response, 'get_data' ) ? $runtime_response->get_data() : $runtime_response;
+stockland_queue_assert( 'ERP_OWNED_DURABLE_MYSQL_QUEUE' === ( $runtime_status['scheduler']['mode'] ?? '' ), 'runtime status describes the ERP-owned durable queue' );
+stockland_queue_assert( true === ( $runtime_status['scheduler']['first_party_supervised_worker_available'] ?? false ), 'runtime status exposes the first-party worker' );
+stockland_queue_assert( false === ( $runtime_status['scheduler']['external_scheduler_required'] ?? true ), 'no external scheduler is required' );
+stockland_queue_assert( true === ( $runtime_status['scheduler']['waits_for_next_request_when_no_worker_is_running'] ?? false ), 'request tick remains the fallback when the worker is stopped' );
+stockland_queue_assert( 'php wp-content/plugins/stockland-erp-app/includes/cli/stockland-erp-worker.php --idle-sleep=2' === ( $runtime_status['scheduler']['first_party_php_cli_worker_command'] ?? '' ), 'runtime status describes the direct PHP worker entry point' );
 
 if ( ! defined( 'STOCKLAND_AUTOMATION_TRIGGER_SECRET' ) ) {
 	define( 'STOCKLAND_AUTOMATION_TRIGGER_SECRET', 'stockland-disposable-trigger-secret-16218-qa-only-2026' );
