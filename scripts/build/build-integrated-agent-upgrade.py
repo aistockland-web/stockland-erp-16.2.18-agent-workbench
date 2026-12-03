@@ -704,7 +704,7 @@ The registry does not invent additional garment-role operations. Those capabilit
 
 WordPress/PHP/MySQL remains the Stockland business system of record, authorization authority, stock/financial ledger and audit chain. Operational agent tools are limited to the currently registered A0/A1 reads, previews and non-posting drafts. The assigned Branch Manager remains the final and sole Daily POS release approver. Daily POS, Product Master and Receiving/New Arrival remain distinct workflows.
 
-The native PHP scheduler evaluates its 15-minute due interval only during a real server-side ERP/WordPress request. It is not a resident daemon. The model provider remains disabled pending Owner configuration. This shared-host package does not require Oracle, Docker, n8n, Cloudflare Worker/D1, an external cron service, WP-CLI, shell loops, self-HTTP loopback or a second API server.
+The ERP owns its durable MySQL queue and first-party PHP CLI worker. The worker is part of the installed plugin, uses the same WordPress configuration and Stockland domain services, and can run continuously under a customer-controlled operating-system process supervisor. The request-driven tick remains a safe fallback. No external scheduler, queue service, second ERP or business database is required. The installed package does not contain provider-specific deployment templates.
 
 ## Installation and verification
 
@@ -770,10 +770,12 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         if (
             "private static function has_due_work" not in packaged_automation
             or "public static function request_tick" not in packaged_automation
-            or "WORDPRESS_MYSQL_REQUEST_DRIVEN_DUE_WORK_QUEUE" not in packaged_automation
+            or "ERP_OWNED_DURABLE_MYSQL_QUEUE" not in packaged_automation
+            or "public static function cli_worker" not in packaged_automation
+            or "public static function worker_step" not in packaged_automation
             or "external_scheduler_required' => false" not in packaged_automation
         ):
-            raise BuildError("Packaged PHP request-driven due-work queue contract is missing.")
+            raise BuildError("Packaged ERP-owned durable queue and first-party worker contract is missing.")
         if "Stockland_Capacity" in packaged_automation or archive_path("includes/class-stockland-capacity.php") in names:
             raise BuildError("Historical fixed-capacity profiles must not be loaded or included in the integrated ERP package.")
         packaged_modules = json.loads(built.read(archive_path("assets/css/modules.json")).decode("utf-8"))
@@ -873,9 +875,9 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
     write_text(sidecar, f"{output_hash}  {OUTPUT_NAME}\n")
     receipt = {
         "status": "BUILD_CREATED_NOT_RELEASE_ACCEPTED",
-        "server_automation": "PHP_REQUEST_DRIVEN_DUE_WORK_QUEUE",
+        "server_automation": "ERP_OWNED_MYSQL_QUEUE_WITH_FIRST_PARTY_PHP_WORKER_AND_REQUEST_FALLBACK",
         "external_scheduler_dependency": False,
-        "autonomous_schedule_without_request": False,
+        "first_party_worker_can_run_without_interactive_request": True,
         "plugin_version": "16.2.18",
         "source_installer_sha256": source_hash_before,
         "source_build_id": source_build_id,
