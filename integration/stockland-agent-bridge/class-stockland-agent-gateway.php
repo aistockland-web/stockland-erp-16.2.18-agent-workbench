@@ -292,7 +292,7 @@ class Stockland_Agent_Gateway {
 		if ( is_wp_error( $profile ) ) {
 			return $profile;
 		}
-		if ( ! current_user_can( 'stockland_owner' ) && ! current_user_can( 'manage_options' ) ) {
+		if ( ! Stockland_Authority::is_owner( get_current_user_id() ) && ! current_user_can( 'manage_options' ) ) {
 			return new WP_Error( 'stockland_agent_observability_forbidden', 'Agent observability is restricted to the Stockland Owner.', array( 'status' => 403 ) );
 		}
 		return true;
@@ -518,8 +518,11 @@ class Stockland_Agent_Gateway {
 			$this->active_agent = $agent;
 			try {
 				$value = $this->invoke_capability( $name, $args );
+			} catch ( Throwable $error ) {
+				$value = new WP_Error( 'stockland_agent_mcp_tool_failed', 'The authorized ERP read tool could not complete.', array( 'status' => 500 ) );
 			} finally {
 				$this->active_agent = null;
+				$this->active_request_id = '';
 			}
 			if ( is_wp_error( $value ) ) {
 				$text_value = $value->get_error_message();
