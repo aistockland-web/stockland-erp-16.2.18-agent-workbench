@@ -154,7 +154,7 @@ def main() -> int:
         raise VerificationError("A full pinned SHA-256 is required.")
     if erp_overlay_repository != "aistockland-web/Erp-version-16.1.89" or erp_overlay_branch != EXPECTED_BRANCH:
         raise VerificationError("Selected ERP source overlay repository/branch is not the Owner-designated canonical source.")
-    if not re.fullmatch(r"[a-f0-9]{40}", erp_overlay_commit) or erp_overlay_baseline != erp_overlay_commit and erp_overlay_baseline != "471bfc55a4100b2b3fe330de305c50e3f3941515":
+    if not re.fullmatch(r"[a-f0-9]{40}", erp_overlay_commit) or not re.fullmatch(r"[a-f0-9]{40}", erp_overlay_baseline):
         raise VerificationError("Selected ERP source overlay commit/baseline provenance is invalid.")
     if erp_overlay_baseline != "471bfc55a4100b2b3fe330de305c50e3f3941515" or erp_overlay_commit != "9f945a0fe5f38bb4dd135e5ea18d46ecdba524a0":
         raise VerificationError("Selected ERP overlay must remain pinned to the reviewed 16-commit update.")
@@ -165,6 +165,17 @@ def main() -> int:
             raise VerificationError("Selected ERP overlay contains an invalid Git blob identity.")
 
     source_commit = verify_archive(source, expected_hash, expected_size, plugin_entry)
+    if erp_overlay_baseline != source_commit:
+        raise VerificationError("Selected ERP improvement overlay is not based on the exact canonical commit embedded in the immutable installer.")
+    if not isinstance(erp_overlay_tests, list) or not erp_overlay_tests:
+        raise VerificationError("Selected ERP overlay must define its exact-source E2E scenario allow-list.")
+    for scenario in erp_overlay_tests:
+        if (
+            not isinstance(scenario, dict)
+            or not str(scenario.get("source_path", "")).startswith("scripts/release/e2e/")
+            or not re.fullmatch(r"[a-f0-9]{40}", str(scenario.get("git_blob_sha1", "")))
+        ):
+            raise VerificationError("Selected ERP overlay contains an invalid E2E scenario source identity.")
     output_dir = args.output_dir.resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
     output_zip = output_dir / source.name
