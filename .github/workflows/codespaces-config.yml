@@ -1,0 +1,117 @@
+name: Stockland Agent Workbench Codespaces configuration
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - ".devcontainer/**"
+      - "config/codespaces-source.json"
+      - "scripts/qa/bootstrap-codespace.sh"
+      - "scripts/qa/verify-codespaces-installer.py"
+      - "scripts/qa/test-codespaces-contract.py"
+      - "scripts/qa/complete-baseline-disposable.php"
+      - "scripts/qa/verify-baseline-disposable.php"
+      - "scripts/qa/run-static-tests.sh"
+      - "package.json"
+      - "runtime/core/**"
+      - ".github/workflows/codespaces-config.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stockland-codespaces-config-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate-codespaces:
+    name: Dev Container · Compose · canonical installer · source contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Check out workbench
+        uses: actions/checkout@v4
+
+      - name: Set up PHP 8.3
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.3"
+          extensions: mysqli, pdo_mysql, zip, xmlreader, intl, curl, mbstring, gd
+          coverage: none
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Initialize throwaway local Compose secrets
+        run: bash .devcontainer/initialize-host.sh
+
+      - name: Validate Dev Container and Docker Compose
+        run: |
+          set -euo pipefail
+          python3 -m json.tool .devcontainer/devcontainer.json >/dev/null
+          docker compose --project-directory .devcontainer -f .devcontainer/docker-compose.yml config --quiet
+          bash -n .devcontainer/*.sh scripts/qa/bootstrap-codespace.sh
+          python3 -m py_compile scripts/qa/test-codespaces-contract.py scripts/qa/verify-codespaces-installer.py
+          python3 scripts/qa/test-codespaces-contract.py
+
+      - name: Install and verify Node dependencies
+        run: |
+          set -euo pipefail
+          npm install --ignore-scripts --no-audit --no-fund
+          npm audit --audit-level=high
+          npm run build:devices
+          npm test --prefix runtime/core
+
+      - name: Download and verify the canonical 16.2.18 release installer
+        run: |
+          set -euo pipefail
+          mkdir -p build/source
+          SOURCE_URL="$(python3 -c "import json; print(json.load(open('config/codespaces-source.json', encoding='utf-8'))['download_url'])")"
+          SOURCE_NAME="$(python3 -c "import json; print(json.load(open('config/codespaces-source.json', encoding='utf-8'))['installer_file'])")"
+          curl --fail --silent --show-error --location --retry 3 "$SOURCE_URL" --output "build/source/$SOURCE_NAME"
+          python3 scripts/qa/verify-codespaces-installer.py "build/source/$SOURCE_NAME"
+
+      - name: Pull the disposable WordPress and MariaDB images
+        run: |
+          docker compose --project-directory .devcontainer -f .devcontainer/docker-compose.yml pull db wordpress wpcli
+
+      - name: Run the complete disposable WordPress bootstrap and ERP baseline
+        env:
+          STOCKLAND_CODESPACES_CI: "1"
+        run: |
+          set -euo pipefail
+          set -a
+          source .devcontainer/.env
+          set +a
+          bash scripts/qa/bootstrap-codespace.sh
+          curl --fail --silent --show-error --retry 10 --retry-all-errors http://127.0.0.1:8080/wp-login.php -o /dev/null
+
+      - name: Upload the non-secret Codespaces QA receipt
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stockland-codespaces-qa-receipt
+          path: build/verification/codespaces-setup.json
+          retention-days: 14
+
+      - name: Stop and remove disposable Compose volumes
+        if: always()
+        run: |
+          docker compose --project-directory .devcontainer -f .devcontainer/docker-compose.yml down --volumes --remove-orphans
+
+      - name: Report isolated environment boundaries
+        if: always()
+        run: |
+          {
+            echo "Codespaces configuration was validated on the GitHub-hosted Linux runner."
+            echo "The preview is isolated to a disposable MariaDB/WordPress Compose project."
+            echo "This workflow does not create a Codespace in the Owner's account or connect to production."
+          } >> "$GITHUB_STEP_SUMMARY"

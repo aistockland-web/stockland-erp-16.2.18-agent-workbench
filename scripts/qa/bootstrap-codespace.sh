@@ -1,86 +1,169 @@
 #!/usr/bin/env bash
 set -euo pipefail
+
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
-INSTALLER="STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip"
-EXPECTED="$(python3 -c "import json;print(json.load(open('config/source-package.json'))['expected_sha256'])")"
-test -f "$INSTALLER" || { echo "Missing uploaded installer: $INSTALLER"; exit 2; }
-ACTUAL="$(sha256sum "$INSTALLER" | awk '{print $1}')"
-[[ "$ACTUAL" == "$EXPECTED" ]] || { echo "SHA-256 mismatch: expected $EXPECTED, got $ACTUAL"; exit 3; }
-unzip -tq "$INSTALLER"
+
+compose() {
+  docker compose --project-directory "$ROOT/.devcontainer" -f "$ROOT/.devcontainer/docker-compose.yml" "$@"
+}
+SOURCE_CONFIG="$ROOT/config/codespaces-source.json"
+SOURCE_NAME="$(python3 -c "import json; print(json.load(open('$SOURCE_CONFIG', encoding='utf-8'))['installer_file'])")"
+SOURCE_URL="$(python3 -c "import json; print(json.load(open('$SOURCE_CONFIG', encoding='utf-8'))['download_url'])")"
+SOURCE_ZIP="$ROOT/build/source/$SOURCE_NAME"
+WPCLI_ZIP="/workbench/build/source/$SOURCE_NAME"
+
+echo "=== Stockland ERP 16.2.18 Agent Workbench Codespaces setup ==="
+test -f "$ROOT/.devcontainer/.env" || {
+  echo "Local .devcontainer/.env is missing. Run .devcontainer/initialize-host.sh first." >&2
+  exit 2
+}
+chmod 600 "$ROOT/.devcontainer/.env"
+
+echo "=== Select the existing isolated Compose services ==="
+if [[ "$(printenv STOCKLAND_CODESPACES_COMPOSE || true)" == "yes" ]]; then
+  echo "Using the Dev Container-managed Compose stack; no duplicate project will be started."
+else
+  compose config --quiet
+  compose up -d --build
+  compose ps
+fi
+
+mkdir -p "$ROOT/build/source" "$ROOT/build/verification"
+if [[ ! -s "$SOURCE_ZIP" ]]; then
+  echo "Downloading the exact canonical Stockland ERP 16.2.18 release installer."
+  curl --fail --silent --show-error --location --retry 3 "$SOURCE_URL" --output "$SOURCE_ZIP.tmp"
+  mv "$SOURCE_ZIP.tmp" "$SOURCE_ZIP"
+fi
+
+echo "=== Verify canonical master installer hash, ZIP integrity and per-file manifest ==="
+python3 scripts/qa/verify-codespaces-installer.py "$SOURCE_ZIP"
+
+echo "=== Prepare the Node 22 device asset build ==="
 npm install --ignore-scripts --no-audit --no-fund
+npm audit --audit-level=high
 npm run build:devices
 
-# Install the local Codex CLI for ChatGPT-account-authenticated engineering work.
-# The user signs in interactively; credentials are not written to the repository.
-bash scripts/codex/install.sh
-mkdir -p build/verification
-python3 - <<'PY'
-import json, hashlib, os
-p="STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip"
-h=hashlib.sha256(open(p,"rb").read()).hexdigest()
-out={"file":p,"bytes":os.path.getsize(p),"sha256":h,"zip_test":"PASS","hash_match":"PASS"}
-os.makedirs("build/verification",exist_ok=True)
-json.dump(out,open("build/verification/installer-check.json","w"),indent=2)
-print(json.dumps(out,indent=2))
-PY
-php scripts/build/apply-agent-bridge.php --installer="$INSTALLER" --output=build/output
+echo "=== Run workbench source, agent and security contracts ==="
+bash scripts/qa/run-static-tests.sh
+npm test --prefix runtime/core
 
-# Install the generated plugin into the shared disposable WordPress volume.
-PLUGIN_TARGET="/var/www/html/wp-content/plugins/stockland-erp"
-mkdir -p /var/www/html/wp-content/plugins
-rm -rf "$PLUGIN_TARGET"
-cp -a build/output/stockland-erp-agent "$PLUGIN_TARGET"
+echo "=== Install optional local Codex CLI ==="
+if [[ "$(printenv STOCKLAND_CODESPACES_CI || true)" == "1" ]]; then
+  echo "Codex CLI installation is skipped on the disposable CI runner; Codespaces can install it locally."
+elif bash scripts/codex/install.sh; then
+  echo "PASS Codex CLI is installed. User sign-in remains an explicit local account action."
+else
+  echo "Codex CLI installation was not completed; the PHP/Node/WordPress QA environment remains usable."
+fi
 
-echo "Waiting for WordPress core files and wp-config.php..."
+wpcli_container() {
+  docker ps --filter "label=com.docker.compose.service=wpcli" --filter "label=com.stockland.agent-workbench=16.2.18-codespaces-qa" --format '{{.ID}}' | head -n 1
+}
+
+echo "=== Wait for the disposable WordPress volume ==="
+ready=false
 for attempt in $(seq 1 90); do
-  if test -f runtime/wp-root/wp-config.php; then break; fi
+  WPCLI_CONTAINER="$(wpcli_container)"
+  if [[ -n "$WPCLI_CONTAINER" ]] && docker exec "$WPCLI_CONTAINER" sh -lc 'test -f /var/www/html/wp-config.php && test -f /var/www/html/wp-load.php' >/dev/null 2>&1; then
+    ready=true
+    break
+  fi
   sleep 2
 done
-test -f runtime/wp-root/wp-config.php || { echo "WordPress did not initialize wp-config.php."; exit 5; }
-
-# Local disposable test administrator; credentials stay in gitignored build output.
-QA_PASSWORD="$(python3 -c 'import secrets;print(secrets.token_urlsafe(24))')"
-SITE_URL="http://localhost:8080"
-if [[ -v CODESPACE_NAME && -v GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN ]] && [[ -n "$CODESPACE_NAME" && -n "$GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN" ]]; then
-  SITE_URL="https://$CODESPACE_NAME-8080.$GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN"
+if [[ "$ready" != "true" ]]; then
+  echo "WordPress files/configuration did not become ready in the isolated Compose volume." >&2
+  exit 5
 fi
 
-if ! docker compose -f .devcontainer/docker-compose.yml exec -T wpcli wp core is-installed >/dev/null 2>&1; then
-  docker compose -f .devcontainer/docker-compose.yml exec -T wpcli wp core install \
+wpq() {
+  local container
+  container="$(wpcli_container)"
+  if [[ -z "$container" ]]; then
+    echo "The isolated wpcli Compose service container is not running." >&2
+    return 2
+  fi
+  docker exec -i "$container" wp --path=/var/www/html "$@"
+}
+
+SITE_URL="http://localhost:8080"
+CODESPACE_NAME="$(printenv CODESPACE_NAME || true)"
+CODESPACES_DOMAIN="$(printenv GITHUB_CODESPACES_PORT_FORWARDING_DOMAIN || true)"
+if [[ -n "$CODESPACE_NAME" && -n "$CODESPACES_DOMAIN" ]]; then
+  SITE_URL="https://$CODESPACE_NAME-8080.$CODESPACES_DOMAIN"
+fi
+
+echo "=== Initialize the disposable WordPress QA site ==="
+if ! wpq core is-installed --skip-plugins --skip-themes >/dev/null 2>&1; then
+  wpq core install \
     --url="$SITE_URL" \
-    --title="Stockland ERP 16.2.18 QA" \
-    --admin_user=stockland_owner \
-    --admin_password="$QA_PASSWORD" \
-    --admin_email=qa@stockland.example.test \
+    --title="Stockland ERP 16.2.18 Agent Workbench QA" \
+    --admin_user="$STOCKLAND_QA_WP_ADMIN_USER" \
+    --admin_password="$STOCKLAND_QA_WP_ADMIN_PASSWORD" \
+    --admin_email="qa@stockland.example.test" \
     --skip-email
 else
-  docker compose -f .devcontainer/docker-compose.yml exec -T wpcli wp option update home "$SITE_URL"
-  docker compose -f .devcontainer/docker-compose.yml exec -T wpcli wp option update siteurl "$SITE_URL"
+  wpq option update home "$SITE_URL"
+  wpq option update siteurl "$SITE_URL"
 fi
 
-docker compose -f .devcontainer/docker-compose.yml exec -T wpcli wp plugin activate stockland-erp
-PAGE_IDS="$(docker compose -f .devcontainer/docker-compose.yml exec -T wpcli wp post list --post_type=page --name=stockland-erp --field=ID --format=ids)"
-if [[ -z "$PAGE_IDS" ]]; then
-  docker compose -f .devcontainer/docker-compose.yml exec -T wpcli wp post create \
+echo "=== Install the exact canonical 16.2.18 master installer into the disposable site ==="
+wpq plugin install "$WPCLI_ZIP" --force --activate
+wpq eval-file /workbench/scripts/qa/complete-baseline-disposable.php
+wpq eval-file /workbench/scripts/qa/verify-baseline-disposable.php
+wpq option update permalink_structure '/%postname%/'
+wpq rewrite flush
+
+PAGE_ID="$(wpq post list --post_type=page --name=stockland-erp --field=ID --format=ids)"
+if [[ -z "$PAGE_ID" ]]; then
+  PAGE_ID="$(wpq post create \
     --post_type=page \
     --post_name=stockland-erp \
     --post_title="Stockland ERP" \
     --post_status=publish \
     --post_content='[stockland_app]' \
-    --porcelain
+    --porcelain)"
 fi
+wpq option update stockland_app_page_id "$PAGE_ID"
 
-cat > build/verification/wp-qa-login.txt <<EOF
-Disposable WordPress QA login
+cat > "$ROOT/build/verification/wp-qa-login.txt" <<EOF
+Disposable Stockland ERP 16.2.18 QA login
 URL: $SITE_URL
-Username: stockland_owner
-Password: $QA_PASSWORD
+Username: $STOCKLAND_QA_WP_ADMIN_USER
+Password: $STOCKLAND_QA_WP_ADMIN_PASSWORD
 
-This account is local to this disposable Codespace only.
-It is not a Stockland ERP production user or production credential.
+This credential belongs only to this isolated Codespaces QA WordPress volume.
+It is not a Stockland production account or credential.
 EOF
-chmod 600 build/verification/wp-qa-login.txt
+chmod 600 "$ROOT/build/verification/wp-qa-login.txt"
 
-echo "Codespace setup completed. Open port 8080 and use build/verification/wp-qa-login.txt."
-echo "Complete Stockland's normal disposable QA setup; no production credentials or business data are included."
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+root = Path.cwd()
+source = json.loads((root / "config/codespaces-source.json").read_text(encoding="utf-8"))
+receipt = {
+    "status": "PASS",
+    "purpose": "disposable_codespaces_preview_only",
+    "application_version": source["application_version"],
+    "source_repository": source["source_repository"],
+    "source_commit": source["source_commit"],
+    "release_tag": source["release_tag"],
+    "installer_file": source["installer_file"],
+    "installer_sha256": source["sha256"],
+    "database": "MariaDB 10.11 disposable Docker volume",
+    "wordpress_preview_port": 8080,
+    "production_data_accessed": False,
+    "production_credentials_used": False,
+    "integrated_agent_upgrade_built": False,
+}
+out = root / "build/verification/codespaces-setup.json"
+out.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
+print("PASS disposable Codespaces preview receipt created:", out.relative_to(root))
+PY
+
+echo "PASS Stockland ERP 16.2.18 disposable Codespaces preview is installed."
+echo "Open the private forwarded port 8080 in the Codespaces Ports panel."
+echo "The login is stored locally in build/verification/wp-qa-login.txt (mode 0600)."
+echo "This workspace does not connect to, migrate or deploy to the live production installation."

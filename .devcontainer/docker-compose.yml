@@ -1,3 +1,5 @@
+name: stockland-agent-workbench
+
 services:
   db:
     image: mariadb:10.11
@@ -5,15 +7,15 @@ services:
     environment:
       MARIADB_DATABASE: stockland_qa
       MARIADB_USER: stockland_qa
-      MARIADB_PASSWORD: stockland_qa_local_only
-      MARIADB_ROOT_PASSWORD: root_qa_local_only
+      MARIADB_PASSWORD: ${STOCKLAND_QA_DB_PASSWORD:?Run .devcontainer/initialize-host.sh first}
+      MARIADB_ROOT_PASSWORD: ${STOCKLAND_QA_DB_ROOT_PASSWORD:?Run .devcontainer/initialize-host.sh first}
     volumes:
-      - ../runtime/db-data:/var/lib/mysql
+      - stockland_db_data:/var/lib/mysql
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
       timeout: 5s
-      retries: 20
+      retries: 30
 
   wordpress:
     image: wordpress:php8.3-apache
@@ -21,16 +23,25 @@ services:
     depends_on:
       db:
         condition: service_healthy
-    ports:
-      - "8080:80"
     environment:
       WORDPRESS_DB_HOST: db:3306
       WORDPRESS_DB_NAME: stockland_qa
       WORDPRESS_DB_USER: stockland_qa
-      WORDPRESS_DB_PASSWORD: stockland_qa_local_only
+      WORDPRESS_DB_PASSWORD: ${STOCKLAND_QA_DB_PASSWORD:?Run .devcontainer/initialize-host.sh first}
+      STOCKLAND_AGENT_BRIDGE_SECRET: ${STOCKLAND_QA_AGENT_BRIDGE_SECRET:?Run .devcontainer/initialize-host.sh first}
+      WORDPRESS_CONFIG_EXTRA: |
+        define( 'WP_ENVIRONMENT_TYPE', 'local' );
+        define( 'DISALLOW_FILE_EDIT', true );
       WORDPRESS_DEBUG: "1"
     volumes:
-      - ../runtime/wp-root:/var/www/html
+      - stockland_wordpress_data:/var/www/html
+    ports:
+      - "8080:80"
+    healthcheck:
+      test: ["CMD-SHELL", "php -r '$$s=@fsockopen(\"127.0.0.1\",80); exit($$s ? 0 : 1);'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
 
   wpcli:
     image: wordpress:cli-php8.3
@@ -40,24 +51,53 @@ services:
       db:
         condition: service_healthy
       wordpress:
-        condition: service_started
+        condition: service_healthy
+    environment:
+      WORDPRESS_DB_HOST: db:3306
+      WORDPRESS_DB_NAME: stockland_qa
+      WORDPRESS_DB_USER: stockland_qa
+      WORDPRESS_DB_PASSWORD: ${STOCKLAND_QA_DB_PASSWORD:?Run .devcontainer/initialize-host.sh first}
+      WORDPRESS_CONFIG_EXTRA: |
+        define( 'WP_ENVIRONMENT_TYPE', 'local' );
+        define( 'DISALLOW_FILE_EDIT', true );
+      WP_ENVIRONMENT_TYPE: local
+      STOCKLAND_DISPOSABLE_SITE: "yes"
+      STOCKLAND_CODESPACES_COMPOSE: "yes"
+      STOCKLAND_AGENT_BRIDGE_SECRET: ${STOCKLAND_QA_AGENT_BRIDGE_SECRET:?Run .devcontainer/initialize-host.sh first}
+    labels:
+      - "com.stockland.agent-workbench=16.2.18-codespaces-qa"
     volumes:
-      - ../runtime/wp-root:/var/www/html
+      - stockland_wordpress_data:/var/www/html
+      - ..:/workbench:ro
     command: ["sh", "-lc", "sleep infinity"]
 
   workspace:
     build:
       context: ..
       dockerfile: .devcontainer/Dockerfile
+    working_dir: /workspaces/stockland-erp-16.2.18-agent-workbench
     volumes:
-      - ..:/workspaces/stockland-erp-16.2.18-agent-workbench
-      - ../runtime/wp-root:/var/www/html
+      - ..:/workspaces/stockland-erp-16.2.18-agent-workbench:cached
       - /var/run/docker.sock:/var/run/docker.sock
+    environment:
+      STOCKLAND_QA_DB_NAME: stockland_qa
+      STOCKLAND_QA_DB_HOST: db:3306
+      STOCKLAND_QA_DB_USER: stockland_qa
+      STOCKLAND_QA_DB_PASSWORD: ${STOCKLAND_QA_DB_PASSWORD:?Run .devcontainer/initialize-host.sh first}
+      STOCKLAND_QA_WP_ADMIN_USER: stockland_owner
+      STOCKLAND_QA_WP_ADMIN_PASSWORD: ${STOCKLAND_QA_WP_ADMIN_PASSWORD:?Run .devcontainer/initialize-host.sh first}
+      STOCKLAND_QA_AGENT_BRIDGE_SECRET: ${STOCKLAND_QA_AGENT_BRIDGE_SECRET:?Run .devcontainer/initialize-host.sh first}
+      STOCKLAND_DISPOSABLE_SITE: "yes"
+      STOCKLAND_CODESPACES_COMPOSE: "yes"
     depends_on:
       db:
         condition: service_healthy
       wordpress:
-        condition: service_started
+        condition: service_healthy
       wpcli:
         condition: service_started
-    command: sleep infinity
+    command: ["sleep", "infinity"]
+
+volumes:
+  stockland_db_data:
+  stockland_wordpress_data:

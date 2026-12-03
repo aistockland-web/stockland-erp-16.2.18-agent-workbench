@@ -1,5 +1,5 @@
 {
-  "name": "Stockland ERP 16.2.18 Agent Workbench",
+  "name": "Stockland ERP 16.2.18 — Agent Workbench Codespace",
   "dockerComposeFile": "docker-compose.yml",
   "service": "workspace",
   "workspaceFolder": "/workspaces/stockland-erp-16.2.18-agent-workbench",
@@ -10,31 +10,49 @@
     "workspace"
   ],
   "shutdownAction": "stopCompose",
+  "remoteUser": "vscode",
+  "updateRemoteUserUID": true,
+  "initializeCommand": "bash \"${localWorkspaceFolder}/.devcontainer/initialize-host.sh\"",
+  "postCreateCommand": "bash scripts/qa/bootstrap-codespace.sh",
   "forwardPorts": [
     8080
   ],
   "portsAttributes": {
     "8080": {
-      "label": "Stockland ERP disposable QA",
+      "label": "Stockland ERP 16.2.18 — disposable local QA",
       "onAutoForward": "openBrowser",
       "visibility": "private"
     }
   },
-  "postCreateCommand": "bash scripts/qa/bootstrap-codespace.sh",
   "features": {
     "ghcr.io/devcontainers/features/node:1": {
       "version": "22"
     },
-    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {}
+    "ghcr.io/devcontainers/features/python:1": {
+      "version": "3.12"
+    },
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    "ghcr.io/devcontainers/features/docker-outside-of-docker:1": {
+      "enableNonRootDocker": true
+    }
   },
   "customizations": {
     "vscode": {
       "extensions": [
         "bmewburn.vscode-intelephense-client",
+        "dbaeumer.vscode-eslint",
+        "DavidAnson.vscode-markdownlint",
+        "EditorConfig.EditorConfig",
+        "esbenp.prettier-vscode",
         "GitHub.vscode-pull-request-github",
         "GitHub.vscode-github-actions",
-        "editorconfig.editorconfig"
+        "ms-azuretools.vscode-docker",
+        "redhat.vscode-yaml"
       ]
     }
+  },
+  "hostRequirements": {
+    "cpus": 2,
+    "memory": "8gb"
   }
 }

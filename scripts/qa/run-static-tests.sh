@@ -17,10 +17,13 @@ fi
 echo "== Shell/Python syntax =="
 bash -n scripts/qa/*.sh
 bash -n scripts/codex/*.sh
+bash -n .devcontainer/*.sh
 python3 -m py_compile scripts/developer-agent/run_task.py
 python3 -m py_compile scripts/build/build-integrated-agent-upgrade.py
 python3 -m py_compile scripts/qa/test-integrated-agent-upgrade-contract.py
 python3 -m py_compile scripts/qa/test-management-intelligence-presentation.py
+python3 -m py_compile scripts/qa/test-codespaces-contract.py
+python3 -m py_compile scripts/qa/verify-codespaces-installer.py
 
 echo "== JSON syntax =="
 python3 - <<'PY'
@@ -30,6 +33,9 @@ for path in pathlib.Path("config").glob("*.json"):
     json.loads(path.read_text(encoding="utf-8"))
     print("PASS", path)
 PY
+
+echo "== Codespaces workspace isolation and canonical installer contract =="
+python3 scripts/qa/test-codespaces-contract.py
 
 echo "== Native PHP server automation and agent/installer contracts =="
 python3 scripts/qa/validate-agent-contracts.py
