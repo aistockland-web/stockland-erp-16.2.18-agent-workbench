@@ -55,8 +55,10 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install the exact lockfile-pinned device-kit dependencies
-        run: npm ci --ignore-scripts --no-fund
+      - name: Install device-kit dependencies (root package has no committed lockfile)
+        run: |
+          npm install --ignore-scripts --no-audit --no-fund
+          npm ls --depth=0
       - name: Audit pinned npm dependencies
         run: npm audit --audit-level=high
       - name: Verify and materialize the committed 16.2.18 installer
