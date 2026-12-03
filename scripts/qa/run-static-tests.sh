@@ -21,6 +21,8 @@ python3 -m py_compile scripts/developer-agent/run_task.py
 python3 -m py_compile scripts/build/build-integrated-agent-upgrade.py
 python3 -m py_compile scripts/qa/test-integrated-agent-upgrade-contract.py
 python3 -m py_compile scripts/qa/test-management-intelligence-presentation.py
+python3 -m py_compile scripts/build/white_label_overlay.py
+python3 -m py_compile scripts/qa/test-white-label-overlay.py
 
 echo "== JSON syntax =="
 python3 - <<'PY'
@@ -30,6 +32,9 @@ for path in pathlib.Path("config").glob("*.json"):
     json.loads(path.read_text(encoding="utf-8"))
     print("PASS", path)
 PY
+
+echo "== Installation-local branding and white-label source contract =="
+python3 scripts/qa/test-white-label-overlay.py
 
 echo "== Native PHP server automation and agent/installer contracts =="
 python3 scripts/qa/validate-agent-contracts.py
