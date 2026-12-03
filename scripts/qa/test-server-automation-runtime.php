@@ -10,6 +10,17 @@
 
 define( 'ABSPATH', __DIR__ );
 if ( ! defined( 'DAY_IN_SECONDS' ) ) { define( 'DAY_IN_SECONDS', 86400 ); }
+if ( ! defined( 'WP_CLI' ) ) { define( 'WP_CLI', true ); }
+
+if ( ! class_exists( 'WP_CLI' ) ) {
+	class WP_CLI {
+		public static $commands = array();
+		public static $logs = array();
+		public static function add_command( $name, $callback ) { self::$commands[ $name ] = $callback; }
+		public static function log( $message ) { self::$logs[] = (string) $message; }
+		public static function error( $message ) { throw new RuntimeException( (string) $message ); }
+	}
+}
 
 class WP_REST_Server {
 	const READABLE = 'GET';
@@ -222,6 +233,8 @@ function wp_clear_scheduled_hook( $hook ) {
 
 require dirname( __DIR__, 2 ) . '/integration/stockland-agent-bridge/class-stockland-server-automation.php';
 
+qa_assert( isset( WP_CLI::$commands['stockland-automation-run'] ), 'the one-shot first-party queue command is registered with WP-CLI' );
+qa_assert( isset( WP_CLI::$commands['stockland-automation-worker'] ), 'the supervised first-party worker command is registered with WP-CLI' );
 Stockland_Server_Automation::ensure_queue_schema();
 qa_assert( ! empty( $GLOBALS['qa_dbdelta'] ), 'durable MySQL queue and replay-protection tables are created' );
 $schema_option = Stockland_Server_Automation::QUEUE_SCHEMA_OPTION;
@@ -346,8 +359,16 @@ qa_assert( false === ( $status['scheduler']['wp_cron_scheduled'] ?? true ), 'sta
 qa_assert( false === ( $status['scheduler']['external_scheduler_required'] ?? true ), 'status does not require an external scheduler' );
 qa_assert( true === ( $status['scheduler']['waits_for_next_request_when_idle'] ?? false ), 'status accurately describes idle queue behavior' );
 qa_assert( true === ( $status['scheduler']['signed_external_trigger_available_as_optional_adapter'] ?? false ), 'signed trigger remains an optional adapter' );
-qa_assert( 'wp stockland-automation-run' === ( $status['scheduler']['wp_cli_command'] ?? '' ), 'WP-CLI run command is documented' );
+qa_assert( 'wp stockland-automation-run' === ( $status['scheduler']['wp_cli_command'] ?? '' ), 'WP-CLI one-shot run command is documented' );
+qa_assert( 'wp stockland-automation-worker --idle-sleep=2' === ( $status['scheduler']['wp_cli_worker_command'] ?? '' ), 'first-party supervised worker command is documented' );
+qa_assert( true === ( $status['scheduler']['first_party_supervised_worker_available'] ?? false ), 'the ERP exposes its own supervised CLI worker without a vendor scheduler' );
 qa_assert( 10 === count( $status['events'] ), 'status route exposes at most ten recent metadata events' );
+
+$worker_idle = Stockland_Server_Automation::cli_worker( array(), array( 'max-ticks' => 1, 'idle-sleep' => 1 ) );
+qa_assert( 'MAX_TICKS_REACHED' === ( $worker_idle['status'] ?? '' ), 'worker exits cleanly after an explicitly bounded test run' );
+qa_assert( 1 === (int) ( $worker_idle['ticks'] ?? 0 ), 'bounded worker performs exactly the requested number of queue checks' );
+qa_assert( isset( $worker_idle['elapsed_ms'] ) && 0 <= (int) $worker_idle['elapsed_ms'], 'worker reports elapsed time without exposing business payloads' );
+qa_assert( ! empty( WP_CLI::$logs ), 'worker emits only operational summary logs through WP-CLI' );
 
 echo "NATIVE SERVER AUTOMATION RUNTIME HARNESS PASS" . PHP_EOL;
 
