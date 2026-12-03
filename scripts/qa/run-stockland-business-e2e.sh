@@ -29,6 +29,29 @@ export STOCKLAND_E2E_SITE_URL="${STOCKLAND_QA_HTTP_BASE_URL:-http://127.0.0.1:80
 export STOCKLAND_DISPOSABLE_DB_NAME="$WP_DB_NAME"
 
 WP=(wp --path="$WP_PATH" --allow-root)
+
+# The canonical HR/SOP E2E fixtures were written for local MySQL default ports.
+# The Workbench matrix uses only these exact loopback service ports; patch the
+# disposable source checkout so the fixtures retain their fail-closed host guard.
+patch_ci_loopback_db_ports() {
+  local scenario_file="$1"
+  python3 - "$scenario_file" <<'PY'
+from pathlib import Path
+import sys
+
+path = Path(sys.argv[1])
+source = path.read_text(encoding="utf-8")
+old = "array( '127.0.0.1', 'localhost', '::1', '127.0.0.1:3306', 'localhost:3306' )"
+new = "array( '127.0.0.1', 'localhost', '::1', '127.0.0.1:3306', 'localhost:3306', '127.0.0.1:3307', '127.0.0.1:3308' )"
+if source.count(old) != 1:
+    raise SystemExit(f"Refusing unrecognized disposable E2E guard in {path.name}")
+source = source.replace(old, new, 1)
+if source.count("'127.0.0.1:3307'") != 1 or source.count("'127.0.0.1:3308'") != 1:
+    raise SystemExit(f"Exact CI loopback ports were not added to {path.name}")
+path.write_text(source, encoding="utf-8")
+print(f"PASS {path.name}: allows only the canonical DB loopback hosts plus CI ports 3307/3308")
+PY
+}
 SCENARIOS=(
   s1_users_product
   s1b_sync_roles
@@ -66,9 +89,18 @@ for scenario in "${SCENARIOS[@]}"; do
     test_file="$STOCKLAND_SOURCE_E2E_DIR/$scenario.php"
   fi
   [[ -f "$test_file" ]] || { echo "FAIL missing business E2E scenario: $test_file" >&2; exit 1; }
+  if [[ "$scenario" == "s18_hr_library_edit" || "$scenario" == "s27_sop_document_management" ]]; then
+    patch_ci_loopback_db_ports "$test_file"
+  fi
   echo "######## STOCKLAND BUSINESS E2E: $scenario"
   "${WP[@]}" eval-file "$test_file"
 done
 
-echo "PASS: all selected canonical Stockland 16.2.18 business E2E scenarios completed."
+# Wholesale is not part of the canonical 26-scenario baseline suite; exercise its
+# separate Owner-only Central Warehouse, stock-ledger and PLEDGER/GL contract here.
+WHOLESALE_TEST="$GITHUB_WORKSPACE/scripts/qa/business-e2e/wholesale-precision-e2e.php"
+[[ -f "$WHOLESALE_TEST" ]] || { echo "FAIL missing wholesale precision E2E: $WHOLESALE_TEST" >&2; exit 1; }
+"${WP[@]}" eval-file "$WHOLESALE_TEST"
+
+echo "PASS: canonical 16.2.18 business E2E and workbench wholesale precision regression completed."
 echo "NOTE: s26_capacity_profile_e2e.php is intentionally excluded; static capacity profiles are not an active Stockland requirement."
