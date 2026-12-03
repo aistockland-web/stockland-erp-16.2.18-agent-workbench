@@ -185,7 +185,7 @@ require("https://api.github.com/repos/" in admin and "/actions/workflows/develop
 require("hash_hmac( 'sha256'" in admin and "hash_equals" in admin, "runner callback is authenticated with HMAC")
 require("stockland_dev_cb_" in admin and "add_option( $key" in admin and "stockland_developer_callback_replay" in admin, "runner callback consumes nonces atomically and rejects replay")
 registry_store = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-registry-store.php").read_text(encoding="utf-8")
-require("registered_capability_names" in admin and "Stockland_Agent_Registry_Store::replace(" in admin and "Stockland_Agent_Registry_Store::validate_registry" in registry_store and "stockland_agent_profile_capabilities_invalid" in registry_store, "Owner v2 registry validates and rejects unregistered capabilities")
+require("registered_capability_names" in admin and "Stockland_Agent_Registry_Store::replace(" in admin and "public static function validate_registry(" in registry_store and "stockland_agent_profile_capabilities_invalid" in registry_store, "Owner v2 registry validates and rejects unregistered capabilities")
 require("data-status-url" in admin and "data-nonce" in admin and "workbench.dataset.statusUrl" in admin_js, "Owner frontend workspace supplies REST URLs and nonce through data attributes")
 require("stockland_erp_frontend_footer" in admin and "stockland_erp_frontend_footer" in (ROOT / "scripts/build/apply-agent-bridge.php").read_text(encoding="utf-8"), "Developer Agent is mounted through the standalone ERP frontend hook")
 require("slOpenDeveloperAgent" in admin_js and "slOpenAgentConfiguration" in admin_js and "slProfileMenu" in admin_js, "Developer Agent and Configuration Room launch from the ERP profile menu")
