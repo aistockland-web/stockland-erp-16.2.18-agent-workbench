@@ -145,6 +145,7 @@ def build_integrated_upgrade():
         "--source-build-id", os.environ.get("BASE_SOURCE_BUILD_ID", "repository-pinned-installer-" + expected_sha[:8]),
         "--source-repository-commit", source_commit,
         "--source-repository-branch", source_branch,
+        "--erp-overlay-source-dir", os.environ.get("STOCKLAND_ERP_OVERLAY_SOURCE_DIR", "product-overlay-source"),
         "--output", "build/integrated-output",
     ], 900, env=env)
 
