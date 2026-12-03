@@ -39,6 +39,7 @@ $provider_files = array(
 	'class-stockland-agent-provider-config.php',
 	'class-stockland-agent-attachment-intake.php',
 	'class-stockland-agent-openai-provider.php',
+	'class-stockland-agent-ollama-provider.php',
 	'class-stockland-agent-memory-store.php',
 	'class-stockland-agent-observability.php',
 );
