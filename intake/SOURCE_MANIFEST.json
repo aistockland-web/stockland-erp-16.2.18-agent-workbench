@@ -64,7 +64,24 @@
     "document_encryption_key_name": "STOCKLAND_AGENT_DOCUMENT_KEY",
     "document_encryption_key_minimum_bytes": 32,
     "document_encryption_key_source": "server environment variable or protected wp-config.php constant; never bundled in installer, repository, browser, database or logs",
-    "document_key_rotation_policy": "stable across login-salt rotations; a key change requires a reviewed migration of all stored originals and indexed chunks"
+    "document_key_rotation_policy": "stable across login-salt rotations; a key change requires a reviewed migration of all stored originals and indexed chunks",
+    "erp_source_overlay": {
+      "repository": "aistockland-web/Erp-version-16.1.89",
+      "branch": "delivery/stockland-full-erp-completion-2026-11-11",
+      "commit": "9f945a0fe5f38bb4dd135e5ea18d46ecdba524a0",
+      "baseline_commit": "471bfc55a4100b2b3fe330de305c50e3f3941515",
+      "commit_distance": 16,
+      "selected_application_files": 14,
+      "integration_mode": "Hash-verified additive overlay into the 16.2.18 plugin copied from the immutable repository installer; no replacement rebuild.",
+      "includes": [
+        "Owner-approved SOP REST catalogue and versioned document editing",
+        "24-procedure approved SOP manifest",
+        "CSV/XLSX import parsing improvements",
+        "HR document text extraction improvements",
+        "ERP frontend, REST registration and responsive/theme assets"
+      ],
+      "e2e_scenario": "scripts/release/e2e/s27_sop_document_management.php"
+    }
   },
   "owner_installer": {
     "repository": "aistockland-web/Erp-version-16.1.89",
@@ -101,7 +118,7 @@
     "canonical_source": "immutable repository installer SHA-256 22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6 is the active product base; the embedded canonical source commit identifies regression fixtures only and cannot regenerate or replace the installer",
     "live_site": "not_accessed",
     "production_deployment": "not_performed",
-    "integrated_installer_build": "Not verified until the latest intended-upgrade-branch PHP 8.3/8.4 plus MariaDB/MySQL pipeline passes, installer archive verification succeeds, and the single cumulative artifact is published",
+    "integrated_installer_build": "Not verified until the latest intended-upgrade-branch PHP 8.3/8.4 plus MariaDB/MySQL pipeline passes, the additive ERP source overlay is verified, installer archive integrity succeeds, and the one cumulative artifact is published.",
     "capability_security": "request_scoped_specialist_assignment_and_A0_A1_capability_ceiling_implemented; exact_main_head_CI_pending",
     "operational_specialists": "five_v2_profiles_seeded_from_installed_capabilities; owner_can_replace_preview_and_rollback",
     "multimodal_intake": "Authenticated transient image/audio/video attachment ingress plus a durable private document library for PDF, Office, spreadsheet, text and image files. Original files use AES-256-GCM encrypted storage outside the web root. Local extraction and keyword retrieval are implemented. OCR requires optional local Poppler/Tesseract; semantic embeddings, vector search and RAG are not implemented.",
@@ -109,7 +126,9 @@
     "mcp_tools": "Stateless MCP Streamable HTTP protocol 2026-07-28 endpoint; authenticated through current WordPress ERP session and Stockland role; A0 read-only capabilities only; no proposal or posting tools; exact-main-head CI pending",
     "persistent_memory": "Explicit opt-in per Stockland user; user-saved notes only; AES-256-GCM encrypted at rest; maximum 20 notes and 2000 characters each; individual and full erase; only inserted as bounded untrusted context when enabled; exact-main-head CI pending",
     "observability": "Owner/platform-admin-only event telemetry; event type, user ID, specialist, capability, status, latency and error code; no prompt, reply, attachment or provider payload storage; 90-day retention; exact-main-head CI pending",
-    "document_intelligence": "Private upload, durable indexing queue, bounded text extraction, optional local OCR, keyword search, page/file citations and Owner-managed per-user grants are implemented and covered by disposable WordPress E2E. Original files and extracted chunks use AES-256-GCM with a separate stable STOCKLAND_AGENT_DOCUMENT_KEY (minimum 32 bytes), independent of WordPress authentication salts."
+    "document_intelligence": "Private upload, durable indexing queue, bounded text extraction, optional local OCR, keyword search, page/file citations and Owner-managed per-user grants are implemented and covered by disposable WordPress E2E. Original files and extracted chunks use AES-256-GCM with a separate stable STOCKLAND_AGENT_DOCUMENT_KEY (minimum 32 bytes), independent of WordPress authentication salts.",
+    "erp_source_improvements": "Selected ERP branch changes from 9f945a0fe5f38bb4dd135e5ea18d46ecdba524a0 are applied as a 14-file allow-listed additive overlay, each file verified against its immutable Git blob SHA-1. The embedded installer commit 471bfc55a4100b2b3fe330de305c50e3f3941515 remains the baseline for original business regression fixtures.",
+    "sop_document_management": "The integrated overlay adds the Owner-approved 24-procedure SOP catalogue, HR/Payroll-gated viewing, HR-authorized revision publication, version history, server-generated DOCX, encrypted HR vault storage and audit events. Exact-source SOP E2E fixture is pinned to the ERP overlay commit."
   },
   "erp_builder_lineage": {
     "product_version": "16.2.18",
