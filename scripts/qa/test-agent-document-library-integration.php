@@ -61,14 +61,33 @@ $assert( is_array( $queued ) && ! empty( $queued['job_id'] ), 'document indexing
 $duplicate = Stockland_Agent_Document_Library::enqueue_index( $document['id'] );
 $assert( is_array( $duplicate ) && ! empty( $duplicate['duplicate'] ), 'repeated indexing requests reuse the existing queue job' );
 
+$worker_results = array();
 for ( $attempt = 0; $attempt < 4; $attempt++ ) {
-	Stockland_Server_Automation::worker_step( 'AGENT_DOCUMENT_QA' );
+	$worker_results[] = Stockland_Server_Automation::worker_step( 'AGENT_DOCUMENT_QA' );
 	$row = Stockland_Agent_Document_Library::get_for_user( $document['id'], $owner_id );
 	if ( is_array( $row ) && 'INDEXED' === (string) $row['status'] ) {
 		break;
 	}
 }
-$assert( is_array( $row ) && 'INDEXED' === (string) $row['status'] && (int) $row['chunk_count'] > 0, 'native PHP worker decrypts, extracts and indexes the document into bounded text chunks' );
+$queue_table = $wpdb->prefix . 'stockland_agent_jobs';
+$queue_row = $wpdb->get_row(
+	$wpdb->prepare( "SELECT status,last_error,attempts FROM {$queue_table} WHERE job_id=%s LIMIT 1", $queued['job_id'] ),
+	ARRAY_A
+);
+$assert( is_array( $queue_row ) && 'COMPLETE' === (string) $queue_row['status'] && 1 === (int) $queue_row['attempts'], 'document indexing job completes exactly once in the native durable queue' );
+$worker_diagnostics = wp_json_encode(
+	array(
+		'document_status' => is_array( $row ) ? (string) ( $row['status'] ?? '' ) : 'MISSING',
+		'document_error' => is_array( $row ) ? (string) ( $row['error_code'] ?? '' ) : '',
+		'queue' => $queue_row,
+		'worker_results' => $worker_results,
+		'document_key_configured' => strlen( (string) getenv( 'STOCKLAND_AGENT_DOCUMENT_KEY' ) ) >= 32,
+	)
+);
+$assert(
+	is_array( $row ) && 'INDEXED' === (string) $row['status'] && (int) $row['chunk_count'] > 0,
+	'native PHP worker decrypts, extracts and indexes the document into bounded text chunks; diagnostics=' . $worker_diagnostics
+);
 $chunks_table = $wpdb->prefix . 'stockland_agent_document_chunks';
 $stored_chunk = (string) $wpdb->get_var( $wpdb->prepare( "SELECT content FROM {$chunks_table} WHERE document_id=%s ORDER BY chunk_index LIMIT 1", $document['id'] ) );
 $assert( 0 === strpos( $stored_chunk, 'stk1:' ) && false === strpos( $stored_chunk, 'StocklandDocumentIndexContract' ), 'searchable document chunks are authenticated-encrypted at rest in the database' );
@@ -83,6 +102,7 @@ foreach ( (array) $listed as $item ) {
 	if ( $document['id'] === (string) $item['id'] ) { $listed_item = $item; break; }
 }
 $assert( is_array( $listed_item ) && ! empty( $listed_item['download_url'] ) && ! empty( $listed_item['can_share'] ), 'Owner document list exposes a nonce-protected download URL and Owner-only sharing control' );
+$assert( false !== has_action( 'template_redirect', array( 'Stockland_Agent_Document_Library', 'download_request' ) ), 'private document download URLs are connected to the authenticated download handler' );
 
 // Create a second active Stockland ERP profile. Being a WordPress account alone
 // does not confer document access.
@@ -126,6 +146,7 @@ foreach ( (array) $recipient_list as $item ) {
 	if ( $document['id'] === (string) $item['id'] ) { $recipient_item = $item; break; }
 }
 $assert( is_array( $recipient_item ) && empty( $recipient_item['can_share'] ), 'shared recipient receives no Owner-only sharing controls' );
+$assert( ! empty( $recipient_item['download_url'] ), 'explicitly shared recipient receives a download URL subject to current ERP-profile authorization' );
 $cross_delete = Stockland_Agent_Document_Library::delete_document( $document['id'], $secondary_id );
 $assert( is_wp_error( $cross_delete ), 'shared recipient cannot delete the document owned by another account' );
 $revoked = Stockland_Agent_Document_Library::revoke_access( $document['id'], $secondary_id, $owner_id );
