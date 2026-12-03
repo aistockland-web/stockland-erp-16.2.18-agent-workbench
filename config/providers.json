@@ -33,6 +33,23 @@
       ],
       "browser_secret_exposure": false,
       "notes": "The adapter supports these API paths. Enable only after the Owner configures its server-side key/model, validates the provider endpoint and completes live modality plus ERP tool tests."
+    },
+    {
+      "id": "local",
+      "adapter": "ollama_local",
+      "adapter_class": "Stockland_Agent_Ollama_Responses_Provider",
+      "enabled": false,
+      "endpoint_env": "STOCKLAND_AGENT_ENDPOINT",
+      "endpoint_default": "http://127.0.0.1:11434/v1/responses",
+      "model_env": "STOCKLAND_AGENT_MODEL",
+      "api_key_env": null,
+      "supports": [
+        "text",
+        "server_authorized_function_calling",
+        "optional_model_dependent_image_input"
+      ],
+      "browser_secret_exposure": false,
+      "notes": "Optional same-host Ollama Responses-compatible adapter. It is disabled by default, requires the Owner to enable it and set STOCKLAND_AGENT_MODEL, uses only loopback port 11434 and /v1/responses, and does not support document, spreadsheet, audio, video or Realtime modalities."
     }
   ],
   "development_tools": [
