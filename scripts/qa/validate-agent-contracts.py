@@ -184,7 +184,8 @@ require("STOCKLAND_DEVELOPER_GITHUB_TOKEN" in admin and "STOCKLAND_DEVELOPER_CAL
 require("https://api.github.com/repos/" in admin and "/actions/workflows/developer-agent.yml/dispatches" in admin, "Admin task dispatch uses the fixed repository workflow")
 require("hash_hmac( 'sha256'" in admin and "hash_equals" in admin, "runner callback is authenticated with HMAC")
 require("stockland_dev_cb_" in admin and "add_option( $key" in admin and "stockland_developer_callback_replay" in admin, "runner callback consumes nonces atomically and rejects replay")
-require("registered_capability_names" in admin and "stockland_agent_config_unknown_capability" in admin, "configuration cannot invent unregistered capabilities")
+registry_store = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-registry-store.php").read_text(encoding="utf-8")
+require("registered_capability_names" in admin and "Stockland_Agent_Registry_Store::replace(" in admin and "Stockland_Agent_Registry_Store::validate_registry" in registry_store and "stockland_agent_profile_capabilities_invalid" in registry_store, "Owner v2 registry validates and rejects unregistered capabilities")
 require("data-status-url" in admin and "data-nonce" in admin and "workbench.dataset.statusUrl" in admin_js, "Owner frontend workspace supplies REST URLs and nonce through data attributes")
 require("stockland_erp_frontend_footer" in admin and "stockland_erp_frontend_footer" in (ROOT / "scripts/build/apply-agent-bridge.php").read_text(encoding="utf-8"), "Developer Agent is mounted through the standalone ERP frontend hook")
 require("slOpenDeveloperAgent" in admin_js and "slOpenAgentConfiguration" in admin_js and "slProfileMenu" in admin_js, "Developer Agent and Configuration Room launch from the ERP profile menu")
@@ -194,7 +195,7 @@ require("STOCKLAND_DEVELOPER_PROVIDER_RESPONSES_URL" in runner and "PROVIDER_ALL
 require("def safe_path" in runner and "def run_check" in runner, "developer runner confines file changes and QA commands")
 require("STOCKLAND_DEVELOPER_PROVIDER_API_KEY" in workflow and "STOCKLAND_DEVELOPER_CALLBACK_SECRET" in workflow and "STOCKLAND_DEVELOPER_PROVIDER_RESPONSES_URL" in workflow and "STOCKLAND_DEVELOPER_PROVIDER_ALLOWED_HOSTS" in workflow, "workflow uses server-side provider credentials and Owner-configured endpoint allowlists")
 require("contents: write" in workflow and "pull-requests: write" in workflow, "workflow has only scoped branch and PR write permissions")
-target_branch = "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"
+target_branch = "main"
 require(f'test "$BASE_REF" = "{target_branch}"' in workflow, "workflow accepts only the integrated 16.2.18 upgrade base")
 require(f'if BASE_REF!="{target_branch}"' in runner, "isolated runner rejects any task base outside the integrated 16.2.18 upgrade branch")
 require(f"const BASE_REF = '{target_branch}';" in admin, "Admin control plane dispatches Developer Agent tasks to the integrated 16.2.18 upgrade branch")
