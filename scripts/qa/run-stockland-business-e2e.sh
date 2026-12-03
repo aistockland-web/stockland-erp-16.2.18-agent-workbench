@@ -70,5 +70,11 @@ for scenario in "${SCENARIOS[@]}"; do
   "${WP[@]}" eval-file "$test_file"
 done
 
-echo "PASS: all selected canonical Stockland 16.2.18 business E2E scenarios completed."
+# Wholesale is not part of the canonical 26-scenario baseline suite; exercise its
+# separate Owner-only Central Warehouse, stock-ledger and PLEDGER/GL contract here.
+WHOLESALE_TEST="$GITHUB_WORKSPACE/scripts/qa/business-e2e/wholesale-precision-e2e.php"
+[[ -f "$WHOLESALE_TEST" ]] || { echo "FAIL missing wholesale precision E2E: $WHOLESALE_TEST" >&2; exit 1; }
+"${WP[@]}" eval-file "$WHOLESALE_TEST"
+
+echo "PASS: canonical 16.2.18 business E2E and workbench wholesale precision regression completed."
 echo "NOTE: s26_capacity_profile_e2e.php is intentionally excluded; static capacity profiles are not an active Stockland requirement."
