@@ -17,6 +17,7 @@ $required_classes = array(
 	'Stockland_Agent_Provider_Config',
 	'Stockland_Agent_Attachment_Intake',
 	'Stockland_Agent_OpenAI_Responses_Provider',
+	'Stockland_Agent_Ollama_Responses_Provider',
 	'Stockland_Agent_Memory_Store',
 	'Stockland_Agent_Observability',
 	'Stockland_Developer_Agent_Admin',
