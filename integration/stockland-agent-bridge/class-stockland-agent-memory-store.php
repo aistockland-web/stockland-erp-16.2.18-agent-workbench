@@ -29,11 +29,10 @@ final class Stockland_Agent_Memory_Store {
 			return new WP_Error( 'stockland_agent_memory_user_invalid', 'A signed-in Stockland user is required.', array( 'status' => 401 ) );
 		}
 		$enabled = (bool) $enabled;
-		if ( $enabled ) {
-			update_user_meta( $user_id, self::ENABLED_META, '1' );
-		} else {
-			delete_user_meta( $user_id, self::ENABLED_META );
-		}
+		// Persist both states explicitly. A stored '0' distinguishes an
+		// intentional disable from a missing preference while preserving the
+		// default-off behavior for accounts that have never changed this setting.
+		update_user_meta( $user_id, self::ENABLED_META, $enabled ? '1' : '0' );
 		// Return operation success, not the resulting enabled state. Disabling
 		// memory is a successful operation whose resulting state is false.
 		return self::enabled( $user_id ) === $enabled;
