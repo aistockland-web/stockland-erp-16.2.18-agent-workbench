@@ -10,7 +10,7 @@ There are no `full`, `standard` or `compact` product modes. There are no inherit
 
 The deployment may colocate or separate application, database, worker and storage roles as measured demand requires. MySQL/MariaDB remains the single authoritative business-data engine. The ERP's first-party PHP worker is part of this product; it uses the same installed ERP code, authorization and domain services. It is not another ERP or an external managed service.
 
-See [ERP environment and capacity requirements](docs/architecture/ERP_ENVIRONMENT_REQUIREMENTS_2026-12-03.md).
+See [ERP environment and capacity requirements](docs/architecture/ERP_ENVIRONMENT_REQUIREMENTS_2026-12-03.md) and the [first-party worker operations runbook](docs/operations/first-party-worker-operations.md).
 
 ## Agent planes
 
