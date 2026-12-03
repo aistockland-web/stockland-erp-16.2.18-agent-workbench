@@ -9,6 +9,7 @@
     registryUrl: workbench.dataset.registryUrl || '',
     registryPreviewUrl: workbench.dataset.registryPreviewUrl || '',
     registryRollbackUrl: workbench.dataset.registryRollbackUrl || '',
+    observabilityUrl: workbench.dataset.observabilityUrl || '',
     nonce: workbench.dataset.nonce || '',
     repository: workbench.dataset.repository || '',
     baseRef: workbench.dataset.baseRef || ''
@@ -344,6 +345,51 @@
     document.getElementById('slAgentRefresh').addEventListener('click', loadAgents);
     loadAgents();
   }
+  async function loadObservability() {
+    const summaryHost = document.getElementById('slAgentObservabilitySummary');
+    const eventsHost = document.getElementById('slAgentObservabilityEvents');
+    if (!summaryHost || !eventsHost || !cfg.observabilityUrl) return;
+    summaryHost.textContent = 'Loading metrics…';
+    eventsHost.textContent = 'Loading recent events…';
+    try {
+      const result = await api(cfg.observabilityUrl);
+      summaryHost.replaceChildren();
+      const summary = result.summary || {};
+      const details = node('p', '', 'Window: ' + Number(summary.window_hours || 24) + ' hours · Retention: ' + Number(summary.retention_days || 90) + ' days · Stored request payloads: ' + (summary.stored_payloads ? 'yes' : 'no'));
+      summaryHost.append(details);
+      if (!Array.isArray(summary.groups) || !summary.groups.length) {
+        summaryHost.append(node('p', '', 'No Agent events in this reporting window.'));
+      } else {
+        summary.groups.forEach(group => {
+          const row = node('article', 'sl-agent-task');
+          row.append(
+            node('strong', '', String(group.event_type || 'event') + ' · ' + String(group.status || 'status')),
+            node('p', '', 'Count: ' + Number(group.count || 0) + ' · Average: ' + Number(group.avg_duration_ms || 0) + ' ms · Maximum: ' + Number(group.max_duration_ms || 0) + ' ms')
+          );
+          summaryHost.append(row);
+        });
+      }
+      eventsHost.replaceChildren();
+      if (!Array.isArray(result.events) || !result.events.length) {
+        eventsHost.append(node('p', '', 'No recent events.'));
+      } else {
+        result.events.forEach(event => {
+          const row = node('article', 'sl-agent-task');
+          row.append(
+            node('strong', '', String(event.event_type || 'event') + ' · ' + String(event.status || 'status')),
+            node('p', '', 'When: ' + String(event.created_at_gmt || '') + ' UTC · User ID: ' + Number(event.user_id || 0) + ' · Specialist: ' + String(event.agent_id || 'generic')),
+            node('p', '', 'Capability: ' + String(event.capability || 'none') + ' · Duration: ' + Number(event.duration_ms || 0) + ' ms · Error: ' + String(event.error_code || 'none')),
+            node('code', 'sl-agent-hash', 'Request: ' + String(event.request_id || ''))
+          );
+          eventsHost.append(row);
+        });
+      }
+    } catch (error) {
+      summaryHost.textContent = error.message || 'Runtime metrics unavailable.';
+      eventsHost.textContent = 'The Owner runtime telemetry request was not completed.';
+    }
+  }
+
   function setWorkbenchView(view) {
     workbench.querySelectorAll('[data-agent-view]').forEach(section => {
       section.hidden = section.getAttribute('data-agent-view') !== view;
@@ -354,8 +400,9 @@
       button.setAttribute('aria-selected', active ? 'true' : 'false');
     });
     const heading = document.getElementById('slAdminAgentTitle');
-    if (heading) heading.textContent = view === 'configuration' ? 'Agent Configuration Room' : 'ERP Developer Agent';
+    if (heading) heading.textContent = view === 'configuration' ? 'Agent Configuration Room' : (view === 'observability' ? 'Runtime Observability' : 'ERP Developer Agent');
     if (view === 'configuration') loadAgents();
+    else if (view === 'observability') loadObservability();
     else loadTasks();
   }
 
@@ -403,6 +450,8 @@
     workbench.querySelectorAll('[data-agent-tab]').forEach(button => {
       button.addEventListener('click', () => setWorkbenchView(button.getAttribute('data-agent-tab')));
     });
+    const observabilityRefresh = document.getElementById('slAgentObservabilityRefresh');
+    if (observabilityRefresh) observabilityRefresh.addEventListener('click', loadObservability);
     const close = document.getElementById('slAdminAgentClose');
     if (close) close.addEventListener('click', closeWorkbench);
     workbench.addEventListener('click', event => {
