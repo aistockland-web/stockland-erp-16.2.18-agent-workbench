@@ -282,6 +282,12 @@ $payment_payload = array(
 	'notes' => 'Partial collection for wholesale invoice ' . $invoice_id,
 	'allocations' => array( array( 'invoice_id' => $invoice_id, 'amount' => '5.00' ) ),
 );
+$owner_payment_attempt = call( 'POST', '/accounting/payments', $payment_payload, $owner_id );
+$check(
+	'Owner cannot bypass Management maker authority when submitting a customer receipt',
+	403 === (int) $owner_payment_attempt[0]
+	&& 0 === (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE customer_id=%d AND payment_type='CUSTOMER' AND reference=%s", Stockland_DB::table( 'payments' ), $customer_id, 'Wholesale sale ' . $sale_id ) )
+);
 $payment_submission = $must(
 	'Management submits a 5.00 Bank collection for the AR invoice',
 	call( 'POST', '/accounting/payments', $payment_payload, $management_id )
