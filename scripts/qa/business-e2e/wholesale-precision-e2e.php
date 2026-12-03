@@ -221,6 +221,20 @@ $movement = Stockland_DB::read_row(
 	ARRAY_A
 );
 $after_stock = (float) Stockland_DB::get_available_stock( $central, $sku );
+$base_gross = Stockland_Money::multiply( '1.25', '20.00' );
+$vat_rate = Stockland_DB::get_vat_rate();
+if ( 'INCLUSIVE' === Stockland_DB::get_vat_basis() ) {
+	$expected_vat = Stockland_Money::inclusive_tax( $base_gross, $vat_rate );
+	$expected_net = Stockland_Money::subtract( $base_gross, $expected_vat );
+	$expected_gross = $base_gross;
+} else {
+	$expected_vat = Stockland_Money::percentage( $base_gross, $vat_rate );
+	$expected_net = $base_gross;
+	$expected_gross = Stockland_Money::add( $base_gross, $expected_vat );
+}
+$expected_cogs = Stockland_Money::multiply( '1.25', '10.00' );
+$expected_profit = Stockland_Money::subtract( $expected_net, $expected_cogs );
+
 $check( 'valid two-decimal sale records exactly 1.25 units in the order', is_array( $sale ) && abs( (float) $sale['quantity'] - 1.25 ) < 0.00001 );
 $check( 'payment status is derived from the actual partial collection, not a free-text label', is_array( $sale ) && 'PARTIAL' === strtoupper( (string) $sale['payment_status'] ) && 'PARTIAL' === strtoupper( (string) ( $valid['payment_status'] ?? '' ) ) );
 $invoice_id = (int) ( $valid['invoice_id'] ?? 0 );
@@ -248,19 +262,6 @@ $check( 'AR outstanding equals invoice gross less actual allocated collection', 
 $check( 'stock ledger records the exact matching -1.25-unit movement', is_array( $movement ) && abs( (float) $movement['quantity_signed'] + 1.25 ) < 0.00001 );
 $check( 'Central Warehouse available quantity decreases from 20.00 to 18.75', abs( $after_stock - 18.75 ) < 0.00001, (string) $after_stock );
 
-$base_gross = Stockland_Money::multiply( '1.25', '20.00' );
-$vat_rate = Stockland_DB::get_vat_rate();
-if ( 'INCLUSIVE' === Stockland_DB::get_vat_basis() ) {
-	$expected_vat = Stockland_Money::inclusive_tax( $base_gross, $vat_rate );
-	$expected_net = Stockland_Money::subtract( $base_gross, $expected_vat );
-	$expected_gross = $base_gross;
-} else {
-	$expected_vat = Stockland_Money::percentage( $base_gross, $vat_rate );
-	$expected_net = $base_gross;
-	$expected_gross = Stockland_Money::add( $base_gross, $expected_vat );
-}
-$expected_cogs = Stockland_Money::multiply( '1.25', '10.00' );
-$expected_profit = Stockland_Money::subtract( $expected_net, $expected_cogs );
 $check(
 	'wholesale gross, VAT, net sales, COGS and gross profit match exact decimal arithmetic',
 	is_array( $sale )
