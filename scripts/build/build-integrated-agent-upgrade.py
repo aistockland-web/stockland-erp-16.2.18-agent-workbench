@@ -579,6 +579,8 @@ def main() -> int:
             "versioned-operational-agent-defaults-and-json-schema",
             "management-intelligence-responsive-presentation-overlay",
             "typed-versioned-permission-aware-capability-registry",
+            "editable-installation-company-and-ERP-identity-with-audited-logo-upload",
+            "workload-derived-provider-neutral-environment-requirements",
             "lockfile-derived-software-bill-of-materials",
             "owner-configuration-and-rollback-guides",
         ],
@@ -729,6 +731,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/providers.json"),
             archive_path("includes/class-stockland-server-automation.php"),
             archive_path("includes/class-stockland-developer-agent-admin.php"),
+            archive_path("includes/class-stockland-branding.php"),
             archive_path("assets/agent-panel.js"),
             archive_path("assets/admin-agent.js"),
             archive_path("assets/stockland-device-kit.min.js"),
@@ -750,8 +753,16 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             raise BuildError(f"Integrated upgrade archive has files outside the existing plugin directory: {unexpected_root_files}")
         packaged_entry = built.read(archive_path(EXPECTED_PLUGIN)).decode("utf-8", errors="replace")
         automation_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-server-automation.php';"
-        if gateway_include not in packaged_entry or developer_include not in packaged_entry or automation_include not in packaged_entry:
-            raise BuildError("Packaged bootstrap does not load both agent planes and native PHP automation.")
+        branding_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-branding.php';"
+        if gateway_include not in packaged_entry or developer_include not in packaged_entry or automation_include not in packaged_entry or branding_include not in packaged_entry:
+            raise BuildError("Packaged bootstrap does not load both agent planes, native automation and installation branding.")
+        packaged_branding = built.read(archive_path("includes/class-stockland-branding.php")).decode("utf-8", errors="replace")
+        for marker in ("class Stockland_Branding", "function erp_name()", "function company_name()", "function logo_url()", "function upload_logo(", "stockland_manage_settings", "Stockland_Settings::update"):
+            if marker not in packaged_branding:
+                raise BuildError("Packaged installation branding contract is missing: " + marker)
+        packaged_rest_app = built.read(archive_path("includes/rest/class-rest-app.php")).decode("utf-8", errors="replace")
+        if "'erp_display_name'" not in packaged_rest_app or "Stockland_Branding::company_name()" not in packaged_rest_app or "Stockland_Branding::logo_url()" not in packaged_rest_app:
+            raise BuildError("Packaged ERP bootstrap/settings API does not use installation-local branding.")
         packaged_automation = built.read(archive_path("includes/class-stockland-server-automation.php")).decode("utf-8", errors="replace")
         if (
             "private static function has_due_work" not in packaged_automation
