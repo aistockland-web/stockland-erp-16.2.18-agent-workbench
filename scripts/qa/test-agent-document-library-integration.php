@@ -61,14 +61,32 @@ $assert( is_array( $queued ) && ! empty( $queued['job_id'] ), 'document indexing
 $duplicate = Stockland_Agent_Document_Library::enqueue_index( $document['id'] );
 $assert( is_array( $duplicate ) && ! empty( $duplicate['duplicate'] ), 'repeated indexing requests reuse the existing queue job' );
 
+$worker_results = array();
 for ( $attempt = 0; $attempt < 4; $attempt++ ) {
-	Stockland_Server_Automation::worker_step( 'AGENT_DOCUMENT_QA' );
+	$worker_results[] = Stockland_Server_Automation::worker_step( 'AGENT_DOCUMENT_QA' );
 	$row = Stockland_Agent_Document_Library::get_for_user( $document['id'], $owner_id );
 	if ( is_array( $row ) && 'INDEXED' === (string) $row['status'] ) {
 		break;
 	}
 }
-$assert( is_array( $row ) && 'INDEXED' === (string) $row['status'] && (int) $row['chunk_count'] > 0, 'native PHP worker decrypts, extracts and indexes the document into bounded text chunks' );
+$queue_table = $wpdb->prefix . 'stockland_server_automation_jobs';
+$queue_row = $wpdb->get_row(
+	$wpdb->prepare( "SELECT status,last_error,attempts FROM {$queue_table} WHERE job_id=%s LIMIT 1", $queued['job_id'] ),
+	ARRAY_A
+);
+$worker_diagnostics = wp_json_encode(
+	array(
+		'document_status' => is_array( $row ) ? (string) ( $row['status'] ?? '' ) : 'MISSING',
+		'document_error' => is_array( $row ) ? (string) ( $row['error_code'] ?? '' ) : '',
+		'queue' => $queue_row,
+		'worker_results' => $worker_results,
+		'document_key_configured' => strlen( (string) getenv( 'STOCKLAND_AGENT_DOCUMENT_KEY' ) ) >= 32,
+	)
+);
+$assert(
+	is_array( $row ) && 'INDEXED' === (string) $row['status'] && (int) $row['chunk_count'] > 0,
+	'native PHP worker decrypts, extracts and indexes the document into bounded text chunks; diagnostics=' . $worker_diagnostics
+);
 $chunks_table = $wpdb->prefix . 'stockland_agent_document_chunks';
 $stored_chunk = (string) $wpdb->get_var( $wpdb->prepare( "SELECT content FROM {$chunks_table} WHERE document_id=%s ORDER BY chunk_index LIMIT 1", $document['id'] ) );
 $assert( 0 === strpos( $stored_chunk, 'stk1:' ) && false === strpos( $stored_chunk, 'StocklandDocumentIndexContract' ), 'searchable document chunks are authenticated-encrypted at rest in the database' );
