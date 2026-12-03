@@ -28,5 +28,95 @@
     "usage": "Reference and rollback identity only; never replaced or rebuilt."
   },
   "repository_snapshot_role": "active_pinned_installer_input",
-  "source_build_id": "repository-pinned-installer-22b63464"
+  "source_build_id": "repository-pinned-installer-22b63464",
+  "erp_source_overlay": {
+    "repository": "aistockland-web/Erp-version-16.1.89",
+    "branch": "delivery/stockland-full-erp-completion-2026-11-11",
+    "commit": "9f945a0fe5f38bb4dd135e5ea18d46ecdba524a0",
+    "baseline_commit": "471bfc55a4100b2b3fe330de305c50e3f3941515",
+    "purpose": "Selected ERP branch improvements after the immutable installer lineage. The repository-pinned 22b63464 installer remains the base; these files are applied as an additive overlay only.",
+    "commit_distance": 16,
+    "files": [
+      {
+        "source_path": "src/stockland-erp-app/includes/rest/class-rest-sop-library.php",
+        "target_path": "includes/rest/class-rest-sop-library.php",
+        "git_blob_sha1": "b6b5138bae51ada342a8e534d0c44c1962898ecf"
+      },
+      {
+        "source_path": "src/stockland-erp-app/includes/class-stockland-hr-document-text.php",
+        "target_path": "includes/class-stockland-hr-document-text.php",
+        "git_blob_sha1": "4272e06dcc3440b80c6fa386f2c4a53434d49b30"
+      },
+      {
+        "source_path": "src/stockland-erp-app/includes/class-stockland-csv.php",
+        "target_path": "includes/class-stockland-csv.php",
+        "git_blob_sha1": "d9b6080c9e7842d1efe02bf8f16a4ee04aae39d3"
+      },
+      {
+        "source_path": "src/stockland-erp-app/includes/class-stockland-xlsx.php",
+        "target_path": "includes/class-stockland-xlsx.php",
+        "git_blob_sha1": "72b4524dbe68ebaedad9b7d6de9c6614252e6628"
+      },
+      {
+        "source_path": "src/stockland-erp-app/includes/rest/class-rest-import-v16.php",
+        "target_path": "includes/rest/class-rest-import-v16.php",
+        "git_blob_sha1": "330c16dc7efb9f250e8146995e6ff2cb0f9a1290"
+      },
+      {
+        "source_path": "src/stockland-erp-app/includes/class-stockland-frontend.php",
+        "target_path": "includes/class-stockland-frontend.php",
+        "git_blob_sha1": "f77fb8001bf2b3c42efe6b156e9af178a6f3be27"
+      },
+      {
+        "source_path": "src/stockland-erp-app/includes/rest/class-rest-app.php",
+        "target_path": "includes/rest/class-rest-app.php",
+        "git_blob_sha1": "5bd1b47e59cc3c7fe0996bf7b0e97e8dca69fe8c"
+      },
+      {
+        "source_path": "src/stockland-erp-app/assets/app.js",
+        "target_path": "assets/app.js",
+        "git_blob_sha1": "483beb58f27652a24dd6c3932e057afeefe252e3"
+      },
+      {
+        "source_path": "src/stockland-erp-app/assets/app.css",
+        "target_path": "assets/app.css",
+        "git_blob_sha1": "49bedf5c2b2fa5714299b1a37fdf152133f0762d"
+      },
+      {
+        "source_path": "src/stockland-erp-app/assets/app.min.css",
+        "target_path": "assets/app.min.css",
+        "git_blob_sha1": "8e1982c1899e1270c0e30ff9e1aa7124f9915e24"
+      },
+      {
+        "source_path": "src/stockland-erp-app/assets/css/14-table-holders-legacy-colors.css",
+        "target_path": "assets/css/14-table-holders-legacy-colors.css",
+        "git_blob_sha1": "7061dc10f91aa543906f9c7898baaf7f555b3634"
+      },
+      {
+        "source_path": "src/stockland-erp-app/assets/css/modules.json",
+        "target_path": "assets/css/modules.json",
+        "git_blob_sha1": "3353eb8448d17fdabc9c1363c520320d4e50ba0e"
+      },
+      {
+        "source_path": "src/stockland-erp-app/assets/manifest.json",
+        "target_path": "assets/manifest.json",
+        "git_blob_sha1": "2773dd36eb5477a92d8994dcb24299beb6017e88"
+      },
+      {
+        "source_path": "src/stockland-erp-app/resources/erp-sops/manifest.json",
+        "target_path": "resources/erp-sops/manifest.json",
+        "git_blob_sha1": "885d8bfc4e1a11ef1871b742789349fcec1898c6"
+      }
+    ],
+    "e2e_scenarios": [
+      {
+        "source_path": "scripts/release/e2e/s27_sop_document_management.php",
+        "git_blob_sha1": "0f0f3358dc503b6381e851dc45ac7facd965efd4",
+        "run_after": [
+          "s16_payroll_cycle",
+          "s18_hr_library_edit"
+        ]
+      }
+    ]
+  }
 }
