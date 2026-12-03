@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${STOCKLAND_DISPOSABLE_SITE:?This suite is disposable-site only}"
+: "${STOCKLAND_SOURCE_E2E_DIR:?Set the exact canonical source E2E directory}"
+: "${WP_PATH:?Set the disposable WordPress installation path}"
+: "${WP_DB_NAME:?Set the disposable WordPress database name}"
+
+[[ "$STOCKLAND_DISPOSABLE_SITE" == "yes" ]] || { echo "REFUSED: disposable-site flag is not enabled." >&2; exit 2; }
+[[ -f "$WP_PATH/wp-config.php" ]] || { echo "REFUSED: WordPress path has no wp-config.php." >&2; exit 2; }
+[[ -f "$STOCKLAND_SOURCE_E2E_DIR/lib.php" ]] || { echo "REFUSED: canonical E2E helpers are missing." >&2; exit 2; }
+[[ "$STOCKLAND_SOURCE_E2E_DIR" == "$GITHUB_WORKSPACE/product-source/scripts/release/e2e" ]] || {
+  echo "REFUSED: E2E source is not the checked-out canonical Stockland ERP source tree." >&2
+  exit 2
+}
+
+export STOCKLAND_E2E_SITE_URL="${STOCKLAND_QA_HTTP_BASE_URL:-http://127.0.0.1:8080}"
+export STOCKLAND_DISPOSABLE_DB_NAME="$WP_DB_NAME"
+
+WP=(wp --path="$WP_PATH" --allow-root)
+SCENARIOS=(
+  s1_users_product
+  s1b_sync_roles
+  s2_procurement_receipt
+  s3_transfer
+  s4_sales_return_close
+  s5_accounting_ap
+  s6_customer_invoice
+  s7_payroll_calculator_vectors
+  s8_transfer_notifications
+  s9_schema_governance
+  s10_management_intelligence_persistence
+  s11_stock_balance_variant_identity_migration
+  s12_daily_pos_import_contract
+  s13_dashboard_filters
+  s14_reports_explorer_columns
+  s15_hr_payroll_rule_contract
+  s17_company_location_profile
+  s16_payroll_cycle
+  s18_hr_library_edit
+  s27_sop_document_management
+  s19_pos_integration_hub
+  s20_payroll_release_rules
+  s21_requisition_approval_e2e
+  s22_daily_pos_real_import_e2e
+  s23_product_master_import_e2e
+  s24_practical_business_cycle_e2e
+  s25_pos_channels_and_password_e2e
+)
+
+for scenario in "${SCENARIOS[@]}"; do
+  if [[ "$scenario" == "s16_payroll_cycle" ]]; then
+    test_file="$GITHUB_WORKSPACE/scripts/qa/business-e2e/s16_payroll_cycle.php"
+  else
+    test_file="$STOCKLAND_SOURCE_E2E_DIR/$scenario.php"
+  fi
+  [[ -f "$test_file" ]] || { echo "FAIL missing business E2E scenario: $test_file" >&2; exit 1; }
+  echo "######## STOCKLAND BUSINESS E2E: $scenario"
+  "${WP[@]}" eval-file "$test_file"
+done
+
+echo "PASS: all selected canonical Stockland 16.2.18 business E2E scenarios completed."
+echo "NOTE: s26_capacity_profile_e2e.php is intentionally excluded; static capacity profiles are not an active Stockland requirement."
