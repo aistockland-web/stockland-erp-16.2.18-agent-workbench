@@ -98,7 +98,7 @@ provider_config = read("integration/stockland-agent-bridge/class-stockland-agent
 require("ollama_local" in provider_config and "Stockland_Agent_Ollama_Responses_Provider" in provider_config, "Provider factory has an explicit local Ollama adapter registration.")
 require("http://127.0.0.1:11434/v1/responses" in provider_config and "in_array( $host, array( '127.0.0.1', 'localhost', '::1' ), true )" in provider_config, "Local inference is confined to loopback and the Ollama Responses port.")
 require("function capabilities()" in ollama and "'document_input' => false" in ollama and "'realtime_audio_input' => false" in ollama, "Ollama advertises only text and explicitly enabled image input, not unsupported modalities.")
-require("class-stockland-agent-ollama-provider.php" in builder and 'archive_path("includes/class-stockland-agent-ollama-provider.php")' in builder, "Integrated installer packages and verifies the Ollama adapter.")
+require('"class-stockland-agent-ollama-provider.php"' in builder and 'archive_path("includes/class-stockland-agent-ollama-provider.php")' in builder, "Integrated installer packages and verifies the Ollama adapter.")
 require("'class-stockland-agent-ollama-provider.php'" in php_overlay, "PHP overlay copies the Ollama adapter.");
 require("Stockland_Agent_Attachment_Intake::receive" in gateway, "Multimodal files enter through authenticated ERP intake.")
 require("voice_session" in gateway and "voice_tool" in gateway, "Realtime voice callbacks use the same Stockland authorization path.")
