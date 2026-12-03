@@ -927,6 +927,7 @@ final class Stockland_Server_Automation {
 				'external_scheduler_required' => false,
 				'waits_for_next_request_when_no_worker_is_running' => true,
 				'wp_cli_command' => 'wp stockland-automation-run',
+				'first_party_php_cli_worker_command' => 'php wp-content/plugins/stockland-erp-app/includes/cli/stockland-erp-worker.php --idle-sleep=2',
 				'wp_cli_worker_command' => 'wp stockland-automation-worker --idle-sleep=2',
 				'worker_idle_sleep_is_configurable' => true,
 				'worker_graceful_sigterm_sigint' => function_exists( 'pcntl_signal' ),
