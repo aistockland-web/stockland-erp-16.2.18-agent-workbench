@@ -406,6 +406,10 @@ def main() -> int:
         plugin_out / "includes/operational-agent-defaults.json",
     )
     copy_required(
+        ROOT / "config/operational-agent-registry.v2.schema.json",
+        plugin_out / "includes/operational-agent-registry.v2.schema.json",
+    )
+    copy_required(
         ROOT / "config/providers.json",
         plugin_out / "includes/providers.json",
     )
@@ -751,6 +755,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/capabilities.json"),
             archive_path("includes/capability-contract.schema.json"),
             archive_path("includes/operational-agent-defaults.json"),
+            archive_path("includes/operational-agent-registry.v2.schema.json"),
             archive_path(MANIFEST_NAME),
             archive_path(README_NAME),
             archive_path(SBOM_NAME),
