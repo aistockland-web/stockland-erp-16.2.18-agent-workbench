@@ -187,14 +187,18 @@ ui = (ROOT / "integration/stockland-agent-bridge/assets/agent-panel.js").read_te
 confirm_ui = ui.split("function renderPendingAction", 1)[1].split("function renderAttachmentTray", 1)[0]
 require("fetch(config.action_confirm" in confirm_ui and "button.addEventListener" in confirm_ui, "Procurement proposals require a human click in the Stockland UI")
 require('archive_path("includes/class-stockland-server-automation.php")' in builder_text, "native PHP automation is required in the integrated ZIP")
+require('archive_path("includes/cli/stockland-erp-worker.php")' in builder_text, "first-party PHP CLI worker entry is packaged")
+require('cli/stockland-erp-worker.php' in builder_text and 'Stockland_Server_Automation::cli_worker' in (ROOT / "integration/stockland-agent-bridge/cli/stockland-erp-worker.php").read_text(encoding="utf-8"), "worker has a direct PHP entrypoint and does not require WP-CLI")
 require("class-stockland-agent-readonly-bridge.php" not in builder_text and "bridge_include" not in builder_text, "provider-specific signed bridge is not packaged")
 require("runtime_source" not in builder_text and 'plugin_out / "agent-runtime/cloudflare/stockland-agent-runtime"' not in builder_text, "provider-specific Worker source is not copied into the installer")
 require("build_sbom(ROOT)" in builder_text and "build_sbom(ROOT, runtime_source)" not in builder_text, "SBOM covers only installer build dependencies, not a cloud runtime")
 require("ERP_OWNED_MYSQL_QUEUE_WITH_FIRST_PARTY_PHP_WORKER_AND_REQUEST_FALLBACK" in builder_text, "integrated manifest identifies the ERP-owned queue and first-party worker")
 runtime_harness = ROOT / "scripts/qa/test-server-automation-runtime.php"
+worker_harness = ROOT / "scripts/qa/test-first-party-php-worker.py"
 static_runner = (ROOT / "scripts/qa/run-static-tests.sh").read_text(encoding="utf-8")
 developer_runner = (ROOT / "scripts/developer-agent/run_task.py").read_text(encoding="utf-8")
-require(runtime_harness.is_file(), "standalone request-scheduler runtime harness is present")
+require(runtime_harness.is_file(), "durable queue runtime harness is present")
+require(worker_harness.is_file(), "direct PHP worker entrypoint harness is present")
 require("test-server-automation-runtime.php" in static_runner, "static CI invokes the request-scheduler runtime harness")
 require('"scripts/qa/test-server-automation-runtime.php"' in developer_runner, "Developer Agent cannot edit its mandatory automation runtime harness")
 require("STOCKLAND_STANDALONE_WORDPRESS_PHP_MYSQL" in builder_text, "manifest identifies a standalone ERP rather than a host vendor")
