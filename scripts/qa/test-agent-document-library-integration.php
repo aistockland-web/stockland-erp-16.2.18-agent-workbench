@@ -69,6 +69,10 @@ for ( $attempt = 0; $attempt < 4; $attempt++ ) {
 	}
 }
 $assert( is_array( $row ) && 'INDEXED' === (string) $row['status'] && (int) $row['chunk_count'] > 0, 'native PHP worker decrypts, extracts and indexes the document into bounded text chunks' );
+$chunks_table = $wpdb->prefix . 'stockland_agent_document_chunks';
+$stored_chunk = (string) $wpdb->get_var( $wpdb->prepare( "SELECT content FROM {$chunks_table} WHERE document_id=%s ORDER BY chunk_index LIMIT 1", $document['id'] ) );
+$assert( 0 === strpos( $stored_chunk, 'stk1:' ) && false === strpos( $stored_chunk, 'StocklandDocumentIndexContract' ), 'searchable document chunks are authenticated-encrypted at rest in the database' );
+
 $owner_hits = Stockland_Agent_Document_Library::search_for_user( $owner_id, 'StocklandDocumentIndexContract', 5 );
 $assert( is_array( $owner_hits ) && ! empty( $owner_hits ), 'owner can retrieve indexed document text using bounded keyword search' );
 $context = Stockland_Agent_Document_Library::context_for_user( $owner_id, 'StocklandDocumentIndexContract' );
