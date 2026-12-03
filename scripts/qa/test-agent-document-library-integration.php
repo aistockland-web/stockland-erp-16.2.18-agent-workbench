@@ -69,11 +69,12 @@ for ( $attempt = 0; $attempt < 4; $attempt++ ) {
 		break;
 	}
 }
-$queue_table = $wpdb->prefix . 'stockland_server_automation_jobs';
+$queue_table = $wpdb->prefix . 'stockland_agent_jobs';
 $queue_row = $wpdb->get_row(
 	$wpdb->prepare( "SELECT status,last_error,attempts FROM {$queue_table} WHERE job_id=%s LIMIT 1", $queued['job_id'] ),
 	ARRAY_A
 );
+$assert( is_array( $queue_row ) && 'COMPLETE' === (string) $queue_row['status'] && 1 === (int) $queue_row['attempts'], 'document indexing job completes exactly once in the native durable queue' );
 $worker_diagnostics = wp_json_encode(
 	array(
 		'document_status' => is_array( $row ) ? (string) ( $row['status'] ?? '' ) : 'MISSING',
