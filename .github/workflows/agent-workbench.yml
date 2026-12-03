@@ -101,6 +101,8 @@ jobs:
             echo "- Owner immutable reference artifact 14764621822 remains separately preserved (inner 54d510b2..., outer 05153565...)."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Run source and security contract tests
+        env:
+          STOCKLAND_BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
         run: bash scripts/qa/run-static-tests.sh
 
       - name: Build integrated Stockland ERP 16.2.18 installer upgrade
