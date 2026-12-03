@@ -300,12 +300,16 @@ final class Stockland_Agent_Document_Library {
 		if ( is_wp_error( $key ) ) {
 			return $key;
 		}
-		$input = fopen( $source, 'rb' );
-		$output = fopen( $destination, 'wb' );
-		if ( ! is_resource( $input ) || ! is_resource( $output ) ) {
-			if ( is_resource( $input ) ) { fclose( $input ); }
-			if ( is_resource( $output ) ) { fclose( $output ); }
-			return new WP_Error( 'stockland_agent_document_decrypt_failed', 'The private document file could not be opened.', array( 'status' => 500 ) );
+		$input = @fopen( $source, 'rb' );
+		if ( ! is_resource( $input ) ) {
+			return new WP_Error( 'stockland_agent_document_source_open_failed', 'The encrypted private document could not be opened for verification.', array( 'status' => 500 ) );
+		}
+		// temporary_path() returns a non-existent random name. Exclusive creation
+		// prevents overwriting another worker's file or following a raced path.
+		$output = @fopen( $destination, 'xb' );
+		if ( ! is_resource( $output ) ) {
+			fclose( $input );
+			return new WP_Error( 'stockland_agent_document_temp_open_failed', 'A new private plaintext workspace could not be created.', array( 'status' => 500 ) );
 		}
 		@chmod( $destination, 0600 );
 		$magic = fread( $input, 8 );
