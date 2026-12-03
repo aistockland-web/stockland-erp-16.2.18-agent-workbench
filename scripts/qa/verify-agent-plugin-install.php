@@ -20,6 +20,7 @@ $required_classes = array(
 	'Stockland_Agent_Ollama_Responses_Provider',
 	'Stockland_Agent_Memory_Store',
 	'Stockland_Agent_Observability',
+	'Stockland_Agent_Registry_Store',
 	'Stockland_Developer_Agent_Admin',
 	'Stockland_Server_Automation',
 );
