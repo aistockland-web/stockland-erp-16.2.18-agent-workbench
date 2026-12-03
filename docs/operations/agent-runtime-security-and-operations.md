@@ -46,7 +46,7 @@ The current Agent intake accepts authenticated, request-scoped image, PDF, offic
 
 ## Provider support
 
-The package has a provider-neutral adapter interface and a server-side adapter factory. The included provider implementation is OpenAI Responses/Realtime and is disabled until configured by the Owner. The Developer Agent runner uses an Owner-configured HTTPS endpoint and hostname allowlist. Alternative provider adapters and a full in-product provider credential manager are not included.
+The package has a provider-neutral adapter interface and a server-side allow-listed adapter factory. It contains two optional adapters: OpenAI Responses/Realtime over HTTPS with an Owner-controlled host allowlist, and a local Ollama Responses-compatible adapter restricted to loopback port 11434 and /v1/responses. Both are disabled by default. OpenAI supports the declared image/document/spreadsheet/recorded-audio/Realtime paths only when configured and enabled; Ollama supports text and optional model-dependent images only. Ollama does not enable document, spreadsheet, audio, video or Realtime functionality. The Developer Agent runner uses a separate Owner-configured HTTPS endpoint and hostname allowlist. Other provider adapters and a full in-product credential manager are not included.
 
 ## Release verification
 
