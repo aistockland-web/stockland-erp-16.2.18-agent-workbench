@@ -1561,11 +1561,11 @@
                 },
                 "quantity": {
                   "type": "number",
-                  "minimum": 1e-06
+                  "minimum": 0.000001
                 },
                 "unit_cost": {
                   "type": "number",
-                  "minimum": 1e-06
+                  "minimum": 0.000001
                 },
                 "tax_rate": {
                   "type": "number",
@@ -2332,6 +2332,187 @@
       },
       "contract_status": "IMPLEMENTED",
       "action_tier": "A1"
+    },
+    {
+      "name": "stockland_document_search",
+      "version": "1.0.0",
+      "domain_owner": "Agent Document Library",
+      "risk": "A0",
+      "data_class": "business_confidential",
+      "required_profile": true,
+      "dispatch": {
+        "method": "LOCAL",
+        "route": "Stockland_Agent_Document_Library::search_for_user"
+      },
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 160
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10
+          }
+        },
+        "required": [
+          "query",
+          "limit"
+        ],
+        "additionalProperties": false
+      },
+      "status": "implemented_read_scope_checked",
+      "contract_version": "1.0.0",
+      "domain": "document_intelligence",
+      "description": "Search extracted text in private Stockland documents owned by or explicitly shared with the authenticated ERP account; returns bounded filename and page excerpts.",
+      "runtime_binding": "model_tool",
+      "enabled": true,
+      "action_tier": "A0",
+      "required_roles": [
+        "owner",
+        "management",
+        "branch_manager",
+        "sales_employee",
+        "warehouse_employee",
+        "warehouse_manager",
+        "auditor"
+      ],
+      "scope": {
+        "actor": "Authenticated Stockland ERP user ID; no user ID, owner ID or document path is accepted from the model.",
+        "company": "Single Stockland company; no tenant ID is accepted.",
+        "location": "Personal document ownership or explicit Stockland Owner-created user grant. No cross-user retrieval by default."
+      },
+      "permission_contract": {
+        "enforcement": "Stockland_Authority::assert_profile plus Stockland_Agent_Document_Library::search_for_user access checks",
+        "required_helpers": [
+          "Stockland_Authority::assert_profile",
+          "Stockland_Agent_Document_Library::search_for_user"
+        ],
+        "roles": [
+          "owner",
+          "management",
+          "branch_manager",
+          "sales_employee",
+          "warehouse_employee",
+          "warehouse_manager",
+          "auditor"
+        ],
+        "client_can_override": false,
+        "model_can_supply_identity_or_branch": false
+      },
+      "output_schema": {
+        "type": "object",
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "document_id": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "page": {
+                  "type": "integer"
+                },
+                "score": {
+                  "type": "integer"
+                },
+                "excerpt": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "document_id",
+                "name",
+                "page",
+                "score",
+                "excerpt"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "documents"
+        ],
+        "additionalProperties": false
+      },
+      "error_contract": {
+        "type": "StocklandCapabilityError",
+        "known_codes": [
+          "invalid_document_search_arguments",
+          "not_authorized",
+          "stockland_agent_document_query_invalid"
+        ],
+        "unknown_error_behavior": "Return bounded error codes and never expose SQL, filesystem paths, credentials or raw exception traces.",
+        "retryable_by_default": false
+      },
+      "autonomy": {
+        "tier": "A0",
+        "approval_required_for_this_capability": false,
+        "material_business_commit": false,
+        "note": "Read-only retrieval from documents already visible to the authenticated ERP user."
+      },
+      "transaction_contract": {
+        "mode": "READ_ONLY",
+        "business_mutation_by_agent": false,
+        "owner_of_transaction": "No business transaction is performed by document search."
+      },
+      "idempotency": {
+        "mode": "naturally_idempotent_read",
+        "key_required": false,
+        "guarantee": "Repeated searches do not mutate documents or ERP business data."
+      },
+      "retry_contract": {
+        "automatic_retry": false,
+        "retryable_errors": [],
+        "duplicate_behavior": "Repeated reads return the current authorized retrieval result."
+      },
+      "timeout_contract": {
+        "capability_timeout_ms": null,
+        "enforcement": "Bounded to ten results, five context snippets, 500 candidate chunks and 9 KB of prompt context.",
+        "readiness": "GAP_RECORDED_NOT_CLOSED"
+      },
+      "rate_limit_contract": {
+        "chat_requests_per_user": 30,
+        "chat_window_seconds": 300,
+        "provider_tool_rounds_per_turn": 3,
+        "per_capability_limit": "Uses the existing bounded per-user Agent chat request limit."
+      },
+      "audit_contract": {
+        "persisted": "Agent tool-call telemetry stores capability name, user ID, duration and status, not query text or excerpts.",
+        "event": "CAPABILITY_READ"
+      },
+      "test_vectors": {
+        "source": "scripts/qa/test-agent-document-library-integration.php",
+        "required": {
+          "valid": "disposable WordPress E2E",
+          "invalid": "schema validation",
+          "unauthorized": "cross-user query without explicit Owner grant",
+          "duplicate": "not-applicable-read",
+          "concurrent": "read-only",
+          "failure_injection": "encrypted file integrity test"
+        },
+        "acceptance_status": "DISPOSABLE_WORDPRESS_E2E_REQUIRED"
+      },
+      "compatibility": {
+        "semantic_version": "1.0.0",
+        "policy": "Additive query and output fields only; breaking changes require a new major capability version.",
+        "deprecated": false
+      },
+      "rollback": {
+        "disable_by_registry_flag": true,
+        "disable_effect": "Remove document search from discovery and model dispatch; authenticated document REST controls remain available.",
+        "data_rollback": "No ERP business data mutation. Documents remain user-controlled.",
+        "operator": "Stockland Owner or ERP administrator"
+      },
+      "contract_status": "PARTIAL_RUNTIME_CONTRACT"
     }
   ],
   "prohibited_capability_classes": [
