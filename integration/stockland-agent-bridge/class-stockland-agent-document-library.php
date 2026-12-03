@@ -643,22 +643,45 @@ final class Stockland_Agent_Document_Library {
 		return implode( ' ', $text );
 	}
 
+	/** Append one extracted page while enforcing document-wide page and text budgets. */
+	private static function append_extracted_page( &$pages, $page_number, $text, &$total_bytes ) {
+		$text = (string) $text;
+		if ( '' === trim( $text ) ) {
+			return true;
+		}
+		if ( count( $pages ) >= self::MAX_PAGES ) {
+			return new WP_Error( 'stockland_agent_document_page_limit', 'The document exceeds the supported page limit.', array( 'status' => 413 ) );
+		}
+		$next_total = $total_bytes + strlen( $text );
+		if ( $next_total > self::MAX_TEXT_BYTES ) {
+			return new WP_Error( 'stockland_agent_document_text_limit', 'The extracted document text exceeds the total indexing budget.', array( 'status' => 413 ) );
+		}
+		$pages[] = array(
+			'page' => max( 1, absint( $page_number ) ),
+			'text' => $text,
+		);
+		$total_bytes = $next_total;
+		return true;
+	}
+
 	private static function extract_office_pages( $path, $extension ) {
 		$zip = new ZipArchive();
 		if ( true !== $zip->open( $path, ZipArchive::RDONLY ) ) {
 			return new WP_Error( 'stockland_agent_document_archive_invalid', 'The Office document could not be opened.', array( 'status' => 422 ) );
 		}
 		$pages = array();
+		$total_bytes = 0;
 		if ( 'docx' === $extension ) {
 			$xml = $zip->getFromName( 'word/document.xml' );
 			$text = self::extract_xml_text( $xml );
 			if ( is_wp_error( $text ) ) { $zip->close(); return $text; }
-			$pages[] = array( 'page' => 1, 'text' => $text );
+			$added = self::append_extracted_page( $pages, 1, $text, $total_bytes );
+			if ( is_wp_error( $added ) ) { $zip->close(); return $added; }
 		} elseif ( 'pptx' === $extension ) {
 			$slides = array();
 			for ( $i = 0; $i < $zip->numFiles; $i++ ) {
 				$name = $zip->getNameIndex( $i );
-				if ( is_string( $name ) && preg_match( '#^ppt/slides/slide[0-9]+\.xml$#', $name ) ) {
+				if ( is_string( $name ) && preg_match( '#^ppt/slides/slide[0-9]+\\.xml$#', $name ) ) {
 					$slides[] = $name;
 				}
 			}
@@ -666,7 +689,8 @@ final class Stockland_Agent_Document_Library {
 			foreach ( array_slice( array_values( $slides ), 0, self::MAX_PAGES ) as $index => $name ) {
 				$text = self::extract_xml_text( $zip->getFromName( $name ) );
 				if ( is_wp_error( $text ) ) { $zip->close(); return $text; }
-				$pages[] = array( 'page' => $index + 1, 'text' => $text );
+				$added = self::append_extracted_page( $pages, $index + 1, $text, $total_bytes );
+				if ( is_wp_error( $added ) ) { $zip->close(); return $added; }
 			}
 		} elseif ( 'xlsx' === $extension ) {
 			$strings = array();
@@ -679,7 +703,7 @@ final class Stockland_Agent_Document_Library {
 			$worksheets = array();
 			for ( $i = 0; $i < $zip->numFiles; $i++ ) {
 				$name = $zip->getNameIndex( $i );
-				if ( is_string( $name ) && preg_match( '#^xl/worksheets/sheet[0-9]+\.xml$#', $name ) ) {
+				if ( is_string( $name ) && preg_match( '#^xl/worksheets/sheet[0-9]+\\.xml$#', $name ) ) {
 					$worksheets[] = $name;
 				}
 			}
@@ -688,13 +712,15 @@ final class Stockland_Agent_Document_Library {
 				$xml = $zip->getFromName( $name );
 				$text = self::extract_spreadsheet_cells( $xml, $strings );
 				if ( is_wp_error( $text ) ) { $zip->close(); return $text; }
-				$pages[] = array( 'page' => $index + 1, 'text' => $text );
+				$added = self::append_extracted_page( $pages, $index + 1, $text, $total_bytes );
+				if ( is_wp_error( $added ) ) { $zip->close(); return $added; }
 			}
 		} else {
 			$xml = $zip->getFromName( 'content.xml' );
 			$text = self::extract_xml_text( $xml );
 			if ( is_wp_error( $text ) ) { $zip->close(); return $text; }
-			$pages[] = array( 'page' => 1, 'text' => $text );
+			$added = self::append_extracted_page( $pages, 1, $text, $total_bytes );
+			if ( is_wp_error( $added ) ) { $zip->close(); return $added; }
 		}
 		$zip->close();
 		return $pages;
@@ -759,19 +785,29 @@ final class Stockland_Agent_Document_Library {
 	private static function pdf_pages( $path ) {
 		$pdftotext = self::find_executable( 'pdftotext' );
 		if ( $pdftotext ) {
-			$text = self::run_process( array( $pdftotext, '-layout', '-enc', 'UTF-8', $path, '-' ), 30, self::MAX_TEXT_BYTES );
-			if ( ! is_wp_error( $text ) && '' !== trim( $text ) ) {
-				$parts = preg_split( '/\f/', $text );
+			$text = self::run_process( array( $pdftotext, '-layout', '-enc', 'UTF-8', $path, '-' ), 15, self::MAX_TEXT_BYTES );
+			if ( is_wp_error( $text ) ) {
+				return $text;
+			}
+			if ( '' !== trim( $text ) ) {
+				$parts = preg_split( '/\\f/', $text );
 				$pages = array();
+				$total_bytes = 0;
 				foreach ( array_slice( $parts, 0, self::MAX_PAGES ) as $index => $part ) {
-					if ( '' !== trim( $part ) ) { $pages[] = array( 'page' => $index + 1, 'text' => trim( $part ) ); }
+					$added = self::append_extracted_page( $pages, $index + 1, trim( $part ), $total_bytes );
+					if ( is_wp_error( $added ) ) {
+						return $added;
+					}
 				}
-				if ( $pages ) { return $pages; }
+				if ( $pages ) {
+					return $pages;
+				}
 			}
 		}
 		return self::ocr_pdf_pages( $path );
 	}
 
+	/** OCR is deliberately time-bounded; every generated page image is removed on all exit paths. */
 	private static function ocr_pdf_pages( $path ) {
 		$pdftoppm = self::find_executable( 'pdftoppm' );
 		$tesseract = self::find_executable( 'tesseract' );
@@ -779,19 +815,53 @@ final class Stockland_Agent_Document_Library {
 			return new WP_Error( 'stockland_agent_document_ocr_unavailable', 'This PDF appears to need OCR. Install Poppler (pdftoppm) and Tesseract on the ERP host, or use text extraction for a searchable PDF.', array( 'status' => 503 ) );
 		}
 		$prefix = $path . '.page';
-		$converted = self::run_process( array( $pdftoppm, '-f', '1', '-l', (string) self::MAX_PAGES, '-png', '-scale-to', '1600', $path, $prefix ), 60, 1024 );
-		if ( is_wp_error( $converted ) ) { return $converted; }
-		$images = glob( $prefix . '-*.png' );
-		if ( ! is_array( $images ) || empty( $images ) ) {
-			return new WP_Error( 'stockland_agent_document_ocr_empty', 'No PDF pages were available for OCR.', array( 'status' => 422 ) );
-		}
-		sort( $images, SORT_NATURAL );
 		$pages = array();
-		foreach ( array_slice( $images, 0, self::MAX_PAGES ) as $index => $image ) {
-			$text = self::run_process( array( $tesseract, $image, 'stdout', '-l', 'eng' ), 30, self::MAX_TEXT_BYTES );
-			wp_delete_file( $image );
-			if ( is_wp_error( $text ) ) { continue; }
-			$pages[] = array( 'page' => $index + 1, 'text' => trim( $text ) );
+		$total_bytes = 0;
+		$deadline = microtime( true ) + 30;
+		try {
+			$converted = self::run_process(
+				array( $pdftoppm, '-f', '1', '-l', (string) self::MAX_PAGES, '-png', '-scale-to', '1600', $path, $prefix ),
+				12,
+				1024
+			);
+			if ( is_wp_error( $converted ) ) {
+				return $converted;
+			}
+			$images = glob( $prefix . '-*.png' );
+			if ( ! is_array( $images ) || empty( $images ) ) {
+				return new WP_Error( 'stockland_agent_document_ocr_empty', 'No PDF pages were available for OCR.', array( 'status' => 422 ) );
+			}
+			sort( $images, SORT_NATURAL );
+			foreach ( array_slice( $images, 0, self::MAX_PAGES ) as $index => $image ) {
+				$remaining_seconds = $deadline - microtime( true );
+				if ( $remaining_seconds <= 0.5 ) {
+					return new WP_Error( 'stockland_agent_document_extractor_limit', 'PDF OCR reached its total processing-time budget.', array( 'status' => 422 ) );
+				}
+				$image_size = is_file( $image ) ? filesize( $image ) : false;
+				if ( false === $image_size || $image_size < 1 || $image_size > 16 * 1024 * 1024 ) {
+					return new WP_Error( 'stockland_agent_document_ocr_page_size', 'A rendered PDF page exceeded the OCR image-size limit.', array( 'status' => 413 ) );
+				}
+				$remaining_bytes = self::MAX_TEXT_BYTES - $total_bytes;
+				if ( $remaining_bytes < 1 ) {
+					return new WP_Error( 'stockland_agent_document_text_limit', 'The OCR text exceeded the total indexing budget.', array( 'status' => 413 ) );
+				}
+				$timeout = max( 1, min( 8, (int) floor( $remaining_seconds ) ) );
+				$text = self::run_process( array( $tesseract, $image, 'stdout', '-l', 'eng' ), $timeout, $remaining_bytes );
+				if ( is_wp_error( $text ) ) {
+					return $text;
+				}
+				$added = self::append_extracted_page( $pages, $index + 1, trim( $text ), $total_bytes );
+				if ( is_wp_error( $added ) ) {
+					return $added;
+				}
+			}
+		} finally {
+			$images = glob( $prefix . '-*.png' );
+			foreach ( is_array( $images ) ? $images : array() as $image ) {
+				if ( is_file( $image ) ) {
+					wp_delete_file( $image );
+				}
+			}
 		}
 		return $pages ? $pages : new WP_Error( 'stockland_agent_document_ocr_empty', 'OCR did not produce searchable text.', array( 'status' => 422 ) );
 	}
@@ -814,12 +884,22 @@ final class Stockland_Agent_Document_Library {
 			return self::pdf_pages( $path );
 		}
 		if ( in_array( $extension, array( 'png', 'jpg', 'jpeg', 'webp' ), true ) ) {
+			$image_info = @getimagesize( $path );
+			if ( ! is_array( $image_info ) || empty( $image_info[0] ) || empty( $image_info[1] ) || ( (int) $image_info[0] * (int) $image_info[1] ) > 40000000 ) {
+				return new WP_Error( 'stockland_agent_document_image_dimensions', 'The image is invalid or exceeds the 40-megapixel OCR limit.', array( 'status' => 413 ) );
+			}
 			$tesseract = self::find_executable( 'tesseract' );
 			if ( ! $tesseract ) {
 				return new WP_Error( 'stockland_agent_document_ocr_unavailable', 'Local image OCR is unavailable. Install Tesseract on the ERP host or analyze the image as a transient Agent attachment.', array( 'status' => 503 ) );
 			}
-			$text = self::run_process( array( $tesseract, $path, 'stdout', '-l', 'eng' ), 30, self::MAX_TEXT_BYTES );
-			return is_wp_error( $text ) ? $text : array( array( 'page' => 1, 'text' => trim( $text ) ) );
+			$text = self::run_process( array( $tesseract, $path, 'stdout', '-l', 'eng' ), 25, self::MAX_TEXT_BYTES );
+			if ( is_wp_error( $text ) ) {
+				return $text;
+			}
+			$pages = array();
+			$total_bytes = 0;
+			$added = self::append_extracted_page( $pages, 1, trim( $text ), $total_bytes );
+			return is_wp_error( $added ) ? $added : $pages;
 		}
 		return new WP_Error( 'stockland_agent_document_type_unsupported', 'No safe text extractor is registered for this file type.', array( 'status' => 415 ) );
 	}
@@ -1203,3 +1283,14 @@ add_filter( 'stockland_server_automation_task_handlers', array( 'Stockland_Agent
 
 // Register the authenticated download handler; list_for_user() generates links to this route.
 add_action( 'template_redirect', array( 'Stockland_Agent_Document_Library', 'download_request' ), 0 );
+
+// Document extraction can outlast a normal metadata job; keep its lease below
+// the 90-second queue lock while the extractor enforces its own 30-second budget.
+add_filter(
+	'stockland_server_automation_job_lease_seconds',
+	static function ( $seconds, $row ) {
+		return 'agent_document_index' === (string) ( $row['task_type'] ?? '' ) ? 80 : $seconds;
+	},
+	10,
+	2
+);
