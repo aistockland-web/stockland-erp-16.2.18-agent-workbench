@@ -95,7 +95,7 @@ final class Stockland_Branding {
 
 	public static function register_routes() {
 		register_rest_route(
-			'stockland/v1',
+			'stockland/v16',
 			'/app/branding/logo',
 			array(
 				'methods'             => WP_REST_Server::CREATABLE,
