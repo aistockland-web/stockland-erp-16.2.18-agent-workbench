@@ -280,7 +280,7 @@ final class Stockland_Agent_Document_Library {
 			return $key;
 		}
 		$input = fopen( $source, 'rb' );
-		$output = fopen( $destination, 'xb' );
+		$output = fopen( $destination, 'wb' );
 		if ( ! is_resource( $input ) || ! is_resource( $output ) ) {
 			if ( is_resource( $input ) ) { fclose( $input ); }
 			if ( is_resource( $output ) ) { fclose( $output ); }
