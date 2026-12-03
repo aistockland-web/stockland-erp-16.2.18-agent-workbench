@@ -100,6 +100,7 @@ wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-registry-v2-integration.ph
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-server-automation-queue-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-conversation-store-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-memory-mcp-observability-integration.php" --path="$WP_PATH"
+wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-document-library-integration.php" --path="$WP_PATH"
 
 # Run the canonical 16.2.18 business regression suite against the integrated plugin.
 # This is the exact delivery-source E2E suite, with a workbench-pinned port-compatible
