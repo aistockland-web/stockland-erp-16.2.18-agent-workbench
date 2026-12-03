@@ -339,7 +339,6 @@ $check(
 	'posted allocation synchronizes wholesale status to PARTIAL and reduces AR outstanding',
 	$eq( $allocated_total, '5.00' )
 	&& $eq( Stockland_Money::subtract( $invoice['total_amount'], $allocated_total ), $expected_outstanding )
-	&& $eq( $expected_outstanding, $expected_outstanding )
 	&& 'PARTIAL' === strtoupper( (string) ( $paid_sale['payment_status'] ?? '' ) )
 );
 $payment_journal = Stockland_DB::read_row(
@@ -366,15 +365,16 @@ $check(
 	&& ! empty( $payment_replay[1]['replayed'] )
 	&& (int) ( $payment_replay[1]['id'] ?? 0 ) === $payment_id
 );
-$payment_journal = Stockland_DB::read_row(
-	$wpdb->prepare( "SELECT * FROM %i WHERE source_type='PAYMENT' AND source_id=%s AND status='POSTED' LIMIT 1", Stockland_DB::table( 'gl_journals' ), (string) $payment_id ),
-	ARRAY_A
+$payment_count_after_replay = (int) Stockland_DB::read_var(
+	$wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE id=%d AND customer_id=%d', Stockland_DB::table( 'payments' ), $payment_id, $customer_id )
 );
-$payment_gl = Stockland_DB::read_row(
-	$wpdb->prepare( "SELECT COALESCE(SUM(debit),0) debit_total,COALESCE(SUM(credit),0) credit_total FROM %i WHERE journal_id=%d", Stockland_DB::table( 'gl_lines' ), (int) ( $payment_journal['id'] ?? 0 ) ),
-	ARRAY_A
+$payment_journal_count_after_replay = (int) Stockland_DB::read_var(
+	$wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE source_type='PAYMENT' AND source_id=%s", Stockland_DB::table( 'gl_journals' ), (string) $payment_id )
 );
-$check( 'partial collection posts a separate balanced Bank-to-AR payment journal', is_array( $payment_journal ) && is_array( $payment_gl ) && $eq( $payment_gl['debit_total'], '5.00' ) && $eq( $payment_gl['credit_total'], '5.00' ) && 1 === (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE journal_id=%d AND account_code='1010' AND debit=%s AND customer_id=%d", Stockland_DB::table( 'gl_lines' ), (int) $payment_journal['id'], '5.00', $customer_id ) ) && 1 === (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE journal_id=%d AND account_code='1100' AND credit=%s AND customer_id=%d", Stockland_DB::table( 'gl_lines' ), (int) $payment_journal['id'], '5.00', $customer_id ) ) );
+$check(
+	'Finance payment idempotent replay creates no duplicate payment or PLEDGER/GL journal',
+	1 === $payment_count_after_replay && 1 === $payment_journal_count_after_replay
+);
 $replayed = call( 'POST', '/wholesale', $valid_payload, $owner_id );
 $check( 'retrying the same request key returns the original sale without a second post', 200 === (int) $replayed[0] && ! empty( $replayed[1]['replayed'] ) && (string) ( $replayed[1]['sale_id'] ?? '' ) === $sale_id && (int) ( $replayed[1]['invoice_id'] ?? 0 ) === $invoice_id && 0 === (int) ( $replayed[1]['payment_id'] ?? -1 ) );
 $replay_sale_count = (int) Stockland_DB::read_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE sku=%s', Stockland_DB::table( 'wholesale_sales' ), $sku ) );
