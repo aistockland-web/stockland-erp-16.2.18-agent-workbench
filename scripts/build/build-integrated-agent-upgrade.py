@@ -397,6 +397,319 @@ def main() -> int:
         wholesale_text = wholesale_text.replace(old_text, new_text)
     wholesale_controller.write_text(wholesale_text, encoding="utf-8")
 
+    # Wholesale must be a real Customer Master / AR workflow. Keep the canonical
+    # source immutable and add invoice/payment subledger, derived settlement status,
+    # and idempotent request replay in this deterministic installer overlay.
+    def wholesale_replace_once(source_text, old_text, new_text, label):
+        if source_text.count(old_text) != 1:
+            raise BuildError("Wholesale integration anchor changed (" + label + "); refusing to patch.")
+        return source_text.replace(old_text, new_text)
+
+    customer_anchor = """\t\tif ( ! $prod || ( $prod['product_type'] ?? 'SIMPLE' ) === 'STYLE' ) {
+\t\t\treturn new WP_Error( 'invalid', 'Select a stockable variant/SKU.', array( 'status' => 400 ) );
+\t\t}
+\t\ttry {"""
+    customer_patch = """\t\tif ( ! $prod || ( $prod['product_type'] ?? 'SIMPLE' ) === 'STYLE' ) {
+\t\t\treturn new WP_Error( 'invalid', 'Select a stockable variant/SKU.', array( 'status' => 400 ) );
+\t\t}
+\t\tglobal $wpdb;
+\t\t$customer_id = absint( $p['customer_id'] ?? 0 );
+\t\tif ( ! $customer_id ) {
+\t\t\treturn new WP_Error( 'wholesale_customer_required', 'Select an active Customer Master record. Free-text customers cannot create an Accounts Receivable balance.', array( 'status' => 400 ) );
+\t\t}
+\t\t$customer_row = Stockland_DB::read_row(
+\t\t\t$wpdb->prepare( 'SELECT id,customer_name FROM %i WHERE id=%d AND is_active=1', Stockland_DB::table( 'customers' ), $customer_id ),
+\t\t\tARRAY_A
+\t\t);
+\t\tif ( ! is_array( $customer_row ) ) {
+\t\t\treturn new WP_Error( 'wholesale_customer_not_found', 'The selected Customer Master record is missing or inactive.', array( 'status' => 404 ) );
+\t\t}
+\t\t$customer = sanitize_text_field( (string) $customer_row['customer_name'] );
+\t\ttry {"""
+    wholesale_text = wholesale_replace_once(wholesale_text, customer_anchor, customer_patch, "active Customer Master lookup")
+
+    idempotency_anchor = """\t\t$lock = Stockland_DB::acquire_day_lock( $wh, $date );
+\t\tif ( ! $lock['ok'] ) {
+\t\t\treturn new WP_Error( 'busy', 'Another warehouse operation is being processed for this date. Please retry.', array( 'status' => 409 ) );
+\t\t}
+\t\tglobal $wpdb;
+\t\tif ( false === Stockland_DB::execute_query( 'START TRANSACTION' ) ) {
+\t\t\tStockland_DB::release_day_lock( $lock );
+\t\t\treturn new WP_Error( 'transaction_failed', 'Could not start the wholesale transaction.', array( 'status' => 500 ) );}"""
+    idempotency_patch = """\t\t$request_key = sanitize_text_field( (string) ( $p['request_key'] ?? '' ) );
+\t\tif ( ! preg_match( '/^[A-Za-z0-9._:-]{16,80}$/D', $request_key ) ) {
+\t\t\treturn new WP_Error( 'wholesale_request_key_required', 'A stable request_key is required so a retried wholesale request cannot post twice.', array( 'status' => 400 ) );
+\t\t}
+\t\t$fingerprint_payload = $p;
+\t\tksort( $fingerprint_payload );
+\t\t$request_fingerprint = hash( 'sha256', wp_json_encode( $fingerprint_payload ) );
+\t\t$idempotency_option = 'stockland_wh_req_' . hash( 'sha256', $request_key );
+\t\t$request_lock = Stockland_DB::acquire_named_lock( 'wholesale_request_' . $request_key, 10 );
+\t\tif ( ! $request_lock['ok'] ) {
+\t\t\treturn new WP_Error( 'wholesale_request_busy', 'This wholesale request is already being processed. Retry with the same request_key.', array( 'status' => 409 ) );
+\t\t}
+\t\t$stored_marker_raw = $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name=%s', $wpdb->options, $idempotency_option ) );
+\t\tif ( '' !== (string) $wpdb->last_error ) {
+\t\t\tStockland_DB::release_named_lock( $request_lock );
+\t\t\treturn new WP_Error( 'wholesale_idempotency_unavailable', 'Could not verify the wholesale request replay marker. No transaction was started.', array( 'status' => 503 ) );
+\t\t}
+\t\tif ( null !== $stored_marker_raw ) {
+\t\t\t$stored_marker = json_decode( (string) $stored_marker_raw, true );
+\t\t\tif ( ! is_array( $stored_marker ) || ! hash_equals( (string) ( $stored_marker['fingerprint'] ?? '' ), $request_fingerprint ) ) {
+\t\t\t\tStockland_DB::release_named_lock( $request_lock );
+\t\t\t\treturn new WP_Error( 'wholesale_request_key_conflict', 'This request_key was already used with different sale details. Generate a new key for a new sale.', array( 'status' => 409 ) );
+\t\t\t}
+\t\t\t$existing_sale = Stockland_DB::read_row(
+\t\t\t\t$wpdb->prepare( 'SELECT sale_id,sales_value,net_sales_excl_vat,vat_amount,payment_status FROM %i WHERE sale_id=%s LIMIT 1', Stockland_DB::table( 'wholesale_sales' ), (string) ( $stored_marker['sale_id'] ?? '' ) ),
+\t\t\t\tARRAY_A
+\t\t\t);
+\t\t\t$existing_invoice = Stockland_DB::read_row(
+\t\t\t\t$wpdb->prepare( 'SELECT id,total_amount FROM %i WHERE id=%d AND source_type=%s AND source_id=%s LIMIT 1', Stockland_DB::table( 'customer_invoices' ), absint( $stored_marker['invoice_id'] ?? 0 ), 'WHOLESALE_SALE', (string) ( $stored_marker['sale_id'] ?? '' ) ),
+\t\t\t\tARRAY_A
+\t\t\t);
+\t\t\tif ( ! is_array( $existing_sale ) || ! is_array( $existing_invoice ) ) {
+\t\t\t\tStockland_DB::release_named_lock( $request_lock );
+\t\t\t\treturn new WP_Error( 'wholesale_replay_integrity_failed', 'The prior request marker exists but its posted sale/invoice pair cannot be verified. Stop and reconcile before retrying.', array( 'status' => 500 ) );
+\t\t\t}
+\t\t\tStockland_DB::release_named_lock( $request_lock );
+\t\t\treturn rest_ensure_response(
+\t\t\t\tarray(
+\t\t\t\t\t'sale_id' => (string) $existing_sale['sale_id'],
+\t\t\t\t\t'invoice_id' => (int) $existing_invoice['id'],
+\t\t\t\t\t'payment_id' => absint( $stored_marker['payment_id'] ?? 0 ),
+\t\t\t\t\t'total' => $existing_sale['sales_value'],
+\t\t\t\t\t'net' => $existing_sale['net_sales_excl_vat'],
+\t\t\t\t\t'vat' => $existing_sale['vat_amount'],
+\t\t\t\t\t'payment_status' => (string) $existing_sale['payment_status'],
+\t\t\t\t\t'replayed' => true,
+\t\t\t\t)
+\t\t\t);
+\t\t}
+\t\t$lock = Stockland_DB::acquire_day_lock( $wh, $date );
+\t\tif ( ! $lock['ok'] ) {
+\t\t\tStockland_DB::release_named_lock( $request_lock );
+\t\t\treturn new WP_Error( 'busy', 'Another warehouse operation is being processed for this date. Please retry.', array( 'status' => 409 ) );
+\t\t}
+\t\tif ( false === Stockland_DB::execute_query( 'START TRANSACTION' ) ) {
+\t\t\tStockland_DB::release_day_lock( $lock );
+\t\t\tStockland_DB::release_named_lock( $request_lock );
+\t\t\treturn new WP_Error( 'transaction_failed', 'Could not start the wholesale transaction.', array( 'status' => 500 ) );
+\t\t}"""
+    wholesale_text = wholesale_replace_once(wholesale_text, idempotency_anchor, idempotency_patch, "request-key locking and replay")
+
+    financial_anchor = """\t\t\t} $cogs = Stockland_Money::multiply( $quantity_raw, $prod['purchase_cost'] );
+\t\t\t$id     = Stockland_Sequence::next( 'WHO-', $date );"""
+    financial_patch = """\t\t\t} $cogs = Stockland_Money::multiply( $quantity_raw, $prod['purchase_cost'] );
+\t\t\ttry {
+\t\t\t\t$payment_amount_minor = Stockland_Money::minor( $p['payment_amount'] ?? '0' );
+\t\t\t\t$gross_minor = Stockland_Money::minor( $gross );
+\t\t\t} catch ( Throwable $payment_error ) {
+\t\t\t\tthrow new Exception( 'Wholesale payment_amount must be a valid decimal amount.' );
+\t\t\t}
+\t\t\tif ( $payment_amount_minor < 0 || $payment_amount_minor > $gross_minor || $gross_minor <= 0 ) {
+\t\t\t\tthrow new Exception( 'Wholesale payment_amount must be between zero and the positive invoice total.' );
+\t\t\t}
+\t\t\t$payment_amount = Stockland_Money::decimal( $payment_amount_minor );
+\t\t\t$payment_status = 0 === $payment_amount_minor ? 'UNPAID' : ( $payment_amount_minor === $gross_minor ? 'PAID' : 'PARTIAL' );
+\t\t\t$payment_method = strtoupper( sanitize_text_field( (string) ( $p['payment_method'] ?? 'CASH' ) ) );
+\t\t\tif ( $payment_amount_minor > 0 && ! in_array( $payment_method, array( 'CASH', 'BANK' ), true ) ) {
+\t\t\t\tthrow new Exception( 'Wholesale payment_method must be CASH or BANK when money is collected.' );
+\t\t\t}
+\t\t\tif ( isset( $p['payment_status'] ) && $payment_status !== strtoupper( sanitize_text_field( (string) $p['payment_status'] ) ) ) {
+\t\t\t\tthrow new Exception( 'payment_status is derived from the actual payment_amount. Refresh the form and enter the amount collected.' );
+\t\t\t}
+\t\t\t$id     = Stockland_Sequence::next( 'WHO-', $date );"""
+    wholesale_text = wholesale_replace_once(wholesale_text, financial_anchor, financial_patch, "payment amount and settlement derivation")
+
+    sale_status_anchor = """\t\t\t\t\t'payment_status'     => sanitize_text_field( $p['payment_status'] ?? 'Unpaid' ),"""
+    sale_status_patch = """\t\t\t\t\t'payment_status'     => $payment_status,"""
+    wholesale_text = wholesale_replace_once(wholesale_text, sale_status_anchor, sale_status_patch, "stored settlement state")
+
+    ledger_invoice_anchor = """\t\t\tif ( false === Stockland_Ledger::record( $wh, $sku, 'WHOLESALE_SALE', -$quantity_raw, 'wholesale_sale', $id, $date, get_current_user_id(), $id ) ) {
+\t\t\t\tthrow new Exception( 'Ledger post failed.' );
+\t\t\t}
+\t\t\t// Wholesale is an authoritative business order. It must have the same"""
+    ledger_invoice_patch = """\t\t\tif ( false === Stockland_Ledger::record( $wh, $sku, 'WHOLESALE_SALE', -$quantity_raw, 'wholesale_sale', $id, $date, get_current_user_id(), $id ) ) {
+\t\t\t\tthrow new Exception( 'Ledger post failed.' );
+\t\t\t}
+\t\t\t// Link every wholesale receivable to the existing Customer Master / AR
+\t\t\t// subledger. The sale itself already posts the inventory movement; this
+\t\t\t// invoice header/item must never create a second stock movement or COGS journal.
+\t\t\t$invoice_number = Stockland_Sequence::next( 'INV-', $date );
+\t\t\tif ( false === Stockland_DB::insert_record(
+\t\t\t\tStockland_DB::table( 'customer_invoices' ),
+\t\t\t\tarray(
+\t\t\t\t\t'invoice_number' => $invoice_number,
+\t\t\t\t\t'customer_id' => $customer_id,
+\t\t\t\t\t'invoice_date' => $date,
+\t\t\t\t\t'due_date' => $date,
+\t\t\t\t\t'location_id' => $wh,
+\t\t\t\t\t'subtotal' => $net,
+\t\t\t\t\t'tax_amount' => $vat,
+\t\t\t\t\t'total_amount' => $gross,
+\t\t\t\t\t'status' => 'POSTED',
+\t\t\t\t\t'notes' => 'Wholesale sale ' . $id,
+\t\t\t\t\t'source_type' => 'WHOLESALE_SALE',
+\t\t\t\t\t'source_id' => $id,
+\t\t\t\t\t'created_by' => get_current_user_id(),
+\t\t\t\t)
+\t\t\t) ) {
+\t\t\t\tthrow new Exception( 'Wholesale customer invoice header failed.' );
+\t\t\t}
+\t\t\t$invoice_id = (int) $wpdb->insert_id;
+\t\t\tif ( false === Stockland_DB::insert_record(
+\t\t\t\tStockland_DB::table( 'invoice_items' ),
+\t\t\t\tarray(
+\t\t\t\t\t'invoice_id' => $invoice_id,
+\t\t\t\t\t'sku' => $sku,
+\t\t\t\t\t'description' => (string) $prod['product_name'],
+\t\t\t\t\t'quantity' => $quantity_raw,
+\t\t\t\t\t'unit_price' => $price,
+\t\t\t\t\t'tax_rate' => $rate,
+\t\t\t\t\t'line_subtotal' => $net,
+\t\t\t\t\t'line_tax' => $vat,
+\t\t\t\t\t'line_total' => $gross,
+\t\t\t\t)
+\t\t\t) ) {
+\t\t\t\tthrow new Exception( 'Wholesale customer invoice line failed.' );
+\t\t\t}
+\t\t\t// Wholesale is an authoritative business order. It must have the same"""
+    wholesale_text = wholesale_replace_once(wholesale_text, ledger_invoice_anchor, ledger_invoice_patch, "Customer AR invoice header/line")
+
+    journal_anchor = """\t\t\t$payment_status = strtoupper( sanitize_text_field( $p['payment_status'] ?? 'UNPAID' ) );
+\t\t\tif ( ! in_array( $payment_status, array( 'PAID', 'UNPAID', 'PARTIAL' ), true ) ) {
+\t\t\t\tthrow new Exception( 'Invalid wholesale payment status.' );
+\t\t\t}
+\t\t\t$debit_account = 'PAID' === $payment_status ? '1000' : '1100';"""
+    journal_patch = """\t\t\t// The sale journal always recognizes the full Customer Master receivable.
+\t\t\t// An actual collection is a separate, allocated PAYMENT journal below.
+\t\t\t$debit_account = '1100';"""
+    wholesale_text = wholesale_replace_once(wholesale_text, journal_anchor, journal_patch, "AR settlement journal")
+
+    customer_line_anchor = """\t\t\t\t\t\t'location_id'  => $wh,
+\t\t\t\t\t\t'memo'         => 'Wholesale sale proceeds / receivable',"""
+    customer_line_patch = """\t\t\t\t\t\t'location_id'  => $wh,
+\t\t\t\t\t\t'customer_id'  => $customer_id,
+\t\t\t\t\t\t'memo'         => 'Wholesale sale proceeds / receivable',"""
+    wholesale_text = wholesale_replace_once(wholesale_text, customer_line_anchor, customer_line_patch, "customer subledger GL dimension")
+
+    payment_anchor = """\t\t\tif ( ! $jid ) {
+\t\t\t\tthrow new Exception( 'Wholesale PLEDGER/GL journal failed. The order was rolled back and no partial stock post was allowed.' );
+\t\t\t}
+\t\t\tif ( ! Stockland_Audit::log( get_current_user_id(), $wh, 'WHOLESALE_SALE', $sku, $quantity_raw, null, $price, $audit_reason, $id ) ) {"""
+    payment_patch = """\t\t\tif ( ! $jid ) {
+\t\t\t\tthrow new Exception( 'Wholesale PLEDGER/GL journal failed. The order was rolled back and no partial stock post was allowed.' );
+\t\t\t}
+\t\t\t$payment_id = 0;
+\t\t\tif ( $payment_amount_minor > 0 ) {
+\t\t\t\t$payment_number = Stockland_Sequence::next( 'PAY-', $date );
+\t\t\t\tif ( false === Stockland_DB::insert_record(
+\t\t\t\t\tStockland_DB::table( 'payments' ),
+\t\t\t\t\tarray(
+\t\t\t\t\t\t'payment_number' => $payment_number,
+\t\t\t\t\t\t'payment_date' => $date,
+\t\t\t\t\t\t'payment_type' => 'CUSTOMER',
+\t\t\t\t\t\t'customer_id' => $customer_id,
+\t\t\t\t\t\t'amount' => $payment_amount,
+\t\t\t\t\t\t'method' => $payment_method,
+\t\t\t\t\t\t'reference' => 'Wholesale sale ' . $id,
+\t\t\t\t\t\t'notes' => 'Collection allocated to customer invoice ' . $invoice_number,
+\t\t\t\t\t\t'status' => 'POSTED',
+\t\t\t\t\t\t'created_by' => get_current_user_id(),
+\t\t\t\t\t)
+\t\t\t\t) ) {
+\t\t\t\t\tthrow new Exception( 'Wholesale customer payment could not be recorded.' );
+\t\t\t\t}
+\t\t\t\t$payment_id = (int) $wpdb->insert_id;
+\t\t\t\tif ( false === Stockland_DB::insert_record(
+\t\t\t\t\tStockland_DB::table( 'payment_allocations' ),
+\t\t\t\t\tarray(
+\t\t\t\t\t\t'payment_id' => $payment_id,
+\t\t\t\t\t\t'invoice_type' => 'AR',
+\t\t\t\t\t\t'invoice_id' => $invoice_id,
+\t\t\t\t\t\t'amount' => $payment_amount,
+\t\t\t\t\t)
+\t\t\t\t) ) {
+\t\t\t\t\tthrow new Exception( 'Wholesale payment could not be allocated to its customer invoice.' );
+\t\t\t\t}
+\t\t\t\t$payment_asset = 'BANK' === $payment_method ? '1010' : '1000';
+\t\t\t\t$payment_journal = Stockland_Accounting::post_journal(
+\t\t\t\t\t$date,
+\t\t\t\t\t'PAYMENT',
+\t\t\t\t\t(string) $payment_id,
+\t\t\t\t\t'Wholesale customer payment ' . $payment_number,
+\t\t\t\t\tarray(
+\t\t\t\t\t\tarray( 'account_code' => $payment_asset, 'debit' => $payment_amount, 'credit' => 0, 'customer_id' => $customer_id, 'location_id' => $wh, 'memo' => 'Wholesale customer collection' ),
+\t\t\t\t\t\tarray( 'account_code' => '1100', 'debit' => 0, 'credit' => $payment_amount, 'customer_id' => $customer_id, 'location_id' => $wh, 'memo' => 'Reduce wholesale customer receivable' ),
+\t\t\t\t\t),
+\t\t\t\t\tget_current_user_id()
+\t\t\t\t);
+\t\t\t\tif ( ! $payment_journal ) {
+\t\t\t\t\tthrow new Exception( 'Wholesale payment PLEDGER/GL journal failed.' );
+\t\t\t\t}
+\t\t\t\tif ( ! Stockland_Audit::log( get_current_user_id(), $wh, 'CUSTOMER_PAYMENT', null, $payment_amount, null, 'POSTED', 'Wholesale sale ' . $id, $payment_number ) ) {
+\t\t\t\t\tthrow new Exception( 'Wholesale customer payment audit could not be recorded.' );
+\t\t\t\t}
+\t\t\t}
+\t\t\tif ( ! Stockland_Audit::log( get_current_user_id(), $wh, 'WHOLESALE_SALE', $sku, $quantity_raw, null, $price, $audit_reason, $id ) ) {"""
+    wholesale_text = wholesale_replace_once(wholesale_text, payment_anchor, payment_patch, "real payment, allocation and payment GL journal")
+
+    marker_anchor = """\t\t\tif ( false === Stockland_DB::execute_query( 'COMMIT' ) ) {
+\t\t\t\tthrow new Exception( 'Wholesale sale commit failed.' );
+\t\t\t}
+\t\t\tStockland_DB::release_day_lock( $lock );
+\t\t\treturn rest_ensure_response(
+\t\t\t\tarray(
+\t\t\t\t\t'sale_id' => $id,
+\t\t\t\t\t'total'   => $gross,
+\t\t\t\t\t'net'     => $net,
+\t\t\t\t\t'vat'     => $vat,
+\t\t\t\t)
+\t\t\t);
+\t\t} catch ( Throwable $e ) {
+\t\t\tStockland_DB::execute_query( 'ROLLBACK' );
+\t\t\tStockland_DB::release_day_lock( $lock );
+\t\t\treturn new WP_Error( 'wholesale_failed', $e->getMessage(), array( 'status' => 409 ) );}"""
+    marker_patch = """\t\t\t$marker = array(
+\t\t\t\t'fingerprint' => $request_fingerprint,
+\t\t\t\t'sale_id' => $id,
+\t\t\t\t'invoice_id' => $invoice_id,
+\t\t\t\t'payment_id' => $payment_id,
+\t\t\t);
+\t\t\tif ( false === $wpdb->insert(
+\t\t\t\t$wpdb->options,
+\t\t\t\tarray( 'option_name' => $idempotency_option, 'option_value' => wp_json_encode( $marker ), 'autoload' => 'no' ),
+\t\t\t\tarray( '%s', '%s', '%s' )
+\t\t\t) ) {
+\t\t\t\tthrow new Exception( 'Wholesale idempotency marker could not be committed; the transaction will roll back.' );
+\t\t\t}
+\t\t\tif ( false === Stockland_DB::execute_query( 'COMMIT' ) ) {
+\t\t\t\tthrow new Exception( 'Wholesale sale commit failed.' );
+\t\t\t}
+\t\t\tStockland_DB::release_day_lock( $lock );
+\t\t\tStockland_DB::release_named_lock( $request_lock );
+\t\t\treturn rest_ensure_response(
+\t\t\t\tarray(
+\t\t\t\t\t'sale_id' => $id,
+\t\t\t\t\t'invoice_id' => $invoice_id,
+\t\t\t\t\t'invoice_number' => $invoice_number,
+\t\t\t\t\t'payment_id' => $payment_id,
+\t\t\t\t\t'payment_status' => $payment_status,
+\t\t\t\t\t'outstanding_amount' => Stockland_Money::subtract( $gross, $payment_amount ),
+\t\t\t\t\t'total'   => $gross,
+\t\t\t\t\t'net'     => $net,
+\t\t\t\t\t'vat'     => $vat,
+\t\t\t\t\t'replayed' => false,
+\t\t\t\t)
+\t\t\t);
+\t\t} catch ( Throwable $e ) {
+\t\t\tStockland_DB::execute_query( 'ROLLBACK' );
+\t\t\tStockland_DB::release_day_lock( $lock );
+\t\t\tStockland_DB::release_named_lock( $request_lock );
+\t\t\treturn new WP_Error( 'wholesale_failed', $e->getMessage(), array( 'status' => 409 ) );}"""
+    wholesale_text = wholesale_replace_once(wholesale_text, marker_anchor, marker_patch, "atomic idempotency marker commit/release")
+    wholesale_controller.write_text(wholesale_text, encoding="utf-8")
+
     bridge = ROOT / "integration/stockland-agent-bridge"
     overlay = {
         "class-stockland-agent-gateway.php": plugin_out / "includes/class-stockland-agent-gateway.php",
