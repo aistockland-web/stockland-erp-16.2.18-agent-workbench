@@ -18,6 +18,8 @@ require_once __DIR__ . '/class-stockland-agent-provider-config.php';
 require_once __DIR__ . '/class-stockland-agent-attachment-intake.php';
 require_once __DIR__ . '/class-stockland-agent-openai-provider.php';
 require_once __DIR__ . '/class-stockland-agent-conversation-store.php';
+require_once __DIR__ . '/class-stockland-agent-memory-store.php';
+require_once __DIR__ . '/class-stockland-agent-observability.php';
 
 add_action(
 	'plugins_loaded',
@@ -40,6 +42,7 @@ class Stockland_Agent_Gateway {
 
 	/** The specialist currently authorizing one provider round-trip. */
 	private $active_agent = null;
+	private $active_request_id = '';
 
 	/** Register gateway hooks. */
 	public function boot() {
@@ -232,6 +235,43 @@ class Stockland_Agent_Gateway {
 				),
 			)
 		);
+
+		register_rest_route(
+			self::NS,
+			'/memory',
+			array(
+				array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'get_memory' ), 'permission_callback' => array( $this, 'permission' ) ),
+				array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'manage_memory' ), 'permission_callback' => array( $this, 'permission' ) ),
+				array( 'methods' => WP_REST_Server::DELETABLE, 'callback' => array( $this, 'clear_memory' ), 'permission_callback' => array( $this, 'permission' ) ),
+			)
+		);
+		register_rest_route(
+			self::NS,
+			'/memory/(?P<memory_id>[0-9]+)',
+			array(
+				'methods' => WP_REST_Server::DELETABLE,
+				'callback' => array( $this, 'delete_memory' ),
+				'permission_callback' => array( $this, 'permission' ),
+			)
+		);
+		register_rest_route(
+			self::NS,
+			'/observability',
+			array(
+				'methods' => WP_REST_Server::READABLE,
+				'callback' => array( $this, 'observability' ),
+				'permission_callback' => array( $this, 'permission_observability' ),
+			)
+		);
+		register_rest_route(
+			self::NS,
+			'/mcp',
+			array(
+				'methods' => WP_REST_Server::CREATABLE,
+				'callback' => array( $this, 'mcp_endpoint' ),
+				'permission_callback' => array( $this, 'permission_mcp' ),
+			)
+		);
 	}
 
 	/** Require an active Stockland profile for agent access. */
@@ -243,6 +283,124 @@ class Stockland_Agent_Gateway {
 			return new WP_Error( 'stockland_agent_unavailable', 'Stockland authorization is unavailable.', array( 'status' => 503 ) );
 		}
 		return Stockland_Authority::assert_profile();
+	}
+
+	/** Only the Owner/platform administrator can inspect aggregated Agent telemetry. */
+	public function permission_observability() {
+		$profile = $this->permission();
+		if ( is_wp_error( $profile ) ) {
+			return $profile;
+		}
+		if ( ! current_user_can( 'stockland_owner' ) && ! current_user_can( 'manage_options' ) ) {
+			return new WP_Error( 'stockland_agent_observability_forbidden', 'Agent observability is restricted to the Stockland Owner.', array( 'status' => 403 ) );
+		}
+		return true;
+	}
+
+	/** MCP is bound to the current ERP session and an exact same-origin browser origin. */
+	public function permission_mcp( $request ) {
+		$profile = $this->permission();
+		if ( is_wp_error( $profile ) ) {
+			return $profile;
+		}
+		$origin = (string) $request->get_header( 'origin' );
+		if ( '' !== $origin && ! $this->mcp_origin_allowed( $origin ) ) {
+			return new WP_Error( 'stockland_agent_mcp_origin_forbidden', 'MCP requests must originate from the configured Stockland ERP origin.', array( 'status' => 403 ) );
+		}
+		return true;
+	}
+
+	/** Compare an Origin header with the exact configured ERP origin. */
+	private function mcp_origin_allowed( $origin ) {
+		$origin_parts = wp_parse_url( $origin );
+		$home_parts   = wp_parse_url( home_url( '/' ) );
+		if ( ! is_array( $origin_parts ) || ! is_array( $home_parts )
+			|| empty( $origin_parts['scheme'] ) || empty( $origin_parts['host'] )
+			|| empty( $home_parts['scheme'] ) || empty( $home_parts['host'] )
+			|| isset( $origin_parts['user'] ) || isset( $origin_parts['pass'] )
+			|| isset( $origin_parts['path'] ) && '/' !== $origin_parts['path']
+			|| isset( $origin_parts['query'] ) || isset( $origin_parts['fragment'] ) ) {
+			return false;
+		}
+		$origin_port = isset( $origin_parts['port'] ) ? (int) $origin_parts['port'] : ( 'https' === strtolower( $origin_parts['scheme'] ) ? 443 : 80 );
+		$home_port   = isset( $home_parts['port'] ) ? (int) $home_parts['port'] : ( 'https' === strtolower( $home_parts['scheme'] ) ? 443 : 80 );
+		return strtolower( $origin_parts['scheme'] ) === strtolower( $home_parts['scheme'] )
+			&& strtolower( $origin_parts['host'] ) === strtolower( $home_parts['host'] )
+			&& $origin_port === $home_port;
+	}
+
+	/** Return the current user's explicit, encrypted personal memory settings and notes. */
+	public function get_memory() {
+		$user_id = get_current_user_id();
+		$items   = Stockland_Agent_Memory_Store::list_for_user( $user_id );
+		if ( is_wp_error( $items ) ) {
+			return $items;
+		}
+		return rest_ensure_response(
+			array(
+				'enabled' => Stockland_Agent_Memory_Store::enabled( $user_id ),
+				'memories' => $items,
+				'max_items' => Stockland_Agent_Memory_Store::MAX_ITEMS,
+				'max_note_chars' => Stockland_Agent_Memory_Store::MAX_NOTE_CHARS,
+				'notice' => 'Memory is off until you enable it. Notes are saved only when you submit them and are never captured automatically. Do not save passwords, keys, tokens or confidential business/customer/employee information.',
+			)
+		);
+	}
+
+	/** Enable/disable personal memory or explicitly save one note. */
+	public function manage_memory( WP_REST_Request $request ) {
+		$user_id = get_current_user_id();
+		$body    = $request->get_json_params();
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( 'stockland_agent_memory_request_invalid', 'Submit a JSON memory setting or note.', array( 'status' => 400 ) );
+		}
+		if ( array_key_exists( 'enabled', $body ) ) {
+			$enabled = Stockland_Agent_Memory_Store::set_enabled( $user_id, rest_sanitize_boolean( $body['enabled'] ) );
+			if ( is_wp_error( $enabled ) ) {
+				return $enabled;
+			}
+		}
+		if ( isset( $body['title'] ) || isset( $body['content'] ) ) {
+			$saved = Stockland_Agent_Memory_Store::save_for_user(
+				$user_id,
+				isset( $body['title'] ) ? $body['title'] : '',
+				isset( $body['content'] ) ? $body['content'] : ''
+			);
+			if ( is_wp_error( $saved ) ) {
+				return $saved;
+			}
+			return rest_ensure_response( array( 'saved' => $saved, 'enabled' => Stockland_Agent_Memory_Store::enabled( $user_id ) ) );
+		}
+		return rest_ensure_response( array( 'enabled' => Stockland_Agent_Memory_Store::enabled( $user_id ), 'message' => 'Personal memory setting updated.' ) );
+	}
+
+	/** Delete one note belonging to the current ERP user. */
+	public function delete_memory( WP_REST_Request $request ) {
+		$result = Stockland_Agent_Memory_Store::delete_for_user( get_current_user_id(), absint( $request['memory_id'] ) );
+		return is_wp_error( $result ) ? $result : rest_ensure_response( array( 'deleted' => (bool) $result ) );
+	}
+
+	/** Clear every personal note and disable future memory for the current user. */
+	public function clear_memory() {
+		$result = Stockland_Agent_Memory_Store::delete_all_for_user( get_current_user_id() );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		Stockland_Agent_Memory_Store::set_enabled( get_current_user_id(), false );
+		return rest_ensure_response( array( 'deleted_count' => (int) $result, 'enabled' => false ) );
+	}
+
+	/** Owner-only, payload-free operational event summary and recent event list. */
+	public function observability( WP_REST_Request $request ) {
+		$summary = Stockland_Agent_Observability::summary();
+		$events  = Stockland_Agent_Observability::recent( 50, absint( $request->get_param( 'before_id' ) ) );
+		if ( is_wp_error( $summary ) ) {
+			return $summary;
+		}
+		if ( is_wp_error( $events ) ) {
+			return $events;
+		}
+		return rest_ensure_response( array( 'summary' => $summary, 'events' => $events, 'privacy' => 'Prompts, replies, attachments and provider payloads are not stored in this telemetry table.' ) );
 	}
 
 	/** Product Master import preview uses the native Product Master import capability. */
