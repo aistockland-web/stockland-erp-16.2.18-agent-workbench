@@ -11,6 +11,9 @@ define( 'STOCKLAND_PLUGIN_DIR', sys_get_temp_dir() . '/stockland-capability-regi
 function add_action() { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound
     return null;
 }
+function add_filter() { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound
+    return null;
+}
 function trailingslashit( $value ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound
     return rtrim( (string) $value, '/\\' ) . '/';
 }
@@ -44,12 +47,13 @@ $registry_method = $reflection->getMethod( 'registered_capability_names' );
 $registry_method->setAccessible( true );
 
 $catalog = json_decode( file_get_contents( $registry_source ), true );
-require_capability_test( is_array( $catalog ) && 14 === count( $catalog['capabilities'] ?? array() ), 'fourteen typed capability contracts load' );
+require_capability_test( is_array( $catalog ) && 15 === count( $catalog['capabilities'] ?? array() ), 'fifteen typed capability contracts load' );
 $names = $registry_method->invoke( $gateway );
 sort( $names );
 require_capability_test(
     $names === array(
         'stockland_agent_prepare_workflow_brief',
+        'stockland_document_search',
         'stockland_inventory_get_stock',
         'stockland_management_dashboard',
         'stockland_pos_get_import_job',
@@ -63,7 +67,7 @@ require_capability_test(
         'stockland_purchase_orders_list',
         'stockland_supplier_search',
     ),
-    'registry exposes thirteen server-allow-listed tools; Daily POS preview remains a UI-only action'
+    'registry exposes fourteen server-allow-listed tools; Daily POS preview remains a UI-only action'
 );
 
 $valid = array(
@@ -73,6 +77,7 @@ $valid = array(
     'stockland_pos_list_import_jobs' => array(),
     'stockland_pos_get_import_job' => array( 'job_id' => 42 ),
     'stockland_management_dashboard' => array(),
+    'stockland_document_search' => array( 'query' => 'warehouse stock count', 'limit' => 5 ),
     'stockland_agent_prepare_workflow_brief' => array(
         'domain' => 'inventory',
         'objective' => 'Review low stock for the authorized branch',
@@ -117,6 +122,9 @@ $invalid = array(
     array( 'stockland_pos_get_import_job', array( 'job_id' => 0 ) ),
     array( 'stockland_agent_prepare_workflow_brief', array( 'domain' => 'unknown', 'objective' => 'x', 'known_reference' => null, 'missing_information' => array() ) ),
     array( 'stockland_agent_prepare_workflow_brief', array( 'domain' => 'inventory', 'objective' => 'x', 'known_reference' => null, 'missing_information' => array(), 'approval' => true ) ),
+    array( 'stockland_document_search', array( 'query' => 'ab', 'limit' => 5 ) ),
+    array( 'stockland_document_search', array( 'query' => 'warehouse stock', 'limit' => 11 ) ),
+    array( 'stockland_document_search', array( 'query' => 'warehouse stock', 'limit' => 5, 'user_id' => 1 ) ),
     array( 'stockland_supplier_search', array( 'q' => '' ) ),
     array( 'stockland_supplier_search', array( 'q' => 'x', 'role' => 'owner' ) ),
     array( 'stockland_purchase_orders_list', array( 'status' => 42 ) ),
@@ -149,6 +157,14 @@ require_capability_test(
 require_capability_test(
     true === $output_method->invoke( $gateway, 'stockland_product_search', array( 'truncated' => true, 'message' => 'Narrow the search', 'preview' => '[]' ) ),
     'bounded output envelope accepted for a large product search'
+);
+require_capability_test(
+    true === $output_method->invoke( $gateway, 'stockland_document_search', array( 'documents' => array( array( 'document_id' => '123e4567-e89b-42d3-a456-426614174000', 'name' => 'stock-count.txt', 'page' => 1, 'score' => 7, 'excerpt' => 'Warehouse stock count' ) ) ) ),
+    'typed private document-search output accepted'
+);
+require_capability_test(
+    false === $output_method->invoke( $gateway, 'stockland_document_search', array( 'documents' => array( array( 'document_id' => '123e4567-e89b-42d3-a456-426614174000', 'name' => 'stock-count.txt', 'page' => '1', 'score' => 7, 'excerpt' => 'Warehouse stock count' ) ) ) ),
+    'malformed private document-search output rejected'
 );
 require_capability_test(
     true === $output_method->invoke( $gateway, 'stockland_pos_get_import_job', array( 'job' => array( 'id' => 42 ), 'rows' => array( array( 'row_number' => 1 ) ) ) ),
