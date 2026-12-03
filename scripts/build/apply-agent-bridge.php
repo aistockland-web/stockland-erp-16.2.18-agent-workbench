@@ -42,6 +42,7 @@ $provider_files = array(
 	'class-stockland-agent-ollama-provider.php',
 	'class-stockland-agent-memory-store.php',
 	'class-stockland-agent-observability.php',
+	'class-stockland-agent-registry-store.php',
 );
 foreach ( $provider_files as $provider_file ) {
 	if ( ! copy( $bridge . '/' . $provider_file, $plugin_out . '/includes/' . $provider_file ) ) {
