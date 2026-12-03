@@ -378,6 +378,7 @@ def main() -> int:
         "class-stockland-agent-ollama-provider.php": plugin_out / "includes/class-stockland-agent-ollama-provider.php",
         "class-stockland-agent-conversation-store.php": plugin_out / "includes/class-stockland-agent-conversation-store.php",
         "class-stockland-agent-memory-store.php": plugin_out / "includes/class-stockland-agent-memory-store.php",
+        "class-stockland-agent-document-library.php": plugin_out / "includes/class-stockland-agent-document-library.php",
         "class-stockland-agent-observability.php": plugin_out / "includes/class-stockland-agent-observability.php",
         "class-stockland-agent-registry-store.php": plugin_out / "includes/class-stockland-agent-registry-store.php",
         "class-stockland-server-automation.php": plugin_out / "includes/class-stockland-server-automation.php",
@@ -749,6 +750,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/class-stockland-agent-openai-provider.php"),
             archive_path("includes/class-stockland-agent-ollama-provider.php"),
             archive_path("includes/class-stockland-agent-memory-store.php"),
+            archive_path("includes/class-stockland-agent-document-library.php"),
             archive_path("includes/class-stockland-agent-observability.php"),
             archive_path("includes/class-stockland-agent-registry-store.php"),
             archive_path("includes/providers.json"),
@@ -831,8 +833,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             raise BuildError("External runtime directories are not part of the Stockland ERP 16.2.18 product installer.")
         capability_manifest = json.loads(built.read(archive_path("includes/capabilities.json")).decode("utf-8"))
         capability_schema = json.loads(built.read(archive_path("includes/capability-contract.schema.json")).decode("utf-8"))
-        if capability_manifest.get("catalogue_version") != "1.0.0" or len(capability_manifest.get("capabilities", [])) != 14:
-            raise BuildError("Packaged capability registry is not the expected fourteen-capability 16.2.18 catalogue.")
+        if capability_manifest.get("catalogue_version") != "1.0.0" or len(capability_manifest.get("capabilities", [])) != 15:
+            raise BuildError("Packaged capability registry is not the expected fifteen-capability 16.2.18 catalogue.")
         if capability_schema.get("title") != "Stockland ERP Agent Capability Contract":
             raise BuildError("Packaged capability contract schema is missing or has an unexpected identity.")
         required_contract_fields = {
@@ -855,6 +857,10 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
                 raise BuildError("Current A0/A1 capability unexpectedly permits business posting: " + name)
             if capability.get("timeout_contract", {}).get("readiness") != "GAP_RECORDED_NOT_CLOSED":
                 raise BuildError("Capability timeout readiness is misrepresented: " + name)
+        packaged_document_library = built.read(archive_path("includes/class-stockland-agent-document-library.php")).decode("utf-8", errors="replace")
+        for marker in ("aes-256-gcm", "stockland_agent_document_index", "context_for_user", "search_for_user", "DOCUMENT_ROOT"):
+            if marker not in packaged_document_library:
+                raise BuildError("Packaged private document intelligence service is missing: " + marker)
         packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
         packaged_memory = built.read(archive_path("includes/class-stockland-agent-memory-store.php")).decode("utf-8", errors="replace")
         packaged_observability = built.read(archive_path("includes/class-stockland-agent-observability.php")).decode("utf-8", errors="replace")
@@ -864,10 +870,10 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         for marker in ("RETENTION_DAYS", "stored_payloads", "duration_ms", "function summary"):
             if marker not in packaged_observability:
                 raise BuildError("Packaged privacy-minimized telemetry contract is missing: " + marker)
-        for marker in ("class-stockland-agent-memory-store.php", "class-stockland-agent-observability.php", "MCP_PROTOCOL_VERSION", "mcp_endpoint", "Stockland_Agent_Memory_Store::context_for_user", "Stockland_Agent_Observability::record"):
+        for marker in ("class-stockland-agent-memory-store.php", "class-stockland-agent-document-library.php", "class-stockland-agent-observability.php", "MCP_PROTOCOL_VERSION", "mcp_endpoint", "Stockland_Agent_Memory_Store::context_for_user", "Stockland_Agent_Document_Library::context_for_user", "Stockland_Agent_Observability::record"):
             if marker not in packaged_gateway:
                 raise BuildError("Packaged Agent gateway is missing a connected memory/MCP/observability feature: " + marker)
-        for marker in ("'/memory'", "'/observability'", "'/mcp'"):
+        for marker in ("'/memory'", "'/observability'", "'/mcp'", "'/documents'"):
             if marker not in packaged_gateway:
                 raise BuildError("Packaged Agent REST route is missing: " + marker)
         for marker in ("private function capability_registry()", "private function registered_capability_names()", "private function capability_input_matches_schema( $name, $arguments )", "private function capability_output_matches_schema( $name, $data )"):
@@ -888,6 +894,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             "stockland_purchase_order_prepare_submit",
             "stockland_purchase_order_prepare_approve",
             "stockland_purchase_order_prepare_receive",
+            "stockland_document_search",
         }
         if names_seen != expected_capabilities:
             raise BuildError("Capability registry has missing or unapproved 16.2.18 capability names.")
