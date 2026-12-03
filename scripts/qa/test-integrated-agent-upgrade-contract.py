@@ -172,6 +172,12 @@ require("test-agent-conversation-store-integration.php" in disposable_runner, "M
 require("class-stockland-agent-conversation-store.php" in builder_text, "integrated installer packages the persistent conversation store")
 
 require("DAILY_CHUNK   = 50" not in builder_text and "PRODUCT_CHUNK = 100" not in builder_text and "daily_pos_chunk_rows" not in builder_text, "overlay does not impose fixed importer row ceilings")
+require(
+    'ledger_invoice_anchor = """' in builder_text
+    and "Stockland_Ledger::record( $wh, $sku, 'WHOLESALE_SALE', -$q," in builder_text
+    and "Stockland_Ledger::record( $wh, $sku, 'WHOLESALE_SALE', -$quantity_raw," in builder_text,
+    "wholesale invoice overlay anchors the canonical quantity variable then writes exact decimal quantity",
+)
 require("daily_stage_anchor" in builder_text and "product_stage_anchor" in builder_text, "builder attaches staged events to the existing PHP importer")
 require("daily_commit_anchor" in builder_text and "product_commit_anchor" in builder_text, "builder attaches completion events to the existing PHP commit paths")
 require("'POSTED' === (string) ( $verify['status'] ?? '' )" in builder_text, "Daily POS release event requires a verified POSTED result")
