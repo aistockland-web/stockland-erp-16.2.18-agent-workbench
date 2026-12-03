@@ -102,6 +102,27 @@ stockland_memory_mcp_assert( is_wp_error( $origin_denied ) && 'stockland_agent_m
 $valid_origin = new WP_REST_Request( 'POST', '/stockland-agent/v1/mcp' );
 $valid_origin->set_header( 'Origin', untrailingslashit( home_url( '/' ) ) );
 stockland_memory_mcp_assert( true === $gateway->permission_mcp( $valid_origin ), 'MCP accepts the authenticated ERP origin with Stockland authority' );
+$prior_adapter = getenv( 'STOCKLAND_AGENT_PROVIDER_ADAPTER' );
+$prior_endpoint = getenv( 'STOCKLAND_AGENT_ENDPOINT' );
+$prior_model = getenv( 'STOCKLAND_AGENT_MODEL' );
+$prior_enabled = getenv( 'STOCKLAND_AGENT_ENABLED' );
+putenv( 'STOCKLAND_AGENT_PROVIDER_ADAPTER=ollama_local' );
+putenv( 'STOCKLAND_AGENT_ENDPOINT=http://127.0.0.1:11434/v1/responses' );
+putenv( 'STOCKLAND_AGENT_MODEL=qa-model' );
+putenv( 'STOCKLAND_AGENT_ENABLED=1' );
+stockland_memory_mcp_assert( 'http://127.0.0.1:11434/v1/responses' === Stockland_Agent_Provider_Config::endpoint(), 'optional Ollama is restricted to the exact local Responses endpoint' );
+stockland_memory_mcp_assert( '' === Stockland_Agent_Provider_Config::safe_endpoint( 'http://169.254.169.254:11434/v1/responses' ), 'Ollama configuration cannot reach non-loopback or metadata IP addresses' );
+stockland_memory_mcp_assert( '' === Stockland_Agent_Provider_Config::safe_endpoint( 'http://127.0.0.1:11434/v1/chat/completions' ), 'Ollama configuration cannot change the endpoint path to an unverified route' );
+stockland_memory_mcp_assert( '' === Stockland_Agent_Provider_Config::safe_endpoint( 'https://api.openai.com/v1/responses?override=1' ), 'provider endpoint validation rejects query-string destination overrides' );
+stockland_memory_mcp_assert( 'stockland-local-runtime-no-key' === Stockland_Agent_Provider_Config::api_key(), 'Ollama does not require a remote cloud API key' );
+$local_adapter = Stockland_Agent_Provider_Config::make_adapter( $gateway );
+stockland_memory_mcp_assert( $local_adapter instanceof Stockland_Agent_Ollama_Responses_Provider, 'provider factory returns the allow-listed local Ollama adapter' );
+$local_caps = $local_adapter->capabilities();
+stockland_memory_mcp_assert( ! $local_caps['document_input'] && ! $local_caps['audio_file_transcription'] && ! $local_caps['realtime_audio_input'] && ! $local_caps['video_file_pipeline'], 'Ollama reports unsupported modalities as unavailable' );
+stockland_memory_mcp_assert( ! Stockland_Agent_Provider_Config::realtime_supported(), 'local Ollama cannot enable Realtime audio' );
+foreach ( array( 'STOCKLAND_AGENT_PROVIDER_ADAPTER' => $prior_adapter, 'STOCKLAND_AGENT_ENDPOINT' => $prior_endpoint, 'STOCKLAND_AGENT_MODEL' => $prior_model, 'STOCKLAND_AGENT_ENABLED' => $prior_enabled ) as $name => $value ) {
+	putenv( false === $value ? $name : $name . '=' . $value );
+}
 wp_set_current_user( 0 );
 
-echo "STOCKLAND MEMORY, OBSERVABILITY AND MCP E2E PASS" . PHP_EOL;
+echo "STOCKLAND MEMORY, OBSERVABILITY, MCP AND PROVIDER E2E PASS" . PHP_EOL;
