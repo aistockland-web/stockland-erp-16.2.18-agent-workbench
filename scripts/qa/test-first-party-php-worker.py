@@ -41,7 +41,7 @@ if php:
         text=True,
         capture_output=True,
     )
-    if invalid.returncode != 2 or "Unknown worker argument" not in invalid.stderr:
+    if invalid.returncode != 2 or "Invalid worker argument" not in invalid.stderr:
         raise SystemExit("Worker must reject unsupported CLI arguments before bootstrapping WordPress.")
 
     invalid_value = subprocess.run(
