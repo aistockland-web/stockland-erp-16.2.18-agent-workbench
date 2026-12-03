@@ -46,6 +46,20 @@ A production environment is composed from these product requirements. Components
 
 The first-party worker is an ERP runtime component, not another ERP and not a business-system replacement. It cannot connect around Stockland authorization or update tables as an ungoverned generic SQL client.
 
+## 3.1 Private document encryption and storage
+
+The private Agent document library requires a dedicated stable server-side key named `STOCKLAND_AGENT_DOCUMENT_KEY`. Configure it as an environment variable or a constant in the installation's protected `wp-config.php`. It must contain at least 32 bytes of high-entropy random material. Generate a value on the server with:
+
+```bash
+php -r 'echo bin2hex(random_bytes(32)), PHP_EOL;'
+```
+
+The key is independent of WordPress authentication salts. Login-salt rotation must not make existing documents unreadable. Keep the key out of the repository, installer ZIP, browser, ERP database and logs; store a protected recovery backup separately. Do not rotate or replace it while documents exist unless a reviewed migration decrypts and re-encrypts every original and indexed chunk. CI uses a newly generated synthetic key per disposable test run and never uses a production secret.
+
+Original documents are AES-256-GCM encrypted and stored outside both the WordPress installation and web document root. Extracted keyword-search chunks are independently AES-256-GCM encrypted before they are persisted in MySQL. The PHP runtime requires write access to the private storage directory; the directory can be configured through the server-side `STOCKLAND_AGENT_DOCUMENT_DIR` environment variable or constant and must resolve outside both roots. The library fails closed if the storage directory or encryption key is unsafe or unavailable.
+
+PDF text extraction may use local Poppler tools; image-only PDF and image OCR additionally require local Tesseract. These are optional host capabilities: without them, affected documents must remain visibly marked `NEEDS_OCR` or failed rather than being reported as indexed. Keyword retrieval does not imply vector search, embeddings or RAG.
+
 ## 4. Capacity is calculated from measured work
 
 Do not publish guessed CPU, RAM, database, storage, import or concurrency limits as if they were product requirements. Numeric capacity is set by a reproducible benchmark of the exact package, supported PHP/database versions and an agreed workload envelope.
