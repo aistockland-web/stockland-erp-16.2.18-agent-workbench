@@ -83,6 +83,7 @@ foreach ( (array) $listed as $item ) {
 	if ( $document['id'] === (string) $item['id'] ) { $listed_item = $item; break; }
 }
 $assert( is_array( $listed_item ) && ! empty( $listed_item['download_url'] ) && ! empty( $listed_item['can_share'] ), 'Owner document list exposes a nonce-protected download URL and Owner-only sharing control' );
+$assert( false !== has_action( 'template_redirect', array( 'Stockland_Agent_Document_Library', 'download_request' ) ), 'private document download URLs are connected to the authenticated download handler' );
 
 // Create a second active Stockland ERP profile. Being a WordPress account alone
 // does not confer document access.
@@ -126,6 +127,7 @@ foreach ( (array) $recipient_list as $item ) {
 	if ( $document['id'] === (string) $item['id'] ) { $recipient_item = $item; break; }
 }
 $assert( is_array( $recipient_item ) && empty( $recipient_item['can_share'] ), 'shared recipient receives no Owner-only sharing controls' );
+$assert( ! empty( $recipient_item['download_url'] ), 'explicitly shared recipient receives a download URL subject to current ERP-profile authorization' );
 $cross_delete = Stockland_Agent_Document_Library::delete_document( $document['id'], $secondary_id );
 $assert( is_wp_error( $cross_delete ), 'shared recipient cannot delete the document owned by another account' );
 $revoked = Stockland_Agent_Document_Library::revoke_access( $document['id'], $secondary_id, $owner_id );
