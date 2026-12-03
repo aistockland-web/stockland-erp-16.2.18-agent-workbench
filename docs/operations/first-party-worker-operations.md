@@ -21,19 +21,23 @@ From the WordPress installation root:
 # Process currently due queue work once and exit.
 wp stockland-automation-run
 
-# Start the ERP-owned worker; it polls the ERP database queue itself.
-wp stockland-automation-worker --idle-sleep=2
+# Start the first-party ERP worker directly with PHP CLI (no WP-CLI package required).
+php wp-content/plugins/stockland-erp-app/includes/cli/stockland-erp-worker.php --idle-sleep=2
 
 # A bounded maintenance/diagnostic run: stop after 15 minutes.
-wp stockland-automation-worker --idle-sleep=2 --max-runtime=900
+php wp-content/plugins/stockland-erp-app/includes/cli/stockland-erp-worker.php --idle-sleep=2 --max-runtime=900
 
 # Bounded test run: check the queue three times, then exit.
-wp stockland-automation-worker --idle-sleep=1 --max-ticks=3
+php wp-content/plugins/stockland-erp-app/includes/cli/stockland-erp-worker.php --idle-sleep=1 --max-ticks=3
+
+# WP-CLI is an optional diagnostic interface, not a worker runtime dependency.
+wp stockland-automation-run
+wp stockland-automation-worker --idle-sleep=2
 ~~~
 
-The continuous worker is intended to be supervised by the operating system on customer-controlled compute. The example unit file at deploy/systemd/stockland-erp-worker.service.example is a generic starting point, not a required hosting platform. Adapt the installation path, dedicated service account, filesystem permissions, PHP/CLI path, resource limits and restart policy to the actual environment.
+The continuous worker is a first-party PHP CLI entry point bundled in the integrated installer. It locates and boots the same WordPress installation itself; it does not require WP-CLI to be installed. The operating system supervises this process on customer-controlled compute. The example unit file at deploy/systemd/stockland-erp-worker.service.example is a generic starting point, not a required hosting platform. Adapt the installation path, dedicated service account, filesystem permissions, PHP/CLI path, resource limits and restart policy to the actual environment.
 
-The worker accepts:
+The first-party CLI entry point accepts:
 - --idle-sleep: seconds between empty/locked queue checks, 1–30, default 2;
 - --max-runtime: maximum process life in seconds; 0 means no time limit, the normal supervised mode;
 - --max-ticks: maximum queue checks; 0 means no count limit.
