@@ -49,6 +49,12 @@ require(f'BASE_REF!="{TARGET_BRANCH}"' in developer_runner, "isolated Developer 
 require(f'test "$BASE_REF" = "{TARGET_BRANCH}"' in developer_workflow, "Developer Agent workflow validates the exact integrated-upgrade base")
 require("scripts/build/verify-pinned-source.py" in workflow and "repository: aistockland-web/Erp-version-16.1.89" in workflow and "ref: ${{ steps.source.outputs.source_commit }}" in workflow, "integrated CI verifies the repository ZIP and checks out its embedded source commit only for business E2E fixtures")
 require("scripts/build/verify-pinned-source.py" in developer_workflow and "repository: aistockland-web/Erp-version-16.1.89" in developer_workflow and "ref: ${{ steps.source.outputs.source_commit }}" in developer_workflow, "Developer Agent verifies the repository ZIP and checks out its embedded source commit only for business E2E fixtures")
+require("ref: ${{ steps.source.outputs.erp_overlay_source_commit }}" in workflow and "path: product-overlay-source" in workflow, "integrated CI checks out the separately pinned ERP improvement commit")
+require("ref: ${{ steps.source.outputs.erp_overlay_source_commit }}" in developer_workflow and "path: product-overlay-source" in developer_workflow, "Developer Agent checks out the same separately pinned ERP improvement commit")
+require("--erp-overlay-source-dir" in workflow and "--erp-overlay-source-dir" in developer_runner, "both cumulative installer paths apply the selected ERP source overlay")
+require("git_blob_sha1" in builder_text and "erp_overlay_commit" in builder_text and "selected_erp_source_overlay" in builder_text, "builder verifies every selected ERP file by Git blob and records its source commit")
+require("class-stockland-erp" not in builder_text, "ERP overlay uses selected explicit paths rather than replacing the full product directory")
+require("STOCKLAND_ERP_OVERLAY_E2E_DIR" in business_e2e_runner and "s27_sop_document_management" in business_e2e_runner, "business E2E sources SOP test from the pinned ERP overlay")
 require("scripts/release/build_master_installer.py --update-manifest" not in workflow, "integrated CI does not regenerate or replace the committed installer")
 require("scripts/release/build_master_installer.py --update-manifest" not in developer_workflow, "Developer Agent does not regenerate or replace the committed installer")
 require("installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" in workflow and "build-integrated-agent-upgrade.py" in workflow, "integrated overlay is built from the repository-pinned installer copy")
@@ -76,6 +82,9 @@ for token, message in [
     ("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip", "builder emits a distinct upgrade artifact"),
     ("AGENT_TECHNOLOGY_UPGRADE_MANIFEST.json", "installer contains an embedded component/provenance manifest"),
     ("class-stockland-agent-gateway.php", "operational gateway is included in the plugin"),
+    ("class-stockland-rest-sop-library.php", "ERP SOP document service is overlaid into the existing product"),
+    ("resources/erp-sops/manifest.json", "Owner-approved ERP SOP library manifest is included"),
+    ("erp_source_overlay", "the separately pinned ERP improvement source is tracked"),
     ("class-stockland-agent-provider-interface.php", "replaceable provider interface is included in the plugin"),
     ("class-stockland-agent-provider-config.php", "provider selection and endpoint policy are included in the plugin"),
     ("class-stockland-agent-attachment-intake.php", "bounded private multimodal attachment intake is included in the plugin"),
