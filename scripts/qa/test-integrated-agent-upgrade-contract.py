@@ -178,8 +178,8 @@ require("'POSTED' === (string) ( $verify['status'] ?? '' )" in builder_text, "Da
 require("'POSTED' === (string) $status" in builder_text, "Product Master completion event requires a committed POSTED status")
 require("class-stockland-server-automation.php" in builder_text and "automation_include" in builder_text, "native PHP automation is copied and loaded by the existing plugin bootstrap")
 gateway = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php").read_text(encoding="utf-8")
-product_preview = gateway.split("public function preview_product_master", 1)[1].split("\\n\\t}\\n\\n\\t/**", 1)[0]
-pos_preview = gateway.split("public function preview_daily_pos", 1)[1].split("\\n\\t}\\n\\n\\t/**", 1)[0]
+product_preview = gateway.split("public function preview_product_master", 1)[1].split("\n\t}\n\n\t/**", 1)[0]
+pos_preview = gateway.split("public function preview_daily_pos", 1)[1].split("\n\t}\n\n\t/**", 1)[0]
 require("$inner->set_file_params( $files )" in product_preview and "stockland/v16/import/products/preview" in product_preview, "Product Master upload is passed to its distinct canonical preview importer")
 require("$inner->set_file_params( $files )" in pos_preview and "stockland/v16/import/daily-sales/preview" in pos_preview, "Daily POS upload remains on its distinct canonical preview importer")
 require("commit" not in product_preview.lower() and "release" not in pos_preview.lower(), "Import preview handlers do not expose commit or release operations")
