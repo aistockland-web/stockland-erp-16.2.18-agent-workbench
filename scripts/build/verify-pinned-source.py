@@ -137,6 +137,13 @@ def main() -> int:
     source_branch = str(lineage.get("branch", ""))
     source_repository = str(lineage.get("repository", config.get("artifact_repository", "")))
     source_build_id = str(config.get("source_build_id", ""))
+    erp_overlay = config.get("erp_source_overlay", {})
+    erp_overlay_repository = str(erp_overlay.get("repository", ""))
+    erp_overlay_branch = str(erp_overlay.get("branch", ""))
+    erp_overlay_commit = str(erp_overlay.get("commit", "")).lower()
+    erp_overlay_baseline = str(erp_overlay.get("baseline_commit", "")).lower()
+    erp_overlay_files = erp_overlay.get("files", [])
+    erp_overlay_tests = erp_overlay.get("e2e_scenarios", [])
     if source_branch != EXPECTED_BRANCH:
         raise VerificationError(f"Unexpected pinned source lineage branch: {source_branch!r}")
     if not source_repository or not source_build_id:
@@ -145,6 +152,17 @@ def main() -> int:
         raise VerificationError("A positive recorded_size_bytes value is required.")
     if not re.fullmatch(r"[a-f0-9]{64}", expected_hash):
         raise VerificationError("A full pinned SHA-256 is required.")
+    if erp_overlay_repository != "aistockland-web/Erp-version-16.1.89" or erp_overlay_branch != EXPECTED_BRANCH:
+        raise VerificationError("Selected ERP source overlay repository/branch is not the Owner-designated canonical source.")
+    if not re.fullmatch(r"[a-f0-9]{40}", erp_overlay_commit) or erp_overlay_baseline != erp_overlay_commit and erp_overlay_baseline != "471bfc55a4100b2b3fe330de305c50e3f3941515":
+        raise VerificationError("Selected ERP source overlay commit/baseline provenance is invalid.")
+    if erp_overlay_baseline != "471bfc55a4100b2b3fe330de305c50e3f3941515" or erp_overlay_commit != "9f945a0fe5f38bb4dd135e5ea18d46ecdba524a0":
+        raise VerificationError("Selected ERP overlay must remain pinned to the reviewed 16-commit update.")
+    if not isinstance(erp_overlay_files, list) or not erp_overlay_files:
+        raise VerificationError("Selected ERP overlay file manifest is missing.")
+    for item in erp_overlay_files:
+        if not isinstance(item, dict) or not re.fullmatch(r"[a-f0-9]{40}", str(item.get("git_blob_sha1", ""))):
+            raise VerificationError("Selected ERP overlay contains an invalid Git blob identity.")
 
     source_commit = verify_archive(source, expected_hash, expected_size, plugin_entry)
     output_dir = args.output_dir.resolve()
@@ -161,6 +179,9 @@ def main() -> int:
         "BASE_SOURCE_COMMIT": source_commit,
         "BASE_INSTALLER_SHA": expected_hash,
         "BASE_SOURCE_BUILD_ID": source_build_id,
+        "BASE_ERP_OVERLAY_REPOSITORY": erp_overlay_repository,
+        "BASE_ERP_OVERLAY_BRANCH": erp_overlay_branch,
+        "BASE_ERP_OVERLAY_COMMIT": erp_overlay_commit,
     }
     append_values(args.github_env, env_values)
     append_values(
@@ -170,6 +191,9 @@ def main() -> int:
             "source_branch": source_branch,
             "installer_sha256": expected_hash,
             "ready": "true",
+            "erp_overlay_repository": erp_overlay_repository,
+            "erp_overlay_branch": erp_overlay_branch,
+            "erp_overlay_source_commit": erp_overlay_commit,
         },
     )
     print(json.dumps({
@@ -180,6 +204,14 @@ def main() -> int:
         "source_repository": source_repository,
         "source_branch": source_branch,
         "embedded_source_commit": source_commit,
+        "selected_erp_overlay": {
+            "repository": erp_overlay_repository,
+            "branch": erp_overlay_branch,
+            "commit": erp_overlay_commit,
+            "baseline_commit": erp_overlay_baseline,
+            "file_count": len(erp_overlay_files),
+            "e2e_scenarios": erp_overlay_tests,
+        },
         "materialized_path": str(output_zip.relative_to(ROOT)) if ROOT in output_zip.parents else str(output_zip),
         "owner_protected_reference_sha256": config.get("owner_protected_reference", {}).get("inner_installer_sha256"),
     }, indent=2, sort_keys=True))
