@@ -29,6 +29,7 @@ workflow = (ROOT / ".github/workflows/agent-workbench.yml").read_text(encoding="
 developer_workflow = (ROOT / ".github/workflows/developer-agent.yml").read_text(encoding="utf-8")
 developer_runner = (ROOT / "scripts/developer-agent/run_task.py").read_text(encoding="utf-8")
 developer_admin = (ROOT / "integration/stockland-agent-bridge/class-stockland-developer-agent-admin.php").read_text(encoding="utf-8")
+business_e2e_runner = (ROOT / "scripts/qa/run-stockland-business-e2e.sh").read_text(encoding="utf-8")
 
 owner_reference = config.get("owner_protected_reference", {})
 canonical_source = config.get("canonical_source", {})
