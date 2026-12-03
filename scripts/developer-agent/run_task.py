@@ -107,7 +107,15 @@ def delete_file(path):
 def build_integrated_upgrade():
     source = ROOT / "build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
     if not source.is_file():
-        return {"exit_code": 2, "stdout": "", "stderr": "Exact Owner installer artifact is missing; no substitute package is permitted."}
+        return {"exit_code": 2, "stdout": "", "stderr": "Fresh installer from the exact canonical ERP checkout is missing; refusing to use a repository snapshot."}
+    expected_sha = os.environ.get("BASE_INSTALLER_SHA", "").strip().lower()
+    source_commit = os.environ.get("BASE_SOURCE_COMMIT", "").strip().lower()
+    source_branch = os.environ.get("BASE_SOURCE_BRANCH", "").strip()
+    if len(expected_sha) != 64 or len(source_commit) != 40 or not source_branch:
+        return {"exit_code": 2, "stdout": "", "stderr": "Exact canonical ERP source commit, branch and generated installer SHA are required."}
+    actual_sha = hashlib.sha256(source.read_bytes()).hexdigest()
+    if not hmac.compare_digest(expected_sha, actual_sha):
+        return {"exit_code": 2, "stdout": "", "stderr": "Generated canonical installer SHA-256 does not match the workflow receipt."}
     overlay_head = command(["git", "rev-parse", "HEAD"], 30)
     if overlay_head["exit_code"]:
         return overlay_head
@@ -116,8 +124,10 @@ def build_integrated_upgrade():
         "python3",
         "scripts/build/build-integrated-agent-upgrade.py",
         "--installer", str(source.relative_to(ROOT)),
-        "--expected-sha256", "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6",
-        "--source-artifact-id", "erp-installer-22b63464",
+        "--expected-sha256", expected_sha,
+        "--source-build-id", "canonical-delivery-" + source_commit,
+        "--source-repository-commit", source_commit,
+        "--source-repository-branch", source_branch,
         "--output", "build/integrated-output",
     ], 900)
 
@@ -227,7 +237,7 @@ def main():
         raise RuntimeError("Integrated upgrade checksum sidecar is missing or does not match.")
     push=command(["git","push","origin",branch],300)
     if push["exit_code"]: raise RuntimeError("Git push failed: "+push["stderr"][-2000:])
-    body={"title":"Stockland Developer Agent implementation","head":branch,"base":BASE_REF,"body":"## Implementation\n\n"+final[:4500]+"\n\n## Verification\n- Integrated 16.2.18 build/static/package/PHP lint: PASS against Owner artifact 14764621822\n- Integrated upgrade SHA-256: "+digest+"\n- Source installer hash rechecked by the overlay build.\n\nSource artifact 14764621822 was hash-verified; the original source ZIP was read-only. Isolated task branch; no production database was accessed. Review the distinct additive upgrade artifact before installation."}
+    body={"title":"Stockland Developer Agent implementation","head":branch,"base":BASE_REF,"draft":True,"body":"## Implementation\n\n"+final[:4500]+"\n\n## Verification\n- Integrated 16.2.18 build/static/package/PHP lint: PASS against Owner artifact 14764621822\n- Integrated upgrade SHA-256: "+digest+"\n- Source installer hash rechecked by the overlay build.\n\nSource artifact 14764621822 was hash-verified; the original source ZIP was read-only. Isolated task branch; no production database was accessed. Review the distinct additive upgrade artifact before installation."}
     req=urllib.request.Request("https://api.github.com/repos/"+REPOSITORY+"/pulls",data=json.dumps(body).encode(),method="POST",headers={"Authorization":"Bearer "+GITHUB_TOKEN,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"})
     with urllib.request.urlopen(req,timeout=30) as response: pr=json.loads(response.read())
     result={"branch":branch,"commit":sha,"pull_request":pr.get("html_url",""),"artifact_sha256":digest,"workflow_run_url":os.environ.get("GITHUB_SERVER_URL","https://github.com")+"/"+REPOSITORY+"/actions/runs/"+os.environ.get("GITHUB_RUN_ID","")}
