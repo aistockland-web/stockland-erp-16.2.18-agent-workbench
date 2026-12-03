@@ -301,6 +301,7 @@ def main() -> int:
     parser.add_argument("--source-build-id", help="Deterministic source build identity for the exact canonical ERP checkout")
     parser.add_argument("--source-repository-commit", required=True, help="Full 40-character canonical ERP source commit")
     parser.add_argument("--source-repository-branch", required=True, help="Canonical ERP source branch")
+    parser.add_argument("--erp-overlay-source-dir", type=Path, required=True, help="Separate exact ERP source checkout for selected additive code improvements")
     parser.add_argument("--output", type=Path, default=ROOT / "build/integrated-output")
     args = parser.parse_args()
 
@@ -367,6 +368,63 @@ def main() -> int:
     plugin_out = output_dir / "stockland-erp-agent"
     plugin_out.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(plugin_source, plugin_out)
+
+    # Apply only the explicitly selected files from the separately pinned ERP
+    # source improvement commit. The installer ZIP above remains the immutable
+    # 16.2.18 base; this is an additive, hash-verified source overlay.
+    erp_overlay_config = config.get("erp_source_overlay", {})
+    erp_overlay_repository = str(erp_overlay_config.get("repository", ""))
+    erp_overlay_branch = str(erp_overlay_config.get("branch", ""))
+    erp_overlay_commit = str(erp_overlay_config.get("commit", "")).lower()
+    erp_overlay_baseline = str(erp_overlay_config.get("baseline_commit", "")).lower()
+    erp_overlay_source_dir = args.erp_overlay_source_dir.resolve()
+    if erp_overlay_repository != "aistockland-web/Erp-version-16.1.89":
+        raise BuildError("Selected ERP source overlay repository does not match the pinned source package configuration.")
+    if erp_overlay_branch != source_branch or erp_overlay_baseline != source_commit:
+        raise BuildError("Selected ERP source overlay is not based on the exact installer-embedded canonical source commit.")
+    if not re.fullmatch(r"[a-f0-9]{40}", erp_overlay_commit):
+        raise BuildError("Selected ERP source overlay must pin a full immutable commit SHA.")
+    overlay_head_result = subprocess.run(
+        ["git", "-C", str(erp_overlay_source_dir), "rev-parse", "HEAD"],
+        text=True, capture_output=True, check=False, timeout=15,
+    )
+    if overlay_head_result.returncode != 0 or overlay_head_result.stdout.strip().lower() != erp_overlay_commit:
+        raise BuildError("ERP source overlay checkout does not match the exact pinned source commit.")
+    erp_overlay_files = erp_overlay_config.get("files", [])
+    if not isinstance(erp_overlay_files, list) or not erp_overlay_files:
+        raise BuildError("Selected ERP source overlay file manifest is missing.")
+    applied_erp_overlay_files = []
+    seen_overlay_targets = set()
+    for item in erp_overlay_files:
+        if not isinstance(item, dict):
+            raise BuildError("Selected ERP source overlay contains an invalid file record.")
+        source_rel = str(item.get("source_path", ""))
+        target_rel = str(item.get("target_path", ""))
+        expected_blob = str(item.get("git_blob_sha1", "")).lower()
+        if not safe_archive_name(source_rel) or not source_rel.startswith("src/stockland-erp-app/"):
+            raise BuildError("Selected ERP source overlay source path is unsafe or outside the ERP plugin.")
+        if not safe_archive_name(target_rel) or target_rel in seen_overlay_targets:
+            raise BuildError("Selected ERP source overlay destination is unsafe or duplicated.")
+        if not re.fullmatch(r"[a-f0-9]{40}", expected_blob):
+            raise BuildError("Selected ERP source overlay is missing a valid Git blob SHA-1.")
+        seen_overlay_targets.add(target_rel)
+        overlay_source = (erp_overlay_source_dir / source_rel).resolve()
+        if erp_overlay_source_dir not in overlay_source.parents or overlay_source.is_symlink() or not overlay_source.is_file():
+            raise BuildError("Selected ERP source overlay file is missing, linked, or escapes its checkout: " + source_rel)
+        blob = overlay_source.read_bytes()
+        actual_blob = hashlib.sha1(b"blob " + str(len(blob)).encode("ascii") + b"\\0" + blob).hexdigest()
+        if not hmac.compare_digest(expected_blob, actual_blob):
+            raise BuildError("Selected ERP source overlay Git blob SHA mismatch: " + source_rel)
+        destination = plugin_out / target_rel
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(overlay_source, destination)
+        applied_erp_overlay_files.append({
+            "source_path": source_rel,
+            "target_path": target_rel,
+            "git_blob_sha1": actual_blob,
+        })
+    if len(applied_erp_overlay_files) != len(erp_overlay_files):
+        raise BuildError("Not all selected ERP source overlay files were applied.")
 
     # The wholesale order, stock ledger and financial values all persist two-decimal
     # quantities. Reject over-precision before any transaction starts, and retain the
@@ -604,6 +662,14 @@ def main() -> int:
             "inner_installer_bytes": source_zip.stat().st_size,
             "immutable_input": True,
             "owner_protected_reference": config.get("owner_protected_reference", {}),
+            "selected_erp_source_overlay": {
+                "repository": erp_overlay_repository,
+                "branch": erp_overlay_branch,
+                "commit": erp_overlay_commit,
+                "baseline_commit": erp_overlay_baseline,
+                "applied_file_count": len(applied_erp_overlay_files),
+                "files": applied_erp_overlay_files,
+            },
         },
         "overlay": {
             "repository": "aistockland-web/stockland-erp-16.2.18-agent-workbench",
@@ -782,6 +848,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/class-stockland-agent-ollama-provider.php"),
             archive_path("includes/class-stockland-agent-memory-store.php"),
             archive_path("includes/class-stockland-agent-document-library.php"),
+            archive_path("includes/rest/class-rest-sop-library.php"),
+            archive_path("resources/erp-sops/manifest.json"),
             archive_path("includes/class-stockland-agent-observability.php"),
             archive_path("includes/class-stockland-agent-registry-store.php"),
             archive_path("includes/providers.json"),
@@ -888,6 +956,13 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
                 raise BuildError("Current A0/A1 capability unexpectedly permits business posting: " + name)
             if capability.get("timeout_contract", {}).get("readiness") != "GAP_RECORDED_NOT_CLOSED":
                 raise BuildError("Capability timeout readiness is misrepresented: " + name)
+        packaged_sop_library = built.read(archive_path("includes/rest/class-rest-sop-library.php")).decode("utf-8", errors="replace")
+        for marker in ("class Stockland_REST_SOP_Library", "/hr/sops", "ERP_SOP_REVISION_PUBLISHED"):
+            if marker not in packaged_sop_library:
+                raise BuildError("Packaged SOP document management service is missing: " + marker)
+        packaged_sop_manifest = read_json_from_zip(built, archive_path("resources/erp-sops/manifest.json"))
+        if packaged_sop_manifest.get("status") != "APPROVED" or len(packaged_sop_manifest.get("documents", [])) != 24:
+            raise BuildError("Packaged Owner-approved SOP manifest must contain exactly 24 APPROVED procedures.")
         packaged_document_library = built.read(archive_path("includes/class-stockland-agent-document-library.php")).decode("utf-8", errors="replace")
         for marker in ("aes-256-gcm", "agent_document_index", "context_for_user", "search_for_user", "DOCUMENT_ROOT"):
             if marker not in packaged_document_library:
@@ -964,6 +1039,10 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "source_repository": "aistockland-web/Erp-version-16.1.89",
         "source_repository_branch": source_branch,
         "source_repository_commit": source_commit,
+        "erp_source_overlay_repository": erp_overlay_repository,
+        "erp_source_overlay_branch": erp_overlay_branch,
+        "erp_source_overlay_commit": erp_overlay_commit,
+        "erp_source_overlay_file_count": len(applied_erp_overlay_files),
         "owner_protected_reference": config.get("owner_protected_reference", {}),
         "workbench_commit": commit,
         "workbench_branch": branch,
@@ -975,6 +1054,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "required_agent_components": "PASS",
         "management_intelligence_ui": "PASS",
         "capability_registry": "PASS",
+        "selected_erp_source_overlay": "PASS",
+        "sop_document_management": "PASS",
         "management_intelligence_ui": "PASS",
         "production_install_or_deployment": "NOT RUN",
     }
