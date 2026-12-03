@@ -360,7 +360,9 @@ $pass( 'Completed action replay returns stored result without a second transacti
 // Use the versioned Owner registry that the installed Gateway actually reads;
 // the legacy option is consulted only once during migration to schema v2.
 wp_set_current_user( $fixtures['owner'] );
-$known_capabilities = $gateway->registered_capability_names();
+$known_method = new ReflectionMethod( 'Stockland_Agent_Gateway', 'registered_capability_names' );
+$known_method->setAccessible( true );
+$known_capabilities = $known_method->invoke( $gateway );
 $original_registry = Stockland_Agent_Registry_Store::load( $known_capabilities );
 if ( is_wp_error( $original_registry ) ) { $fail( 'Could not load the saved versioned agent registry for A0 QA: ' . $original_registry->get_error_message() ); }
 $a0_registry = array(
