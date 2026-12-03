@@ -43,27 +43,30 @@ $role_map = array(
 );
 $allowed = array(
 	'owner' => array(
+		'stockland_document_search',
 		'stockland_supplier_search',
 		'stockland_purchase_orders_list',
 		'stockland_purchase_order_get',
 		'stockland_purchase_order_prepare_approve',
 	),
 	'management' => array(
+		'stockland_document_search',
 		'stockland_supplier_search',
 		'stockland_purchase_orders_list',
 		'stockland_purchase_order_get',
 		'stockland_purchase_order_prepare_create',
 		'stockland_purchase_order_prepare_submit',
 	),
-	'branch_manager' => array(),
-	'sales_employee' => array(),
-	'warehouse_employee' => array(),
+	'branch_manager' => array( 'stockland_document_search' ),
+	'sales_employee' => array( 'stockland_document_search' ),
+	'warehouse_employee' => array( 'stockland_document_search' ),
 	'warehouse_manager' => array(
+		'stockland_document_search',
 		'stockland_purchase_orders_list',
 		'stockland_purchase_order_get',
 		'stockland_purchase_order_prepare_receive',
 	),
-	'auditor' => array(),
+	'auditor' => array( 'stockland_document_search' ),
 );
 $denied = array(
 	'owner' => array(
