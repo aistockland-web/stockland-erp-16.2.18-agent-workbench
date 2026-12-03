@@ -73,6 +73,19 @@ def apply_white_label_overlay(plugin_root: Path) -> None:
     php = php[:start] + asset_block + php[end:]
     frontend.write_text(php, encoding="utf-8")
 
+    activator = plugin_root / "includes/class-stockland-activator.php"
+    if not activator.is_file():
+        raise WhiteLabelBuildError("The canonical ERP activation/default-settings file is missing.")
+    activation_php = activator.read_text(encoding="utf-8")
+    activation_php = replace_exact(
+        activation_php,
+        "'tagline'                        => 'Brand Apparel — Central Warehouse & Branch Retail',",
+        "'tagline'                        => 'Global Brands. Local Access.',",
+        1,
+        "Stockland reference tagline default"
+    )
+    activator.write_text(activation_php, encoding="utf-8")
+
     app_js = plugin_root / "assets/app.js"
     if not app_js.is_file():
         raise WhiteLabelBuildError("The canonical ERP application JavaScript file is missing.")
