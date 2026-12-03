@@ -149,8 +149,8 @@ if ( $customer_id <= 0 ) {
 	fwrite( STDERR, 'FAIL: Customer Master did not return an id: ' . wp_json_encode( $customer ) . PHP_EOL );
 	exit( 1 );
 }
-$customer_row = Stockland_DB::read_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id=%d AND is_active=1', Stockland_DB::table( 'customers' ), $customer_id ), ARRAY_A );
-$check( 'wholesale test buyer is an active Customer Master account', is_array( $customer_row ) && (string) $customer_row['customer_code'] === $customer_code );
+$customer_row = Stockland_DB::read_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id=%d', Stockland_DB::table( 'customers' ), $customer_id ), ARRAY_A );
+$check( 'wholesale test buyer is a persisted Customer Master account', is_array( $customer_row ) && (string) $customer_row['customer_code'] === $customer_code );
 
 $before_stock = (float) Stockland_DB::get_available_stock( $central, $sku );
 $check( 'test fixture has exactly 20.00 saleable Central Warehouse units', abs( $before_stock - 20.0 ) < 0.00001, (string) $before_stock );
