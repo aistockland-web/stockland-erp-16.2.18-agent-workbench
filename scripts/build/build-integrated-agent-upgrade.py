@@ -502,29 +502,15 @@ def main() -> int:
     financial_anchor = """\t\t\t} $cogs = Stockland_Money::multiply( $quantity_raw, $prod['purchase_cost'] );
 \t\t\t$id     = Stockland_Sequence::next( 'WHO-', $date );"""
     financial_patch = """\t\t\t} $cogs = Stockland_Money::multiply( $quantity_raw, $prod['purchase_cost'] );
-\t\t\ttry {
-\t\t\t\t$payment_amount_minor = Stockland_Money::minor( $p['payment_amount'] ?? '0' );
-\t\t\t\t$gross_minor = Stockland_Money::minor( $gross );
-\t\t\t} catch ( Throwable $payment_error ) {
-\t\t\t\tthrow new Exception( 'Wholesale payment_amount must be a valid decimal amount.' );
-\t\t\t}
-\t\t\tif ( $payment_amount_minor < 0 || $payment_amount_minor > $gross_minor || $gross_minor <= 0 ) {
-\t\t\t\tthrow new Exception( 'Wholesale payment_amount must be between zero and the positive invoice total.' );
-\t\t\t}
-\t\t\t$payment_amount = Stockland_Money::decimal( $payment_amount_minor );
-\t\t\t$payment_status = 0 === $payment_amount_minor ? 'UNPAID' : ( $payment_amount_minor === $gross_minor ? 'PAID' : 'PARTIAL' );
-\t\t\t$payment_method = strtoupper( sanitize_text_field( (string) ( $p['payment_method'] ?? 'CASH' ) ) );
-\t\t\tif ( $payment_amount_minor > 0 && ! in_array( $payment_method, array( 'CASH', 'BANK' ), true ) ) {
-\t\t\t\tthrow new Exception( 'Wholesale payment_method must be CASH or BANK when money is collected.' );
-\t\t\t}
-\t\t\tif ( isset( $p['payment_status'] ) && $payment_status !== strtoupper( sanitize_text_field( (string) $p['payment_status'] ) ) ) {
-\t\t\t\tthrow new Exception( 'payment_status is derived from the actual payment_amount. Refresh the form and enter the amount collected.' );
-\t\t\t}
+\t\t\t// A wholesale sale records an AR invoice. Collections follow the
+\t\t\t// existing Management-submitted / independent Owner-approved workflow.
+\t\t\t$payment_id = 0;
+\t\t\t$payment_status = 'UNPAID';
 \t\t\t$id     = Stockland_Sequence::next( 'WHO-', $date );"""
-    wholesale_text = wholesale_replace_once(wholesale_text, financial_anchor, financial_patch, "payment amount and settlement derivation")
+    wholesale_text = wholesale_replace_once(wholesale_text, financial_anchor, financial_patch, "wholesale AR remains unpaid until independent payment approval")
 
     sale_status_anchor = """\t\t\t\t\t'payment_status'     => sanitize_text_field( $p['payment_status'] ?? 'Unpaid' ),"""
-    sale_status_patch = """\t\t\t\t\t'payment_status'     => $payment_status,"""
+    sale_status_patch = """\t\t\t\t\t'payment_status'     => 'UNPAID',"""
     wholesale_text = wholesale_replace_once(wholesale_text, sale_status_anchor, sale_status_patch, "stored settlement state")
 
     ledger_invoice_anchor = """\t\t\tif ( false === Stockland_Ledger::record( $wh, $sku, 'WHOLESALE_SALE', -$quantity_raw, 'wholesale_sale', $id, $date, get_current_user_id(), $id ) ) {
@@ -602,59 +588,11 @@ def main() -> int:
     payment_patch = """\t\t\tif ( ! $jid ) {
 \t\t\t\tthrow new Exception( 'Wholesale PLEDGER/GL journal failed. The order was rolled back and no partial stock post was allowed.' );
 \t\t\t}
+\t\t\t// No receipt is posted here: the Owner cannot self-approve a Finance
+\t\t\t// payment. Management submits collections through Accounting -> Payments.
 \t\t\t$payment_id = 0;
-\t\t\tif ( $payment_amount_minor > 0 ) {
-\t\t\t\t$payment_number = Stockland_Sequence::next( 'PAY-', $date );
-\t\t\t\tif ( false === Stockland_DB::insert_record(
-\t\t\t\t\tStockland_DB::table( 'payments' ),
-\t\t\t\t\tarray(
-\t\t\t\t\t\t'payment_number' => $payment_number,
-\t\t\t\t\t\t'payment_date' => $date,
-\t\t\t\t\t\t'payment_type' => 'CUSTOMER',
-\t\t\t\t\t\t'customer_id' => $customer_id,
-\t\t\t\t\t\t'amount' => $payment_amount,
-\t\t\t\t\t\t'method' => $payment_method,
-\t\t\t\t\t\t'reference' => 'Wholesale sale ' . $id,
-\t\t\t\t\t\t'notes' => 'Collection allocated to customer invoice ' . $invoice_number,
-\t\t\t\t\t\t'status' => 'POSTED',
-\t\t\t\t\t\t'created_by' => get_current_user_id(),
-\t\t\t\t\t)
-\t\t\t\t) ) {
-\t\t\t\t\tthrow new Exception( 'Wholesale customer payment could not be recorded.' );
-\t\t\t\t}
-\t\t\t\t$payment_id = (int) $wpdb->insert_id;
-\t\t\t\tif ( false === Stockland_DB::insert_record(
-\t\t\t\t\tStockland_DB::table( 'payment_allocations' ),
-\t\t\t\t\tarray(
-\t\t\t\t\t\t'payment_id' => $payment_id,
-\t\t\t\t\t\t'invoice_type' => 'AR',
-\t\t\t\t\t\t'invoice_id' => $invoice_id,
-\t\t\t\t\t\t'amount' => $payment_amount,
-\t\t\t\t\t)
-\t\t\t\t) ) {
-\t\t\t\t\tthrow new Exception( 'Wholesale payment could not be allocated to its customer invoice.' );
-\t\t\t\t}
-\t\t\t\t$payment_asset = 'BANK' === $payment_method ? '1010' : '1000';
-\t\t\t\t$payment_journal = Stockland_Accounting::post_journal(
-\t\t\t\t\t$date,
-\t\t\t\t\t'PAYMENT',
-\t\t\t\t\t(string) $payment_id,
-\t\t\t\t\t'Wholesale customer payment ' . $payment_number,
-\t\t\t\t\tarray(
-\t\t\t\t\t\tarray( 'account_code' => $payment_asset, 'debit' => $payment_amount, 'credit' => 0, 'customer_id' => $customer_id, 'location_id' => $wh, 'memo' => 'Wholesale customer collection' ),
-\t\t\t\t\t\tarray( 'account_code' => '1100', 'debit' => 0, 'credit' => $payment_amount, 'customer_id' => $customer_id, 'location_id' => $wh, 'memo' => 'Reduce wholesale customer receivable' ),
-\t\t\t\t\t),
-\t\t\t\t\tget_current_user_id()
-\t\t\t\t);
-\t\t\t\tif ( ! $payment_journal ) {
-\t\t\t\t\tthrow new Exception( 'Wholesale payment PLEDGER/GL journal failed.' );
-\t\t\t\t}
-\t\t\t\tif ( ! Stockland_Audit::log( get_current_user_id(), $wh, 'CUSTOMER_PAYMENT', null, $payment_amount, null, 'POSTED', 'Wholesale sale ' . $id, $payment_number ) ) {
-\t\t\t\t\tthrow new Exception( 'Wholesale customer payment audit could not be recorded.' );
-\t\t\t\t}
-\t\t\t}
 \t\t\tif ( ! Stockland_Audit::log( get_current_user_id(), $wh, 'WHOLESALE_SALE', $sku, $quantity_raw, null, $price, $audit_reason, $id ) ) {"""
-    wholesale_text = wholesale_replace_once(wholesale_text, payment_anchor, payment_patch, "real payment, allocation and payment GL journal")
+    wholesale_text = wholesale_replace_once(wholesale_text, payment_anchor, payment_patch, "preserve the independent Finance payment approval workflow")
 
     marker_anchor = """\t\t\tif ( false === Stockland_DB::execute_query( 'COMMIT' ) ) {
 \t\t\t\tthrow new Exception( 'Wholesale sale commit failed.' );
@@ -697,7 +635,7 @@ def main() -> int:
 \t\t\t\t\t'invoice_number' => $invoice_number,
 \t\t\t\t\t'payment_id' => $payment_id,
 \t\t\t\t\t'payment_status' => $payment_status,
-\t\t\t\t\t'outstanding_amount' => Stockland_Money::subtract( $gross, $payment_amount ),
+\t\t\t\t\t'outstanding_amount' => $gross,
 \t\t\t\t\t'total'   => $gross,
 \t\t\t\t\t'net'     => $net,
 \t\t\t\t\t'vat'     => $vat,
@@ -760,7 +698,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     )
     app_replace_once(
         """<div class="sl-field"><label>Payment status</label><select name="payment_status"><option>Paid</option><option selected>Unpaid</option><option>Partial</option></select></div>""",
-        """<div class="sl-field"><label>Amount collected now (ETB)</label><input name="payment_amount" type="number" min="0" step="0.01" inputmode="decimal" value="0.00" required><small>0.00 = Unpaid; less than invoice total = Partial; full invoice total = Paid.</small></div><div class="sl-field"><label>Collection method</label><select name="payment_method"><option value="CASH">Cash</option><option value="BANK">Bank</option></select></div>""",
+        """<div class="sl-field"><label>Settlement</label><div class="sl-notice">The sale creates a Customer Master-linked Accounts Receivable invoice. Record collections in Accounting → Payments; Management submits and a different Stockland Owner approves them before the receivable is reduced.</div></div>""",
         "real payment amount/method inputs"
     )
     render_anchor = "if(state.view==='dashboard'&&state.boot.user?.role==='owner'&&state.boot.user?.capabilities?.wholesale)loadWholesaleSurplusAdvice(false);"
@@ -780,16 +718,58 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     app_replace_once(
         """ const payload={...d,sku,quantity,advisory_surplus_qty:safe};
  if(String(d.price??'').trim()!==''){payload.price=Number(d.price)}else{delete payload.price}""",
-        """ const payload={customer_id:Number(customer.id),customer:String(customer.customer_name||''),request_key:String(d.request_key||newRequestKey()),sku,quantity:quantityRaw,payment_amount:String(d.payment_amount||'0'),payment_method:String(d.payment_method||'CASH'),advisory_surplus_qty:safe};
+        """ const payload={customer_id:Number(customer.id),customer:String(customer.customer_name||''),request_key:String(d.request_key||newRequestKey()),sku,quantity:quantityRaw,advisory_surplus_qty:safe};
  if(String(d.price??'').trim()!==''){payload.price=String(d.price).trim()}else{delete payload.price}""",
         "Customer Master and payment submission payload"
     )
     app_replace_once(
         """const saved=await api('/wholesale',{method:'POST',body:JSON.stringify(payload)});state.wholesalePrefill=null;state.wholesaleAdvice=null;successMessage='Wholesale sale '+String(saved.sale_id||'')+' completed and posted through the existing order, stock ledger, accounting and audit workflow.';""",
-        """const saved=await api('/wholesale',{method:'POST',body:JSON.stringify(payload)});state.wholesalePrefill=null;state.wholesaleAdvice=null;state.financeLoaded=false;successMessage='Wholesale sale '+String(saved.sale_id||'')+' posted. Customer invoice '+String(saved.invoice_number||saved.invoice_id||'')+'; settlement '+String(saved.payment_status||'UNPAID')+'; outstanding '+money(saved.outstanding_amount||0)+'. '+(saved.replayed?'The original posted transaction was returned; no duplicate sale was created.':'Stock, AR, collection, PLEDGER/GL and audit were committed together.');""",
+        """const saved=await api('/wholesale',{method:'POST',body:JSON.stringify(payload)});state.wholesalePrefill=null;state.wholesaleAdvice=null;state.financeLoaded=false;successMessage='Wholesale sale '+String(saved.sale_id||'')+' posted. Customer AR invoice '+String(saved.invoice_number||saved.invoice_id||'')+' remains UNPAID with outstanding '+money(saved.outstanding_amount||0)+'. '+(saved.replayed?'The original posted transaction was returned; no duplicate sale was created.':'To record a collection, use Accounting → Payments; Management submits it for independent Owner approval.');""",
         "invoice/payment success response"
     )
     app_asset.write_text(app_text, encoding="utf-8")
+
+    # Keep the existing Management -> independent Owner payment maker-checker
+    # workflow. After its decision, sync linked wholesale sale status from posted
+    # AR allocations; pending/rejected payments never reduce the wholesale balance.
+    accounting_controller = plugin_out / "includes/rest/class-rest-accounting.php"
+    if not accounting_controller.is_file():
+        raise BuildError("The canonical accounting REST controller is missing.")
+    accounting_text = accounting_controller.read_text(encoding="utf-8")
+    payment_decision_anchor = """\t\t\tif ( ! Stockland_Audit::log( get_current_user_id(), null, 'APPROVE' === $action ? 'FINANCE_PAYMENT_APPROVE' : 'FINANCE_PAYMENT_REJECT', null, $amount, 'PENDING', $next, 'REJECT' === $action ? $note : 'Owner approved; GL journal ' . $journal, 'PAY' . $id ) ) {"""
+    payment_decision_patch = """\t\t\tif ( 'CUSTOMER' === $type ) {
+\t\t\t\t$ar_allocations = Stockland_DB::read_results(
+\t\t\t\t\t$wpdb->prepare( "SELECT invoice_id FROM %i WHERE payment_id=%d AND invoice_type='AR' ORDER BY invoice_id", Stockland_DB::table( 'payment_allocations' ), $id ),
+\t\t\t\t\tARRAY_A
+\t\t\t\t);
+\t\t\t\tforeach ( (array) $ar_allocations as $ar_allocation ) {
+\t\t\t\t\t$invoice = Stockland_DB::read_row(
+\t\t\t\t\t\t$wpdb->prepare( "SELECT id,total_amount,source_type,source_id,customer_id FROM %i WHERE id=%d AND customer_id=%d AND status='POSTED' FOR UPDATE", Stockland_DB::table( 'customer_invoices' ), absint( $ar_allocation['invoice_id'] ?? 0 ), $cid ),
+\t\t\t\t\t\tARRAY_A
+\t\t\t\t\t);
+\t\t\t\t\tif ( ! is_array( $invoice ) || 'WHOLESALE_SALE' !== (string) $invoice['source_type'] || '' === (string) $invoice['source_id'] ) {
+\t\t\t\t\t\tcontinue;
+\t\t\t\t\t}
+\t\t\t\t\t$posted_allocated = Stockland_DB::read_var(
+\t\t\t\t\t\t$wpdb->prepare( "SELECT COALESCE(SUM(a.amount),0) FROM %i a INNER JOIN %i p ON p.id=a.payment_id WHERE a.invoice_type='AR' AND a.invoice_id=%d AND p.payment_type='CUSTOMER' AND p.status='POSTED'", Stockland_DB::table( 'payment_allocations' ), $pt, (int) $invoice['id'] )
+\t\t\t\t\t);
+\t\t\t\t\t$total_minor = Stockland_Money::minor( $invoice['total_amount'] );
+\t\t\t\t\t$paid_minor = Stockland_Money::minor( $posted_allocated );
+\t\t\t\t\t$wholesale_payment_status = $paid_minor <= 0 ? 'UNPAID' : ( $paid_minor >= $total_minor ? 'PAID' : 'PARTIAL' );
+\t\t\t\t\tif ( false === Stockland_DB::update_record(
+\t\t\t\t\t\tStockland_DB::table( 'wholesale_sales' ),
+\t\t\t\t\t\tarray( 'payment_status' => $wholesale_payment_status ),
+\t\t\t\t\t\tarray( 'sale_id' => (string) $invoice['source_id'] )
+\t\t\t\t\t) ) {
+\t\t\t\t\t\tthrow new Exception( 'Wholesale settlement status could not be synchronized from approved AR allocations.' );
+\t\t\t\t\t}
+\t\t\t\t}
+\t\t\t}
+\t\t\tif ( ! Stockland_Audit::log( get_current_user_id(), null, 'APPROVE' === $action ? 'FINANCE_PAYMENT_APPROVE' : 'FINANCE_PAYMENT_REJECT', null, $amount, 'PENDING', $next, 'REJECT' === $action ? $note : 'Owner approved; GL journal ' . $journal, 'PAY' . $id ) ) {"""
+    if accounting_text.count(payment_decision_anchor) != 1:
+        raise BuildError("Wholesale payment settlement sync anchor changed; refusing to alter canonical finance approval.")
+    accounting_text = accounting_text.replace(payment_decision_anchor, payment_decision_patch)
+    accounting_controller.write_text(accounting_text, encoding="utf-8")
 
     bridge = ROOT / "integration/stockland-agent-bridge"
     overlay = {
