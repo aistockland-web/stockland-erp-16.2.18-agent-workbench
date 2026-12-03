@@ -26,7 +26,7 @@
       "brand_logo_attachment_id"
     ],
     "multi_tenant_data_isolation": false,
-    "document_intake_enabled": false,
+    "document_intake_enabled": true,
     "persistent_agent_memory_enabled": true,
     "short_lived_conversation_context": "PERSISTENT_USER_SCOPED_PER_AGENT_ARCHIVE_WITH_BOUNDED_PROVIDER_CONTEXT",
     "curated_shared_knowledge_memory_enabled": false,
@@ -43,7 +43,14 @@
     "configured_provider_adapters": [
       "openai_responses_realtime"
     ],
-    "alternative_provider_adapters_enabled": false
+    "alternative_provider_adapters_enabled": false,
+    "durable_private_document_library_enabled": true,
+    "keyword_document_extraction_and_search_enabled": true,
+    "semantic_vector_retrieval_enabled": false,
+    "document_ocr_optional": true,
+    "document_ocr_requires_local_tesseract_and_poppler": true,
+    "document_originals_encrypted_outside_web_root": true,
+    "document_search_access_model": "owner_or_explicit_owner_grant_only"
   },
   "owner_installer": {
     "repository": "aistockland-web/Erp-version-16.1.89",
@@ -83,7 +90,7 @@
     "integrated_installer_build": "Not verified until final exact-main-head PHP 8.3/8.4 plus MariaDB/MySQL CI and packaged archive verification pass",
     "capability_security": "request_scoped_specialist_assignment_and_A0_A1_capability_ceiling_implemented; exact_main_head_CI_pending",
     "operational_specialists": "five_v2_profiles_seeded_from_installed_capabilities; owner_can_replace_preview_and_rollback",
-    "multimodal_intake": "Authenticated request-scoped image/PDF/office/spreadsheet/audio/video upload and model modality routing; no durable document library, OCR pipeline, semantic extraction, retrieval index or RAG; document-intelligence scope remains incomplete",
+    "multimodal_intake": "Authenticated request-scoped multimodal image/audio/video intake remains available; durable private document library now encrypts originals outside the web root, extracts PDF/Office/text formats, indexes bounded text chunks through the ERP-owned queue, supports local optional OCR through Poppler/Tesseract and scopes retrieval to owner or explicit Owner grant. Retrieval is keyword-ranked, not vector-semantic; exact-main-head CI pending.",
     "provider_integrations": "Provider-neutral adapter interface and server-side allow-list factory; optional OpenAI Responses/Realtime adapter over Owner-allowlisted HTTPS and optional local Ollama Responses adapter restricted to exact loopback port 11434/path /v1/responses; both disabled until explicit Owner configuration; no other provider adapters or in-product credential manager; exact-main-head CI pending",
     "mcp_tools": "Stateless MCP Streamable HTTP protocol 2026-07-28 endpoint; authenticated through current WordPress ERP session and Stockland role; A0 read-only capabilities only; no proposal or posting tools; exact-main-head CI pending",
     "persistent_memory": "Explicit opt-in per Stockland user; user-saved notes only; AES-256-GCM encrypted at rest; maximum 20 notes and 2000 characters each; individual and full erase; only inserted as bounded untrusted context when enabled; exact-main-head CI pending",
