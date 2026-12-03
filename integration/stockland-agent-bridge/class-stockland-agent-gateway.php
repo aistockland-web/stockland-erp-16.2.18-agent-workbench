@@ -1794,20 +1794,6 @@ class Stockland_Agent_Gateway {
 				),
 			),
 		);
-			array(
-				'name' => 'stockland_document_search',
-				'risk' => 'A0',
-				'description' => 'Search private Stockland documents owned by or explicitly shared with the authenticated ERP account. Returns bounded filename/page excerpts. Read-only.',
-				'parameters' => array(
-					'type' => 'object',
-					'properties' => array(
-						'query' => array( 'type' => 'string', 'minLength' => 3, 'maxLength' => 160 ),
-						'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 10 ),
-					),
-					'required' => array( 'query', 'limit' ),
-					'additionalProperties' => false,
-				),
-			),
 	}
 
 	/** A1 draft tool; it never writes to a business ledger or approval state. */
