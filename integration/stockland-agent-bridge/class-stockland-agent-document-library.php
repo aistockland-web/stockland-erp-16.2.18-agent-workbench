@@ -148,7 +148,6 @@ final class Stockland_Agent_Document_Library {
 			|| $real_root === $document_root || 0 === strpos( $real_root . DIRECTORY_SEPARATOR, $document_prefix ) ) {
 			return new WP_Error( 'stockland_agent_document_storage_public', 'Document storage must resolve outside both the WordPress installation and web document root.', array( 'status' => 503 ) );
 		}
-		}
 		if ( ! is_writable( $real_root ) ) {
 			return new WP_Error( 'stockland_agent_document_storage_unwritable', 'The private document directory is not writable by PHP.', array( 'status' => 503 ) );
 		}
