@@ -43,10 +43,10 @@ require(owner_reference.get("inner_installer_sha256") == EXPECTED_OWNER_REFERENC
 require(owner_reference.get("outer_artifact_sha256") == EXPECTED_OWNER_OUTER_SHA, "Owner reference outer artifact SHA-256 is preserved")
 require(owner_reference.get("immutable") is True, "Owner reference remains immutable")
 
-TARGET_BRANCH = "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"
-require(f"const BASE_REF = '{TARGET_BRANCH}';" in developer_admin, "Admin Developer Agent task PRs target the governed integrated 16.2.18 branch")
+TARGET_BRANCH = "main"
+require(f"const BASE_REF = '{TARGET_BRANCH}';" in developer_admin, "Admin Developer Agent task PRs target the main cumulative delivery branch")
 require(f'BASE_REF!="{TARGET_BRANCH}"' in developer_runner, "isolated Developer Agent runner rejects unapproved task bases")
-require(f'test "$BASE_REF" = "{TARGET_BRANCH}"' in developer_workflow, "Developer Agent workflow validates the exact workbench base")
+require(f'test "$BASE_REF" = "{TARGET_BRANCH}"' in developer_workflow, "Developer Agent workflow validates the exact main workbench base")
 require("repository: aistockland-web/Erp-version-16.1.89" in workflow and f"ref: {EXPECTED_CANONICAL_BRANCH}" in workflow, "integrated CI checks out the exact canonical ERP repository branch")
 require("repository: aistockland-web/Erp-version-16.1.89" in developer_workflow and f"ref: {EXPECTED_CANONICAL_BRANCH}" in developer_workflow, "in-product Developer Agent checks out the same canonical ERP branch")
 require("scripts/release/build_master_installer.py --update-manifest" in workflow, "integrated CI builds the master ZIP from exact source checkout and regenerates its manifest")
@@ -64,8 +64,8 @@ require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" not i
 require("build-integrated-agent-upgrade.py" in developer_runner, "Developer Agent invokes the integrated 16.2.18 builder")
 require("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip" in developer_runner, "Developer Agent emits the distinct additive 16.2.18 upgrade")
 require('git","add","--","integration","config","docs","tests","scripts/qa' in developer_runner, "Developer Agent stages only approved source/config/docs/tests, not generated artifacts")
-require("stockland-erp-16.2.18-integrated-agent-installer-2026-11-30" in workflow, "integrated installer workflow remains attached to the governed upgrade PR base")
-require("https://api.openai.com/v1/responses" not in developer_runner and "urllib.request.Request(PROVIDER_URL" in developer_runner, "Developer Agent runner uses an Owner-selected provider endpoint")
+require('pull_request:' in workflow and '- "main"' in workflow and "work/agent-native-integration" not in workflow and "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30" not in workflow, "integrated installer CI validates PRs against main and publishes on main pushes")
+require("https://api.openai.com/v1/responses" not in developer_runner and "validate_provider_configuration" in developer_runner and "urllib.request.Request(endpoint" in developer_runner, "Developer Agent runner uses an Owner-selected HTTPS endpoint and hostname allowlist")
 require("draft" in developer_runner, "Developer Agent-created PRs are created in Draft")
 
 for token, message in [
