@@ -171,7 +171,7 @@ def text_output(output):
 
 def main():
     if not all((API_KEY,MODEL,TASK_ID,REQUEST_TEXT,GITHUB_TOKEN,CALLBACK_SECRET)): raise RuntimeError("Required Developer Agent environment configuration is missing.")
-    if BASE_REF!="upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30" or REPOSITORY!="aistockland-web/stockland-erp-16.2.18-agent-workbench": raise RuntimeError("Repository or branch outside configured Stockland scope.")
+    if BASE_REF!="main" or REPOSITORY!="aistockland-web/stockland-erp-16.2.18-agent-workbench": raise RuntimeError("Repository or branch outside configured Stockland scope.")
     notify("running","Developer Agent started source inspection and implementation.")
     conversation=[{"role":"user","content":[{"type":"input_text","text":"Implement this Stockland ERP change:\n"+REQUEST_TEXT+"\n\nSupplied API/JSON specification:\n"+SPECIFICATION}]}]
     response=call_model(conversation); done=False; final=""
