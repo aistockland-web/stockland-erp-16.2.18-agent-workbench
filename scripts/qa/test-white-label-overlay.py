@@ -108,7 +108,7 @@ branding_path = ROOT / "integration/stockland-agent-bridge/class-stockland-brand
 branding = branding_path.read_text(encoding="utf-8")
 for marker in (
     "register_rest_route(",
-    "'stockland/v1'",
+    "'stockland/v16'",
     "'/app/branding/logo'",
     "current_user_can( 'stockland_manage_settings' )",
     "getimagesize(",
