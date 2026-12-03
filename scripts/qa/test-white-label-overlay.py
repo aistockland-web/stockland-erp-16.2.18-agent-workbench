@@ -56,6 +56,9 @@ with tempfile.TemporaryDirectory(prefix="stockland-branding-") as temp:
 
     frontend = (plugin_root / "includes/class-stockland-frontend.php").read_text(encoding="utf-8")
     app = (plugin_root / "assets/app.js").read_text(encoding="utf-8")
+    activator = (plugin_root / "includes/class-stockland-activator.php").read_text(encoding="utf-8")
+    if "'tagline'                        => 'Global Brands. Local Access.'," not in activator:
+        raise SystemExit("Fresh-install Stockland reference tagline is not aligned with the initial branding.")
 
     php_expectations = {
         "installation-local client branding": "Stockland_Branding::client_config()",
