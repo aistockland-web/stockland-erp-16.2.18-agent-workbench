@@ -841,6 +841,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
                 raise BuildError("Current A0/A1 capability unexpectedly permits business posting: " + name)
             if capability.get("timeout_contract", {}).get("readiness") != "GAP_RECORDED_NOT_CLOSED":
                 raise BuildError("Capability timeout readiness is misrepresented: " + name)
+        packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
         packaged_memory = built.read(archive_path("includes/class-stockland-agent-memory-store.php")).decode("utf-8", errors="replace")
         packaged_observability = built.read(archive_path("includes/class-stockland-agent-observability.php")).decode("utf-8", errors="replace")
         for marker in ("aes-256-gcm", "MAX_ITEMS", "MAX_NOTE_CHARS", "set_enabled", "delete_all_for_user", "context_for_user"):
@@ -855,7 +856,6 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         for marker in ("'/memory'", "'/observability'", "'/mcp'"):
             if marker not in packaged_gateway:
                 raise BuildError("Packaged Agent REST route is missing: " + marker)
-        packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
         for marker in ("private function capability_registry()", "private function registered_capability_names()", "private function capability_input_matches_schema( $name, $arguments )", "private function capability_output_matches_schema( $name, $data )"):
             if marker not in packaged_gateway:
                 raise BuildError("Packaged Gateway does not implement the required registry contract: " + marker)
