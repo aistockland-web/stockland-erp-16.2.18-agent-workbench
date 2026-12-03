@@ -100,4 +100,18 @@ wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-registry-v2-integration.ph
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-server-automation-queue-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-conversation-store-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-memory-mcp-observability-integration.php" --path="$WP_PATH"
+
+# Run the canonical 16.2.18 business regression suite against the integrated plugin.
+# This is the exact delivery-source E2E suite, with a workbench-pinned port-compatible
+# payroll scenario; it runs only after all agent integration tests on this disposable DB.
+STOCKLAND_SOURCE_E2E_DIR="${STOCKLAND_SOURCE_E2E_DIR:-$GITHUB_WORKSPACE/product-source/scripts/release/e2e}"
+if [[ ! -f "$STOCKLAND_SOURCE_E2E_DIR/lib.php" ]]; then
+  echo "FAIL: canonical Stockland business E2E source is not available." >&2
+  exit 2
+fi
+STOCKLAND_SOURCE_E2E_DIR="$STOCKLAND_SOURCE_E2E_DIR" \
+WP_PATH="$WP_PATH" \
+WP_DB_NAME="$WP_DB_NAME" \
+bash "$GITHUB_WORKSPACE/scripts/qa/run-stockland-business-e2e.sh"
+
 wp plugin list --path="$WP_PATH" --status=active --format=table
