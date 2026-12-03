@@ -100,7 +100,7 @@ def apply_white_label_overlay(plugin_root: Path) -> None:
     )
     js = replace_exact(
         js, 'alt="Stockland Ethiopia"',
-        'alt="'+esc(state.boot.settings.business_name||"Company logo")+'"',
+        "alt=\"'+esc(state.boot.settings.business_name||'Company logo')+'\"",
         3, "installation logo alternative text"
     )
     logo_preview = '<div class="sl-block"><div class="sl-block-head"><h3>Enterprise identity</h3><small>Premium operational design with live business data</small></div><div class="sl-block-body sl-brand-block"><img src="' + dollar + '{esc(s.brand_logo||A.logo)}" alt="Stockland logo"><div><h3>Stockland Ethiopia ERP</h3><p>Global Brands. Local Access.</p><p>Variant-first inventory • transactional ledger • manual/on-demand POS imports • no Cron dependency.</p></div></div></div>'
