@@ -378,7 +378,7 @@ def main() -> int:
     quantity_anchor = "$q        = (float) ( $p['quantity'] ?? 0 );"
     quantity_patch = (
         "$quantity_input = $p['quantity'] ?? null;\n"
-        "\\t\\t$quantity_raw = ( is_string( $quantity_input ) || is_int( $quantity_input ) || is_float( $quantity_input ) ) ? trim( (string) $quantity_input ) : '';\\n"
+        "\t\t$quantity_raw = ( is_string( $quantity_input ) || is_int( $quantity_input ) || is_float( $quantity_input ) ) ? trim( (string) $quantity_input ) : '';\\n"
         "\t\tif ( ! preg_match( '/^\\d{1,10}(?:\\.\\d{1,2})?$/D', $quantity_raw ) || (float) $quantity_raw <= 0 ) {\n"
         "\t\t\treturn new WP_Error( 'invalid_quantity', 'Wholesale quantity must be a positive decimal with no more than two fractional digits.', array( 'status' => 400 ) );\n"
         "\t\t}\n"
