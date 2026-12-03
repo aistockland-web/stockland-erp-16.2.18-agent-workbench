@@ -528,54 +528,17 @@ def main() -> int:
     if not frontend.is_file():
         raise BuildError("The existing standalone ERP frontend file is missing.")
     frontend_text = frontend.read_text(encoding="utf-8")
-    frontend_replacements = {
-        "'logo'           => esc_url_raw( STOCKLAND_PLUGIN_URL . 'assets/stockland-logo.jpg' ),":
-            "'logo'           => Stockland_Branding::logo_url(),\n\t\t\t'branding'       => Stockland_Branding::client_config(),",
-        "'name'                        => 'Stockland Ethiopia ERP',":
-            "'name'                        => Stockland_Branding::erp_name(),",
-        "'short_name'                  => 'Stockland ERP',":
-            "'short_name'                  => Stockland_Branding::erp_name(),",
-        "'description'                 => 'Stockland Ethiopia operational ERP for sales, inventory, warehouse, finance and reporting.',":
-            "'description'                 => Stockland_Branding::company_name() . ' — ' . Stockland_Branding::erp_name(),",
-        "return $this->is_shortcode_page() ? 'Stockland Ethiopia ERP' : $title;":
-            "return $this->is_shortcode_page() ? Stockland_Branding::erp_name() : $title;",
-        "<title>Stockland Ethiopia ERP</title>":
-            "<title><?php echo esc_html( Stockland_Branding::erp_name() ); ?></title>",
-        '<img src="<?php echo esc_url( STOCKLAND_PLUGIN_URL . 'assets/stockland-logo.jpg' ); ?>" class="sl-login-logo" alt="Stockland Ethiopia">':
-            '<img src="<?php echo esc_url( Stockland_Branding::logo_url() ); ?>" class="sl-login-logo" alt="<?php echo esc_attr( Stockland_Branding::company_name() ); ?>">',
-        '<div class="sl-login-kicker">STOCKLAND ETHIOPIA</div>':
-            '<div class="sl-login-kicker"><?php echo esc_html( strtoupper( Stockland_Branding::company_name() ) ); ?></div>',
-        '<h1>Global Brand.<br><span>Local Access.</span></h1>':
-            '<h1><?php echo esc_html( Stockland_Branding::erp_name() ); ?></h1>',
-        '<h2>Sign in to Stockland</h2>':
-            '<h2>Sign in to <?php echo esc_html( Stockland_Branding::erp_name() ); ?></h2>',
-        '<small>Stockland ERP • Authorized users only</small>':
-            '<small><?php echo esc_html( Stockland_Branding::erp_name() ); ?> • Authorized users only</small>',
-        '<strong>Loading Stockland Ethiopia…</strong>':
-            '<strong>Loading <?php echo esc_html( Stockland_Branding::erp_name() ); ?>…</strong>',
-    }
-    for old_text, new_text in frontend_replacements.items():
-        expected_count = 2 if old_text.startswith(('<img src=', '<div class="sl-login-kicker">', '<h1>Global', '<h2>Sign in', '<small>Stockland', '<strong>Loading')) else 1
-        if frontend_text.count(old_text) != expected_count:
-            raise BuildError("A white-label frontend branding anchor changed or is ambiguous: " + old_text[:90])
-        frontend_text = frontend_text.replace(old_text, new_text)
-    # The generated service worker must cache the installation's current logo, not the packaged Stockland default.
-    service_worker_assets_start = frontend_text.find("$assets    = array(")
-    service_worker_assets_end = frontend_text.find(");", service_worker_assets_start)
-    if service_worker_assets_start < 0 or service_worker_assets_end < 0:
-        raise BuildError("Could not locate the standalone service-worker asset manifest.")
-    service_worker_assets = frontend_text[service_worker_assets_start:service_worker_assets_end]
-    default_logo = "STOCKLAND_PLUGIN_URL . 'assets/stockland-logo.jpg',"
-    if service_worker_assets.count(default_logo) != 1:
-        raise BuildError("The service-worker default logo cache entry changed or is ambiguous.")
-    frontend_text = frontend_text[:service_worker_assets_start] + service_worker_assets.replace(default_logo, "Stockland_Branding::logo_url(),") + frontend_text[service_worker_assets_end:]
     hook = "<?php do_action( 'stockland_erp_frontend_footer' ); ?>"
     if hook not in frontend_text:
         position = frontend_text.rfind("</body>")
         if position < 0:
             raise BuildError("The existing standalone ERP closing body marker is missing.")
-        frontend_text = frontend_text[:position] + hook + "\n" + frontend_text[position:]
-        write_text(frontend, frontend_text)
+        frontend_text = frontend_text[:position] + hook + "\\n" + frontend_text[position:]
+    write_text(frontend, frontend_text)
+
+    # Apply exact-anchor white-label changes to the extracted installable product copy.
+    from white_label_overlay import apply_white_label_overlay
+    apply_white_label_overlay(plugin_out)
 
     branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or git_value(["branch", "--show-current"])
     commit = os.environ.get("STOCKLAND_OVERLAY_HEAD_SHA") or os.environ.get("GITHUB_SHA") or git_value(["rev-parse", "HEAD"])
