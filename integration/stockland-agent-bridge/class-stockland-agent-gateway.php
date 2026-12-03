@@ -1783,6 +1783,20 @@ class Stockland_Agent_Gateway {
 				), 'required' => array( 'purchase_order_id', 'receipt_date', 'notes', 'lines' ), 'additionalProperties' => false ),
 			),
 			array(
+				'name'        => 'stockland_document_search',
+				'risk'        => 'A0',
+				'description' => 'Search extracted text in private Stockland documents owned by or explicitly shared with the authenticated ERP account. Returns bounded filename and page excerpts; read-only.',
+				'parameters'  => array(
+					'type'                 => 'object',
+					'properties'           => array(
+						'query' => array( 'type' => 'string', 'minLength' => 3, 'maxLength' => 160 ),
+						'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 10 ),
+					),
+					'required'             => array( 'query', 'limit' ),
+					'additionalProperties' => false,
+				),
+			),
+			array(
 				'name'        => 'stockland_management_dashboard',
 				'risk'        => 'A0',
 				'description' => 'Read the management dashboard when the current user has the required management and report permission.',
