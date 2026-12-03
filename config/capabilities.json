@@ -2383,7 +2383,8 @@
       "scope": {
         "actor": "Authenticated Stockland ERP user ID; no user ID, owner ID or document path is accepted from the model.",
         "company": "Single Stockland company; no tenant ID is accepted.",
-        "location": "Personal document ownership or explicit Stockland Owner-created user grant. No cross-user retrieval by default."
+        "location": "Personal document ownership or explicit Stockland Owner-created user grant. No cross-user retrieval by default.",
+        "tenant": "No separate tenant ID is accepted; this is the current single-company Stockland ERP."
       },
       "permission_contract": {
         "enforcement": "Stockland_Authority::assert_profile plus Stockland_Agent_Document_Library::search_for_user access checks",
@@ -2499,7 +2500,7 @@
           "concurrent": "read-only",
           "failure_injection": "encrypted file integrity test"
         },
-        "acceptance_status": "DISPOSABLE_WORDPRESS_E2E_REQUIRED"
+        "acceptance_status": "SOURCE_CONTRACT_ONLY_PENDING_DISPOSABLE_E2E"
       },
       "compatibility": {
         "semantic_version": "1.0.0",
