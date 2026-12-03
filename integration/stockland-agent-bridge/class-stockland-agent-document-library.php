@@ -175,6 +175,47 @@ final class Stockland_Agent_Document_Library {
 		return true;
 	}
 
+	/** Encrypt an extracted search chunk before it enters the database. */
+	private static function encrypt_chunk( $plain, $document_id, $chunk_index ) {
+		$key = self::encryption_key();
+		if ( is_wp_error( $key ) ) {
+			return $key;
+		}
+		$iv = random_bytes( 12 );
+		$tag = '';
+		$aad = "StocklandAgentDocumentChunk\0" . (string) $document_id . "\0" . (int) $chunk_index;
+		$cipher = openssl_encrypt( (string) $plain, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, $aad, 16 );
+		if ( false === $cipher || 16 !== strlen( $tag ) ) {
+			return new WP_Error( 'stockland_agent_document_chunk_encrypt_failed', 'A document search chunk could not be encrypted.', array( 'status' => 500 ) );
+		}
+		return 'stk1:' . base64_encode( $iv . $tag . $cipher );
+	}
+
+	/** Decrypt and authenticate a search chunk and verify its independent plaintext digest. */
+	private static function decrypt_chunk( $stored, $document_id, $chunk_index, $expected_hash ) {
+		$key = self::encryption_key();
+		if ( is_wp_error( $key ) ) {
+			return $key;
+		}
+		$stored = (string) $stored;
+		if ( 0 !== strpos( $stored, 'stk1:' ) ) {
+			return new WP_Error( 'stockland_agent_document_chunk_version_invalid', 'A private document chunk uses an unsupported encryption format.', array( 'status' => 500 ) );
+		}
+		$record = base64_decode( substr( $stored, 5 ), true );
+		if ( false === $record || strlen( $record ) < 29 ) {
+			return new WP_Error( 'stockland_agent_document_chunk_corrupt', 'A private document search chunk is incomplete.', array( 'status' => 500 ) );
+		}
+		$iv = substr( $record, 0, 12 );
+		$tag = substr( $record, 12, 16 );
+		$cipher = substr( $record, 28 );
+		$aad = "StocklandAgentDocumentChunk\0" . (string) $document_id . "\0" . (int) $chunk_index;
+		$plain = openssl_decrypt( $cipher, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, $aad );
+		if ( false === $plain || ! hash_equals( (string) $expected_hash, hash( 'sha256', $plain ) ) ) {
+			return new WP_Error( 'stockland_agent_document_chunk_integrity_failed', 'A private document search chunk failed authentication or checksum verification.', array( 'status' => 500 ) );
+		}
+		return $plain;
+	}
+
 	/** Encrypt a file in authenticated 1 MiB AES-256-GCM records. */
 	private static function encrypt_file( $source, $destination, $document_id ) {
 		$key = self::encryption_key();
@@ -847,6 +888,12 @@ final class Stockland_Agent_Document_Library {
 			$index_ok = true;
 			$now = current_time( 'mysql', true );
 			foreach ( $chunks as $index => $chunk ) {
+				$chunk_hash = hash( 'sha256', $chunk['text'] );
+				$encrypted_chunk = self::encrypt_chunk( $chunk['text'], $document_id, $index );
+				if ( is_wp_error( $encrypted_chunk ) ) {
+					$index_ok = false;
+					break;
+				}
 				$inserted = $wpdb->insert(
 					self::chunks_table(),
 					array(
@@ -854,8 +901,8 @@ final class Stockland_Agent_Document_Library {
 						'owner_user_id' => (int) $row['owner_user_id'],
 						'chunk_index' => $index,
 						'page_number' => (int) $chunk['page'],
-						'content' => $chunk['text'],
-						'content_hash' => hash( 'sha256', $chunk['text'] ),
+						'content' => $encrypted_chunk,
+						'content_hash' => $chunk_hash,
 						'created_at_gmt' => $now,
 					),
 					array( '%s', '%d', '%d', '%d', '%s', '%s', '%s' )
@@ -1005,15 +1052,26 @@ final class Stockland_Agent_Document_Library {
 			return new WP_Error( 'stockland_agent_document_storage_name_invalid', 'The private document reference is invalid.', array( 'status' => 500 ) );
 		}
 		$path = $root . DIRECTORY_SEPARATOR . $storage_name;
-		if ( is_file( $path ) ) { wp_delete_file( $path ); }
-		$wpdb->delete( self::chunks_table(), array( 'document_id' => $document_id ), array( '%s' ) );
-		$wpdb->delete( self::grants_table(), array( 'document_id' => $document_id ), array( '%s' ) );
-		$updated = $wpdb->update(
+		if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+			return new WP_Error( 'stockland_agent_document_delete_failed', 'The document deletion transaction could not start.', array( 'status' => 500 ) );
+		}
+		$chunks_deleted = $wpdb->delete( self::chunks_table(), array( 'document_id' => $document_id ), array( '%s' ) );
+		$grants_deleted = $wpdb->delete( self::grants_table(), array( 'document_id' => $document_id ), array( '%s' ) );
+		$updated = false === $chunks_deleted || false === $grants_deleted ? false : $wpdb->update(
 			self::documents_table(),
 			array( 'status' => 'DELETED', 'error_code' => '', 'chunk_count' => 0, 'deleted_at_gmt' => current_time( 'mysql', true ), 'updated_at_gmt' => current_time( 'mysql', true ) ),
 			array( 'document_id' => $document_id )
 		);
-		return false === $updated ? new WP_Error( 'stockland_agent_document_delete_failed', 'The document record could not be marked deleted.', array( 'status' => 500 ) ) : true;
+		if ( false === $updated || false === $wpdb->query( 'COMMIT' ) ) {
+			$wpdb->query( 'ROLLBACK' );
+			return new WP_Error( 'stockland_agent_document_delete_failed', 'The document record and access index could not be deleted atomically.', array( 'status' => 500 ) );
+		}
+		// The committed DELETED state immediately revokes reads/downloads. If unlink
+		// fails, only authenticated ciphertext remains; it is not retrievable.
+		if ( is_file( $path ) ) {
+			wp_delete_file( $path );
+		}
+		return true;
 	}
 
 	/** Keyword-ranked, permission-scoped retrieval. No vector or external embedding service is required. */
@@ -1039,17 +1097,14 @@ final class Stockland_Agent_Document_Library {
 		}
 		if ( empty( $ids ) ) { return array(); }
 		$placeholders = implode( ',', array_fill( 0, count( $ids ), '%s' ) );
-		$conditions = array();
-		$like_args = array();
-		foreach ( $terms as $term ) {
-			$conditions[] = 'content LIKE %s';
-			$like_args[] = '%' . $wpdb->esc_like( $term ) . '%';
-		}
-		$sql = 'SELECT document_id,page_number,content FROM ' . self::chunks_table() . ' WHERE document_id IN (' . $placeholders . ') AND (' . implode( ' OR ', $conditions ) . ') ORDER BY document_id,chunk_index LIMIT 500';
-		$chunks = $wpdb->get_results( $wpdb->prepare( $sql, array_merge( $ids, $like_args ) ), ARRAY_A );
+		$sql = 'SELECT document_id,chunk_index,page_number,content,content_hash FROM ' . self::chunks_table() . ' WHERE document_id IN (' . $placeholders . ') ORDER BY document_id,chunk_index LIMIT 500';
+		$chunks = $wpdb->get_results( $wpdb->prepare( $sql, $ids ), ARRAY_A );
 		$matches = array();
 		foreach ( (array) $chunks as $chunk ) {
-			$content = (string) $chunk['content'];
+			$content = self::decrypt_chunk( $chunk['content'], (string) $chunk['document_id'], (int) $chunk['chunk_index'], (string) $chunk['content_hash'] );
+			if ( is_wp_error( $content ) ) {
+				return $content;
+			}
 			$lower = function_exists( 'mb_strtolower' ) ? mb_strtolower( $content ) : strtolower( $content );
 			$score = 0;
 			foreach ( $terms as $term ) {
