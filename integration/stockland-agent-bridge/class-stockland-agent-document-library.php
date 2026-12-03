@@ -155,6 +155,27 @@ final class Stockland_Agent_Document_Library {
 		return $real_root;
 	}
 
+	/** Return a private, collision-resistant path which the decryptor must create exclusively. */
+	private static function temporary_path( $root, $prefix ) {
+		if ( ! in_array( (string) $prefix, array( 'index-', 'download-' ), true ) || ! is_dir( $root ) || ! is_writable( $root ) ) {
+			return new WP_Error( 'stockland_agent_document_temp_failed', 'A private document workspace could not be allocated.', array( 'status' => 503 ) );
+		}
+		for ( $attempt = 0; $attempt < 5; $attempt++ ) {
+			try {
+				$name = (string) $prefix . bin2hex( random_bytes( 16 ) ) . '.tmp';
+			} catch ( Throwable $exception ) {
+				return new WP_Error( 'stockland_agent_document_temp_failed', 'Secure temporary-file naming is unavailable.', array( 'status' => 503 ) );
+			}
+			$path = rtrim( $root, DIRECTORY_SEPARATOR ) . DIRECTORY_SEPARATOR . $name;
+			// decrypt_file() uses fopen('xb') and chmod(0600); this preflight is
+			// only an early collision check, not the security boundary.
+			if ( ! file_exists( $path ) && ! is_link( $path ) ) {
+				return $path;
+			}
+		}
+		return new WP_Error( 'stockland_agent_document_temp_failed', 'A unique private document workspace could not be allocated.', array( 'status' => 503 ) );
+	}
+
 	private static function encryption_key() {
 		// Document encryption must remain independent from WordPress auth salts,
 		// which may be rotated to revoke login sessions. Keep this key stable and
@@ -944,11 +965,10 @@ final class Stockland_Agent_Document_Library {
 		$root = self::storage_root();
 		if ( is_wp_error( $root ) ) { return $root; }
 		$source = $root . DIRECTORY_SEPARATOR . (string) $row['storage_name'];
-		$temporary = tempnam( $root, 'index-' );
-		if ( false === $temporary ) {
-			return new WP_Error( 'stockland_agent_document_temp_failed', 'A private indexing workspace could not be created.', array( 'status' => 503 ) );
+		$temporary = self::temporary_path( $root, 'index-' );
+		if ( is_wp_error( $temporary ) ) {
+			return $temporary;
 		}
-		@chmod( $temporary, 0600 );
 		try {
 			$decrypted = self::decrypt_file( $source, $temporary, $document_id, (string) $row['sha256'] );
 			if ( is_wp_error( $decrypted ) ) {
@@ -1254,9 +1274,8 @@ final class Stockland_Agent_Document_Library {
 		if ( is_wp_error( $root ) ) { status_header( 503 ); exit; }
 		$storage_name = (string) $document['storage_name'];
 		if ( ! preg_match( '/^[a-f0-9]{32}\\.stkdoc$/', $storage_name ) ) { status_header( 404 ); exit; }
-		$temporary = tempnam( $root, 'download-' );
-		if ( false === $temporary ) { status_header( 503 ); exit; }
-		@chmod( $temporary, 0600 );
+		$temporary = self::temporary_path( $root, 'download-' );
+		if ( is_wp_error( $temporary ) ) { status_header( 503 ); exit; }
 		$verified = self::decrypt_file( $root . DIRECTORY_SEPARATOR . $storage_name, $temporary, $document_id, (string) $document['sha256'] );
 		if ( is_wp_error( $verified ) ) {
 			wp_delete_file( $temporary );
