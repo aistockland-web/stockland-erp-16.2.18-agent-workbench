@@ -4,13 +4,15 @@ on:
   push:
     branches:
       - "main"
+      - "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"
   pull_request:
     branches:
       - "main"
+      - "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"
   workflow_dispatch:
 
 concurrency:
-  group: stockland-integrated-agent-upgrade-${{ github.event.pull_request.number || github.ref }}
+  group: stockland-integrated-agent-upgrade-\${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -18,9 +20,9 @@ permissions:
 
 jobs:
   integrated-build-and-test:
-    name: PHP ${{ matrix.php }} · immutable base · MariaDB/MySQL
+    name: PHP \${{ matrix.php }} · pinned 16.2.18 base · MariaDB/MySQL
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     strategy:
       fail-fast: false
       matrix:
@@ -52,69 +54,50 @@ jobs:
           --health-retries=12
     steps:
       - uses: actions/checkout@v4
-      - name: Checkout exact canonical Stockland ERP source branch
-        uses: actions/checkout@v4
-        with:
-          repository: aistockland-web/Erp-version-16.1.89
-          ref: delivery/stockland-full-erp-completion-2026-11-11
-          path: product-source
-          fetch-depth: 0
-          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: ${{ matrix.php }}
+          php-version: \${{ matrix.php }}
           extensions: mysqli, pdo_mysql, zip, xmlreader, intl, curl
           coverage: none
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
-      - name: Resolve and install root device bundle dependencies
-        run: |
-          npm install --package-lock-only --ignore-scripts --no-fund
-          test -s package-lock.json
-          npm ci --ignore-scripts --no-fund
-      - name: Audit root dependencies
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install the exact lockfile-pinned device-kit dependencies
+        run: npm ci --ignore-scripts --no-fund
+      - name: Audit pinned root dependencies
         run: npm audit --audit-level=high
       - name: Bundle camera, barcode and QR assets
         run: npm run build:devices
-      - name: Build master installer from exact canonical ERP checkout
+      - name: Verify and materialize the committed 16.2.18 installer
         id: source
-        run: |
-          set -euo pipefail
-          PRODUCT_BRANCH="delivery/stockland-full-erp-completion-2026-11-11"
-          PRODUCT_SOURCE_SHA="$(git -C product-source rev-parse --verify HEAD)"
-          mkdir -p build/source
-          GITHUB_SHA="$PRODUCT_SOURCE_SHA" python3 product-source/scripts/release/build_master_installer.py --update-manifest --out-dir "$GITHUB_WORKSPACE/build/source"
-          INSTALLER="build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
-          (cd "$(dirname "$INSTALLER")" && sha256sum -c "$(basename "$INSTALLER").sha256")
-          unzip -tq "$INSTALLER"
-          BASE_INSTALLER_SHA="$(sha256sum "$INSTALLER" | awk '{print $1}')"
-          echo "BASE_SOURCE_BRANCH=$PRODUCT_BRANCH" >> "$GITHUB_ENV"
-          echo "BASE_SOURCE_COMMIT=$PRODUCT_SOURCE_SHA" >> "$GITHUB_ENV"
-          echo "BASE_INSTALLER_SHA=$BASE_INSTALLER_SHA" >> "$GITHUB_ENV"
-          echo "ready=true" >> "$GITHUB_OUTPUT"
-          {
-            echo "## Canonical 16.2.18 ERP source: PASS"
-            echo "- Repository: aistockland-web/Erp-version-16.1.89"
-            echo "- Branch: $PRODUCT_BRANCH"
-            echo "- Exact source commit: $PRODUCT_SOURCE_SHA"
-            echo "- New deterministic installer SHA-256: $BASE_INSTALLER_SHA"
-            echo "- Owner immutable reference artifact 14764621822 remains separately preserved (inner 54d510b2..., outer 05153565...)."
-          } >> "$GITHUB_STEP_SUMMARY"
+        run: python3 scripts/build/verify-pinned-source.py
+      - name: Checkout matching ERP source revision for business E2E fixtures only
+        uses: actions/checkout@v4
+        with:
+          repository: aistockland-web/Erp-version-16.1.89
+          ref: \${{ steps.source.outputs.source_commit }}
+          path: product-source
+          fetch-depth: 1
+          persist-credentials: false
       - name: Run source and security contract tests
         env:
-          STOCKLAND_BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
-        run: bash scripts/qa/run-static-tests.sh
+          STOCKLAND_BASELINE_ERP_INSTALLER_ZIP: \${{ github.workspace }}/installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+        run: |
+          python3 scripts/qa/test-pinned-source-package.py
+          bash scripts/qa/run-static-tests.sh
 
-      - name: Build integrated Stockland ERP 16.2.18 installer upgrade
+      - name: Build integrated Stockland ERP 16.2.18 upgrade from the pinned ZIP
         if: steps.source.outputs.ready == 'true'
         env:
-          STOCKLAND_OVERLAY_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          STOCKLAND_OVERLAY_HEAD_SHA: \${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           python3 scripts/build/build-integrated-agent-upgrade.py \
             --installer "build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" \
             --expected-sha256 "$BASE_INSTALLER_SHA" \
-            --source-build-id "canonical-delivery-$BASE_SOURCE_COMMIT" \
+            --source-build-id "$BASE_SOURCE_BUILD_ID" \
             --source-repository-commit "$BASE_SOURCE_COMMIT" \
             --source-repository-branch "$BASE_SOURCE_BRANCH" \
             --output "build/integrated-output"
@@ -123,22 +106,22 @@ jobs:
         if: steps.source.outputs.ready == 'true'
         run: find build/integrated-output/stockland-erp-agent -name '*.php' -print0 | xargs -0 -n1 php -l
 
-      - name: Upgrade exact ERP 16.2.18 baseline on MariaDB 10.11
+      - name: Upgrade the pinned ERP 16.2.18 baseline on MariaDB 10.11
         if: steps.source.outputs.ready == 'true'
         env:
-          BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
-          INTEGRATED_UPGRADE_ZIP: ${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          BASELINE_ERP_INSTALLER_ZIP: \${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+          INTEGRATED_UPGRADE_ZIP: \${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
           WP_DB_NAME: wordpress
           WP_DB_USER: root
           WP_DB_PASSWORD: root
           WP_DB_HOST: 127.0.0.1:3307
         run: bash scripts/qa/run-disposable-wordpress-agent-install.sh
 
-      - name: Upgrade exact ERP 16.2.18 baseline on MySQL 8.0
+      - name: Upgrade the pinned ERP 16.2.18 baseline on MySQL 8.0
         if: steps.source.outputs.ready == 'true'
         env:
-          BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
-          INTEGRATED_UPGRADE_ZIP: ${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          BASELINE_ERP_INSTALLER_ZIP: \${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+          INTEGRATED_UPGRADE_ZIP: \${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
           WP_DB_NAME: wordpress
           WP_DB_USER: root
           WP_DB_PASSWORD: root
@@ -153,7 +136,7 @@ jobs:
           cat build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
           cat build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json
 
-      - name: Upload one canonical integrated 16.2.18 upgrade artifact
+      - name: Upload one cumulative integrated 16.2.18 upgrade artifact
         if: steps.source.outputs.ready == 'true' && matrix.php == '8.3'
         uses: actions/upload-artifact@v4
         with:
@@ -167,10 +150,10 @@ jobs:
       - name: Record exact build disposition
         if: always()
         run: |
-          if [[ "${{ steps.source.outputs.ready }}" == "true" ]]; then
-            echo "Integrated package: built and tested on PHP ${{ matrix.php }}, MariaDB 10.11 and MySQL 8.0." >> "$GITHUB_STEP_SUMMARY"
-            echo "The embedded receipt identifies the exact canonical ERP delivery commit and newly generated source installer SHA-256." >> "$GITHUB_STEP_SUMMARY"
-            echo "The Owner-verified 54d510b2... installer remains an independent immutable reference." >> "$GITHUB_STEP_SUMMARY"
+          if [[ "\${{ steps.source.outputs.ready }}" == "true" ]]; then
+            echo "Integrated package is based on repository-pinned ZIP SHA-256 $BASE_INSTALLER_SHA and was tested on PHP \${{ matrix.php }}, MariaDB 10.11 and MySQL 8.0." >> "$GITHUB_STEP_SUMMARY"
+            echo "The embedded source lineage commit is used to resolve regression fixtures only; the upstream repository does not rebuild or replace the source ZIP." >> "$GITHUB_STEP_SUMMARY"
+            echo "The Owner-verified 54d510b2... installer remains a separate immutable reference." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "Integrated package: BLOCKED because Owner-controlled cross-repository artifact read access is absent." >> "$GITHUB_STEP_SUMMARY"
+            echo "Integrated package: BLOCKED because the immutable repository source package failed verification." >> "$GITHUB_STEP_SUMMARY"
           fi
