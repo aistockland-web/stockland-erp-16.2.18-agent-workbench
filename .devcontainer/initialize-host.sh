@@ -17,6 +17,7 @@ required = {
     "STOCKLAND_QA_DB_PASSWORD": lambda: secrets.token_urlsafe(36),
     "STOCKLAND_QA_DB_ROOT_PASSWORD": lambda: secrets.token_urlsafe(36),
     "STOCKLAND_QA_WP_ADMIN_PASSWORD": lambda: secrets.token_urlsafe(36),
+    "STOCKLAND_QA_WP_ADMIN_USER": lambda: "stockland_owner",
     "STOCKLAND_QA_AGENT_BRIDGE_SECRET": lambda: secrets.token_urlsafe(48),
 }
 existing = {}
