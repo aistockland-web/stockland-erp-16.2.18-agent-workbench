@@ -17,6 +17,8 @@ $required_classes = array(
 	'Stockland_Agent_Provider_Config',
 	'Stockland_Agent_Attachment_Intake',
 	'Stockland_Agent_OpenAI_Responses_Provider',
+	'Stockland_Agent_Memory_Store',
+	'Stockland_Agent_Observability',
 	'Stockland_Developer_Agent_Admin',
 	'Stockland_Server_Automation',
 );
@@ -44,6 +46,10 @@ $required_routes = array(
 	'/stockland-agent/v1/developer/tasks',
 	'/stockland-agent/v1/configuration/agents',
 	'/stockland-agent/v1/developer/callback',
+	'/stockland-agent/v1/memory',
+	'/stockland-agent/v1/memory/(?P<memory_id>[0-9]+)',
+	'/stockland-agent/v1/observability',
+	'/stockland-agent/v1/mcp',
 );
 foreach ( $required_routes as $route ) {
 	if ( ! isset( $routes[ $route ] ) ) {
