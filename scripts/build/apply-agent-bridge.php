@@ -39,6 +39,8 @@ $provider_files = array(
 	'class-stockland-agent-provider-config.php',
 	'class-stockland-agent-attachment-intake.php',
 	'class-stockland-agent-openai-provider.php',
+	'class-stockland-agent-memory-store.php',
+	'class-stockland-agent-observability.php',
 );
 foreach ( $provider_files as $provider_file ) {
 	if ( ! copy( $bridge . '/' . $provider_file, $plugin_out . '/includes/' . $provider_file ) ) {
