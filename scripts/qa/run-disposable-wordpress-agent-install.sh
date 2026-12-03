@@ -65,9 +65,20 @@ wp plugin install "$INTEGRATED_UPGRADE_ZIP" --path="$WP_PATH" --force --activate
 
 cat > "$WP_PATH/router.php" <<'PHP'
 <?php
-$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$request_uri = (string) ( $_SERVER['REQUEST_URI'] ?? '/' );
+$path = parse_url( $request_uri, PHP_URL_PATH );
+$path = is_string( $path ) && '' !== $path ? $path : '/';
+
+// PHP's built-in server does not apply Apache rewrite rules. Explicitly dispatch
+// WordPress REST paths via rest_route so the E2E calls reach WP_REST_Server.
+if ( preg_match( '#^/wp-json(?:/(.*))?$#D', $path, $matches ) ) {
+    $rest_route = isset( $matches[1] ) && '' !== $matches[1] ? '/' . rawurldecode( $matches[1] ) : '/';
+    $_GET['rest_route'] = $rest_route;
+    $_REQUEST['rest_route'] = $rest_route;
+}
+
 $file = __DIR__ . $path;
-if ('/' !== $path && is_file($file)) {
+if ( '/' !== $path && is_file( $file ) ) {
     return false;
 }
 require __DIR__ . '/index.php';
@@ -86,7 +97,14 @@ cleanup() {
 trap cleanup EXIT
 
 for attempt in $(seq 1 30); do
-  if curl --fail --silent http://127.0.0.1:8080/wp-json/ >/dev/null; then
+  REST_INDEX="$(curl --fail --silent --show-error http://127.0.0.1:8080/wp-json/ 2>/dev/null || true)"
+  if [[ -n "$REST_INDEX" ]] && printf '%s' "$REST_INDEX" | php -r '
+    $data = json_decode( stream_get_contents( STDIN ), true );
+    if ( ! is_array( $data ) || ! in_array( "stockland/v16", (array) ( $data["namespaces"] ?? array() ), true ) ) {
+      fwrite( STDERR, "WordPress REST index is not JSON or the Stockland v16 namespace is missing.\\n" );
+      exit( 1 );
+    }
+  '; then
     break
   fi
   if [[ "$attempt" -eq 30 ]]; then
