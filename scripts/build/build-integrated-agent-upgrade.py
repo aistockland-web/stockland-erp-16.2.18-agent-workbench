@@ -377,6 +377,7 @@ def main() -> int:
         "class-stockland-agent-openai-provider.php": plugin_out / "includes/class-stockland-agent-openai-provider.php",
         "class-stockland-agent-conversation-store.php": plugin_out / "includes/class-stockland-agent-conversation-store.php",
         "class-stockland-server-automation.php": plugin_out / "includes/class-stockland-server-automation.php",
+        "cli/stockland-erp-worker.php": plugin_out / "includes/cli/stockland-erp-worker.php",
         "class-stockland-developer-agent-admin.php": plugin_out / "includes/class-stockland-developer-agent-admin.php",
         "class-stockland-branding.php": plugin_out / "includes/class-stockland-branding.php",
         "assets/agent-panel.js": plugin_out / "assets/agent-panel.js",
@@ -733,6 +734,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/class-stockland-agent-openai-provider.php"),
             archive_path("includes/providers.json"),
             archive_path("includes/class-stockland-server-automation.php"),
+            archive_path("includes/cli/stockland-erp-worker.php"),
             archive_path("includes/class-stockland-developer-agent-admin.php"),
             archive_path("includes/class-stockland-branding.php"),
             archive_path("assets/agent-panel.js"),
@@ -766,6 +768,10 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         packaged_rest_app = built.read(archive_path("includes/rest/class-rest-app.php")).decode("utf-8", errors="replace")
         if "'erp_display_name'" not in packaged_rest_app or "Stockland_Branding::company_name()" not in packaged_rest_app or "Stockland_Branding::logo_url()" not in packaged_rest_app:
             raise BuildError("Packaged ERP bootstrap/settings API does not use installation-local branding.")
+        packaged_worker = built.read(archive_path("includes/cli/stockland-erp-worker.php")).decode("utf-8", errors="replace")
+        for marker in ("PHP_SAPI", "STOCKLAND_WP_PATH", "wp-load.php", "Stockland_Server_Automation::cli_worker"):
+            if marker not in packaged_worker:
+                raise BuildError("Packaged first-party PHP CLI worker entry point is missing: " + marker)
         packaged_automation = built.read(archive_path("includes/class-stockland-server-automation.php")).decode("utf-8", errors="replace")
         if (
             "private static function has_due_work" not in packaged_automation
