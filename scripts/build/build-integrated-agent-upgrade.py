@@ -774,13 +774,13 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     # Customer receipts must use the same Management-only maker authority as
     # supplier payments. A Stockland Owner can approve them, but cannot create
     # their own payment and then bypass the independent maker/checker separation.
-    customer_payment_anchor = "\\t\\tif ( 'CUSTOMER' === $type && ! $cid ) {"
+    customer_payment_anchor = "if ( 'CUSTOMER' === $type && ! $cid ) {"
     if accounting_text.count(customer_payment_anchor) != 2:
         raise BuildError("Customer payment authority anchor changed; refusing to alter the Finance maker/checker boundary.")
-    customer_payment_guard = """\\t\\tif ( 'CUSTOMER' === $type && ! Stockland_Authority::can_prepare_finance( 'stockland_manage_payments' ) ) {
-\\t\\t\\treturn new WP_Error( 'forbidden', 'Customer receipts are Management-entered and require separate Owner approval.', array( 'status' => 403 ) );
-\\t\\t}
-\\t\\tif ( 'CUSTOMER' === $type && ! $cid ) {"""
+    customer_payment_guard = """    if ( 'CUSTOMER' === $type && ! Stockland_Authority::can_prepare_finance( 'stockland_manage_payments' ) ) {
+        return new WP_Error( 'forbidden', 'Customer receipts are Management-entered and require separate Owner approval.', array( 'status' => 403 ) );
+    }
+    if ( 'CUSTOMER' === $type && ! $cid ) {"""
     accounting_text = accounting_text.replace(customer_payment_anchor, customer_payment_guard, 1)
     accounting_controller.write_text(accounting_text, encoding="utf-8")
 
