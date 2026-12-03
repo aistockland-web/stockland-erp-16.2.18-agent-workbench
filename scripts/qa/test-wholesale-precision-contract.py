@@ -54,6 +54,18 @@ for token, message in (
 
 require("wholesale-precision-e2e.php" in BUSINESS_RUNNER, "wholesale precision E2E is part of the disposable business regression runner")
 
+
+for token, message in (
+    ("public static function upgrade_wholesale_sales_variant_identity()", "builder adds a versioned, idempotent wholesale variant schema migration"),
+    ("Stockland_Activator::upgrade_wholesale_sales_variant_identity();", "migration runs during plugin bootstrap before REST registration"),
+    ("ADD COLUMN %i BIGINT UNSIGNED NULL AFTER %i", "migration adds the nullable variant identity column without destructive table recreation"),
+    ("ADD KEY %i (%i)", "migration indexes variant identity"),
+    ("UPDATE %i AS ws", "migration backfills historical wholesale sales by SKU"),
+    ("stockland_wholesale_sales_variant_identity_schema", "migration completion is recorded only after successful schema repair"),
+    ("wholesale schema migration failed", "migration failure is logged and operational REST bootstrap fails closed"),
+):
+    require(token in BUILDER, message)
+
 if errors:
     print(f"WHOLESALE PRECISION CONTRACT FAILED: {len(errors)}")
     for error in errors:
