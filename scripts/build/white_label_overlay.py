@@ -118,13 +118,13 @@ def apply_white_label_overlay(plugin_root: Path) -> None:
         "if(f.id==='userForm')"
     )
     js = replace_exact(js, submit_anchor, submit_handling, 1, "form submit dispatcher")
-    reset_anchor = "if($('#refresh'))$('#refresh').onclick=()=>load();"
+    reset_anchor = "if($('#refresh'))$('#refresh').onclick=()=>load();\\n    document.querySelectorAll('.sl-nav [data-view], [data-view]')"
     remove_logo = (
         "if($('#slBrandLogoReset'))$('#slBrandLogoReset').onclick=async()=>{"
         "try{const fd=new FormData();fd.set('remove_logo','1');"
         "const saved=await api('/app/branding/logo',{method:'POST',body:fd});"
         "toast(saved.message||'Default logo restored');await load()"
-        "}catch(err){toast(err.message,true)}};"
+        "}catch(err){toast(err.message,true)}};\\n    document.querySelectorAll('.sl-nav [data-view], [data-view]')"
     )
-    js = replace_exact(js, reset_anchor, reset_anchor + remove_logo, 1, "default logo reset binding")
+    js = replace_exact(js, reset_anchor, reset_anchor.replace("\\n    document.querySelectorAll('.sl-nav [data-view], [data-view]')", "") + remove_logo, 1, "default logo reset binding")
     app_js.write_text(js, encoding="utf-8")
