@@ -62,13 +62,13 @@ def apply_white_label_overlay(plugin_root: Path) -> None:
         1, "ERP display name field"
     )
     js = replace_exact(
-        js, "'<strong>STOCKLAND</strong><small>ETHIOPIA • OPERATIONS</small>'",
-        "'<strong>'+esc(state.boot.settings.erp_display_name||'Stockland ERP')+'</strong><small>'+esc(state.boot.settings.business_name||'Stockland Ethiopia')+'</small>'",
+        js, "<strong>STOCKLAND</strong><small>ETHIOPIA • OPERATIONS</small>",
+        "<strong>'+esc(state.boot.settings.erp_display_name||'Stockland ERP')+'</strong><small>'+esc(state.boot.settings.business_name||'Stockland Ethiopia')+'</small>",
         1, "desktop navigation brand"
     )
     js = replace_exact(
-        js, "'<strong>STOCKLAND</strong><small>ETHIOPIA • ERP</small>'",
-        "'<strong>'+esc(state.boot.settings.erp_display_name||'Stockland ERP')+'</strong><small>'+esc(state.boot.settings.business_name||'Stockland Ethiopia')+'</small>'",
+        js, "<strong>STOCKLAND</strong><small>ETHIOPIA • ERP</small>",
+        "<strong>'+esc(state.boot.settings.erp_display_name||'Stockland ERP')+'</strong><small>'+esc(state.boot.settings.business_name||'Stockland Ethiopia')+'</small>",
         1, "mobile navigation brand"
     )
     logo_preview = '<div class="sl-block"><div class="sl-block-head"><h3>Enterprise identity</h3><small>Premium operational design with live business data</small></div><div class="sl-block-body sl-brand-block"><img src="' + dollar + '{esc(s.brand_logo||A.logo)}" alt="Stockland logo"><div><h3>Stockland Ethiopia ERP</h3><p>Global Brands. Local Access.</p><p>Variant-first inventory • transactional ledger • manual/on-demand POS imports • no Cron dependency.</p></div></div></div>'
