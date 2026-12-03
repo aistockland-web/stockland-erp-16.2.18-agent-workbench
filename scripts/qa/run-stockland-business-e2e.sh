@@ -8,6 +8,17 @@ set -euo pipefail
 
 [[ "$STOCKLAND_DISPOSABLE_SITE" == "yes" ]] || { echo "REFUSED: disposable-site flag is not enabled." >&2; exit 2; }
 [[ -f "$WP_PATH/wp-config.php" ]] || { echo "REFUSED: WordPress path has no wp-config.php." >&2; exit 2; }
+case "$WP_PATH" in
+  "$RUNNER_TEMP"/stockland-wp-*) ;;
+  *) echo "REFUSED: WordPress path is not the CI-owned disposable installation." >&2; exit 2 ;;
+esac
+db_host="$(wp --path="$WP_PATH" --allow-root config get DB_HOST)"
+db_name="$(wp --path="$WP_PATH" --allow-root config get DB_NAME)"
+case "$db_host" in
+  127.0.0.1:3307|127.0.0.1:3308) ;;
+  *) echo "REFUSED: business E2E database host is not an approved local CI service port." >&2; exit 2 ;;
+esac
+[[ "$db_name" == "$WP_DB_NAME" ]] || { echo "REFUSED: WordPress database name differs from CI disposable database." >&2; exit 2; }
 [[ -f "$STOCKLAND_SOURCE_E2E_DIR/lib.php" ]] || { echo "REFUSED: canonical E2E helpers are missing." >&2; exit 2; }
 [[ "$STOCKLAND_SOURCE_E2E_DIR" == "$GITHUB_WORKSPACE/product-source/scripts/release/e2e" ]] || {
   echo "REFUSED: E2E source is not the checked-out canonical Stockland ERP source tree." >&2
