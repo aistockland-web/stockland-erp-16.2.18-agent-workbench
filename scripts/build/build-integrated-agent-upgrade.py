@@ -770,6 +770,18 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     if accounting_text.count(payment_decision_anchor) != 1:
         raise BuildError("Wholesale payment settlement sync anchor changed; refusing to alter canonical finance approval.")
     accounting_text = accounting_text.replace(payment_decision_anchor, payment_decision_patch)
+
+    # Customer receipts must use the same Management-only maker authority as
+    # supplier payments. A Stockland Owner can approve them, but cannot create
+    # their own payment and then bypass the independent maker/checker separation.
+    customer_payment_anchor = "\\t\\tif ( 'CUSTOMER' === $type && ! $cid ) {"
+    if accounting_text.count(customer_payment_anchor) != 2:
+        raise BuildError("Customer payment authority anchor changed; refusing to alter the Finance maker/checker boundary.")
+    customer_payment_guard = """\\t\\tif ( 'CUSTOMER' === $type && ! Stockland_Authority::can_prepare_finance( 'stockland_manage_payments' ) ) {
+\\t\\t\\treturn new WP_Error( 'forbidden', 'Customer receipts are Management-entered and require separate Owner approval.', array( 'status' => 403 ) );
+\\t\\t}
+\\t\\tif ( 'CUSTOMER' === $type && ! $cid ) {"""
+    accounting_text = accounting_text.replace(customer_payment_anchor, customer_payment_guard, 1)
     accounting_controller.write_text(accounting_text, encoding="utf-8")
 
     bridge = ROOT / "integration/stockland-agent-bridge"
