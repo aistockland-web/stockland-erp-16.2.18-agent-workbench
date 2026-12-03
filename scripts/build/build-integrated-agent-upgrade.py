@@ -420,11 +420,11 @@ def main() -> int:
 \t\t\treturn new WP_Error( 'wholesale_customer_required', 'Select an active Customer Master record. Free-text customers cannot create an Accounts Receivable balance.', array( 'status' => 400 ) );
 \t\t}
 \t\t$customer_row = Stockland_DB::read_row(
-\t\t\t$wpdb->prepare( 'SELECT id,customer_name FROM %i WHERE id=%d AND is_active=1', Stockland_DB::table( 'customers' ), $customer_id ),
+\t\t\t$wpdb->prepare( 'SELECT id,customer_name FROM %i WHERE id=%d', Stockland_DB::table( 'customers' ), $customer_id ),
 \t\t\tARRAY_A
 \t\t);
 \t\tif ( ! is_array( $customer_row ) ) {
-\t\t\treturn new WP_Error( 'wholesale_customer_not_found', 'The selected Customer Master record is missing or inactive.', array( 'status' => 404 ) );
+\t\t\treturn new WP_Error( 'wholesale_customer_not_found', 'The selected Customer Master record does not exist.', array( 'status' => 404 ) );
 \t\t}
 \t\t$customer = sanitize_text_field( (string) $customer_row['customer_name'] );
 \t\ttry {"""
@@ -750,7 +750,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     )
     app_replace_once(
         """'<div class="sl-panel"><div class="sl-block-head"><div><div class="sl-eyebrow">OWNER-AUTHORIZED TRANSACTION</div><h3>Complete a wholesale sale</h3><small>Only the Owner may submit. Server recalculates protected surplus at submission.</small></div><button class="sl-btn sl-btn-sm" type="button" data-view="dashboard">Back to Owner dashboard</button></div><form id="whForm" class="sl-form"><div class="sl-field"><label>Customer</label><input name="customer" maxlength="190" required></div>""",
-        """'<div class="sl-panel"><div class="sl-block-head"><div><div class="sl-eyebrow">OWNER-AUTHORIZED TRANSACTION</div><h3>Complete a wholesale sale</h3><small>Only the Owner may submit. Every sale creates a Customer Master-linked AR invoice; actual collections are posted and allocated in the same transaction.</small></div><button class="sl-btn sl-btn-sm" type="button" data-view="dashboard">Back to Owner dashboard</button></div><form id="whForm" class="sl-form"><input type="hidden" name="request_key" value="'+esc(newRequestKey())+'"><div class="sl-field"><label>Customer Master account</label><select name="customer_id" required><option value="">Select an active customer…</option>'+customerOptions+'</select></div>""",
+        """'<div class="sl-panel"><div class="sl-block-head"><div><div class="sl-eyebrow">OWNER-AUTHORIZED TRANSACTION</div><h3>Complete a wholesale sale</h3><small>Only the Owner may submit. Every sale creates a Customer Master-linked AR invoice; actual collections are posted and allocated in the same transaction.</small></div><button class="sl-btn sl-btn-sm" type="button" data-view="dashboard">Back to Owner dashboard</button></div><form id="whForm" class="sl-form"><input type="hidden" name="request_key" value="'+esc(newRequestKey())+'"><div class="sl-field"><label>Customer Master account</label><select name="customer_id" required><option value="">Select a Customer Master account…</option>'+customerOptions+'</select></div>""",
         "Customer Master field"
     )
     app_replace_once(
@@ -773,7 +773,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
  if(!sku||!Number.isFinite(quantity)||quantity<=0)throw new Error('Select a live Product Master SKU and enter a positive sale quantity.');""",
         r""" const d=Object.fromEntries(fd),sku=String(d.sku||'').trim(),quantityRaw=String(d.quantity||'').trim(),quantity=Number(quantityRaw);
  const customer=(Array.isArray(state.finance?.customer_rows)?state.finance.customer_rows:[]).find(x=>Number(x.id)===Number(d.customer_id));
- if(!customer)throw new Error('Select an active Customer Master account. Free-text customers cannot create an Accounts Receivable balance.');
+ if(!customer)throw new Error('Select an existing Customer Master account. Free-text customers cannot create an Accounts Receivable balance.');
  if(!sku||!Number.isFinite(quantity)||quantity<=0||!/^\d{1,10}(?:\.\d{1,2})?$/.test(quantityRaw))throw new Error('Select a live Product Master SKU and enter a positive quantity with no more than two decimal places.');""",
         "Customer Master submit validation"
     )
