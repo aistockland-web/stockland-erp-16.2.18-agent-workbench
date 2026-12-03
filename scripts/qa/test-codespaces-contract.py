@@ -44,6 +44,7 @@ check("wordpress:php8.3-apache" in compose and "mariadb:10.11" in compose, "loca
 check("STOCKLAND_AGENT_BRIDGE_SECRET" in compose, "the disposable WordPress runtime receives its generated bridge secret")
 check("docker-php-ext-install" in dockerfile and "mysqli" in dockerfile and "pdo_mysql" in dockerfile, "PHP database extensions are installed")
 check("secrets.token_urlsafe" in host_init and "chmod(path, 0o600)" in host_init, "local credentials are random and permission restricted")
+check('"STOCKLAND_QA_WP_ADMIN_USER"' in host_init and "STOCKLAND_QA_WP_ADMIN_USER" in bootstrap, "isolated QA admin username is initialized for the host bootstrap")
 check(".env" in gitignore and "/build/" in gitignore, "environment values and generated build receipts are gitignored")
 check("verify-codespaces-installer.py" in bootstrap, "bootstrap verifies exact package bytes and embedded manifest")
 check("STOCKLAND_CODESPACES_COMPOSE" in bootstrap and 'label=com.stockland.agent-workbench=16.2.18-codespaces-qa' in bootstrap, "Codespaces bootstrap reuses the Dev Container stack instead of starting a duplicate project")
