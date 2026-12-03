@@ -108,11 +108,13 @@ wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-document-library-integrati
 # This is the exact delivery-source E2E suite, with a workbench-pinned port-compatible
 # payroll scenario; it runs only after all agent integration tests on this disposable DB.
 STOCKLAND_SOURCE_E2E_DIR="${STOCKLAND_SOURCE_E2E_DIR:-$GITHUB_WORKSPACE/product-source/scripts/release/e2e}"
+STOCKLAND_ERP_OVERLAY_E2E_DIR="${STOCKLAND_ERP_OVERLAY_E2E_DIR:-$GITHUB_WORKSPACE/product-overlay-source/scripts/release/e2e}"
 if [[ ! -f "$STOCKLAND_SOURCE_E2E_DIR/lib.php" ]]; then
   echo "FAIL: canonical Stockland business E2E source is not available." >&2
   exit 2
 fi
 STOCKLAND_SOURCE_E2E_DIR="$STOCKLAND_SOURCE_E2E_DIR" \
+STOCKLAND_ERP_OVERLAY_E2E_DIR="$STOCKLAND_ERP_OVERLAY_E2E_DIR" \
 WP_PATH="$WP_PATH" \
 WP_DB_NAME="$WP_DB_NAME" \
 bash "$GITHUB_WORKSPACE/scripts/qa/run-stockland-business-e2e.sh"
