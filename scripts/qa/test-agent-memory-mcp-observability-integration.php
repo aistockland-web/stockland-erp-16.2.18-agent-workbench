@@ -1,0 +1,107 @@
+<?php
+/**
+ * Disposable integration tests for explicit Agent memory, telemetry and MCP.
+ * Runs only against the temporary ERP WordPress/MariaDB/MySQL installation.
+ *
+ * @package Stockland_ERP_QA
+ */
+if (
+	! defined( 'ABSPATH' ) ||
+	! class_exists( 'Stockland_Agent_Memory_Store' ) ||
+	! class_exists( 'Stockland_Agent_Observability' ) ||
+	! class_exists( 'Stockland_Agent_Gateway' )
+) {
+	fwrite( STDERR, "FAIL: WordPress and integrated memory/observability/MCP services must be loaded.\n" );
+	exit( 1 );
+}
+function stockland_memory_mcp_assert( $condition, $message ) {
+	if ( ! $condition ) {
+		fwrite( STDERR, 'FAIL: ' . $message . PHP_EOL );
+		exit( 1 );
+	}
+	echo 'PASS: ' . $message . PHP_EOL;
+}
+
+global $wpdb;
+$owner_id = 0;
+if ( class_exists( 'Stockland_DB' ) && class_exists( 'Stockland_Authority' ) ) {
+	$users_table = Stockland_DB::table( 'users' );
+	$owner_id = (int) Stockland_DB::read_var(
+		$wpdb->prepare( "SELECT wp_user_id FROM %i WHERE role='owner' AND is_active=1 ORDER BY id DESC LIMIT 1", $users_table )
+	);
+}
+if ( ! $owner_id ) {
+	$admins = get_users( array( 'role' => 'administrator', 'number' => 1, 'fields' => 'ID' ) );
+	$owner_id = ! empty( $admins ) ? absint( $admins[0] ) : 0;
+}
+stockland_memory_mcp_assert( $owner_id > 0, 'synthetic Stockland Owner account is available' );
+$secondary_id = wp_insert_user(
+	array(
+		'user_login' => 'stockland-memory-qa-secondary',
+		'user_pass' => wp_generate_password( 28, true, true ),
+		'user_email' => 'stockland-memory-qa-secondary@example.invalid',
+		'role' => 'subscriber',
+	)
+);
+if ( is_wp_error( $secondary_id ) ) {
+	$secondary_id = username_exists( 'stockland-memory-qa-secondary' );
+}
+stockland_memory_mcp_assert( $secondary_id && ! is_wp_error( $secondary_id ), 'second synthetic account is available for cross-user isolation testing' );
+
+stockland_memory_mcp_assert( ! Stockland_Agent_Memory_Store::enabled( $owner_id ), 'personal memory is off by default for each ERP user' );
+$disabled_save = Stockland_Agent_Memory_Store::save_for_user( $owner_id, 'QA note', 'User-approved context must not be saved when memory is off.' );
+stockland_memory_mcp_assert( is_wp_error( $disabled_save ) && 'stockland_agent_memory_disabled' === $disabled_save->get_error_code(), 'disabled memory rejects note persistence' );
+stockland_memory_mcp_assert( true === Stockland_Agent_Memory_Store::set_enabled( $owner_id, true ), 'user can explicitly enable personal memory' );
+$secret_note = Stockland_Agent_Memory_Store::save_for_user( $owner_id, 'QA preference', 'User prefers exact Stockland SKU and current authenticated warehouse location results.' );
+stockland_memory_mcp_assert( is_array( $secret_note ) && ! empty( $secret_note['id'] ), 'explicit user note is stored successfully' );
+$items = Stockland_Agent_Memory_Store::list_for_user( $owner_id );
+stockland_memory_mcp_assert( is_array( $items ) && 1 === count( $items ) && false !== strpos( $items[0]['content'], 'exact Stockland SKU' ), 'Owner can read back the decrypted personal note' );
+$reflection = new ReflectionClass( 'Stockland_Agent_Memory_Store' );
+$table_method = $reflection->getMethod( 'table_name' );
+$table_method->setAccessible( true );
+$memory_table = $table_method->invoke( null );
+$ciphertext = (string) $wpdb->get_var( $wpdb->prepare( "SELECT content_ciphertext FROM {$memory_table} WHERE id=%d AND user_id=%d", $secret_note['id'], $owner_id ) );
+stockland_memory_mcp_assert( '' !== $ciphertext && false === strpos( $ciphertext, 'exact Stockland SKU' ), 'stored memory body is ciphertext and does not expose plaintext in the database' );
+$owner_context = Stockland_Agent_Memory_Store::context_for_user( $owner_id, 'product-master' );
+stockland_memory_mcp_assert( false !== strpos( $owner_context, 'exact Stockland SKU' ), 'enabled and explicitly saved note appears in the bounded specialist context' );
+stockland_memory_mcp_assert( '' === Stockland_Agent_Memory_Store::context_for_user( $secondary_id, 'product-master' ), 'another ERP account cannot receive the Owner personal memory context' );
+$cross_delete = Stockland_Agent_Memory_Store::delete_for_user( $secondary_id, $secret_note['id'] );
+stockland_memory_mcp_assert( false === $cross_delete, 'another ERP account cannot delete the Owner note' );
+stockland_memory_mcp_assert( true === Stockland_Agent_Memory_Store::set_enabled( $owner_id, false ), 'user can disable future memory use' );
+stockland_memory_mcp_assert( '' === Stockland_Agent_Memory_Store::context_for_user( $owner_id, 'product-master' ), 'disabled memory is excluded from assistant context' );
+stockland_memory_mcp_assert( 1 === Stockland_Agent_Memory_Store::delete_all_for_user( $owner_id ), 'user can erase every saved personal note' );
+stockland_memory_mcp_assert( array() === Stockland_Agent_Memory_Store::list_for_user( $owner_id ), 'full erase leaves no personal notes' );
+
+stockland_memory_mcp_assert( true === Stockland_Agent_Observability::ensure_schema(), 'privacy-minimized telemetry table is created in the installed database' );
+$request_id = wp_generate_uuid4();
+stockland_memory_mcp_assert( true === Stockland_Agent_Observability::record( $request_id, 'qa_test', $owner_id, 'product-master', 'stockland_product_search', 'completed', 17 ), 'Agent runtime event can be recorded' );
+$events = Stockland_Agent_Observability::recent( 10 );
+$found_event = null;
+foreach ( $events as $event ) {
+	if ( $request_id === $event['request_id'] ) {
+		$found_event = $event;
+		break;
+	}
+}
+stockland_memory_mcp_assert( is_array( $found_event ) && 17 === (int) $found_event['duration_ms'] && 'stockland_product_search' === $found_event['capability'], 'Owner telemetry returns typed capability and duration fields' );
+stockland_memory_mcp_assert( ! array_key_exists( 'prompt', $found_event ) && ! array_key_exists( 'reply', $found_event ) && ! array_key_exists( 'payload', $found_event ), 'telemetry records contain no prompt, reply or attachment/provider payload fields' );
+
+$gateway = new Stockland_Agent_Gateway();
+wp_set_current_user( 0 );
+$anonymous_telemetry = $gateway->permission_observability();
+stockland_memory_mcp_assert( is_wp_error( $anonymous_telemetry ), 'anonymous users cannot access Owner telemetry' );
+$anonymous_mcp = $gateway->permission_mcp( new WP_REST_Request( 'POST', '/stockland-agent/v1/mcp' ) );
+stockland_memory_mcp_assert( is_wp_error( $anonymous_mcp ), 'anonymous users cannot access MCP tools' );
+
+wp_set_current_user( $owner_id );
+stockland_memory_mcp_assert( true === $gateway->permission_observability(), 'the authorized Stockland Owner can access telemetry' );
+$foreign_origin = new WP_REST_Request( 'POST', '/stockland-agent/v1/mcp' );
+$foreign_origin->set_header( 'Origin', 'https://untrusted.example' );
+$origin_denied = $gateway->permission_mcp( $foreign_origin );
+stockland_memory_mcp_assert( is_wp_error( $origin_denied ) && 'stockland_agent_mcp_origin_forbidden' === $origin_denied->get_error_code(), 'MCP rejects an Origin outside the exact ERP origin' );
+$valid_origin = new WP_REST_Request( 'POST', '/stockland-agent/v1/mcp' );
+$valid_origin->set_header( 'Origin', untrailingslashit( home_url( '/' ) ) );
+stockland_memory_mcp_assert( true === $gateway->permission_mcp( $valid_origin ), 'MCP accepts the authenticated ERP origin with Stockland authority' );
+wp_set_current_user( 0 );
+
+echo "STOCKLAND MEMORY, OBSERVABILITY AND MCP E2E PASS" . PHP_EOL;
