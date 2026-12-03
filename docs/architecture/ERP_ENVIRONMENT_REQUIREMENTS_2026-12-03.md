@@ -144,3 +144,10 @@ Every integrated upgrade must:
 - retain the product version 16.2.18 unless the Owner authorizes a separate product-version decision.
 
 No development branch or QA environment connects to or modifies live production data.
+
+## 3.2 Wholesale variant identity schema migration
+
+The immutable 16.2.18 installer schema predates the wholesale REST controller's `variant_id` insert field. The integrated upgrade therefore adds a non-destructive, idempotent migration for `stock_wholesale_sales`: add nullable `variant_id BIGINT UNSIGNED` after `sku`, add its index, and backfill historical sale rows by matching SKU to `stock_products`. No wholesale transactions or financial records are deleted or rewritten.
+
+The migration is invoked at the beginning of `stockland_init_plugin()`, before the operational REST routes are registered. It records its schema marker only after all required changes succeed. If an ALTER or backfill fails, the failure is logged and operational route bootstrap stops; the system must not accept wholesale sales against a mismatched schema. The build verifies the migration code and bootstrap hook inside the generated installer, and the wholesale E2E verifies a real fractional-quantity sale, the stock-ledger movement and balanced PLEDGER/GL entries.
+
