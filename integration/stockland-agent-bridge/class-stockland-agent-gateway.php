@@ -572,32 +572,20 @@ class Stockland_Agent_Gateway {
 		return is_string( $role ) ? sanitize_key( $role ) : '';
 	}
 
-	/** Read bundled defaults and Owner overrides; every entry is revalidated at use. */
+	/** Load the validated Owner-managed v2 registry and packaged baseline profiles. */
 	private function load_agent_definitions() {
-		$agents = array();
-		$defaults_path = trailingslashit( STOCKLAND_PLUGIN_DIR ) . 'includes/operational-agent-defaults.json';
-		if ( is_file( $defaults_path ) && is_readable( $defaults_path ) ) {
-			$raw = file_get_contents( $defaults_path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Bundled read-only defaults.
-			$decoded = is_string( $raw ) ? json_decode( $raw, true ) : null;
-			if ( is_array( $decoded ) && isset( $decoded['agents'] ) && is_array( $decoded['agents'] ) ) {
-				foreach ( $decoded['agents'] as $definition ) {
-					if ( ! is_array( $definition ) || empty( $definition['id'] ) ) {
-						continue;
-					}
-					$id = sanitize_key( $definition['id'] );
-					if ( '' !== $id ) {
-						$agents[ $id ] = $definition;
-					}
-				}
-			}
+		$registry = Stockland_Agent_Registry_Store::load( $this->registered_capability_names() );
+		if ( is_wp_error( $registry ) || ! isset( $registry['profiles'] ) || ! is_array( $registry['profiles'] ) ) {
+			return array();
 		}
-		$overrides = get_option( 'stockland_agent_definitions', array() );
-		if ( is_array( $overrides ) ) {
-			foreach ( $overrides as $id => $definition ) {
-				if ( ! is_array( $definition ) || empty( $definition['id'] ) || sanitize_key( $definition['id'] ) !== $id ) {
-					continue;
-				}
-				$agents[ $id ] = array_merge( isset( $agents[ $id ] ) ? $agents[ $id ] : array(), $definition );
+		$agents = array();
+		foreach ( $registry['profiles'] as $profile ) {
+			if ( ! is_array( $profile ) || empty( $profile['id'] ) ) {
+				continue;
+			}
+			$id = sanitize_key( (string) $profile['id'] );
+			if ( '' !== $id ) {
+				$agents[ $id ] = $profile;
 			}
 		}
 		return $agents;
