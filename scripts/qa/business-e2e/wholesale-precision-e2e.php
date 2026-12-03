@@ -134,6 +134,24 @@ $must(
 		$warehouse_manager_id
 	)
 );
+$customer_code = 'WHC' . $run;
+$customer = $must(
+	'Customer Master create',
+	call(
+		'POST',
+		'/accounting/customers',
+		array( 'customer_code' => $customer_code, 'customer_name' => 'Wholesale Precision Buyer ' . $run, 'customer_type' => 'WHOLESALE', 'credit_limit' => '0.00', 'opening_balance' => '0.00' ),
+		$management_id
+	)
+);
+$customer_id = (int) ( $customer['id'] ?? 0 );
+if ( $customer_id <= 0 ) {
+	fwrite( STDERR, 'FAIL: Customer Master did not return an id: ' . wp_json_encode( $customer ) . PHP_EOL );
+	exit( 1 );
+}
+$customer_row = Stockland_DB::read_row( $wpdb->prepare( 'SELECT * FROM %i WHERE id=%d AND is_active=1', Stockland_DB::table( 'customers' ), $customer_id ), ARRAY_A );
+$check( 'wholesale test buyer is an active Customer Master account', is_array( $customer_row ) && (string) $customer_row['customer_code'] === $customer_code );
+
 $before_stock = (float) Stockland_DB::get_available_stock( $central, $sku );
 $check( 'test fixture has exactly 20.00 saleable Central Warehouse units', abs( $before_stock - 20.0 ) < 0.00001, (string) $before_stock );
 
@@ -156,7 +174,17 @@ $check(
 $invalid = call(
 	'POST',
 	'/wholesale',
-	array( 'sku' => $sku, 'customer' => 'Precision Test Buyer', 'quantity' => '1.001', 'price' => '20.00', 'sale_date' => $today, 'payment_status' => 'UNPAID' ),
+	array(
+		'sku' => $sku,
+		'customer' => (string) $customer_row['customer_name'],
+		'customer_id' => $customer_id,
+		'request_key' => wp_generate_uuid4(),
+		'quantity' => '1.001',
+		'price' => '20.00',
+		'payment_amount' => '0.00',
+		'payment_method' => 'CASH',
+		'sale_date' => $today,
+	),
 	$owner_id
 );
 $check( 'three-decimal wholesale quantity is rejected before any transaction', 400 === (int) $invalid[0], 'HTTP ' . (int) $invalid[0] . ' ' . wp_json_encode( $invalid[1] ) );
@@ -165,14 +193,21 @@ $after_invalid_ledger = (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT CO
 $after_invalid_journals = (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE source_type='WHOLESALE_SALE'", Stockland_DB::table( 'gl_journals' ) ) );
 $check( 'rejected over-precision creates no order, stock movement or journal', $before_wholesale === $after_invalid_wholesale && $before_ledger === $after_invalid_ledger && $before_journals === $after_invalid_journals && abs( (float) Stockland_DB::get_available_stock( $central, $sku ) - 20.0 ) < 0.00001 );
 
+$valid_request_key = wp_generate_uuid4();
+$valid_payload = array(
+	'sku' => $sku,
+	'customer' => (string) $customer_row['customer_name'],
+	'customer_id' => $customer_id,
+	'request_key' => $valid_request_key,
+	'quantity' => '1.25',
+	'price' => '20.00',
+	'payment_amount' => '5.00',
+	'payment_method' => 'BANK',
+	'sale_date' => $today,
+);
 $valid = $must(
-	'valid 1.25-unit wholesale sale',
-	call(
-		'POST',
-		'/wholesale',
-		array( 'sku' => $sku, 'customer' => 'Precision Test Buyer', 'quantity' => '1.25', 'price' => '20.00', 'sale_date' => $today, 'payment_status' => 'UNPAID' ),
-		$owner_id
-	)
+	'valid 1.25-unit wholesale sale with an actual partial collection',
+	call( 'POST', '/wholesale', $valid_payload, $owner_id )
 );
 $sale_id = sanitize_text_field( (string) ( $valid['sale_id'] ?? '' ) );
 $sale = Stockland_DB::read_row( $wpdb->prepare( 'SELECT * FROM %i WHERE sale_id=%s AND sku=%s LIMIT 1', Stockland_DB::table( 'wholesale_sales' ), $sale_id, $sku ), ARRAY_A );
@@ -187,6 +222,29 @@ $movement = Stockland_DB::read_row(
 );
 $after_stock = (float) Stockland_DB::get_available_stock( $central, $sku );
 $check( 'valid two-decimal sale records exactly 1.25 units in the order', is_array( $sale ) && abs( (float) $sale['quantity'] - 1.25 ) < 0.00001 );
+$check( 'payment status is derived from the actual partial collection, not a free-text label', is_array( $sale ) && 'PARTIAL' === strtoupper( (string) $sale['payment_status'] ) && 'PARTIAL' === strtoupper( (string) ( $valid['payment_status'] ?? '' ) ) );
+$invoice_id = (int) ( $valid['invoice_id'] ?? 0 );
+$payment_id = (int) ( $valid['payment_id'] ?? 0 );
+$invoice = Stockland_DB::read_row(
+	$wpdb->prepare( "SELECT * FROM %i WHERE id=%d AND customer_id=%d AND source_type='WHOLESALE_SALE' AND source_id=%s AND status='POSTED' LIMIT 1", Stockland_DB::table( 'customer_invoices' ), $invoice_id, $customer_id, $sale_id ),
+	ARRAY_A
+);
+$check( 'wholesale sale creates exactly one posted Customer Master AR invoice', is_array( $invoice ) && $eq( $invoice['total_amount'], $expected_gross ) && $eq( $invoice['subtotal'], $expected_net ) && $eq( $invoice['tax_amount'], $expected_vat ) );
+$payment = Stockland_DB::read_row(
+	$wpdb->prepare( "SELECT * FROM %i WHERE id=%d AND customer_id=%d AND payment_type='CUSTOMER' AND status='POSTED' LIMIT 1", Stockland_DB::table( 'payments' ), $payment_id, $customer_id ),
+	ARRAY_A
+);
+$allocation = Stockland_DB::read_row(
+	$wpdb->prepare( "SELECT * FROM %i WHERE payment_id=%d AND invoice_type='AR' AND invoice_id=%d LIMIT 1", Stockland_DB::table( 'payment_allocations' ), $payment_id, $invoice_id ),
+	ARRAY_A
+);
+$check( 'actual 5.00 Bank collection is posted and allocated to the wholesale AR invoice', is_array( $payment ) && 'BANK' === strtoupper( (string) $payment['method'] ) && $eq( $payment['amount'], '5.00' ) && is_array( $allocation ) && $eq( $allocation['amount'], '5.00' ) );
+$allocated_total = Stockland_DB::read_var(
+	$wpdb->prepare( "SELECT COALESCE(SUM(amount),0) FROM %i WHERE invoice_type='AR' AND invoice_id=%d", Stockland_DB::table( 'payment_allocations' ), $invoice_id )
+);
+$expected_outstanding = Stockland_Money::subtract( $expected_gross, '5.00' );
+$check( 'AR outstanding equals invoice gross less actual allocated collection', is_array( $invoice ) && $eq( $allocated_total, '5.00' ) && $eq( Stockland_Money::subtract( $invoice['total_amount'], $allocated_total ), $expected_outstanding ) && $eq( $valid['outstanding_amount'] ?? '-1', $expected_outstanding ) );
+
 $check( 'stock ledger records the exact matching -1.25-unit movement', is_array( $movement ) && abs( (float) $movement['quantity_signed'] + 1.25 ) < 0.00001 );
 $check( 'Central Warehouse available quantity decreases from 20.00 to 18.75', abs( $after_stock - 18.75 ) < 0.00001, (string) $after_stock );
 
@@ -222,7 +280,27 @@ $gl_totals = Stockland_DB::read_row(
 	ARRAY_A
 );
 $check( 'wholesale PLEDGER/GL journal posts and debits equal credits', is_array( $journal ) && is_array( $gl_totals ) && $eq( $gl_totals['debit_total'], $gl_totals['credit_total'] ) && $eq( $gl_totals['debit_total'], Stockland_Money::add( $expected_gross, $expected_cogs ) ) );
-$check( 'wholesale AR debit, revenue, VAT and inventory relief are represented in the journal', is_array( $journal ) && (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE journal_id=%d AND account_code='1100' AND debit=%s", Stockland_DB::table( 'gl_lines' ), (int) $journal['id'], $expected_gross ) ) === 1 && (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE journal_id=%d AND account_code='4100' AND credit=%s", Stockland_DB::table( 'gl_lines' ), (int) $journal['id'], $expected_net ) ) === 1 && (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE journal_id=%d AND account_code='2100' AND credit=%s", Stockland_DB::table( 'gl_lines' ), (int) $journal['id'], $expected_vat ) ) === 1 && (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE journal_id=%d AND account_code='1200' AND credit=%s", Stockland_DB::table( 'gl_lines' ), (int) $journal['id'], $expected_cogs ) ) === 1 );
+$check( 'wholesale AR debit, revenue, VAT and inventory relief are represented in the journal', is_array( $journal ) && (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE journal_id=%d AND account_code='1100' AND debit=%s AND customer_id=%d", Stockland_DB::table( 'gl_lines' ), (int) $journal['id'], $expected_gross, $customer_id ) ) === 1 && (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE journal_id=%d AND account_code='4100' AND credit=%s", Stockland_DB::table( 'gl_lines' ), (int) $journal['id'], $expected_net ) ) === 1 && (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE journal_id=%d AND account_code='2100' AND credit=%s", Stockland_DB::table( 'gl_lines' ), (int) $journal['id'], $expected_vat ) ) === 1 && (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE journal_id=%d AND account_code='1200' AND credit=%s", Stockland_DB::table( 'gl_lines' ), (int) $journal['id'], $expected_cogs ) ) === 1 );
+$payment_journal = Stockland_DB::read_row(
+	$wpdb->prepare( "SELECT * FROM %i WHERE source_type='PAYMENT' AND source_id=%s AND status='POSTED' LIMIT 1", Stockland_DB::table( 'gl_journals' ), (string) $payment_id ),
+	ARRAY_A
+);
+$payment_gl = Stockland_DB::read_row(
+	$wpdb->prepare( "SELECT COALESCE(SUM(debit),0) debit_total,COALESCE(SUM(credit),0) credit_total FROM %i WHERE journal_id=%d", Stockland_DB::table( 'gl_lines' ), (int) ( $payment_journal['id'] ?? 0 ) ),
+	ARRAY_A
+);
+$check( 'partial collection posts a separate balanced Bank-to-AR payment journal', is_array( $payment_journal ) && is_array( $payment_gl ) && $eq( $payment_gl['debit_total'], '5.00' ) && $eq( $payment_gl['credit_total'], '5.00' ) && 1 === (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE journal_id=%d AND account_code='1010' AND debit=%s AND customer_id=%d", Stockland_DB::table( 'gl_lines' ), (int) $payment_journal['id'], '5.00', $customer_id ) ) && 1 === (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE journal_id=%d AND account_code='1100' AND credit=%s AND customer_id=%d", Stockland_DB::table( 'gl_lines' ), (int) $payment_journal['id'], '5.00', $customer_id ) ) );
+$replayed = call( 'POST', '/wholesale', $valid_payload, $owner_id );
+$check( 'retrying the same request key returns the original sale without a second post', 200 === (int) $replayed[0] && ! empty( $replayed[1]['replayed'] ) && (string) ( $replayed[1]['sale_id'] ?? '' ) === $sale_id && (int) ( $replayed[1]['invoice_id'] ?? 0 ) === $invoice_id && (int) ( $replayed[1]['payment_id'] ?? 0 ) === $payment_id );
+$replay_sale_count = (int) Stockland_DB::read_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE sku=%s', Stockland_DB::table( 'wholesale_sales' ), $sku ) );
+$replay_movement_count = (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE sku=%s AND movement_type='WHOLESALE_SALE'", Stockland_DB::table( 'transactions' ), $sku ) );
+$replay_invoice_count = (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE source_type='WHOLESALE_SALE' AND source_id=%s", Stockland_DB::table( 'customer_invoices' ), $sale_id ) );
+$replay_payment_count = (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE id=%d AND customer_id=%d", Stockland_DB::table( 'payments' ), $payment_id, $customer_id ) );
+$check( 'idempotent retry leaves exactly one sale, movement, AR invoice and collection', 1 === $replay_sale_count && 1 === $replay_movement_count && 1 === $replay_invoice_count && 1 === $replay_payment_count && abs( (float) Stockland_DB::get_available_stock( $central, $sku ) - 18.75 ) < 0.00001 );
+$conflict_payload = $valid_payload;
+$conflict_payload['quantity'] = '1.24';
+$conflict = call( 'POST', '/wholesale', $conflict_payload, $owner_id );
+$check( 'reusing a wholesale request key with different sale details is rejected', 409 === (int) $conflict[0] && 'wholesale_request_key_conflict' === (string) ( $conflict[1]['code'] ?? '' ) && abs( (float) Stockland_DB::get_available_stock( $central, $sku ) - 18.75 ) < 0.00001 );
 
 wp_set_current_user( 0 );
 if ( $failed ) {
