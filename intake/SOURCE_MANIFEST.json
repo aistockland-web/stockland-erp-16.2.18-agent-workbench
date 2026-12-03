@@ -50,7 +50,14 @@
     "document_ocr_optional": true,
     "document_ocr_requires_local_tesseract_and_poppler": true,
     "document_originals_encrypted_outside_web_root": true,
-    "document_search_access_model": "owner_or_explicit_owner_grant_only"
+    "document_search_access_model": "owner_or_explicit_owner_grant_only",
+    "private_document_library_enabled": true,
+    "document_text_extraction_enabled": true,
+    "document_keyword_search_enabled": true,
+    "document_ocr_enabled": "OPTIONAL_LOCAL_POPPLER_TESSERACT; status remains NEEDS_OCR when unavailable",
+    "vector_document_search_enabled": false,
+    "retrieval_augmented_generation_enabled": false,
+    "document_file_storage": "Original document bytes are AES-256-GCM encrypted outside the web root; extracted text chunks are persisted in the ERP database and are subject to its backup and access-control model."
   },
   "owner_installer": {
     "repository": "aistockland-web/Erp-version-16.1.89",
@@ -90,11 +97,12 @@
     "integrated_installer_build": "Not verified until final exact-main-head PHP 8.3/8.4 plus MariaDB/MySQL CI and packaged archive verification pass",
     "capability_security": "request_scoped_specialist_assignment_and_A0_A1_capability_ceiling_implemented; exact_main_head_CI_pending",
     "operational_specialists": "five_v2_profiles_seeded_from_installed_capabilities; owner_can_replace_preview_and_rollback",
-    "multimodal_intake": "Authenticated request-scoped multimodal image/audio/video intake remains available; durable private document library now encrypts originals outside the web root, extracts PDF/Office/text formats, indexes bounded text chunks through the ERP-owned queue, supports local optional OCR through Poppler/Tesseract and scopes retrieval to owner or explicit Owner grant. Retrieval is keyword-ranked, not vector-semantic; exact-main-head CI pending.",
+    "multimodal_intake": "Authenticated transient image/audio/video attachment ingress plus a durable private document library for PDF, Office, spreadsheet, text and image files. Original files use AES-256-GCM encrypted storage outside the web root. Local extraction and keyword retrieval are implemented. OCR requires optional local Poppler/Tesseract; semantic embeddings, vector search and RAG are not implemented.",
     "provider_integrations": "Provider-neutral adapter interface and server-side allow-list factory; optional OpenAI Responses/Realtime adapter over Owner-allowlisted HTTPS and optional local Ollama Responses adapter restricted to exact loopback port 11434/path /v1/responses; both disabled until explicit Owner configuration; no other provider adapters or in-product credential manager; exact-main-head CI pending",
     "mcp_tools": "Stateless MCP Streamable HTTP protocol 2026-07-28 endpoint; authenticated through current WordPress ERP session and Stockland role; A0 read-only capabilities only; no proposal or posting tools; exact-main-head CI pending",
     "persistent_memory": "Explicit opt-in per Stockland user; user-saved notes only; AES-256-GCM encrypted at rest; maximum 20 notes and 2000 characters each; individual and full erase; only inserted as bounded untrusted context when enabled; exact-main-head CI pending",
-    "observability": "Owner/platform-admin-only event telemetry; event type, user ID, specialist, capability, status, latency and error code; no prompt, reply, attachment or provider payload storage; 90-day retention; exact-main-head CI pending"
+    "observability": "Owner/platform-admin-only event telemetry; event type, user ID, specialist, capability, status, latency and error code; no prompt, reply, attachment or provider payload storage; 90-day retention; exact-main-head CI pending",
+    "document_intelligence": "Private upload, durable indexing queue, bounded text extraction, optional local OCR, keyword search, page/file citations and Owner-managed per-user grants are implemented and covered by a disposable WordPress E2E test. Extracted chunk text is stored in the ERP database (not encrypted independently by the document library)."
   },
   "erp_builder_lineage": {
     "product_version": "16.2.18",
