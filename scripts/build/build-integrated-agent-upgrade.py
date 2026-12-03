@@ -297,17 +297,25 @@ def zip_plugin(plugin_root: Path, destination: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installer", type=Path, required=True, help="Immutable source installer ZIP")
-    parser.add_argument("--expected-sha256", help="Exact source ZIP SHA-256; overrides config only for this invocation")
-    parser.add_argument("--source-artifact-id", help="Owner reference GitHub Actions artifact ID")
+    parser.add_argument("--expected-sha256", required=True, help="Exact source ZIP SHA-256 generated from this canonical checkout")
+    parser.add_argument("--source-build-id", help="Deterministic source build identity for the exact canonical ERP checkout")
+    parser.add_argument("--source-repository-commit", required=True, help="Full 40-character canonical ERP source commit")
+    parser.add_argument("--source-repository-branch", required=True, help="Canonical ERP source branch")
     parser.add_argument("--output", type=Path, default=ROOT / "build/integrated-output")
     args = parser.parse_args()
 
     config = read_json(ROOT / "config/source-package.json")
     source_zip = args.installer.resolve()
     output_dir = args.output.resolve()
-    expected = (args.expected_sha256 or config.get("expected_sha256") or "").lower()
+    expected = str(args.expected_sha256 or "").lower()
+    source_commit = str(args.source_repository_commit).lower()
+    source_branch = str(args.source_repository_branch)
     if not re.fullmatch(r"[a-f0-9]{64}", expected):
-        raise BuildError("A valid pinned source SHA-256 is required.")
+        raise BuildError("A valid exact-checkout source installer SHA-256 is required.")
+    if not re.fullmatch(r"[a-f0-9]{40}", source_commit):
+        raise BuildError("A full canonical ERP source commit SHA is required.")
+    if source_branch != "delivery/stockland-full-erp-completion-2026-11-11":
+        raise BuildError("Integrated package source must come from the Owner-designated canonical delivery branch.")
     if not source_zip.is_file():
         raise BuildError(f"Source installer does not exist: {source_zip}")
     if source_zip == output_dir or output_dir in source_zip.parents:
@@ -347,6 +355,9 @@ def main() -> int:
     manifest_source = read_json(source_manifest)
     if manifest_source.get("application", {}).get("version") != "16.2.18":
         raise BuildError("Embedded source release manifest is not for 16.2.18.")
+    manifest_source_commit = str(manifest_source.get("source_lineage", {}).get("canonical_source_commit", "")).lower()
+    if not hmac.compare_digest(manifest_source_commit, source_commit):
+        raise BuildError("The embedded ERP source manifest commit does not match the requested canonical checkout commit.")
     bootstrap_anchor = "require_once STOCKLAND_PLUGIN_DIR . 'includes/rest/class-rest-sop-library.php';"
     if header.count(bootstrap_anchor) != 1:
         raise BuildError("Expected 16.2.18 bootstrap include anchor must occur exactly once.")
@@ -365,10 +376,10 @@ def main() -> int:
         "class-stockland-agent-attachment-intake.php": plugin_out / "includes/class-stockland-agent-attachment-intake.php",
         "class-stockland-agent-openai-provider.php": plugin_out / "includes/class-stockland-agent-openai-provider.php",
         "class-stockland-agent-conversation-store.php": plugin_out / "includes/class-stockland-agent-conversation-store.php",
-        "class-stockland-agent-registry-store.php": plugin_out / "includes/class-stockland-agent-registry-store.php",
         "class-stockland-server-automation.php": plugin_out / "includes/class-stockland-server-automation.php",
-        "class-stockland-capacity.php": plugin_out / "includes/class-stockland-capacity.php",
+        "cli/stockland-erp-worker.php": plugin_out / "includes/cli/stockland-erp-worker.php",
         "class-stockland-developer-agent-admin.php": plugin_out / "includes/class-stockland-developer-agent-admin.php",
+        "class-stockland-branding.php": plugin_out / "includes/class-stockland-branding.php",
         "assets/agent-panel.js": plugin_out / "assets/agent-panel.js",
         "assets/agent-panel.css": plugin_out / "assets/agent-panel.css",
         "assets/admin-agent.js": plugin_out / "assets/admin-agent.js",
@@ -393,10 +404,6 @@ def main() -> int:
         plugin_out / "includes/operational-agent-defaults.json",
     )
     copy_required(
-        ROOT / "config/operational-agent-registry.v2.schema.json",
-        plugin_out / "includes/operational-agent-registry.v2.schema.json",
-    )
-    copy_required(
         ROOT / "config/providers.json",
         plugin_out / "includes/providers.json",
     )
@@ -410,9 +417,6 @@ def main() -> int:
 
     import_controller = plugin_out / "includes/rest/class-rest-import-v16.php"
     import_text = import_controller.read_text(encoding="utf-8")
-    if "const DAILY_CHUNK   = 50;" not in import_text or "const PRODUCT_CHUNK = 100;" not in import_text:
-        raise BuildError("The immutable 16.2.18 shared-host import chunks must remain 50 Daily POS / 100 Product Master rows.")
-
     daily_stage_anchor = "\t\t\t// Upload never counts as approval and must not mark the device CONNECTED."
     if import_text.count(daily_stage_anchor) != 1:
         raise BuildError("Daily POS staging event anchor changed; inspect the exact 16.2.18 importer.")
@@ -465,6 +469,12 @@ def main() -> int:
     gateway_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-agent-gateway.php';"
     developer_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-developer-agent-admin.php';"
     automation_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-server-automation.php';"
+    branding_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-branding.php';"
+    settings_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-settings.php';"
+    if bootstrap_text.count(settings_include) != 1:
+        raise BuildError("The existing settings bootstrap include anchor is missing or ambiguous.")
+    if branding_include not in bootstrap_text:
+        bootstrap_text = bootstrap_text.replace(settings_include, settings_include + "\n\t\t" + branding_include)
     if gateway_include not in bootstrap_text:
         bootstrap_text = bootstrap_text.replace(
             bootstrap_anchor,
@@ -480,6 +490,40 @@ def main() -> int:
         raise BuildError("Could not deterministically register both ERP agent planes and native PHP automation.")
     write_text(bootstrap, bootstrap_text)
 
+    # Add audited, installation-local white-label identity to the existing ERP APIs.
+    rest_app = plugin_out / "includes/rest/class-rest-app.php"
+    if not rest_app.is_file():
+        raise BuildError("The canonical ERP REST application controller is missing.")
+    rest_text = rest_app.read_text(encoding="utf-8")
+    allowed_settings_anchor = "$allowed = array( 'vat_rate', 'vat_basis', 'business_name', 'tagline', 'branch_reorder_alert_level'"
+    if rest_text.count(allowed_settings_anchor) != 1:
+        raise BuildError("The canonical settings allow-list anchor changed; refusing to patch branding settings.")
+    rest_text = rest_text.replace(
+        allowed_settings_anchor,
+        "$allowed = array( 'vat_rate', 'vat_basis', 'erp_display_name', 'business_name', 'tagline', 'branch_reorder_alert_level'",
+    )
+    rest_settings = {
+        "'business_name'               => Stockland_DB::get_setting( 'business_name', 'Stockland Ethiopia' ),":
+            "'erp_display_name'            => Stockland_Branding::erp_name(),\n\t\t\t\t\t'business_name'               => Stockland_Branding::company_name(),",
+        "'tagline'                     => Stockland_DB::get_setting( 'tagline', 'Brand Apparel — Central Warehouse & Branch Retail' ),":
+            "'tagline'                     => Stockland_Branding::tagline(),",
+        "'brand_logo'                  => STOCKLAND_PLUGIN_URL . 'assets/stockland-logo.jpg',":
+            "'brand_logo'                  => Stockland_Branding::logo_url(),",
+        "'brand_logo_source'           => 'WordPress Media Library asset supplied by Stockland',":
+            "'brand_logo_source'           => 'Installation-local WordPress Media Library logo or packaged default',",
+        "'name'        => 'Stockland Ethiopia',":
+            "'name'        => Stockland_Branding::company_name(),",
+        "'tagline'     => 'Global Brands. Local Access.',":
+            "'tagline'     => Stockland_Branding::tagline(),",
+        "'description' => 'Addis Ababa retailer and distributor of export-quality American and European brand-name apparel sourced through Ethiopia’s apparel and industrial-park supply chain, serving retail customers, wholesale buyers and online resellers.',":
+            "'description' => 'Installation identity and presentation settings for this ERP workspace.',",
+    }
+    for old_text, new_text in rest_settings.items():
+        if rest_text.count(old_text) != 1:
+            raise BuildError("A Stockland-specific bootstrap branding anchor changed or is ambiguous: " + old_text[:90])
+        rest_text = rest_text.replace(old_text, new_text)
+    write_text(rest_app, rest_text)
+
     # Mount the Stockland Admin workbench in the existing standalone ERP shell.
     frontend = plugin_out / "includes/class-stockland-frontend.php"
     if not frontend.is_file():
@@ -491,11 +535,15 @@ def main() -> int:
         if position < 0:
             raise BuildError("The existing standalone ERP closing body marker is missing.")
         frontend_text = frontend_text[:position] + hook + "\n" + frontend_text[position:]
-        write_text(frontend, frontend_text)
+    write_text(frontend, frontend_text)
+
+    # Apply exact-anchor white-label changes to the extracted installable product copy.
+    from white_label_overlay import apply_white_label_overlay
+    apply_white_label_overlay(plugin_out)
 
     branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or git_value(["branch", "--show-current"])
     commit = os.environ.get("STOCKLAND_OVERLAY_HEAD_SHA") or os.environ.get("GITHUB_SHA") or git_value(["rev-parse", "HEAD"])
-    artifact_id = args.source_artifact_id or str(config.get("source_artifact_id", "owner-supplied-local-copy"))
+    source_build_id = args.source_build_id or ("canonical-delivery-" + source_commit)
     payload = {
         "schema_version": "1.0.0",
         "product": "Stockland Ethiopia ERP",
@@ -503,12 +551,15 @@ def main() -> int:
         "package_type": "installable_wordpress_plugin_upgrade",
         "upgrade_name": "Stockland integrated agent and technology upgrade",
         "source": {
-            "artifact_repository": config.get("artifact_repository", "owner-supplied"),
-            "artifact_id": artifact_id,
-            "outer_artifact_sha256": config.get("outer_artifact_sha256"),
+            "artifact_repository": "aistockland-web/Erp-version-16.1.89",
+            "source_build_id": source_build_id,
+            "source_artifact_id": None,
+            "canonical_source_branch": source_branch,
+            "canonical_source_commit": source_commit,
             "inner_installer_sha256": source_hash_before,
             "inner_installer_bytes": source_zip.stat().st_size,
             "immutable_input": True,
+            "owner_protected_reference": config.get("owner_protected_reference", {}),
         },
         "overlay": {
             "repository": "aistockland-web/stockland-erp-16.2.18-agent-workbench",
@@ -519,16 +570,18 @@ def main() -> int:
         "included_components": [
             "existing-stockland-erp-plugin-and-domain-services",
             "operational-specialist-gateway-and-role-scoped-chat-panel",
-            "native-wordpress-cron-request-fallback-and-durable-mysql-worker-queue",
-            "native-php-internal-import-event-triggers-and-signed-hmac-trigger",
-            "bounded-memory-and-import-chunk-controls",
+            "first-party-php-durable-queue-worker",
+            "native-php-internal-import-event-triggers",
+            "runtime-derived-bounded-execution-budgets",
             "agent-configuration-room",
             "admin-developer-agent-control-surface",
             "openai-responses-provider-adapter-disabled-until-owner-configuration",
             "camera-barcode-qr-device-kit",
-            "replaceable-operational-agent-registry-v2-import-diff-rollback",
+            "versioned-operational-agent-defaults-and-json-schema",
             "management-intelligence-responsive-presentation-overlay",
             "typed-versioned-permission-aware-capability-registry",
+            "editable-installation-company-and-ERP-identity-with-audited-logo-upload",
+            "workload-derived-provider-neutral-environment-requirements",
             "lockfile-derived-software-bill-of-materials",
             "owner-configuration-and-rollback-guides",
         ],
@@ -543,20 +596,19 @@ def main() -> int:
         "activation": {
             "provider_enabled_by_default": False,
             "developer_runner_connected_by_default": False,
-            "server_automation": "WORDPRESS_CRON_WITH_REQUEST_FALLBACK_AND_DURABLE_MYSQL_QUEUE",
-            "external_scheduler_required_for_quiet_site": True,
-            "unattended_without_any_request_or_trigger": False,
-            "autonomous_clock_without_a_real_request": False,
+            "server_automation": "ERP_OWNED_MYSQL_QUEUE_WITH_FIRST_PARTY_PHP_WORKER_AND_REQUEST_FALLBACK",
+            "external_scheduler_required": False,
+            "first_party_worker_can_process_without_interactive_web_requests": True,
             "secrets_included": False,
         },
         "hosting_model": {
-            "target": "INFINITYFREE_SHARED_HOST_PHP_MYSQL",
-            "execution": "NATIVE_WORDPRESS_CRON_OR_REAL_PHP_REQUEST_OR_SIGNED_TRIGGER",
+            "target": "STOCKLAND_STANDALONE_WORDPRESS_PHP_MYSQL",
+            "execution": "ERP_OWNED_DURABLE_QUEUE_WITH_SUPERVISED_FIRST_PARTY_PHP_WORKER",
             "browser_scheduler": False,
             "wp_cron_loopback_dependency": False,
-            "external_cron_or_n8n_dependency": False,
-            "daily_pos_chunk_rows": 50,
-            "product_master_chunk_rows": 100,
+            "external_scheduler_dependency": False,
+            "external_business_database_dependency": False,
+            "provider_specific_runtime_in_installer": False,
             "agent_business_posting": False,
         },
         "file_inventory": inventory(plugin_out),
@@ -566,35 +618,35 @@ def main() -> int:
     write_text(plugin_out / SBOM_NAME, json.dumps(build_sbom(ROOT), indent=2, sort_keys=True) + "\n")
     write_text(
         plugin_out / OWNER_CONFIG_NAME,
-        """# Owner configuration — Stockland ERP 16.2.18 integrated agent layer
+        """# Stockland ERP 16.2.18 — installation and environment configuration
 
-This integrated upgrade runs inside the existing Stockland WordPress/PHP/MySQL installation. It does not require Oracle, Docker, n8n, Cloudflare Worker/D1, a resident worker, shell loop, external cron or a second always-on application server.
+This integrated upgrade runs in the existing Stockland WordPress/PHP application and its single authoritative MySQL/MariaDB database. It adds the ERP-owned durable queue worker, installation-local branding, and the integrated agent capabilities. It is a single ERP product, not a second application or data store.
 
-## Native PHP server-side scheduler and event triggers
-- WordPress registers a native one-minute recurring automation hook. A real WP-Cron invocation or normal ERP PHP request runs the durable MySQL job queue.
-- Jobs are persisted with a unique idempotency key, lease token/expiry, attempt count, bounded payload, exponential retry and terminal dead-letter state. Only installed PHP task handlers registered in source code can execute.
-- The queue uses an adaptive execution budget and checks actual memory headroom. It yields between jobs before the current PHP request runs out of time or memory; it does not use a fixed 150 ms task budget or discard jobs when memory reaches an arbitrary percentage threshold.
-- A quiet site with zero incoming requests cannot run PHP on its own. If the hosting plan permits a cron/scheduler, it may call the optional HMAC-signed ERP trigger. That trigger is an invocation adapter only; there is no second database, business system, AI service or mandatory external worker.
-- The existing PHP importer emits internal server-side events after its own transaction: Daily POS staged, Daily POS released only after verified POSTED, Product Master staged and Product Master imported only after POSTED. The queue invokes only registered PHP handlers and never replaces the native approvals.
-- The scheduler cannot release POS, commit Product Master, receive a PO, move stock, create journals or finalize payroll. Existing ERP actions, live role checks and approval chains remain authoritative.
-- The shared-host importer row chunks remain 50 Daily POS rows and 100 Product Master rows per request until actual-host benchmarks safely validate a different chunk size.
+## First-party background execution
+- The durable queue, leases, retry state and idempotency metadata are stored in the ERP database.
+- The first-party PHP CLI worker command is `wp stockland-automation-worker --idle-sleep=2`. A bounded one-shot operation is `wp stockland-automation-run`.
+- The worker loads this same WordPress installation and invokes registered handlers through existing Stockland domain services. It uses the existing atomic queue claims, leases, retry/backoff and transaction/idempotency controls.
+- A customer's operating-system process supervisor keeps the ERP's own worker running. No third-party scheduler, queue service, second ERP or second business database is required.
+- The request-driven due-work tick remains a safe fallback when no worker is running. Normal interactive ERP actions remain available when the worker is stopped.
+- Queue resource budgets are derived from the active PHP runtime and measured operation costs. They do not define a separate reduced edition or fixed host-provider tier.
+- The worker cannot release Daily POS, approve its own actions or bypass current role/location scope, maker/checker, audit, inventory or financial authority.
 
-## Hosting and scheduling boundary
-The ERP does not depend on one scheduler vendor or external application. Native WordPress scheduling and request triggers work inside the ERP database. An external scheduler is optional for guaranteed unattended clock-time execution on a quiet host; a hosting plan that prohibits scheduled requests must use the native request-driven fallback and cannot promise execution while no PHP request is running.
+## Product-owned environment and capacity
+The application, authoritative database, worker compute, file/document storage, backups and monitoring are provisioned from Stockland ERP workload measurements. Measure concurrent ERP sessions, PHP RSS/latency, database working set and lock waits, Product Master import, POS peak periods, warehouse movements, finance close, payroll batches, management reports, document growth, queue age and restore time. Numeric production CPU/RAM/storage sizing is published only after exact-package baseline, expected-peak, burst, soak, database contention, regression and backup/restore benchmarks. No vendor VM catalogue or external application sets ERP capacity.
 
-## Backups and external intake
-- Oracle backup-loop files are preserved as reference material in the workbench intake only; they are not installed. This shared-host package does not claim automated daily mysqldump or off-site backup. Continue to use the Owner-approved hosting/database backup and tested restore process.
-- The Gmail/n8n template is preserved as reference only. This package does not poll Gmail, download email attachments or configure n8n. Existing ERP POS import remains its own upload/staging/reconciliation/release process.
-- Daily POS, Product Master and Receiving remain three separate intake purposes. No agent/trigger can bypass their established human approvals.
+## Installation-local branding
+Each installation may change its ERP display name, company/organization name, tagline and uploaded logo from authorized ERP Settings. The initial Stockland identity is a replaceable default. A logo is content-verified, raster-only and stored in this installation's WordPress Media Library; its attachment reference is persisted through audited ERP settings. Branding does not alter product version, internal code namespaces, database prefixes, REST namespaces or installer provenance. This is per-installation white-labelling, not multi-tenant database isolation.
 
-## Operational agent provider
-- The ERP-native Agent Gateway and specialist panel are part of the same plugin. The model provider remains disabled until the Owner separately configures server-side credentials and completes privacy/retention review.
-- The current operational agent set remains limited to its registered A0/A1 capabilities. Do not label Finance, HR/Payroll, Procurement, Receiving or document intake fully agent-operational without implementation and exact test evidence.
-- The Admin Developer Agent uses the isolated GitHub Actions engineering runner for build/test work. GitHub Actions is not the ERP runtime scheduler and is not needed for day-to-day ERP operation.
+## Agent configuration and business authority
+- The ERP-native Agent Gateway and specialist panel are part of this plugin. Optional model and connector adapters remain disabled until the Owner configures protected server-side credentials, allowed HTTPS destinations, privacy/retention and evaluations.
+- The Developer Agent performs source edits in a bounded isolated engineering runner; it has no production data or business-system credentials. The Admin page remains the user's control surface.
+- Operational agents use only registered, typed and role/location-scoped capabilities through existing Stockland services.
+- Daily POS, Product Master and Receiving/New Arrival remain separate workflows. The assigned Branch Manager remains the final and sole Daily POS release authority.
+- No agent or worker may approve or post POS, receipts, inventory movement, transfers, adjustments, journals, payroll, payments or payouts outside the existing ERP authorities.
 - No secrets or provider credentials are bundled.
 
-## Business controls
-Operational agents and triggers cannot approve or post POS, receiving, inventory movement, transfers, adjustments, journals, payroll, payments or payouts. The assigned Branch Manager remains the final and sole Daily POS release approver.
+## Installation and verification
+Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner configuration, rollback instructions, PHP compatibility and disposable 16.2.18 installation/upgrade results before installation. CI package verification is not live production deployment or Owner business acceptance.
 """,
     )
     write_text(
@@ -653,7 +705,7 @@ The registry does not invent additional garment-role operations. Those capabilit
 
 WordPress/PHP/MySQL remains the Stockland business system of record, authorization authority, stock/financial ledger and audit chain. Operational agent tools are limited to the currently registered A0/A1 reads, previews and non-posting drafts. The assigned Branch Manager remains the final and sole Daily POS release approver. Daily POS, Product Master and Receiving/New Arrival remain distinct workflows.
 
-The native PHP scheduler evaluates its 15-minute due interval only during a real server-side ERP/WordPress request. It is not a resident daemon. The model provider remains disabled pending Owner configuration. This shared-host package does not require Oracle, Docker, n8n, Cloudflare Worker/D1, an external cron service, WP-CLI, shell loops, self-HTTP loopback or a second API server.
+The ERP owns its durable MySQL queue and first-party PHP CLI worker. The worker is part of the installed plugin, uses the same WordPress configuration and Stockland domain services, and can run continuously under a customer-controlled operating-system process supervisor. The request-driven tick remains a safe fallback. No external scheduler, queue service, second ERP or business database is required. The installed package does not contain provider-specific deployment templates.
 
 ## Installation and verification
 
@@ -680,13 +732,11 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/class-stockland-agent-provider-config.php"),
             archive_path("includes/class-stockland-agent-attachment-intake.php"),
             archive_path("includes/class-stockland-agent-openai-provider.php"),
-            archive_path("includes/class-stockland-agent-conversation-store.php"),
-            archive_path("includes/class-stockland-agent-registry-store.php"),
-            archive_path("includes/operational-agent-registry.v2.schema.json"),
             archive_path("includes/providers.json"),
             archive_path("includes/class-stockland-server-automation.php"),
-            archive_path("includes/class-stockland-capacity.php"),
+            archive_path("includes/cli/stockland-erp-worker.php"),
             archive_path("includes/class-stockland-developer-agent-admin.php"),
+            archive_path("includes/class-stockland-branding.php"),
             archive_path("assets/agent-panel.js"),
             archive_path("assets/admin-agent.js"),
             archive_path("assets/stockland-device-kit.min.js"),
@@ -708,29 +758,32 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             raise BuildError(f"Integrated upgrade archive has files outside the existing plugin directory: {unexpected_root_files}")
         packaged_entry = built.read(archive_path(EXPECTED_PLUGIN)).decode("utf-8", errors="replace")
         automation_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-server-automation.php';"
-        if gateway_include not in packaged_entry or developer_include not in packaged_entry or automation_include not in packaged_entry:
-            raise BuildError("Packaged bootstrap does not load both agent planes and native PHP automation.")
+        branding_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-branding.php';"
+        if gateway_include not in packaged_entry or developer_include not in packaged_entry or automation_include not in packaged_entry or branding_include not in packaged_entry:
+            raise BuildError("Packaged bootstrap does not load both agent planes, native automation and installation branding.")
+        packaged_branding = built.read(archive_path("includes/class-stockland-branding.php")).decode("utf-8", errors="replace")
+        for marker in ("class Stockland_Branding", "function erp_name()", "function company_name()", "function logo_url()", "function upload_logo(", "stockland_manage_settings", "Stockland_Settings::update"):
+            if marker not in packaged_branding:
+                raise BuildError("Packaged installation branding contract is missing: " + marker)
+        packaged_rest_app = built.read(archive_path("includes/rest/class-rest-app.php")).decode("utf-8", errors="replace")
+        if "'erp_display_name'" not in packaged_rest_app or "Stockland_Branding::company_name()" not in packaged_rest_app or "Stockland_Branding::logo_url()" not in packaged_rest_app:
+            raise BuildError("Packaged ERP bootstrap/settings API does not use installation-local branding.")
+        packaged_worker = built.read(archive_path("includes/cli/stockland-erp-worker.php")).decode("utf-8", errors="replace")
+        for marker in ("PHP_SAPI", "STOCKLAND_WP_PATH", "wp-load.php", "Stockland_Server_Automation::cli_worker"):
+            if marker not in packaged_worker:
+                raise BuildError("Packaged first-party PHP CLI worker entry point is missing: " + marker)
         packaged_automation = built.read(archive_path("includes/class-stockland-server-automation.php")).decode("utf-8", errors="replace")
-        if "WORDPRESS_MYSQL_DURABLE_QUEUE" not in packaged_automation or "stockland_server_automation_scheduled_tick" not in packaged_automation or "class-stockland-capacity.php" not in packaged_automation:
-            raise BuildError("Packaged PHP server scheduler/event contract is missing.")
-        registry_defaults = json.loads(built.read(archive_path("includes/operational-agent-defaults.json")).decode("utf-8"))
-        registry_schema = json.loads(built.read(archive_path("includes/operational-agent-registry.v2.schema.json")).decode("utf-8"))
-        packaged_registry_store = built.read(archive_path("includes/class-stockland-agent-registry-store.php")).decode("utf-8", errors="replace")
-        packaged_admin = built.read(archive_path("includes/class-stockland-developer-agent-admin.php")).decode("utf-8", errors="replace")
-        packaged_gateway_for_registry = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
-        if registry_defaults.get("schema_version") != "2.0.0" or registry_defaults.get("profiles") != []:
-            raise BuildError("Operational-agent defaults must be an empty v2 registry; specialist profiles are Owner-imported.")
-        if registry_schema.get("$id") != "urn:stockland:operational-agent-registry:v2":
-            raise BuildError("The packaged replaceable operational-agent registry v2 schema is missing.")
-        for marker in ("public static function preview(", "public static function replace(", "public static function rollback(", "public static function history()"):
-            if marker not in packaged_registry_store:
-                raise BuildError("The packaged agent registry lacks replacement/rollback behavior: " + marker)
-        for marker in ("public function get_agent_registry()", "public function preview_agent_registry(", "public function replace_agent_registry(", "public function rollback_agent_registry("):
-            if marker not in packaged_admin:
-                raise BuildError("The packaged Owner Configuration Room lacks registry APIs: " + marker)
-        if "class-stockland-agent-registry-store.php" not in packaged_gateway_for_registry:
-            raise BuildError("The packaged Gateway does not load the Owner-replaceable agent registry.")
-
+        if (
+            "private static function has_due_work" not in packaged_automation
+            or "public static function request_tick" not in packaged_automation
+            or "ERP_OWNED_DURABLE_MYSQL_QUEUE" not in packaged_automation
+            or "public static function cli_worker" not in packaged_automation
+            or "public static function worker_step" not in packaged_automation
+            or "external_scheduler_required' => false" not in packaged_automation
+        ):
+            raise BuildError("Packaged ERP-owned durable queue and first-party worker contract is missing.")
+        if "Stockland_Capacity" in packaged_automation or archive_path("includes/class-stockland-capacity.php") in names:
+            raise BuildError("Historical fixed-capacity profiles must not be loaded or included in the integrated ERP package.")
         packaged_modules = json.loads(built.read(archive_path("assets/css/modules.json")).decode("utf-8"))
         packaged_module_names = packaged_modules.get("modules", [])
         packaged_css_chunks = [
@@ -753,8 +806,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             if selector not in mi_module:
                 raise BuildError("Packaged Management Intelligence responsive CSS is missing: " + selector)
 
-        if any("agent-runtime/cloudflare/" in name for name in names):
-            raise BuildError("Provider-specific Cloudflare runtime must not be shipped in the InfinityFree 16.2.18 installer.")
+        if any(name.startswith("agent-runtime/") for name in names):
+            raise BuildError("External runtime directories are not part of the Stockland ERP 16.2.18 product installer.")
         capability_manifest = json.loads(built.read(archive_path("includes/capabilities.json")).decode("utf-8"))
         capability_schema = json.loads(built.read(archive_path("includes/capability-contract.schema.json")).decode("utf-8"))
         if capability_manifest.get("catalogue_version") != "1.0.0" or len(capability_manifest.get("capabilities", [])) != 14:
@@ -782,7 +835,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             if capability.get("timeout_contract", {}).get("readiness") != "GAP_RECORDED_NOT_CLOSED":
                 raise BuildError("Capability timeout readiness is misrepresented: " + name)
         packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
-        for marker in ("private function capability_registry()", "public function registered_capability_names()", "private function capability_input_matches_schema( $name, $arguments )", "private function capability_output_matches_schema( $name, $data )"):
+        for marker in ("private function capability_registry()", "private function registered_capability_names()", "private function capability_input_matches_schema( $name, $arguments )", "private function capability_output_matches_schema( $name, $data )"):
             if marker not in packaged_gateway:
                 raise BuildError("Packaged Gateway does not implement the required registry contract: " + marker)
         expected_capabilities = {
@@ -828,18 +881,17 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
     write_text(sidecar, f"{output_hash}  {OUTPUT_NAME}\n")
     receipt = {
         "status": "BUILD_CREATED_NOT_RELEASE_ACCEPTED",
-        "server_automation": "NATIVE_WORDPRESS_CRON_REQUEST_FALLBACK_DURABLE_MYSQL_QUEUE",
+        "server_automation": "ERP_OWNED_MYSQL_QUEUE_WITH_FIRST_PARTY_PHP_WORKER_AND_REQUEST_FALLBACK",
         "external_scheduler_dependency": False,
-        "external_scheduler_optional_for_quiet_host": True,
-        "autonomous_schedule_without_any_request_or_trigger": False,
-        "persistent_conversation_store": "PASS",
-        "replaceable_agent_registry_v2": "PASS",
-        "provider_adapter_contract": "PASS",
-        "durable_native_automation_queue": "PASS",
-        "multimodal_media_capture": "BROWSER_CAPTURE_AND_PROVIDER_ADAPTER_TESTS_REQUIRED",
+        "first_party_worker_can_run_without_interactive_request": True,
         "plugin_version": "16.2.18",
         "source_installer_sha256": source_hash_before,
-        "source_artifact_id": artifact_id,
+        "source_build_id": source_build_id,
+        "source_artifact_id": None,
+        "source_repository": "aistockland-web/Erp-version-16.1.89",
+        "source_repository_branch": source_branch,
+        "source_repository_commit": source_commit,
+        "owner_protected_reference": config.get("owner_protected_reference", {}),
         "workbench_commit": commit,
         "workbench_branch": branch,
         "upgrade_zip": OUTPUT_NAME,
@@ -850,9 +902,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "required_agent_components": "PASS",
         "management_intelligence_ui": "PASS",
         "capability_registry": "PASS",
+        "management_intelligence_ui": "PASS",
         "production_install_or_deployment": "NOT RUN",
-        "live_provider_activation": "NOT RUN",
-        "real_device_acceptance": "NOT RUN",
     }
     write_text(output_dir / "STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json", json.dumps(receipt, indent=2, sort_keys=True) + "\n")
 
