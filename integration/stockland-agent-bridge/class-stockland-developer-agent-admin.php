@@ -258,8 +258,9 @@ class Stockland_Developer_Agent_Admin {
 		foreach ( $caps as $capability ) {
 			if ( ! in_array( $capability, $known, true ) ) { return new WP_Error( 'stockland_agent_config_unknown_capability', 'Unknown capability: ' . $capability . '. Implement and register it before assigning it to an agent.', array( 'status' => 400 ) ); }
 		}
-		if ( ! in_array( $provider, array( 'openai_responses' ), true ) ) {
-			return new WP_Error( 'stockland_agent_config_provider_invalid', 'Select a registered provider adapter.', array( 'status' => 400 ) );
+		$registered_providers = class_exists( 'Stockland_Agent_Provider_Config' ) ? Stockland_Agent_Provider_Config::registered_adapter_ids() : array();
+		if ( ! in_array( $provider, $registered_providers, true ) ) {
+			return new WP_Error( 'stockland_agent_config_provider_invalid', 'Select an installed provider adapter registered by the ERP.', array( 'status' => 400 ) );
 		}
 		$agents = $this->agent_definitions();
 		$version = isset( $agents[ $id ]['version'] ) ? (int) $agents[ $id ]['version'] + 1 : 1;
