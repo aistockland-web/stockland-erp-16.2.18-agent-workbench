@@ -1039,10 +1039,21 @@ class Stockland_Agent_Gateway {
 		if ( is_wp_error( $provider ) ) {
 			return $provider;
 		}
+		$this->active_request_id = wp_generate_uuid4();
+		$turn_started = microtime( true );
+		Stockland_Agent_Observability::record( $this->active_request_id, 'chat', $user_id, $agent['id'], '', 'started', 0 );
+		$instructions = $this->instructions( $agent );
+		$saved_memory = Stockland_Agent_Memory_Store::context_for_user( $user_id, $agent['id'] );
+		if ( '' !== $saved_memory ) {
+			$instructions .= "\n\n" . $saved_memory;
+		}
 		$this->active_agent = $agent;
 		try {
-			$result = $provider->run( $history, $tools, $this->instructions( $agent ), $attachments );
+			$result = $provider->run( $history, $tools, $instructions, $attachments );
 		} catch ( Throwable $error ) {
+			Stockland_Agent_Observability::record( $this->active_request_id, 'chat', $user_id, $agent['id'], '', 'failed', (int) round( ( microtime( true ) - $turn_started ) * 1000 ), 'provider_error' );
+			$this->active_agent = null;
+			$this->active_request_id = '';
 			return new WP_Error( 'stockland_agent_provider_error', 'The provider could not complete the request. No ERP transaction was posted.', array( 'status' => 502 ) );
 		} finally {
 			$this->active_agent = null;
@@ -1053,6 +1064,7 @@ class Stockland_Agent_Gateway {
 			$reply = 'The provider returned no readable answer.';
 		}
 		$reply = substr( $reply, 0, self::OUTPUT_LIMIT );
+		Stockland_Agent_Observability::record( $this->active_request_id, 'chat', $user_id, $agent['id'], '', 'completed', (int) round( ( microtime( true ) - $turn_started ) * 1000 ) );
 		$assistant_saved = Stockland_Agent_Conversation_Store::append_message( $conversation, $user_id, 'assistant', $reply );
 		if ( is_wp_error( $assistant_saved ) ) {
 			return $assistant_saved;
@@ -1069,6 +1081,7 @@ class Stockland_Agent_Gateway {
 			);
 		}
 
+		$this->active_request_id = '';
 		return rest_ensure_response(
 			array(
 				'conversation_id' => $conversation,
@@ -1713,12 +1726,25 @@ class Stockland_Agent_Gateway {
 
 	/** Public dispatch entry point, bound to the active authenticated specialist. */
 	public function invoke_capability( $name, $arguments ) {
+		$started = microtime( true );
 		if ( ! is_array( $this->active_agent )
 			|| ! in_array( $name, (array) ( $this->active_agent['capabilities'] ?? array() ), true )
 			|| ! $this->capability_tier_allows_agent( $name, $this->active_agent['action_tier'] ?? '' ) ) {
-			return array( 'ok' => false, 'error' => 'agent_capability_not_assigned' );
+			$result = array( 'ok' => false, 'error' => 'agent_capability_not_assigned' );
+		} else {
+			$result = $this->dispatch_tool( $name, $arguments );
 		}
-		return $this->dispatch_tool( $name, $arguments );
+		Stockland_Agent_Observability::record(
+			$this->active_request_id ? $this->active_request_id : wp_generate_uuid4(),
+			'tool_call',
+			get_current_user_id(),
+			is_array( $this->active_agent ) ? ( $this->active_agent['id'] ?? '' ) : '',
+			(string) $name,
+			( is_array( $result ) && ! empty( $result['ok'] ) ) || ! is_array( $result ) && ! is_wp_error( $result ) ? 'completed' : 'denied',
+			(int) round( ( microtime( true ) - $started ) * 1000 ),
+			is_wp_error( $result ) ? $result->get_error_code() : ( is_array( $result ) && isset( $result['error'] ) ? $result['error'] : '' )
+		);
+		return $result;
 	}
 
 	/** Dispatch exact registered tool names only, with server-side schema checks. */
@@ -2120,6 +2146,9 @@ class Stockland_Agent_Gateway {
 				'conversation_messages' => esc_url_raw( rest_url( self::NS . '/conversations/' ) ),
 				'voice_session'  => esc_url_raw( rest_url( self::NS . '/voice/session' ) ),
 				'voice_tool'     => esc_url_raw( rest_url( self::NS . '/voice/tool' ) ),
+				'memory' => esc_url_raw( rest_url( self::NS . '/memory' ) ),
+				'observability' => esc_url_raw( rest_url( self::NS . '/observability' ) ),
+				'mcp_endpoint' => esc_url_raw( rest_url( self::NS . '/mcp' ) ),
 				'action_confirm' => esc_url_raw( rest_url( self::NS . '/actions/confirm' ) ),
 				'import_context' => esc_url_raw( rest_url( self::NS . '/imports/context' ) ),
 				'product_preview' => esc_url_raw( rest_url( self::NS . '/imports/products/preview' ) ),
