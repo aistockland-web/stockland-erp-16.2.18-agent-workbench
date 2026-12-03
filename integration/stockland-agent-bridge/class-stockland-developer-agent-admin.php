@@ -20,7 +20,7 @@ class Stockland_Developer_Agent_Admin {
 	const TASK_OPTION = 'stockland_developer_agent_tasks';
 	const AGENT_OPTION = 'stockland_agent_definitions';
 	const REPOSITORY = 'aistockland-web/stockland-erp-16.2.18-agent-workbench';
-	const BASE_REF = 'upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30';
+	const BASE_REF = 'main';
 	const TASK_LIMIT = 50;
 
 	public function boot() {
