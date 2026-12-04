@@ -4,7 +4,7 @@ ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
 echo "== PHP syntax =="
-find integration scripts/build scripts/qa -name '*.php' -print0 | xargs -0 -n1 php -l
+find integration scripts/build scripts/qa tests -name '*.php' -print0 | xargs -0 -n1 php -l
 
 echo "== JavaScript syntax =="
 node --check integration/stockland-agent-bridge/assets/agent-panel.js
@@ -44,5 +44,6 @@ python3 scripts/qa/test-management-intelligence-presentation.py
 python3 scripts/qa/test-developer-agent-runner.py
 python3 -m unittest discover -s tests -p 'test_*.py'
 php scripts/qa/test-server-automation-runtime.php
+php tests/test_agent_capability_guard_runtime.php
 
 echo "STATIC SOURCE AND INTEGRATED UPGRADE CONTRACT TESTS PASS"
