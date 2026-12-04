@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 JS = (ROOT / "integration/stockland-agent-bridge/assets/agent-panel.js").read_text(encoding="utf-8")
 CSS = (ROOT / "integration/stockland-agent-bridge/assets/agent-panel.css").read_text(encoding="utf-8")
 PROVIDER = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-openai-provider.php").read_text(encoding="utf-8")
+PROVIDER_CONFIG = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-provider-config.php").read_text(encoding="utf-8")
 
 
 GATEWAY = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php").read_text(encoding="utf-8")
@@ -68,7 +69,11 @@ class AgentInboxMultimodalContracts(unittest.TestCase):
         self.assertIn("voiceChannel.bufferedAmount > 512 * 1024", JS)
         self.assertIn("stopLiveCameraFrameStream();", JS)
         self.assertIn("voiceChannel.addEventListener('open'", JS)
-        self.assertIn("'live_camera_frames' => Stockland_Agent_Provider_Config::realtime_ready()", PROVIDER)
+        self.assertIn("'live_camera_frames' => Stockland_Agent_Provider_Config::realtime_image_input_supported()", PROVIDER)
+        self.assertIn("public static function realtime_image_input_supported()", PROVIDER_CONFIG)
+        self.assertIn("'gpt-realtime-2.1'", PROVIDER_CONFIG)
+        self.assertIn("'gpt-realtime-2.1-mini'", PROVIDER_CONFIG)
+        self.assertIn("in_array( $model, $supported_models, true )", PROVIDER_CONFIG)
         self.assertIn("'native_video_input' => false", PROVIDER)
 
     def test_live_camera_stream_stops_with_voice_camera_or_page(self):
