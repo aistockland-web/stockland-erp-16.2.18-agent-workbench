@@ -132,6 +132,7 @@ jobs:
 
       - name: Build integrated Stockland ERP 16.2.18 installer upgrade
         if: steps.source.outputs.ready == 'true'
+        id: integrated-build
         env:
           STOCKLAND_OVERLAY_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
@@ -236,7 +237,7 @@ jobs:
             --receipt-out build/release-evidence/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json
 
       - name: Upgrade exact ERP 16.2.18 baseline on MariaDB 10.11
-        if: steps.source.outputs.ready == 'true'
+        if: always() && steps.source.outputs.ready == 'true' && steps.integrated-build.outcome == 'success'
         env:
           BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
           INTEGRATED_UPGRADE_ZIP: ${{ github.event_name == 'pull_request' && format('{0}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace) || format('{0}/dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace) }}
@@ -247,7 +248,7 @@ jobs:
         run: bash scripts/qa/run-disposable-wordpress-agent-install.sh
 
       - name: Upgrade exact ERP 16.2.18 baseline on MySQL 8.0
-        if: steps.source.outputs.ready == 'true'
+        if: always() && steps.source.outputs.ready == 'true' && steps.integrated-build.outcome == 'success'
         env:
           BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
           INTEGRATED_UPGRADE_ZIP: ${{ github.event_name == 'pull_request' && format('{0}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace) || format('{0}/dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace) }}
