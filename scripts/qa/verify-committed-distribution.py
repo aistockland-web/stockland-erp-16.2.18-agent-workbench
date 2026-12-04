@@ -159,16 +159,35 @@ def main() -> int:
         raise VerificationError("Distribution README does not publish the exact archive SHA-256")
     if args.expected_source_commit not in readme:
         raise VerificationError("Distribution README does not identify the exact canonical ERP source commit")
+    code_match = re.search(r"workbench main \`([a-f0-9]{40})\`", readme)
+    if not code_match:
+        raise VerificationError("Distribution README does not identify the exact workbench code source commit")
+    workbench_code_commit = code_match.group(1)
 
     try:
-        ancestry = subprocess.run(
+        overlay_ancestry = subprocess.run(
             ["git", "merge-base", "--is-ancestor", overlay_commit, args.workbench_commit],
             check=False, capture_output=True, text=True, timeout=15,
         )
+        code_ancestry = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", workbench_code_commit, args.workbench_commit],
+            check=False, capture_output=True, text=True, timeout=15,
+        )
+        source_diff = subprocess.run(
+            ["git", "diff", "--quiet", workbench_code_commit, args.workbench_commit, "--",
+             "integration", "config", "agent", "runtime", "scripts/build", "intake"],
+            check=False, capture_output=True, text=True, timeout=30,
+        )
     except (OSError, subprocess.TimeoutExpired) as exc:
-        raise VerificationError(f"Could not verify workbench commit ancestry: {exc}") from exc
-    if ancestry.returncode != 0:
-        raise VerificationError("Embedded workbench build commit is not an ancestor of the tested workbench commit")
+        raise VerificationError(f"Could not verify workbench source provenance: {exc}") from exc
+    if overlay_ancestry.returncode != 0:
+        raise VerificationError("Embedded workbench packaging commit is not an ancestor of the tested workbench commit")
+    if code_ancestry.returncode != 0:
+        raise VerificationError("Distribution's workbench code source commit is not an ancestor of the tested commit")
+    if source_diff.returncode == 1:
+        raise VerificationError("Packaged workbench source inputs changed after the code source commit; rebuild the distribution ZIP")
+    if source_diff.returncode != 0:
+        raise VerificationError("Could not compare packaged workbench source inputs against the tested commit")
 
     receipt = {
         "schema_version": "1.0.0",
@@ -187,7 +206,7 @@ def main() -> int:
         "canonical_source_commit": args.expected_source_commit.lower(),
         "canonical_source_installer_sha256": args.expected_source_installer_sha256.lower(),
         "workbench_repository": WORKBENCH_REPOSITORY,
-        "workbench_build_commit": overlay_commit,
+        "workbench_code_source_commit": workbench_code_commit,\n        "workbench_build_commit": overlay_commit,
         "workbench_tested_commit": args.workbench_commit.lower(),
         "workbench_build_commit_is_ancestor": True,
         "production_installation_or_deployment": "NOT RUN",
