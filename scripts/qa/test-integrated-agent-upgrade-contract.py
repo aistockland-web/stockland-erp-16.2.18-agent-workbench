@@ -94,7 +94,7 @@ require('"class-stockland-agent-attachment-intake.php"' in builder_text, "integr
 require('"class-stockland-agent-capability-rate-limiter.php": plugin_out / "includes/class-stockland-agent-capability-rate-limiter.php"' in builder_text, "integrated installer copies the atomic per-capability rate limiter into the existing ERP plugin")
 require('archive_path("includes/class-stockland-agent-capability-rate-limiter.php")' in builder_text, "integrated ZIP requires the per-capability rate limiter file")
 rate_limiter = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-capability-rate-limiter.php").read_text(encoding="utf-8")
-require("INSERT IGNORE INTO wp_stockland_agent_rate_limits" in rate_limiter and "hit_count < %d" in rate_limiter and "The tool was not executed" in rate_limiter, "packaged rate limits use an atomic MySQL counter and fail closed")
+require("INSERT IGNORE INTO {$table}" in rate_limiter and "hit_count < %d" in rate_limiter and "The tool was not executed" in rate_limiter, "packaged rate limits use an atomic MySQL counter and fail closed")
 require('ROOT / "config/providers.json"' in builder_text and 'includes/providers.json' in builder_text, "integrated installer packages the replaceable provider manifest")
 require('"voice_session" in gateway and "voice_tool" in gateway', "live voice session and server-side tool callback routes are integrated")
 require('"Stockland_Agent_Attachment_Intake::receive" in gateway', "chat requests integrate authenticated file intake")
