@@ -22,6 +22,7 @@ require_once __DIR__ . '/class-stockland-agent-conversation-store.php';
 require_once __DIR__ . '/class-stockland-agent-memory-store.php';
 require_once __DIR__ . '/class-stockland-agent-document-library.php';
 require_once __DIR__ . '/class-stockland-agent-observability.php';
+require_once __DIR__ . '/class-stockland-agent-capability-rate-limiter.php';
 
 add_action(
 	'plugins_loaded',
@@ -1444,7 +1445,7 @@ class Stockland_Agent_Gateway {
 	private function consume_rate_limit() {
 		$user_id = get_current_user_id();
 		$window = max( 60, min( 3600, (int) apply_filters( 'stockland_agent_rate_window_seconds', 300, $user_id ) ) );
-		$limit = max( 10, min( 1000, (int) apply_filters( 'stockland_agent_rate_limit', 60, $user_id, $window ) ) );
+		$limit = max( 10, min( 1000, (int) apply_filters( 'stockland_agent_rate_limit', 30, $user_id, $window ) ) );
 		$key = 'stockland_agent_rate_' . $user_id;
 		$count = (int) get_transient( $key );
 		if ( $count >= $limit ) {
@@ -1885,22 +1886,59 @@ class Stockland_Agent_Gateway {
 	/** Public dispatch entry point, bound to the active authenticated specialist. */
 	public function invoke_capability( $name, $arguments ) {
 		$started = microtime( true );
-		if ( ! is_array( $this->active_agent )
-			|| ! in_array( $name, (array) ( $this->active_agent['capabilities'] ?? array() ), true )
-			|| ! $this->capability_tier_allows_agent( $name, $this->active_agent['action_tier'] ?? '' ) ) {
-			$result = array( 'ok' => false, 'error' => 'agent_capability_not_assigned' );
-		} else {
-			$result = $this->dispatch_tool( $name, $arguments );
+		$request_id = $this->active_request_id ? $this->active_request_id : wp_generate_uuid4();
+		$user_id = get_current_user_id();
+		$agent_id = is_array( $this->active_agent ) ? (string) ( $this->active_agent['id'] ?? '' ) : '';
+
+		// Persist a metadata-only start event before dispatch. If the audit store
+		// is unavailable, do not execute even a draft-producing capability.
+		$event_id = Stockland_Agent_Observability::begin_tool_call( $request_id, $user_id, $agent_id, (string) $name );
+		if ( ! $event_id ) {
+			return array( 'ok' => false, 'error' => 'stockland_agent_audit_unavailable' );
 		}
-		Stockland_Agent_Observability::record(
-			$this->active_request_id ? $this->active_request_id : wp_generate_uuid4(),
-			'tool_call',
-			get_current_user_id(),
-			is_array( $this->active_agent ) ? ( $this->active_agent['id'] ?? '' ) : '',
-			(string) $name,
-			( is_array( $result ) && ! empty( $result['ok'] ) ) || ! is_array( $result ) && ! is_wp_error( $result ) ? 'completed' : 'denied',
+
+		try {
+			if ( ! is_array( $this->active_agent )
+				|| ! in_array( $name, (array) ( $this->active_agent['capabilities'] ?? array() ), true )
+				|| ! $this->capability_tier_allows_agent( $name, $this->active_agent['action_tier'] ?? '' ) ) {
+				$result = array( 'ok' => false, 'error' => 'agent_capability_not_assigned' );
+			} elseif ( ! $this->tool_allowed( $name ) ) {
+				$result = array( 'ok' => false, 'error' => 'not_authorized' );
+			} else {
+				$contract = $this->capability_contract( $name );
+				$rate_policy = is_array( $contract ) && isset( $contract['rate_limit_contract'] ) && is_array( $contract['rate_limit_contract'] )
+					? $contract['rate_limit_contract']
+					: array();
+				$limit = absint( $rate_policy['limit_per_user'] ?? 0 );
+				$window = absint( $rate_policy['window_seconds'] ?? 0 );
+				if ( 0 === $limit || 0 === $window ) {
+					$result = array( 'ok' => false, 'error' => 'stockland_agent_rate_policy_invalid' );
+				} else {
+					$allowed = Stockland_Agent_Capability_Rate_Limiter::consume( $user_id, (string) $name, $limit, $window );
+					if ( is_wp_error( $allowed ) ) {
+						$result = array( 'ok' => false, 'error' => $allowed->get_error_code() );
+					} else {
+						$result = $this->dispatch_tool( $name, $arguments );
+					}
+				}
+			}
+		} catch ( Throwable $error ) {
+			$result = array( 'ok' => false, 'error' => 'stockland_agent_capability_execution_failed' );
+		}
+
+		$error_code = is_wp_error( $result ) ? $result->get_error_code() : ( is_array( $result ) && isset( $result['error'] ) ? (string) $result['error'] : '' );
+		$status = ( is_array( $result ) && ! empty( $result['ok'] ) ) ? 'completed' : 'denied';
+		if ( 'stockland_agent_capability_rate_limited' === $error_code ) {
+			$status = 'rate_limited';
+		} elseif ( 'stockland_agent_rate_limit_unavailable' === $error_code || 'stockland_agent_capability_execution_failed' === $error_code ) {
+			$status = 'failed';
+		}
+		Stockland_Agent_Observability::finish_tool_call(
+			$event_id,
+			$request_id,
+			$status,
 			(int) round( ( microtime( true ) - $started ) * 1000 ),
-			is_wp_error( $result ) ? $result->get_error_code() : ( is_array( $result ) && isset( $result['error'] ) ? $result['error'] : '' )
+			$error_code
 		);
 		return $result;
 	}
