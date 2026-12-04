@@ -190,12 +190,25 @@ class Stockland_Brand {
 	 */
 	public static function save_setting( $key, $value ) {
 		global $wpdb;
+		$limits = array(
+			'business_name' => 120,
+			'brand_short_name' => 24,
+			'tagline' => 180,
+			'brand_logo_id' => 20,
+		);
+		if ( ! is_string( $key ) || ! isset( $limits[ $key ] ) ) {
+			return false;
+		}
+		$value = sanitize_text_field( (string) $value );
+		if ( strlen( $value ) > $limits[ $key ] ) {
+			return false;
+		}
 		return false !== Stockland_DB::execute_query(
 			$wpdb->prepare(
 				'INSERT INTO %i (setting_key,setting_value,updated_by) VALUES(%s,%s,%d) ON DUPLICATE KEY UPDATE setting_value=VALUES(setting_value),updated_by=VALUES(updated_by)',
 				Stockland_DB::table( 'settings' ),
 				$key,
-				(string) $value,
+				$value,
 				get_current_user_id()
 			)
 		);
