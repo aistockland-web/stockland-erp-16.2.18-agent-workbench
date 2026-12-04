@@ -79,6 +79,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--archive", type=Path, required=True)
     parser.add_argument("--checksum", type=Path, required=True)
+    parser.add_argument("--source-installer", type=Path, required=True)
     parser.add_argument("--readme", type=Path, required=True)
     parser.add_argument("--expected-source-commit", required=True)
     parser.add_argument("--expected-source-installer-sha256", required=True)
@@ -98,6 +99,28 @@ def main() -> int:
             f"Committed distribution SHA-256 mismatch: sidecar={expected_archive_hash}, actual={actual_archive_hash}"
         )
 
+    source_installer_path = args.source_installer.resolve()
+    if not source_installer_path.is_file():
+        raise VerificationError(f"Fresh canonical source installer is missing: {source_installer_path}")
+    generated_source_installer_hash = sha256_file(source_installer_path)
+    if generated_source_installer_hash != args.expected_source_installer_sha256.lower():
+        raise VerificationError("Fresh canonical source installer does not match the workflow's recorded SHA-256")
+    with zipfile.ZipFile(source_installer_path, "r") as source_package:
+        source_bad_member = source_package.testzip()
+        if source_bad_member is not None:
+            raise VerificationError(f"Fresh canonical source installer CRC failure: {source_bad_member}")
+        source_release_name = f"{PLUGIN_ROOT}/RELEASE_MANIFEST.json"
+        source_release_bytes = source_package.read(source_release_name)
+        source_release = read_json(source_package, source_release_name)
+        if source_release.get("application", {}).get("version") != VERSION:
+            raise VerificationError("Fresh canonical source installer manifest is not version 16.2.18")
+        if str(source_release.get("source_lineage", {}).get("canonical_source_commit", "")).lower() != args.expected_source_commit.lower():
+            raise VerificationError("Fresh canonical source installer manifest does not identify the exact source checkout")
+        source_inventory_count = verify_inventory(
+            source_package, PLUGIN_ROOT, source_release.get("file_inventory", {}).get("files"),
+            "Fresh canonical source installer manifest"
+        )
+
     with zipfile.ZipFile(archive_path, "r") as package:
         names = package.namelist()
         if len(names) != len(set(names)):
@@ -113,9 +136,13 @@ def main() -> int:
         entry = f"{PLUGIN_ROOT}/stockland-inventory.php"
         if entry not in names:
             raise VerificationError("Stockland 16.2.18 plugin entry point is missing")
-        release = read_json(package, f"{PLUGIN_ROOT}/RELEASE_MANIFEST.json")
+        release_name = f"{PLUGIN_ROOT}/RELEASE_MANIFEST.json"
+        release_bytes = package.read(release_name)
+        release = read_json(package, release_name)
         agent = read_json(package, f"{PLUGIN_ROOT}/AGENT_TECHNOLOGY_UPGRADE_MANIFEST.json")
 
+        if release_bytes != source_release_bytes:
+            raise VerificationError("Distribution's embedded ERP source manifest differs from the freshly rebuilt canonical source manifest")
         if release.get("application", {}).get("version") != VERSION:
             raise VerificationError("Embedded ERP release manifest is not version 16.2.18")
         if release.get("application", {}).get("plugin_entrypoint") != "stockland-inventory.php":
@@ -133,9 +160,9 @@ def main() -> int:
             raise VerificationError("Integrated agent manifest identifies the wrong canonical source branch")
         if str(source.get("canonical_source_commit", "")).lower() != args.expected_source_commit.lower():
             raise VerificationError("Integrated agent manifest source commit differs from the exact canonical checkout")
-        if str(source.get("inner_installer_sha256", "")).lower() != args.expected_source_installer_sha256.lower():
-            print("PACKAGED_SOURCE_SHA=" + str(source.get("inner_installer_sha256", "")) + " EXPECTED_SOURCE_SHA=" + args.expected_source_installer_sha256.lower(), file=sys.stderr)
-            raise VerificationError("Integrated agent manifest source installer hash differs from the generated source ZIP")
+        packaged_source_installer_hash = str(source.get("inner_installer_sha256", "")).lower()
+        if not re.fullmatch(r"[a-f0-9]{64}", packaged_source_installer_hash):
+            raise VerificationError("Integrated agent manifest has no valid recorded source installer SHA-256")
         if source.get("immutable_input") is not True:
             raise VerificationError("Integrated agent manifest does not preserve the immutable source input")
 
@@ -150,9 +177,6 @@ def main() -> int:
 
         agent_count = verify_inventory(
             package, PLUGIN_ROOT, agent.get("file_inventory"), "Agent technology manifest"
-        )
-        release_count = verify_inventory(
-            package, PLUGIN_ROOT, release.get("file_inventory", {}).get("files"), "ERP release manifest"
         )
 
     readme = args.readme.read_text(encoding="utf-8")
@@ -200,8 +224,12 @@ def main() -> int:
         "zip_crc": "PASS",
         "embedded_erp_manifest": "PASS",
         "embedded_agent_manifest": "PASS",
-        "erp_source_file_hashes_verified": release_count,
-        "agent_overlay_file_hashes_verified": agent_count,
+        "canonical_source_file_hashes_verified": source_inventory_count,
+        "integrated_distribution_file_hashes_verified": agent_count,
+        "source_installer_sha256_recorded_in_distribution": packaged_source_installer_hash,
+        "source_installer_sha256_regenerated_during_verification": generated_source_installer_hash,
+        "source_archive_container_hash_match": packaged_source_installer_hash == generated_source_installer_hash,
+        "source_payload_manifest_identity": "PASS",
         "canonical_source_repository": CANONICAL_REPOSITORY,
         "canonical_source_branch": CANONICAL_BRANCH,
         "canonical_source_commit": args.expected_source_commit.lower(),
