@@ -43,19 +43,29 @@ The Stockland application version remains **16.2.18**. A source package, a Codes
 
 This is the released **master installer** used for an isolated local preview. The Codespaces bootstrap downloads the published release asset and verifies the exact bytes and embedded source manifest before installing it into its disposable WordPress volume. It does not connect to or reinstall the live production site.
 
-### Workbench integrated-upgrade source
+### Integrated agent/technology upgrade — sole delivery target
 
-The workbench also retains `config/source-package.json` and `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip` as the earlier in-repository development snapshot (SHA-256 `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6`). The current main-branch integrated build workflow still references that snapshot. It is **not** the same file as the December 1 canonical release above.
+- Delivery repository: `aistockland-web/stockland-erp-16.2.18-agent-workbench`
+- Cumulative delivery branch: `main`
+- Current consolidation review: [PR #15](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/pull/15). Until it is merged and the resulting `main` head passes CI, the integrated delivery is a candidate, not a published release.
+- Upstream business-source input: `aistockland-web/Erp-version-16.1.89`, branch `delivery/stockland-full-erp-completion-2026-11-11`. This is read as the canonical source checkout for exact-version builds; workbench development and delivery remain in this repository only.
+- The build generates a fresh Master Installer from the exact upstream branch head at workflow start and records its exact commit, generated installer SHA-256, workbench overlay commit, package SHA-256, manifest, SBOM and receipt. The receipt is the authority for each artifact's provenance.
+- The old in-repository `22b63464...` installer remains an unchanged historical development snapshot and is not the active integrated-build input.
+- The Owner-protected reference remains separate and immutable: artifact `14764621822`, inner SHA-256 `54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601`, outer SHA-256 `051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879`. It is a reference/rollback identity, never a build output or overwrite target.
 
-Do not describe a Codespaces preview as a newly built integrated agent upgrade. The integrated upgrade is a separate output from `scripts/build/build-integrated-agent-upgrade.py` and must have its own exact-source reconciliation, ZIP SHA-256, manifest, SBOM, receipt, MariaDB/MySQL install/upgrade tests and CI artifact. No new integrated agent upgrade is created by the Codespaces setup.
+### Separate Codespaces base preview
+
+The release pinned in `config/codespaces-source.json` (source commit `bc8074c224b3bd200b3dddaf63b5f491545f2289`) is the canonical **base ERP preview installer** only. It is not the integrated agent/technology upgrade. The Codespaces bootstrap currently installs this base preview and runs its baseline checks; it does not install the integrated-upgrade artifact. Do not use its SHA-256 as the upgrade's SHA-256.
+
+The integrated CI workflow `.github/workflows/agent-workbench.yml` performs the integrated upgrade tests on disposable MariaDB 10.11 and MySQL 8.0 services under PHP 8.3/8.4. A future interactive Codespaces session must use the exact integrated artifact produced from the successful `main` workflow run, verify its receipt and hashes, install it only in the disposable WordPress environment, and record the tested `main` commit. Browser-driven UI smoke tests and screenshots are not currently provided by that workflow and must be completed separately before release acceptance.
 
 ## Create the configured Codespace — two steps
 
 ### Step 1 — Open the workbench Codespace
 
-[Create the Stockland Agent Workbench Codespace](https://github.com/codespaces/new?repo=aistockland-web%2Fstockland-erp-16.2.18-agent-workbench&ref=codespaces%2Fagent-workbench-2026-12-03)
+[Open the Stockland Agent Workbench on main in Codespaces](https://github.com/codespaces/new?repo=aistockland-web%2Fstockland-erp-16.2.18-agent-workbench&ref=main)
 
-Select the configured **2-core / 8-GB** machine when offered. Use one Codespace for this branch; the repository Dev Container builds the PHP 8.3, Node 22 and Python 3.12 engineering toolchain and starts the isolated MariaDB/WordPress QA services.
+Do not create the Codespace until PR #15 is merged and the exact resulting `main` head has a successful integrated build. Then use one disposable Codespace on `main`; the repository Dev Container builds the PHP 8.3, Node 22 and Python 3.12 toolchain and starts isolated MariaDB/WordPress QA services. Select an available machine that can run the configured containers; the ERP does not impose a fixed production capacity profile.
 
 The setup generates random QA-only database, WordPress-admin and agent-bridge secrets in `.devcontainer/.env`. The file is permission-restricted and gitignored. MariaDB and WordPress content live in Docker-managed named volumes, not in repository folders. Only the WordPress preview is forwarded, on **private port 8080**.
 
@@ -77,9 +87,9 @@ The setup receipt is `build/verification/codespaces-setup.json`. It explicitly r
 | Build | Composer, Git, GitHub CLI, Docker/Compose, shell and package tools | Exact source build, manifest, package and SBOM checks |
 | Database | MariaDB 10.11 in a private Compose network | MariaDB 10.11 and MySQL 8.0 disposable services |
 | WordPress | PHP 8.3 Apache preview, private port 8080 | Fresh install/upgrade E2E |
-| Browser/device | Existing CSS/device bundling and source contracts | Repository browser and packaged-plugin checks where defined |
+| Browser/device | Existing CSS/device bundling and source contracts | No full browser-driven UI smoke or screenshot capture is currently in the integrated PR workflow; this remains a separate acceptance gate |
 
-PHP 8.4 and MySQL 8.0 are exercised by CI rather than running a second database stack continuously inside the two-core Codespace.
+PHP 8.4 and MySQL 8.0 are exercised by CI rather than requiring a second database stack in Codespaces. The Codespaces bootstrap currently installs the base master installer only; the integrated agent-upgrade artifact must be fetched from the exact successful `main` build and installed/tested separately before claiming integrated interactive verification.
 
 Useful commands from the workbench root:
 

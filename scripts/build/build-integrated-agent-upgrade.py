@@ -1108,42 +1108,64 @@ The PHP scheduler stores bounded schedule state and a short-lived request lock i
 No automated rollback or production installation is performed by the CI workflow.
 """,
     )
-    write_text(
-        plugin_out / README_NAME,
-        """# Stockland ERP 16.2.18 integrated agent/technology upgrade
+    owner_reference = config.get("owner_protected_reference", {})
+    upgrade_readme = f"""# Stockland ERP 16.2.18 integrated agent/technology upgrade
 
-This is an additive WordPress plugin upgrade built on the Owner-verified, immutable Stockland ERP 16.2.18 Master Installer. It retains the Stockland ERP product identity 16.2.18 and installs into the existing `stockland-erp-app` plugin directory. It is not a replacement Master Installer and does not rewrite or modify the protected source ZIP.
+This is an additive plugin upgrade for the existing Stockland ERP 16.2.18 application. It installs into the existing `stockland-erp-app` plugin directory; it is not a second ERP, a new core version, or a replacement Master Installer.
 
-## Master Installer status — 1 December 2026
+## Exact source and build identity
 
-- Protected Master Installer source SHA-256: `75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da`.
-- Source ERP delivery commit: `471bfc55a4100b2b3fe330de305c50e3f3941515`.
-- The original Master Installer file is used as read-only build input. Its ZIP bytes and SHA-256 are checked before and after the overlay build.
-- This additive package carries the integrated agent/technology components and the presentation-only Management Intelligence UI correction. Install it only as the separately identified integrated upgrade, following the Owner's normal backup, acceptance and rollback controls.
+The build creates a fresh Master Installer from the exact Owner-designated canonical ERP delivery checkout, then applies this workbench's deterministic agent/technology overlay. The values below are generated from this build's actual inputs and Git checkout; they are not copied from a previous package.
 
-## Management Intelligence presentation correction
+- Canonical source repository: `aistockland-web/Erp-version-16.1.89`
+- Canonical source branch: `{source_branch}`
+- Canonical source commit: `{source_commit}`
+- Fresh source Master Installer SHA-256: `{source_hash_before}`
+- Fresh source Master Installer size: `{source_zip.stat().st_size}` bytes
+- Source build identity: `{source_build_id}`
+- Workbench overlay repository: `aistockland-web/stockland-erp-16.2.18-agent-workbench`
+- Workbench overlay branch: `{branch}`
+- Workbench overlay commit: `{commit}`
+- Integrated upgrade ZIP SHA-256: `{output_hash}`
 
-The upgrade includes a narrowly scoped responsive layout correction for the existing Management Intelligence workspace: desktop decision actions are arranged for readable use, the sales trend/category cards retain a balanced two-panel layout, and tablet/phone layouts stack without changing the ERP shell or unrelated workspaces.
+The build verifies the generated source ZIP before and after overlay processing. The package manifest records the same source and overlay identities and a SHA-256 inventory of packaged files.
 
-The correction is presentation-only. It does not change dashboard metric calculations, report source queries, role permissions, REST routes, database tables, financial logic, approvals or transaction behavior. The 14 ordered Stockland CSS source modules are rebuilt into `assets/app.css` and the deterministic `assets/app.min.css` bundle. The exact package checks CSS source/build/minified parity.
+## Separate immutable Owner reference
 
-## Typed capability registry
+The Owner-protected installer is retained independently as a reference and rollback identity. It is not the freshly generated source ZIP used above and is never rewritten by this build.
 
-The package includes a versioned contract catalogue for the seven currently implemented bounded agent capabilities. It records each existing capability's domain, role and location scope, permission requirements, autonomy tier, input/output schema, error codes, transaction ownership, idempotency, retry, timeout, rate-limit, audit, test, compatibility and disable/rollback behavior.
+- Owner reference artifact ID: `{owner_reference.get("artifact_id", "NOT RECORDED")}`
+- Owner reference source workflow run: `{owner_reference.get("workflow_run_id", "NOT RECORDED")}`
+- Owner reference inner installer SHA-256: `{owner_reference.get("inner_installer_sha256", "NOT RECORDED")}`
+- Owner reference outer artifact SHA-256: `{owner_reference.get("outer_artifact_sha256", "NOT RECORDED")}`
+- Immutable reference flag: `{str(bool(owner_reference.get("immutable", False))).lower()}`
 
-The registry does not invent additional garment-role operations. Those capabilities remain unavailable until their owning ERP domain services, permissions, tests and acceptance evidence exist. The runtime intersects the registry with the hard-coded PHP tool allow-list; a JSON entry cannot create an arbitrary executable route. Per-capability timeout enforcement and live ERP negative/cross-location/concurrency/failure E2E are explicitly not complete.
+The historical in-workbench installer snapshot is retained separately and is not an active build input. Never substitute its checksum for the generated source or the Owner reference.
 
-## Existing business authority
+## Included technology and agent components
 
-WordPress/PHP/MySQL remains the Stockland business system of record, authorization authority, stock/financial ledger and audit chain. Operational agent tools are limited to the currently registered A0/A1 reads, previews and non-posting drafts. The assigned Branch Manager remains the final and sole Daily POS release approver. Daily POS, Product Master and Receiving/New Arrival remain distinct workflows.
+- The existing ERP plugin and domain services remain the single business system of record.
+- The Developer Agent runs controlled engineering tasks in isolated branches and prepares reviewable upgrade packages.
+- Five baseline operational specialist profiles are supplied: Product Master, Warehouse/Inventory, Retail/POS, Procurement/Receiving, and Management Intelligence. The v2 registry is intersected with the PHP executable allow-list and existing Stockland role/location permissions.
+- Operational agent actions remain bounded to the packaged A0/A1 capability policy. Agents do not independently approve or post business transactions. Daily POS release remains the Branch Manager's sole release authority.
+- The first-party PHP worker uses the ERP-owned MySQL queue, leases, retries/backoff and idempotency controls; a request-driven fallback remains available. No external queue service, scheduler, second ERP or second business database is required.
+- Provider adapters are server-configured and disabled until the Owner explicitly configures them. Provider credentials are not bundled.
+- The package includes authenticated multimodal request intake, a persistent conversation archive, explicitly opt-in user-scoped encrypted personal memory, privacy-minimized Owner observability, and authenticated read-only MCP tools.
+- The private document library encrypts original files outside the web root and encrypts extracted search chunks in the ERP database. It provides permission-scoped keyword retrieval and supported PDF/Office/text extraction. OCR is optional and requires local Poppler/Tesseract; unavailable OCR is reported as `NEEDS_OCR`. Vector/semantic retrieval, embeddings and RAG are not included.
+- Installation-local ERP/business identity and validated logo settings are included. The Management Intelligence layout correction is presentation-only.
 
-The ERP owns its durable MySQL queue and first-party PHP CLI worker. The worker is part of the installed plugin, uses the same WordPress configuration and Stockland domain services, and can run continuously under a customer-controlled operating-system process supervisor. The request-driven tick remains a safe fallback. No external scheduler, queue service, second ERP or business database is required. The installed package does not contain provider-specific deployment templates.
+The embedded manifest and SBOM enumerate the actual packaged files and components. The registry does not create unimplemented garment-role capabilities merely by declaring a profile.
 
-## Installation and verification
+## Verification and known acceptance boundaries
 
-Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner configuration, rollback instructions, PHP compatibility and disposable 16.2.18 installation/upgrade test results before installation. CI package verification is not live production deployment or Owner business acceptance.
-""",
-    )
+The integrated CI workflow verifies the package on PHP 8.3 and 8.4, with disposable MariaDB 10.11 and MySQL 8.0 install/upgrade lanes, static/security contracts, packaged PHP lint, integration/business E2E, archive CRC and SHA-256 receipts.
+
+The current CI workflow does not perform interactive Codespaces verification or a real browser-driven UI smoke with screenshots. Those remain separate acceptance steps. Per-capability timeout enforcement, vector/RAG search, additional cloud-provider adapters and OAuth lifecycle, shared curated memory, distributed tracing/host metrics/external alerting, and measured numerical production-capacity certification are not claimed as completed here.
+
+The build receipt status is `BUILD_CREATED_NOT_RELEASE_ACCEPTED`. CI success is evidence for this exact package and tested commit; it is not a live production installation, formal release, database migration approval, Owner business acceptance or permission to replace the protected Owner reference.
+"""
+    write_text(plugin_out / README_NAME, upgrade_readme)
+
 
     # Recompute inventory after adding the human-readable in-product upgrade note.
     payload["file_inventory"] = inventory(plugin_out)
