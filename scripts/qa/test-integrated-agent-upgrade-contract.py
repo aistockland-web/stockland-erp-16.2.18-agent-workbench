@@ -109,7 +109,7 @@ for token, message in [
     ("{source_zip.stat().st_size}", "package README binds the fresh source installer byte size dynamically"),
     ("{branch}", "package README binds the workbench branch dynamically"),
     ("{commit}", "package README binds the exact workbench commit dynamically"),
-    ("SHA-256 sidecar", "package README directs operators to the post-build package checksum sidecar"),
+    ("adjacent .sha256 sidecar", "package README directs operators to the post-build package checksum sidecar"),
     ("owner_reference.get", "package README reports the Owner reference independently"),
     ("Vector/semantic retrieval, embeddings and RAG are not included", "package README states the document retrieval boundary accurately"),
     ("NEEDS_OCR", "package README records the optional OCR fallback status"),
