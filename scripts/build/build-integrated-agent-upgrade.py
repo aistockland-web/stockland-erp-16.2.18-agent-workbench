@@ -1030,6 +1030,19 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     if missing_brand_keys:
         allowed_body = allowed_body.rstrip() + "".join(", '" + key + "'" for key in missing_brand_keys)
         rest_text = rest_text[:allowed_match.start(2)] + allowed_body + rest_text[allowed_match.end(2):]
+
+    length_match = re.search(
+        r"if\s*\(\s*strlen\(\s*\$v\s*\)\s*>\s*200\s*\)\s*\{.*?\}",
+        rest_text,
+        re.DOTALL,
+    )
+    if not length_match:
+        raise BuildError("The Settings API input length guard changed; refusing to add unbounded branding fields.")
+    length_patch = """$max_length = 'business_name' === $k ? 120 : ( 'brand_short_name' === $k ? 24 : ( 'tagline' === $k ? 180 : 200 ) );
+                if ( strlen( $v ) > $max_length ) {
+                    return new WP_Error( 'invalid_setting_length', 'A setting value exceeds its allowed length.', array( 'status' => 400 ) );
+                }"""
+    rest_text = rest_text[:length_match.start()] + length_patch + rest_text[length_match.end():]
     write_text(rest_controller, rest_text)
 
     # Company identity is supplied as an additive, audited layer over the
@@ -1066,9 +1079,10 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         ("STOCKLAND_PLUGIN_URL . 'assets/stockland-logo.jpg',", "Stockland_Brand::logo_url(),", "offline logo cache entry"),
     )
     for old_text, new_text, label in frontend_replacements:
-        if old_text not in frontend_text:
+        occurrences = frontend_text.count(old_text)
+        if occurrences < 1:
             raise BuildError("Company identity frontend source anchor missing: " + label)
-        frontend_text = frontend_text.replace(old_text, new_text, 1)
+        frontend_text = frontend_text.replace(old_text, new_text)
     write_text(frontend, frontend_text)
 
     if not app_js.is_file():
@@ -1375,6 +1389,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path(OWNER_CONFIG_NAME),
             archive_path(ROLLBACK_NAME),
         }
+        required.add(archive_path("includes/class-stockland-brand.php"))
         missing = sorted(required - names)
         if missing:
             raise BuildError(f"Integrated upgrade archive is missing required components: {missing}")
@@ -1390,7 +1405,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             if marker not in packaged_brand:
                 raise BuildError("Packaged editable company identity is missing: " + marker)
         packaged_rest_app = built.read(archive_path("includes/rest/class-rest-app.php")).decode("utf-8", errors="replace")
-        if "'/app/brand/logo'" not in packaged_rest_app or "Stockland_Brand::logo_url()" not in packaged_rest_app:
+        if "'/app/brand/logo'" not in packaged_rest_app or "Stockland_Brand::payload()" not in packaged_rest_app:
             raise BuildError("Packaged ERP settings API does not expose the editable company identity.")
         packaged_worker = built.read(archive_path("includes/cli/stockland-erp-worker.php")).decode("utf-8", errors="replace")
         for marker in ("PHP_SAPI", "STOCKLAND_WP_PATH", "wp-load.php", "Stockland_Server_Automation::cli_worker"):
