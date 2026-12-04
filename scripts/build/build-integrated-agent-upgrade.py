@@ -368,6 +368,163 @@ def main() -> int:
     plugin_out.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(plugin_source, plugin_out)
 
+    # The canonical 16.2.18 activator creates wholesale_sales without variant_id,
+    # while the wholesale REST insert records immutable Product Master identity.
+    # Repair the generated plugin, and gate operational routes (not setup/admin).
+    activator_file = plugin_out / "includes/class-stockland-activator.php"
+    if not activator_file.is_file():
+        raise BuildError("The canonical Stockland activator is missing.")
+    activator_text = activator_file.read_text(encoding="utf-8")
+    migration_method = r'''
+    public static function upgrade_wholesale_sales_variant_identity() {
+        global $wpdb;
+
+        $migration_option = 'stockland_wholesale_sales_variant_identity_schema';
+        if ( '1' === (string) get_option( $migration_option, '' ) ) {
+            return;
+        }
+
+        $sales_table    = $wpdb->prefix . 'stock_wholesale_sales';
+        $products_table = $wpdb->prefix . 'stock_products';
+        if ( ! self::table_exists_static( $sales_table ) ) {
+            if ( '' !== (string) $wpdb->last_error ) {
+                throw new RuntimeException( 'Could not inspect wholesale_sales table: ' . $wpdb->last_error );
+            }
+            return;
+        }
+        if ( ! self::table_exists_static( $products_table ) ) {
+            throw new RuntimeException( 'Product Master table is unavailable for wholesale variant identity migration.' );
+        }
+
+        $variant_column = $wpdb->get_var(
+            $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $sales_table, 'variant_id' )
+        );
+        if ( ! $variant_column ) {
+            if ( '' !== (string) $wpdb->last_error ) {
+                throw new RuntimeException( 'Could not inspect wholesale_sales.variant_id: ' . $wpdb->last_error );
+            }
+            $result = $wpdb->query(
+                $wpdb->prepare(
+                    'ALTER TABLE %i ADD COLUMN %i BIGINT UNSIGNED NULL AFTER %i',
+                    $sales_table,
+                    'variant_id',
+                    'sku'
+                )
+            );
+            if ( false === $result ) {
+                throw new RuntimeException( 'Could not add wholesale_sales.variant_id: ' . $wpdb->last_error );
+            }
+        }
+
+        $variant_index = $wpdb->get_var(
+            $wpdb->prepare( 'SHOW INDEX FROM %i WHERE Key_name = %s', $sales_table, 'variant_id' )
+        );
+        if ( ! $variant_index ) {
+            if ( '' !== (string) $wpdb->last_error ) {
+                throw new RuntimeException( 'Could not inspect wholesale_sales.variant_id index: ' . $wpdb->last_error );
+            }
+            $result = $wpdb->query(
+                $wpdb->prepare(
+                    'ALTER TABLE %i ADD KEY %i (%i)',
+                    $sales_table,
+                    'variant_id',
+                    'variant_id'
+                )
+            );
+            if ( false === $result ) {
+                throw new RuntimeException( 'Could not add wholesale_sales.variant_id index: ' . $wpdb->last_error );
+            }
+        }
+
+        $product_variant_column = $wpdb->get_var(
+            $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $products_table, 'variant_id' )
+        );
+        if ( ! $product_variant_column ) {
+            throw new RuntimeException( 'Product Master variant_id column is unavailable for wholesale backfill.' );
+        }
+
+        $result = $wpdb->query(
+            $wpdb->prepare(
+                'UPDATE %i AS ws
+                 INNER JOIN %i AS p ON p.sku = ws.sku
+                 SET ws.variant_id = p.variant_id
+                 WHERE ws.variant_id IS NULL AND p.variant_id IS NOT NULL',
+                $sales_table,
+                $products_table
+            )
+        );
+        if ( false === $result ) {
+            throw new RuntimeException( 'Could not backfill wholesale_sales.variant_id: ' . $wpdb->last_error );
+        }
+
+        $verified_column = $wpdb->get_var(
+            $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $sales_table, 'variant_id' )
+        );
+        $verified_index = $wpdb->get_var(
+            $wpdb->prepare( 'SHOW INDEX FROM %i WHERE Key_name = %s', $sales_table, 'variant_id' )
+        );
+        if ( ! $verified_column || ! $verified_index || '' !== (string) $wpdb->last_error ) {
+            throw new RuntimeException( 'Wholesale variant identity schema did not pass post-migration verification: ' . $wpdb->last_error );
+        }
+
+        update_option( $migration_option, '1', false );
+    }
+'''
+    if "public static function upgrade_wholesale_sales_variant_identity()" not in activator_text:
+        class_close = activator_text.rfind("\n}")
+        if class_close < 0:
+            raise BuildError("Could not locate Stockland_Activator class terminator for wholesale variant identity migration.")
+        activator_text = activator_text[:class_close] + "\n" + migration_method + activator_text[class_close:]
+        activator_file.write_text(activator_text, encoding="utf-8", newline="\n")
+    else:
+        required_migration = (
+            "stockland_wholesale_sales_variant_identity_schema",
+            "ADD COLUMN %i BIGINT UNSIGNED NULL AFTER %i",
+            "ADD KEY %i (%i)",
+            "UPDATE %i AS ws",
+        )
+        if any(token not in activator_text for token in required_migration):
+            raise BuildError("Existing wholesale variant identity migration is incomplete; refusing to package it.")
+
+    entry_file = plugin_out / "stockland-inventory.php"
+    entry_text = entry_file.read_text(encoding="utf-8")
+    boot_anchor = """        if ( ! empty( $application_missing ) ) {
+            update_option( 'stockland_application_schema_ready', 0, false );
+            return;
+        }
+
+        update_option( 'stockland_application_schema_ready', 1, false );"""
+    boot_gate = """        if ( ! empty( $application_missing ) ) {
+            update_option( 'stockland_application_schema_ready', 0, false );
+            return;
+        }
+
+        // Preserve setup/admin availability, but fail closed before operational REST routes.
+        try {
+            Stockland_Activator::upgrade_wholesale_sales_variant_identity();
+        } catch ( Throwable $migration_error ) {
+            $application_missing[] = 'wholesale_variant_identity_upgrade_failed';
+            update_option( 'stockland_application_schema_ready', 0, false );
+            update_option(
+                'stockland_boot_error',
+                array(
+                    'message' => 'Wholesale schema migration failed: ' . $migration_error->getMessage(),
+                    'time'    => current_time( 'mysql' ),
+                ),
+                false
+            );
+            Stockland_Runtime_Diagnostics::log_error( 'Stockland wholesale schema migration failed: ' . $migration_error->getMessage() );
+            return;
+        }
+
+        update_option( 'stockland_application_schema_ready', 1, false );"""
+    if entry_text.count(boot_anchor) != 1:
+        if "Stockland_Activator::upgrade_wholesale_sales_variant_identity();" not in entry_text or "wholesale schema migration failed" not in entry_text:
+            raise BuildError("Could not verify the unique fail-closed operational route gate for wholesale variant migration.")
+    else:
+        entry_text = entry_text.replace(boot_anchor, boot_gate)
+        entry_file.write_text(entry_text, encoding="utf-8", newline="\n")
+
     # The wholesale order, stock ledger and financial values all persist two-decimal
     # quantities. Reject over-precision before any transaction starts, and retain the
     # validated decimal string for exact monetary arithmetic and DECIMAL storage.
@@ -377,8 +534,9 @@ def main() -> int:
     wholesale_text = wholesale_controller.read_text(encoding="utf-8")
     quantity_anchor = "$q        = (float) ( $p['quantity'] ?? 0 );"
     quantity_patch = (
-        "$quantity_raw = trim( (string) ( $p['quantity'] ?? '' ) );\n"
-        "\t\tif ( ! preg_match( '/^\\d{1,10}(?:\\.\\d{1,2})?$/D', $quantity_raw ) ) {\n"
+        "$quantity_input = $p['quantity'] ?? null;\n"
+        "\t\t$quantity_raw = ( is_string( $quantity_input ) || is_int( $quantity_input ) || is_float( $quantity_input ) ) ? trim( (string) $quantity_input ) : '';\n"
+        "\t\tif ( ! preg_match( '/^\\d{1,10}(?:\\.\\d{1,2})?$/D', $quantity_raw ) || (float) $quantity_raw <= 0 ) {\n"
         "\t\t\treturn new WP_Error( 'invalid_quantity', 'Wholesale quantity must be a positive decimal with no more than two fractional digits.', array( 'status' => 400 ) );\n"
         "\t\t}\n"
         "\t\t$q        = (float) $quantity_raw;"
