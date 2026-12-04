@@ -6,6 +6,7 @@ on:
     paths:
       - "runtime/**"
       - ".github/workflows/provider-neutral-runtime.yml"
+  workflow_dispatch:
   push:
     branches:
       - "reconcile/server-side-agent-runtime-2026-11-30"
