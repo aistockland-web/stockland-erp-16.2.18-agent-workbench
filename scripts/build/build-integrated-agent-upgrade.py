@@ -1144,7 +1144,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
 		}
 		return $bytes;
 	}"""
-    document_text_pattern = r"public static function build_docx\\( \\$text \\) \\{.*?\\n\\t\\}\\n\\n\\t/\\*\\*"
+    document_text_pattern = r"public static function build_docx\( \$text \) \{.*?\n\t\}\n\n\t/\*\*"
     document_text_source, document_text_count = re.subn(
         document_text_pattern,
         document_text_method + "\n\n\t/**",
