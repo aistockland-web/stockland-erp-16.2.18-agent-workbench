@@ -1130,7 +1130,74 @@ finally{reset.disabled=false;reset.removeAttribute('aria-busy')}
     if sidebar_anchor not in app_js_text:
         raise BuildError("The ERP sidebar company label anchor is missing.")
     app_js_text = app_js_text.replace(sidebar_anchor, sidebar_brand, 1)
-    app_js_text = app_js_text.replace('alt="Stockland Ethiopia"', "alt=\"${esc(state.boot.settings.business_name||'Company logo')}\"")
+    app_js_text = app_js_text.replace('alt="Stockland Ethiopia"', "alt=\"\${esc(state.boot.settings.business_name||'Company logo')}\"")
+
+    # Add the complete owner-approved SOP workspace to the existing HR lifecycle screen.
+    sop_ui_path = bridge / "assets/sop-library-ui.js"
+    if not sop_ui_path.is_file():
+        raise BuildError("The integrated SOP catalogue editor UI source is missing.")
+    sop_ui_text = sop_ui_path.read_text(encoding="utf-8").strip() + "\n"
+    sop_ui_functions = (
+        "function hrlcSopLibrary(d)",
+        "async function downloadHRLSop",
+        "function documentEditorToolbarHtml",
+        "function bindDocumentToolbar",
+        "async function openStocklandSopEditor",
+        "async function openStocklandSopHistory",
+        "function openStocklandSopShare",
+        "function bindSopLibrary",
+    )
+    present_sop_functions = [marker for marker in sop_ui_functions if marker in app_js_text]
+    if present_sop_functions and len(present_sop_functions) != len(sop_ui_functions):
+        raise BuildError("The ERP app.js contains a partial SOP UI; refusing to create duplicate or incomplete editor functions.")
+    if not present_sop_functions:
+        sop_ui_anchor = "function bind(){"
+        if app_js_text.count(sop_ui_anchor) != 1:
+            raise BuildError("Could not find the existing ERP app binding point for the additive SOP UI.")
+        app_js_text = app_js_text.replace(sop_ui_anchor, sop_ui_text + "\n" + sop_ui_anchor, 1)
+
+    lifecycle_start = app_js_text.find("function hrlcLifecycleLists(d)")
+    lifecycle_end = app_js_text.find("function loadHRLifecycle()", lifecycle_start + 1)
+    if lifecycle_start < 0 or lifecycle_end <= lifecycle_start:
+        raise BuildError("The existing ERP HR lifecycle screen cannot be located for SOP catalogue integration.")
+    lifecycle_text = app_js_text[lifecycle_start:lifecycle_end]
+    if "hrlcSopLibrary(d)" not in lifecycle_text:
+        lifecycle_anchor = "return title('HR & People Operations'"
+        if lifecycle_text.count(lifecycle_anchor) != 1:
+            raise BuildError("The HR lifecycle screen composition anchor changed; SOP library was not mounted.")
+        lifecycle_text = lifecycle_text.replace(lifecycle_anchor, "out+=hrlcSopLibrary(d);\\n" + lifecycle_anchor, 1)
+        app_js_text = app_js_text[:lifecycle_start] + lifecycle_text + app_js_text[lifecycle_end:]
+
+    load_start = app_js_text.find("function loadHRLifecycle()")
+    load_end = app_js_text.find("function bindHRLCSectionState()", load_start + 1)
+    if load_start < 0 or load_end <= load_start:
+        raise BuildError("The existing HR lifecycle loader cannot be located for SOP data integration.")
+    load_text = app_js_text[load_start:load_end]
+    if "api16('/hr/sops')" not in load_text:
+        load_anchor = "state.hrLifecycle=d;state.hrLifecycleLoaded=true;render()"
+        if load_text.count(load_anchor) != 1:
+            raise BuildError("HR lifecycle bootstrap completion anchor changed; SOP catalogue data was not loaded.")
+        sop_load = "try{d.sops=await api16('/hr/sops')}catch(sopError){d.sops={items:[],error:String(sopError.message||sopError)}};"
+        load_text = load_text.replace(load_anchor, sop_load + load_anchor, 1)
+        app_js_text = app_js_text[:load_start] + load_text + app_js_text[load_end:]
+
+    bind_start = app_js_text.find("function bindHRLifecycleForms()")
+    bind_end = app_js_text.find("\\nfunction ", bind_start + 1)
+    if bind_start < 0:
+        raise BuildError("HR lifecycle event binding function is missing; SOP actions cannot be connected.")
+    if bind_end < 0:
+        bind_end = len(app_js_text)
+    bind_text = app_js_text[bind_start:bind_end]
+    if "bindSopLibrary()" not in bind_text:
+        bind_anchor = "bindHRLCSectionSearch();"
+        if bind_text.count(bind_anchor) != 1:
+            raise BuildError("HR lifecycle binder anchor changed; SOP actions cannot be bound safely.")
+        bind_text = bind_text.replace(bind_anchor, bind_anchor + "bindSopLibrary();", 1)
+        app_js_text = app_js_text[:bind_start] + bind_text + app_js_text[bind_end:]
+
+    for marker in ("function hrlcSopLibrary(d)", "out+=hrlcSopLibrary(d)", "api16('/hr/sops')", "bindSopLibrary()"):
+        if marker not in app_js_text:
+            raise BuildError("The ERP SOP screen integration is incomplete: " + marker)
     write_text(app_js, app_js_text)
 
     app_css = plugin_out / "assets/app.css"
