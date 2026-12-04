@@ -58,6 +58,19 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Checkout pinned Stockland 16.2.18 business regression fixtures (test-only)
+        uses: actions/checkout@v7
+        with:
+          repository: aistockland-web/Erp-version-16.1.89
+          ref: 86be7c124e891bde4110b1644c8cff571a2fe012
+          path: product-source
+          persist-credentials: false
+      - name: Verify pinned Stockland business regression fixtures
+        run: |
+          set -euo pipefail
+          test "$(git -C product-source rev-parse HEAD)" = "86be7c124e891bde4110b1644c8cff571a2fe012"
+          test -s product-source/scripts/release/e2e/lib.php
+          echo "Pinned business E2E fixture source: 86be7c124e891bde4110b1644c8cff571a2fe012 (test-only; ERP build input remains the immutable installer in this repository)." >> "$GITHUB_STEP_SUMMARY"
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
