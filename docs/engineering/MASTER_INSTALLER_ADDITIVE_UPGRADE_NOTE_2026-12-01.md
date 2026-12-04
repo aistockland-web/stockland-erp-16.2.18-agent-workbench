@@ -61,3 +61,14 @@ PR #15's candidate CI run verifies PHP 8.3/8.4, disposable MariaDB 10.11 and MyS
 The current integrated workflow does **not** perform interactive Codespaces verification or browser-driven UI smoke with screenshots. These remain explicit acceptance gates for the exact merged `main` commit. A Codespaces base preview is not the integrated-upgrade test.
 
 No live production database or WordPress installation has been accessed by this engineering verification. No production installation, formal GitHub release, database migration approval or Owner business acceptance has been performed. A successful CI run and artifact upload are not themselves production release authorization.
+
+
+## Wholesale variant identity and decimal safety repair
+
+The canonical ERP 16.2.18 activator creates `stock_wholesale_sales` without `variant_id`, while its wholesale REST insert requires the immutable Product Master variant identity. The integrated installer therefore adds an idempotent migration in the generated plugin:
+- adds nullable `variant_id` and its index when absent;
+- backfills existing rows by SKU from `stock_products`;
+- verifies the resulting column/index before marking the migration complete;
+- runs after core schema readiness but before operational REST route registration, preserving Admin/Setup pages while failing closed for operational routes if repair fails.
+
+The wholesale payload accepts only string/integer/float values, validates a positive DECIMAL(12,2) quantity, preserves the validated decimal string through monetary calculations/audit/ledger/storage, and keeps the `variant_id` column in each sale row. Disposable MariaDB/MySQL E2E covers over-precision, zero, negative, boolean and array inputs, and reconciles stock and accounting outputs. These changes remain subject to exact-head CI results and are not yet a production migration.

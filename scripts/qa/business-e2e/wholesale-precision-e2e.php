@@ -186,6 +186,25 @@ $invalid = call(
 	$owner_id
 );
 $check( 'three-decimal wholesale quantity is rejected before any transaction', 400 === (int) $invalid[0], 'HTTP ' . (int) $invalid[0] . ' ' . wp_json_encode( $invalid[1] ) );
+
+foreach ( array( '0.00', '-1.00', true, array( '1.00' ) ) as $invalid_quantity ) {
+	$invalid_typed = call(
+		'POST',
+		'/wholesale',
+		array(
+			'sku' => $sku,
+			'customer' => (string) $customer_row['customer_name'],
+			'customer_id' => $customer_id,
+			'request_key' => wp_generate_uuid4(),
+			'quantity' => $invalid_quantity,
+			'price' => '20.00',
+			'sale_date' => $today,
+		),
+		$owner_id
+	);
+	$label = is_array( $invalid_quantity ) ? 'array' : ( true === $invalid_quantity ? 'boolean' : (string) $invalid_quantity );
+	$check( 'invalid ' . $label . ' wholesale quantity is rejected', 400 === (int) $invalid_typed[0], 'HTTP ' . (int) $invalid_typed[0] );
+}
 $after_invalid_wholesale = (int) Stockland_DB::read_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE sku=%s', Stockland_DB::table( 'wholesale_sales' ), $sku ) );
 $after_invalid_ledger = (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE sku=%s AND movement_type='WHOLESALE_SALE'", Stockland_DB::table( 'transactions' ), $sku ) );
 $after_invalid_journals = (int) Stockland_DB::read_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE source_type='WHOLESALE_SALE'", Stockland_DB::table( 'gl_journals' ) ) );

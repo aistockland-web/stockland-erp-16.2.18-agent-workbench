@@ -398,6 +398,9 @@ def main() -> int:
         if wholesale_text.count(old_text) != 1:
             raise BuildError("A wholesale precision-sensitive calculation or persistence anchor changed: " + old_text)
         wholesale_text = wholesale_text.replace(old_text, new_text)
+    variant_identity_anchor = "'variant_id'         => (int) $prod['variant_id'],"
+    if wholesale_text.count(variant_identity_anchor) != 1:
+        raise BuildError("The canonical wholesale sale must preserve Product Master variant identity.")
     wholesale_controller.write_text(wholesale_text, encoding="utf-8")
 
     # Wholesale must be a real Customer Master / AR workflow. Keep the canonical
@@ -1153,6 +1156,7 @@ The historical in-workbench installer snapshot is retained separately and is not
 - The package includes authenticated multimodal request intake, a persistent conversation archive, explicitly opt-in user-scoped encrypted personal memory, privacy-minimized Owner observability, and authenticated read-only MCP tools.
 - The private document library encrypts original files outside the web root and encrypts extracted search chunks in the ERP database. It provides permission-scoped keyword retrieval and supported PDF/Office/text extraction. OCR is optional and requires local Poppler/Tesseract; unavailable OCR is reported as `NEEDS_OCR`. Vector/semantic retrieval, embeddings and RAG are not included.
 - Installation-local ERP/business identity and validated logo settings are included. The Management Intelligence layout correction is presentation-only.
+- An idempotent legacy wholesale-sales migration adds/indexes `variant_id`, backfills it from Product Master by SKU, verifies the repaired schema, and keeps operational REST routes closed while repair fails. The wholesale sale insert retains the Product Master variant ID.
 
 The embedded manifest and SBOM enumerate the actual packaged files and components. The registry does not create unimplemented garment-role capabilities merely by declaring a profile.
 
