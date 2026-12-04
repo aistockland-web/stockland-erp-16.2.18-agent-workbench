@@ -948,21 +948,21 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         raise BuildError("The 16.2.18 REST application controller is missing.")
     rest_text = rest_controller.read_text(encoding="utf-8")
     if "'/app/brand/logo'" not in rest_text:
-        routes_match = re.search(r"function\\s+routes\\s*\\(\\s*\\)\\s*\\{", rest_text)
+        routes_match = re.search(r"function\s+routes\s*\(\s*\)\s*\{", rest_text)
         if not routes_match:
             raise BuildError("The 16.2.18 REST route registrar cannot be located for editable brand routes.")
         brand_route = (
-            "\\t\\tregister_rest_route(\\n"
-            "\\t\\t\\tself::NAMESPACE_V1,\\n"
-            "\\t\\t\\t'/app/brand/logo',\\n"
-            "\\t\\t\\tarray(\\n"
-            "\\t\\t\\t\\tarray( 'methods' => 'POST', 'callback' => array( $this, 'brand_logo_upload' ), 'permission_callback' => function () { return current_user_can( 'stockland_manage_settings' ); } ),\\n"
-            "\\t\\t\\t\\tarray( 'methods' => 'DELETE', 'callback' => array( $this, 'brand_logo_reset' ), 'permission_callback' => function () { return current_user_can( 'stockland_manage_settings' ); } ),\\n"
-            "\\t\\t\\t)\\n"
-            "\\t\\t);\\n"
+            "\t\tregister_rest_route(\n"
+            "\t\t\tself::NAMESPACE_V1,\n"
+            "\t\t\t'/app/brand/logo',\n"
+            "\t\t\tarray(\n"
+            "\t\t\t\tarray( 'methods' => 'POST', 'callback' => array( $this, 'brand_logo_upload' ), 'permission_callback' => function () { return current_user_can( 'stockland_manage_settings' ); } ),\n"
+            "\t\t\t\tarray( 'methods' => 'DELETE', 'callback' => array( $this, 'brand_logo_reset' ), 'permission_callback' => function () { return current_user_can( 'stockland_manage_settings' ); } ),\n"
+            "\t\t\t)\n"
+            "\t\t);\n"
         )
         insert_at = routes_match.end()
-        rest_text = rest_text[:insert_at] + "\\n" + brand_route + rest_text[insert_at:]
+        rest_text = rest_text[:insert_at] + "\n" + brand_route + rest_text[insert_at:]
 
     if "public function brand_logo_upload(" not in rest_text:
         methods_anchor = "public function save_settings("
