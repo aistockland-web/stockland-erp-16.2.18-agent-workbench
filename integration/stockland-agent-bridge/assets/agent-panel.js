@@ -122,6 +122,7 @@
   let voiceAudio = null;
   let voiceToolBusy = false;
   let voiceActive = false;
+  let voiceAgentId = '';
   let liveCameraFrameTimer = null;
   let liveCameraFrameGeneration = 0;
   let liveCameraFrameRequested = false;
@@ -689,6 +690,7 @@
   async function stopLiveVoice() {
     stopLiveCameraFrameStream();
     voiceActive = false;
+    voiceAgentId = '';
     voiceToolBusy = false;
     if (voiceChannel) {
       try { voiceChannel.close(); } catch (error) { /* already closed */ }
@@ -710,6 +712,7 @@
     }
     voiceStartButton.hidden = false;
     voiceStartButton.disabled = false;
+    agentSelect.disabled = agentSelect.options.length < 2;
     voiceStopButton.hidden = true;
     status.textContent = 'Voice session ended. Text chat remains available.';
   }
@@ -723,7 +726,7 @@
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce },
         body: JSON.stringify({
-          agent_id: agentSelect.value || 'stockland_general_runtime',
+          agent_id: voiceAgentId || 'stockland_general_runtime',
           name: call.name,
           arguments: call.arguments || '{}'
         })
@@ -796,6 +799,8 @@
       addMessage('assistant', 'This browser does not support WebRTC. Use recorded audio upload or text chat.');
       return;
     }
+    const requestedAgentId = agentSelect.value || 'stockland_general_runtime';
+    agentSelect.disabled = true;
     voiceStartButton.disabled = true;
     status.textContent = 'Creating secure live voice session…';
     try {
@@ -803,12 +808,13 @@
         method: 'POST',
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce },
-        body: JSON.stringify({ agent_id: agentSelect.value || 'stockland_general_runtime' })
+        body: JSON.stringify({ agent_id: requestedAgentId })
       });
       const session = await tokenResponse.json();
       if (!tokenResponse.ok || !session.ephemeral_key || !session.calls_endpoint) {
         throw new Error(session.message || 'The ERP could not create a live voice session.');
       }
+      voiceAgentId = String(session.agent_id || requestedAgentId);
       voicePeer = new RTCPeerConnection();
       voiceAudio = document.createElement('audio');
       voiceAudio.autoplay = true;
