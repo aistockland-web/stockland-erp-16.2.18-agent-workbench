@@ -116,6 +116,15 @@ jobs:
             echo "- Embedded original ERP release lineage: preserved unchanged by the overlay"
             echo "- Owner-protected reference artifact 14764621822 remains independent and immutable."
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Preserve exact immutable source installer as CI evidence
+        if: steps.source.outputs.ready == 'true' && matrix.php == '8.3'
+        uses: actions/upload-artifact@v7
+        with:
+          name: STOCKLAND_ERP_16.2.18_IMMUTABLE_SOURCE_INSTALLER
+          path: installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+          retention-days: 7
+
       - name: Run source and security contract tests
         env:
           STOCKLAND_BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
@@ -137,14 +146,6 @@ jobs:
       - name: Lint every PHP file in the built plugin
         if: steps.source.outputs.ready == 'true'
         run: find build/integrated-output/stockland-erp-agent -name '*.php' -print0 | xargs -0 -n1 php -l
-
-      - name: Preserve exact immutable source installer as CI evidence
-        if: steps.source.outputs.ready == 'true' && matrix.php == '8.3'
-        uses: actions/upload-artifact@v7
-        with:
-          name: STOCKLAND_ERP_16.2.18_IMMUTABLE_SOURCE_INSTALLER
-          path: installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
-          retention-days: 7
 
       - name: Upload PR-built package for source reconciliation (not a release artifact)
         if: steps.source.outputs.ready == 'true' && github.event_name == 'pull_request' && matrix.php == '8.3'
