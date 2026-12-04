@@ -57,6 +57,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          persist-credentials: false
       - name: Checkout exact canonical Stockland ERP source branch
         uses: actions/checkout@v7
         with:
@@ -150,7 +151,8 @@ jobs:
         run: |
           set -euo pipefail
           test "$BRANCH" = "fix/developer-agent-callback-and-qa-boundary-2026-12-04"
-          git fetch origin "$BRANCH"
+          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          git -c http.https://github.com/.extraheader="$AUTH_HEADER" fetch origin "$BRANCH"
           test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_HEAD"
           mkdir -p "$RUNNER_TEMP/stockland-dist"
           cp build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip "$RUNNER_TEMP/stockland-dist/"
@@ -175,7 +177,7 @@ jobs:
             git config user.name "Stockland ERP Release Reconciliation"
             git config user.email "stockland-release-reconciliation@users.noreply.github.com"
             git commit -m "build: reconcile integrated 16.2.18 distribution with audited source"
-            git push origin "HEAD:refs/heads/$BRANCH"
+            git -c http.https://github.com/.extraheader="$AUTH_HEADER" push origin "HEAD:refs/heads/$BRANCH"
           fi
           NEW_HEAD="$(git rev-parse HEAD)"
           echo "Source-matched distribution committed at $NEW_HEAD (archive SHA-256 $ARCHIVE_SHA)." >> "$GITHUB_STEP_SUMMARY"
