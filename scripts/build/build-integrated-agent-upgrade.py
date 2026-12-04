@@ -1050,6 +1050,112 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     rest_text = rest_text[:length_match.start()] + length_patch + rest_text[length_match.end():]
     write_text(rest_controller, rest_text)
 
+    # Preserve actual Word tables when the HR editor round-trips a SOP.
+    document_text_file = plugin_out / "includes/class-stockland-hr-document-text.php"
+    if not document_text_file.is_file():
+        raise BuildError("The canonical HR document-text service is missing.")
+    document_text_source = document_text_file.read_text(encoding="utf-8")
+    document_text_method = r"""public static function build_docx( $text ) {
+		if ( ! self::docx_supported() ) {
+			return new WP_Error( 'hr_docx_unavailable', 'This server cannot write Word documents (the PHP zip extension is missing).', array( 'status' => 503 ) );
+		}
+		$paragraphs = '';
+		$table_rows = array();
+		$flush_table = function () use ( &$paragraphs, &$table_rows ) {
+			if ( empty( $table_rows ) ) {
+				return;
+			}
+			$columns = 1;
+			foreach ( $table_rows as $table_row ) {
+				$columns = max( $columns, (int) $table_row['columns'] );
+			}
+			$grid = '<w:tblGrid>';
+			for ( $i = 0; $i < $columns; $i++ ) {
+				$grid .= '<w:gridCol w:w="2400"/>';
+			}
+			$grid .= '</w:tblGrid>';
+			$borders = '<w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/><w:left w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/><w:right w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/></w:tblBorders>';
+			$paragraphs .= '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/>' . $borders . '</w:tblPr>' . $grid;
+			foreach ( $table_rows as $table_row ) {
+				$paragraphs .= $table_row['xml'];
+			}
+			$paragraphs .= '</w:tbl>';
+			$table_rows = array();
+		};
+		foreach ( explode( "\n", self::normalise( $text ) ) as $line ) {
+			if ( preg_match( '/^\|\s*(.*?)\s*\|$/u', $line, $table_match ) ) {
+				$cells = array_map( 'trim', explode( '|', $table_match[1] ) );
+				$is_separator = ! empty( $cells );
+				foreach ( $cells as $cell ) {
+					if ( ! preg_match( '/^:?-{3,}:?$/', trim( $cell ) ) ) {
+						$is_separator = false;
+						break;
+					}
+				}
+				if ( $is_separator ) {
+					continue;
+				}
+				$row_xml = '<w:tr>';
+				foreach ( $cells as $cell ) {
+					$value = htmlspecialchars( $cell, ENT_XML1 | ENT_QUOTES, 'UTF-8' );
+					$row_xml .= '<w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr><w:p><w:r><w:t xml:space="preserve">' . $value . '</w:t></w:r></w:p></w:tc>';
+				}
+				$row_xml .= '</w:tr>';
+				$table_rows[] = array( 'xml' => $row_xml, 'columns' => count( $cells ) );
+				continue;
+			}
+			$flush_table();
+			$size = 0;
+			if ( 0 === strpos( $line, '## ' ) ) {
+				$line = substr( $line, 3 );
+				$size = 28;
+			} elseif ( 0 === strpos( $line, '# ' ) ) {
+				$line = substr( $line, 2 );
+				$size = 34;
+			}
+			$props = $size ? '<w:rPr><w:b/><w:sz w:val="' . (int) $size . '"/></w:rPr>' : '';
+			$runs = '';
+			foreach ( explode( "\t", $line ) as $i => $part ) {
+				$runs .= ( $i > 0 ? '<w:r><w:tab/></w:r>' : '' ) . ( '' === $part ? '' : '<w:r>' . $props . '<w:t xml:space="preserve">' . htmlspecialchars( $part, ENT_XML1 | ENT_QUOTES, 'UTF-8' ) . '</w:t></w:r>' );
+			}
+			$paragraphs .= '<w:p>' . $runs . '</w:p>';
+		}
+		$flush_table();
+		$document = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="' . self::W_NS . '"><w:body>' . $paragraphs . '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>';
+		$types = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>';
+		$rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
+		$temp = tempnam( sys_get_temp_dir(), 'stockland-docx-' );
+		if ( false === $temp ) {
+			return new WP_Error( 'hr_docx_temp_failed', 'A temporary file for the document could not be created.', array( 'status' => 503 ) );
+		}
+		$zip = new ZipArchive();
+		if ( true !== $zip->open( $temp, ZipArchive::OVERWRITE ) ) {
+			@unlink( $temp );
+			return new WP_Error( 'hr_docx_build_failed', 'The Word document could not be built.', array( 'status' => 500 ) );
+		}
+		$zip->addFromString( '[Content_Types].xml', $types );
+		$zip->addFromString( '_rels/.rels', $rels );
+		$zip->addFromString( 'word/document.xml', $document );
+		$closed = $zip->close();
+		$bytes = $closed ? file_get_contents( $temp ) : false;
+		@unlink( $temp );
+		if ( ! is_string( $bytes ) || '' === $bytes ) {
+			return new WP_Error( 'hr_docx_build_failed', 'The Word document could not be built.', array( 'status' => 500 ) );
+		}
+		return $bytes;
+	}"""
+    document_text_pattern = r"public static function build_docx\\( \\$text \\) \\{.*?\\n\\t\\}\\n\\n\\t/\\*\\*"
+    document_text_source, document_text_count = re.subn(
+        document_text_pattern,
+        document_text_method + "\n\n\t/**",
+        document_text_source,
+        count=1,
+        flags=re.DOTALL,
+    )
+    if document_text_count != 1 or "<w:tbl>" not in document_text_source or "$flush_table();" not in document_text_source:
+        raise BuildError("The HR Word document writer changed; refusing an unsafe table-preservation patch.")
+    write_text(document_text_file, document_text_source)
+
     # Company identity is supplied as an additive, audited layer over the
     # immutable source. The original installer ZIP and release manifest stay intact.
     brand_file = plugin_out / "includes/class-stockland-brand.php"
