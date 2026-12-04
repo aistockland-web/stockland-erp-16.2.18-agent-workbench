@@ -1111,7 +1111,7 @@ finally{reset.disabled=false;reset.removeAttribute('aria-busy')}
     if sidebar_anchor not in app_js_text:
         raise BuildError("The ERP sidebar company label anchor is missing.")
     app_js_text = app_js_text.replace(sidebar_anchor, sidebar_brand, 1)
-    app_js_text = app_js_text.replace('alt="Stockland Ethiopia"', 'alt="'+esc(state.boot.settings.business_name||'Company logo')+'"')
+    app_js_text = app_js_text.replace('alt="Stockland Ethiopia"', "alt=\"${esc(state.boot.settings.business_name||'Company logo')}\"")
     write_text(app_js, app_js_text)
 
     app_css = plugin_out / "assets/app.css"
