@@ -40,7 +40,7 @@ jobs:
         run: |
           test "$BASE_REF" = "main"
           [[ "$TASK_ID" =~ ^[a-f0-9-]{36}$ ]]
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ inputs.base_ref }}
           fetch-depth: 0
@@ -49,7 +49,7 @@ jobs:
           php-version: "8.3"
           extensions: mysqli, pdo_mysql, zip, xmlreader, intl
           coverage: none
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - uses: actions/setup-python@v5
@@ -64,7 +64,7 @@ jobs:
         run: npm audit --audit-level=high
 
       - name: Checkout exact canonical Stockland ERP source branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: aistockland-web/Erp-version-16.1.89
           ref: delivery/stockland-full-erp-completion-2026-11-11
@@ -112,7 +112,7 @@ jobs:
         run: python3 scripts/developer-agent/run_task.py
       - name: Upload integrated upgrade artifact
         if: success()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: "stockland-integrated-upgrade-${{ inputs.task_id }}"
           path: |
