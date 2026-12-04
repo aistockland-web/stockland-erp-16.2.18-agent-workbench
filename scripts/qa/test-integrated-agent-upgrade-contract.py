@@ -104,6 +104,18 @@ require('"voice_session" in gateway and "voice_tool" in gateway', "live voice se
 require('"Stockland_Agent_Attachment_Intake::receive" in gateway', "chat requests integrate authenticated file intake")
 require('"generic_sql_or_crud": False' in builder_text, "no generic SQL/CRUD capability is bundled")
 
+brand_source = (ROOT / "integration/stockland-agent-bridge/class-stockland-brand.php").read_text(encoding="utf-8")
+require('"class-stockland-brand.php": plugin_out / "includes/class-stockland-brand.php"' in builder_text, "integrated builder copies the editable company identity class")
+require('archive_path("includes/class-stockland-brand.php")' in builder_text and 'required.add(archive_path("includes/class-stockland-brand.php"))' in builder_text, "integrated installer requires the company identity class in its final archive")
+require('brand_include = "require_once STOCKLAND_PLUGIN_DIR . \'includes/class-stockland-brand.php\';"' in builder_text, "company identity class is loaded before the ERP frontend")
+require("function filter_bootstrap_response" in brand_source and "rest_post_dispatch" in brand_source, "company identity is added to the authenticated ERP bootstrap")
+require("function store_logo" in brand_source and "MAX_LOGO_BYTES" in brand_source and "wp_check_filetype_and_ext" in brand_source, "logo upload verifies actual image type and enforces a strict size bound")
+require("function save_setting" in brand_source and "'business_name' => 120" in brand_source and "'brand_short_name' => 24" in brand_source and "'tagline' => 180" in brand_source, "brand persistence allowlists keys and bounds lengths")
+require("brand_logo_upload" in builder_text and "brand_logo_reset" in builder_text and "current_user_can( 'stockland_manage_settings' )" in builder_text, "logo upload/reset routes require the native ERP settings permission")
+require("'brand_short_name' === $k ? 24" in builder_text and "'tagline' === $k ? 180" in builder_text, "ERP settings API enforces company identity field-specific length limits")
+require("brandLogoUpload" in builder_text and "brandLogoReset" in builder_text and "bindBrandLogo" in builder_text, "ERP Settings UI provides working logo upload and reset actions")
+require("Stockland_Brand::product_name()" in builder_text and "Stockland_Brand::logo_url()" in builder_text and "Stockland_Brand::payload()" in builder_text, "branding flows through the login, ERP frontend, PWA and bootstrap")
+
 
 # Exercise the ZIP path guard directly without needing an installed WordPress site.
 spec = importlib.util.spec_from_file_location("integrated_builder", ROOT / "scripts/build/build-integrated-agent-upgrade.py")
