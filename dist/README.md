@@ -1,7 +1,7 @@
 # Stockland ERP 16.2.18 final integrated installer
 
 Archive file: STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
-Archive SHA-256: abf1d969db3e6a89232cce25ddde2bf72180d032d1c18e592ab4ac01798004b3
+Archive SHA-256: 23d28b7301fd0dc9a0b1d306dfea654ba1f324862ed5669ff2ea98bd9ae27282
 ERP base installer repository: aistockland-web/stockland-erp-16.2.18-agent-workbench
 ERP base installer path: installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
 ERP base installer branch: main
@@ -9,7 +9,7 @@ ERP base installer commit: d895285921900a25b4999da78c1d27ef80f4bd3b
 ERP base installer SHA-256: 22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6
 Workbench code source repository: aistockland-web/stockland-erp-16.2.18-agent-workbench
 Workbench code source branch: fix/developer-agent-callback-and-qa-boundary-2026-12-04
-Workbench code source commit: c8ce46efc4a9414771a5fd0d6d0576540022a048
+Workbench code source commit: 9d41f8dae94d80c71fee301bb17f7874051c9b49
 
 The immutable 16.2.18 installer and its original embedded RELEASE_MANIFEST.json/source_lineage are preserved byte-for-byte inside the additive upgrade. This archive adds the Agent Workbench layer to the existing Stockland Ethiopia ERP 16.2.18 product. Company name, short name, tagline and logo remain editable in ERP Settings. The independent Owner-protected rollback reference remains untouched.
 
