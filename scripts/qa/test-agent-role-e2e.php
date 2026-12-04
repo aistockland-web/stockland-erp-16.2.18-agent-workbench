@@ -453,5 +453,109 @@ if ( true !== $nonce_first || false !== $nonce_replay ) { $fail( 'Developer Agen
 delete_option( 'stockland_dev_cb_' . hash( 'sha256', $callback_nonce ) );
 $pass( 'Developer Agent callback nonce is one-use and atomically recorded' );
 
+
+/**
+ * Exercise every bundled operational specialist through the same Gateway dispatch
+ * method used by the inbox provider's function-call loop. These cases are bounded
+ * read-only activities; no POS release, stock movement, PO commit or ledger write
+ * is performed by this test.
+ */
+$active_agent_property = new ReflectionProperty( 'Stockland_Agent_Gateway', 'active_agent' );
+$active_agent_property->setAccessible( true );
+$tools_method = new ReflectionMethod( 'Stockland_Agent_Gateway', 'tools_for_agent' );
+$tools_method->setAccessible( true );
+$specialist_activity_cases = array(
+	array(
+		'id' => 'product-master',
+		'role' => 'sales_employee',
+		'capability' => 'stockland_product_search',
+		'arguments' => array( 'q' => 'STK-001', 'limit' => 1 ),
+		'denied_capability' => 'stockland_inventory_get_stock',
+	),
+	array(
+		'id' => 'warehouse-inventory',
+		'role' => 'warehouse_manager',
+		'capability' => 'stockland_inventory_get_stock',
+		'arguments' => array( 'sku' => 'STK-001', 'location_id' => null ),
+		'denied_capability' => 'stockland_pos_list_import_jobs',
+	),
+	array(
+		'id' => 'retail-pos',
+		'role' => 'branch_manager',
+		'capability' => 'stockland_pos_list_import_jobs',
+		'arguments' => array(),
+		'denied_capability' => 'stockland_inventory_get_stock',
+	),
+	array(
+		'id' => 'procurement-receiving',
+		'role' => 'management',
+		'capability' => 'stockland_supplier_search',
+		'arguments' => array( 'q' => '__stockland_agent_qa_no_match__' ),
+		'denied_capability' => 'stockland_management_dashboard',
+	),
+	array(
+		'id' => 'management-intelligence',
+		'role' => 'management',
+		'capability' => 'stockland_management_dashboard',
+		'arguments' => array(),
+		'denied_capability' => 'stockland_supplier_search',
+	),
+);
+
+foreach ( $specialist_activity_cases as $case ) {
+	$user_id = $fixtures[ $case['role'] ] ?? 0;
+	if ( $user_id < 1 ) {
+		$fail( 'Missing synthetic role fixture for specialist activity: ' . $case['id'] );
+	}
+	wp_set_current_user( $user_id );
+
+	$listed = $gateway->list_available_agents();
+	$listed_data = $listed instanceof WP_REST_Response ? $listed->get_data() : array();
+	$listed_ids = array_map(
+		static function ( $item ) {
+			return (string) ( $item['id'] ?? '' );
+		},
+		(array) ( $listed_data['agents'] ?? array() )
+	);
+	if ( ! in_array( $case['id'], $listed_ids, true ) ) {
+		$fail( 'The inbox did not list ' . $case['id'] . ' for its authorized ' . $case['role'] . ' role.' );
+	}
+
+	$profile = $gateway->resolve_agent_for_user( $case['id'] );
+	if ( ! is_array( $profile ) ) {
+		$fail( 'The inbox could not resolve specialist ' . $case['id'] . ' for ' . $case['role'] . '.' );
+	}
+	$available_tools = $tools_method->invoke( $gateway, $profile );
+	$available_names = array_map(
+		static function ( $tool ) {
+			return (string) ( $tool['name'] ?? '' );
+		},
+		(array) $available_tools
+	);
+	if ( ! in_array( $case['capability'], $available_names, true ) ) {
+		$fail( 'The inbox did not expose ' . $case['capability'] . ' to specialist ' . $case['id'] . '.' );
+	}
+
+	// Simulate an inbox provider function call against the actual Gateway. The
+	// provider is deliberately not contacted; only the real ERP capability route
+	// and server-side permissions are exercised.
+	$active_agent_property->setValue( $gateway, $profile );
+	try {
+		$activity_result = $gateway->invoke_capability( $case['capability'], $case['arguments'] );
+		$denied_result = $gateway->invoke_capability( $case['denied_capability'], array() );
+	} finally {
+		$active_agent_property->setValue( $gateway, null );
+	}
+
+	if ( ! is_array( $activity_result ) || empty( $activity_result['ok'] ) ) {
+		$error_code = is_array( $activity_result ) ? (string) ( $activity_result['error'] ?? 'unknown_error' ) : 'invalid_result';
+		$fail( 'Specialist activity failed for ' . $case['id'] . ' via ' . $case['capability'] . ': ' . $error_code );
+	}
+	if ( ! is_array( $denied_result ) || 'agent_capability_not_assigned' !== ( $denied_result['error'] ?? '' ) ) {
+		$fail( 'Specialist ' . $case['id'] . ' was able to invoke unassigned capability ' . $case['denied_capability'] . '.' );
+	}
+	$pass( 'Inbox specialist ' . $case['id'] . ' completed ' . $case['capability'] . ' and denied unassigned ' . $case['denied_capability'] );
+}
+
 wp_set_current_user( 0 );
 echo "STOCKLAND LIVE ROLE MATRIX E2E PASS" . PHP_EOL;
