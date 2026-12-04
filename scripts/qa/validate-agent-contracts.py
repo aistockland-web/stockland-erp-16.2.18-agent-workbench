@@ -114,7 +114,7 @@ for name in expected_provider_tools:
     require(f"'name'        => '{name}'" in gateway or f"'name' => '{name}'" in gateway, f"runtime tool registered: {name}")
 require("$this->gateway->invoke_capability( $name" in provider, "provider delegates tool dispatch to the fixed gateway allow-list")
 require("Stockland_Agent_Capability_Rate_Limiter::consume" in gateway and "Stockland_Agent_Observability::begin_tool_call" in gateway, "gateway enforces a capability-specific atomic quota and persists a start event before dispatch")
-require("ON DUPLICATE KEY UPDATE hit_count=hit_count+1" in rate_limiter and "The tool was not executed" in rate_limiter, "rate limit counters are atomic and fail closed on storage errors")
+require("INSERT IGNORE INTO wp_stockland_agent_rate_limits" in rate_limiter and "hit_count < %d" in rate_limiter and "The tool was not executed" in rate_limiter, "rate limit counters are atomic and fail closed on storage errors")
 
 require("preg_match( '/^stockland_[a-z0-9_]{1,55}$/'" in provider, "provider validates exact API-safe tool-name syntax")
 require("sanitize_key( $name )" not in provider, "provider does not strip namespace characters from tool names")
