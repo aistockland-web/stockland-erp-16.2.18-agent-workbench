@@ -213,8 +213,11 @@ require(
     "wholesale installer overlay maps the validated two-decimal quantity consistently through gross, COGS, order, stock ledger and audit",
 )
 require(
-    """("'variant_id'         => (int) $prod['variant_id'],", "")""" in builder_text,
-    "wholesale sales insert does not add variant_id to the frozen 16.2.18 wholesale_sales schema",
+    """variant_identity_anchor = "'variant_id'         => (int) $prod['variant_id'],""" in builder_text
+    and "public static function upgrade_wholesale_sales_variant_identity()" in builder_text
+    and "ALTER TABLE %i ADD COLUMN %i BIGINT UNSIGNED NULL AFTER %i" in builder_text
+    and "UPDATE %i AS ws" in builder_text,
+    "wholesale installer preserves Product Master variant identity and applies an additive, verified legacy schema migration",
 )
 require("daily_stage_anchor" in builder_text and "product_stage_anchor" in builder_text, "builder attaches staged events to the existing PHP importer")
 require("daily_commit_anchor" in builder_text and "product_commit_anchor" in builder_text, "builder attaches completion events to the existing PHP commit paths")
