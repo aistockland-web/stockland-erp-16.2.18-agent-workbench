@@ -131,6 +131,7 @@ jobs:
           python3 scripts/qa/verify-committed-distribution.py \
             --archive dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip \
             --checksum dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256 \
+            --source-installer build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip \
             --readme dist/README.md \
             --expected-source-commit "$BASE_SOURCE_COMMIT" \
             --expected-source-installer-sha256 "$BASE_INSTALLER_SHA" \
