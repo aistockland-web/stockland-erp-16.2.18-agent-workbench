@@ -1036,19 +1036,107 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     # immutable source. The original installer ZIP and release manifest stay intact.
     brand_file = plugin_out / "includes/class-stockland-brand.php"
     frontend = plugin_out / "includes/class-stockland-frontend.php"
+    app_js = plugin_out / "assets/app.js"
     if not brand_file.is_file() or "class Stockland_Brand" not in brand_file.read_text(encoding="utf-8"):
         raise BuildError("The additive Stockland_Brand class is missing.")
-    if not frontend.is_file() or "Stockland_Brand::logo_url()" not in frontend.read_text(encoding="utf-8"):
-        raise BuildError("The ERP frontend does not use the editable company identity.")
+
+    def brand_replace_once(source_text, old_text, new_text, label):
+        count = source_text.count(old_text)
+        if count != 1:
+            raise BuildError("Company identity overlay anchor changed (" + label + "); found " + str(count) + " occurrences.")
+        return source_text.replace(old_text, new_text, 1)
+
+    if not frontend.is_file():
+        raise BuildError("The existing ERP frontend file is missing.")
+    frontend_text = frontend.read_text(encoding="utf-8")
+    frontend_replacements = (
+        ("'post_title'     => 'Stockland Ethiopia ERP',", "'post_title'     => Stockland_Brand::product_name(),", "automatic ERP page title"),
+        ("'name'                        => 'Stockland Ethiopia ERP',", "'name'                        => Stockland_Brand::product_name(),", "PWA display name"),
+        ("'short_name'                  => 'Stockland ERP',", "'short_name'                  => Stockland_Brand::short_name(),", "PWA short name"),
+        ("'description'                 => 'Stockland Ethiopia operational ERP for sales, inventory, warehouse, finance and reporting.',", "'description'                 => Stockland_Brand::tagline(),", "PWA description"),
+        ("return $this->is_shortcode_page() ? 'Stockland Ethiopia ERP' : $title;", "return $this->is_shortcode_page() ? Stockland_Brand::product_name() : $title;", "browser document title"),
+        ("Stockland ERP • Authorized users only", "<?php echo esc_html( Stockland_Brand::product_name() ); ?> • Authorized users only", "login footer"),
+        ("Sign in to Stockland", "Sign in to <?php echo esc_html( Stockland_Brand::short_name() ); ?>", "login heading"),
+        ("<div class=\"sl-login-kicker\">STOCKLAND ETHIOPIA</div>", "<div class=\"sl-login-kicker\"><?php echo esc_html( strtoupper( Stockland_Brand::name() ) ); ?></div>", "login company kicker"),
+        ("<h1>Global Brand.<br><span>Local Access.</span></h1>", "<h1><?php echo esc_html( Stockland_Brand::name() ); ?><br><span><?php echo esc_html( Stockland_Brand::tagline() ); ?></span></h1>", "login company headline"),
+        ("<strong>Loading Stockland Ethiopia…</strong>", "<strong>Loading <?php echo esc_html( Stockland_Brand::name() ); ?>…</strong>", "login loading message"),
+        ("<title>Stockland Ethiopia ERP</title>", "<title><?php echo esc_html( Stockland_Brand::product_name() ); ?></title>", "standalone document title"),
+        ("src=\"<?php echo esc_url( STOCKLAND_PLUGIN_URL . 'assets/stockland-logo.jpg' ); ?>\" class=\"sl-login-logo\" alt=\"Stockland Ethiopia\"", "src=\"<?php echo esc_url( Stockland_Brand::logo_url() ); ?>\" class=\"sl-login-logo\" alt=\"<?php echo esc_attr( Stockland_Brand::name() . ' logo' ); ?>\"", "login logo asset and alt text"),
+        ("'logo'           => esc_url_raw( STOCKLAND_PLUGIN_URL . 'assets/stockland-logo.jpg' ),", "'logo'           => Stockland_Brand::logo_url(),\n\t\t\t'brand'          => Stockland_Brand::payload(),", "client logo configuration"),
+        ("STOCKLAND_PLUGIN_URL . 'assets/stockland-logo.jpg',", "Stockland_Brand::logo_url(),", "offline logo cache entry"),
+    )
+    for old_text, new_text, label in frontend_replacements:
+        if old_text not in frontend_text:
+            raise BuildError("Company identity frontend source anchor missing: " + label)
+        frontend_text = frontend_text.replace(old_text, new_text, 1)
+    write_text(frontend, frontend_text)
+
     if not app_js.is_file():
         raise BuildError("The ERP app.js Settings UI is missing.")
     app_js_text = app_js.read_text(encoding="utf-8")
+    business_field = """<div class="sl-field"><label>Business name</label><input name="business_name" value="${esc(s.business_name||'')}"></div>"""
+    short_field = """<div class="sl-field"><label>Short name (app icon and sidebar)</label><input name="brand_short_name" maxlength="24" value="${esc(s.brand_short_name||'')}"></div>"""
+    app_js_text = brand_replace_once(app_js_text, business_field, business_field + "\n" + short_field, "editable short name field")
+    old_brand_panel = """<div class="sl-block"><div class="sl-block-head"><h3>Enterprise identity</h3><small>Premium operational design with live business data</small></div><div class="sl-block-body sl-brand-block"><img src="${esc(s.brand_logo||A.logo)}" alt="Stockland logo"><div><h3>Stockland Ethiopia ERP</h3><p>Global Brands. Local Access.</p><p>Variant-first inventory • transactional ledger • manual/on-demand POS imports • no Cron dependency.</p></div></div></div>"""
+    new_brand_panel = """<div class="sl-block"><div class="sl-block-head"><h3>Company identity</h3><small>Brand name, short name, tagline and logo used across the ERP</small></div><div class="sl-block-body"><div class="sl-brand-block"><img id="brandLogoPreview" src="${esc(s.brand_logo||A.logo)}" alt="${esc(s.business_name||'Company logo')}"><div><h3>${esc(s.business_name||'Company')} ERP</h3><p>${esc(s.tagline||'')}</p><p>These settings update the sign-in page, ERP header, application label and saved logo.</p></div></div><div class="sl-brand-logo-controls"><label for="brandLogoFile">Company logo (PNG, JPG or WebP, up to 2 MB)</label><input type="file" id="brandLogoFile" accept="image/png,image/jpeg,image/webp" aria-label="Choose company logo"><div class="sl-action-row"><button type="button" class="sl-btn primary" id="brandLogoUpload">UPLOAD LOGO</button>${s.brand_logo_custom?'<button type="button" class="sl-btn" id="brandLogoReset">USE DEFAULT LOGO</button>':''}</div></div></div></div>"""
+    app_js_text = brand_replace_once(app_js_text, old_brand_panel, new_brand_panel, "editable identity preview and logo controls")
+
+    brand_handler = """function bindBrandLogo(){
+const upload=document.getElementById('brandLogoUpload');
+if(upload&&!upload.__slBound){upload.__slBound=1;upload.addEventListener('click',async()=>{
+const input=document.getElementById('brandLogoFile'),file=input&&input.files?input.files[0]:null;
+if(!file){toast('Choose a logo image first.',true);return}
+if(file.size>2097152){toast('Logo must be 2 MB or smaller.',true);return}
+if(!['image/png','image/jpeg','image/webp'].includes(file.type)){toast('Choose a PNG, JPG or WebP image.',true);return}
+upload.disabled=true;upload.setAttribute('aria-busy','true');
+try{const data=new FormData();data.append('logo',file,file.name);await api('/app/brand/logo',{method:'POST',body:data});toast('Company logo updated.');await load()}
+catch(error){toast(error.message||'Logo upload failed.',true)}
+finally{upload.disabled=false;upload.removeAttribute('aria-busy')}
+})}
+const reset=document.getElementById('brandLogoReset');
+if(reset&&!reset.__slBound){reset.__slBound=1;reset.addEventListener('click',async()=>{
+if(!window.confirm('Use the original Stockland logo again?'))return;
+reset.disabled=true;reset.setAttribute('aria-busy','true');
+try{await api('/app/brand/logo',{method:'DELETE'});toast('Default company logo restored.');await load()}
+catch(error){toast(error.message||'Logo reset failed.',true)}
+finally{reset.disabled=false;reset.removeAttribute('aria-busy')}
+})}
+}"""
+
+    app_js_text = brand_replace_once(app_js_text, "function bind(){", brand_handler + "\nfunction bind(){", "logo upload/reset event handlers")
+    form_bind_anchor = "['receiveForm','transferForm','whForm','retForm','closeForm','userForm','settingsForm','reqForm'].forEach(id=>{const f=document.getElementById(id);if(f&&!f.__slBound){f.__slBound=1;f.addEventListener('submit',submit)}});"
+    app_js_text = brand_replace_once(app_js_text, form_bind_anchor, form_bind_anchor + "\nbindBrandLogo();", "company logo event binding")
+    sidebar_anchor = '<strong>STOCKLAND</strong><small>ETHIOPIA • OPERATIONS</small>'
+    sidebar_brand = """<strong>'+esc(state.boot.settings.brand_short_name||state.boot.settings.business_name||'Stockland')+'</strong><small>'+esc(state.boot.settings.tagline||'')+'</small>"""
+    if sidebar_anchor not in app_js_text:
+        raise BuildError("The ERP sidebar company label anchor is missing.")
+    app_js_text = app_js_text.replace(sidebar_anchor, sidebar_brand, 1)
+    app_js_text = app_js_text.replace('alt="Stockland Ethiopia"', 'alt="'+esc(state.boot.settings.business_name||'Company logo')+'"')
+    write_text(app_js, app_js_text)
+
+    app_css = plugin_out / "assets/app.css"
+    if not app_css.is_file():
+        raise BuildError("The ERP application stylesheet is missing.")
+    app_css_text = app_css.read_text(encoding="utf-8")
+    brand_css_marker = ".sl-brand-logo-controls{"
+    if brand_css_marker not in app_css_text:
+        app_css_text += """
+.sl-brand-logo-controls{display:grid;gap:9px;margin-top:16px;padding:14px;border:1px solid var(--sl-border,#dbe3ee);border-radius:12px;background:var(--sl-surface-soft,#f7f9fc)}
+.sl-brand-logo-controls>label{font-weight:700;font-size:12px;color:var(--sl-ink,#1d2c43)}
+.sl-brand-logo-controls input[type=file]{max-width:100%;padding:9px;border:1px dashed var(--sl-border,#cbd5e1);border-radius:9px;background:var(--sl-surface,#fff)}
+#brandLogoPreview{max-width:112px;max-height:88px;object-fit:contain;border-radius:10px;background:#fff;padding:6px;border:1px solid var(--sl-border,#dbe3ee)}
+"""
+        write_text(app_css, app_css_text)
+        write_text(plugin_out / "assets/app.min.css", normalize_css(app_css_text))
+
     for marker in ("business_name", "brand_short_name", "brandLogoUpload", "/app/brand/logo"):
         if marker not in app_js_text:
             raise BuildError("The ERP Settings UI is missing editable identity controls: " + marker)
     for marker in ("'/app/brand/logo'", "brand_logo_upload", "brand_logo_reset", "stockland_manage_settings"):
         if marker not in rest_text:
             raise BuildError("The editable company identity REST contract is incomplete: " + marker)
+    if "Stockland_Brand::logo_url()" not in frontend_text:
+        raise BuildError("The ERP frontend does not use the editable company identity.")
 
     # Mount the Stockland Admin workbench in the existing standalone ERP shell.
     frontend = plugin_out / "includes/class-stockland-frontend.php"
