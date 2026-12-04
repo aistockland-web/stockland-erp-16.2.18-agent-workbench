@@ -730,6 +730,7 @@ class Stockland_Agent_Gateway {
 			'recorded_audio' => ! empty( $declared['audio_file_transcription'] ),
 			'recorded_video_frames' => ! empty( $declared['video_file_pipeline'] ) && ! empty( $declared['image_input'] ),
 			'live_voice' => ! empty( $declared['realtime_audio_input'] ) && ! empty( $declared['speech_output'] ),
+			'live_camera_frames' => ! empty( $declared['live_camera_frames'] ) && ! empty( $declared['realtime_audio_input'] ) && ! empty( $declared['speech_output'] ),
 			'native_video' => ! empty( $declared['native_video_input'] ),
 		);
 		if ( ! $ready ) {
