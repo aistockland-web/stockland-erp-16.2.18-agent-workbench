@@ -43,27 +43,30 @@ $role_map = array(
 );
 $allowed = array(
 	'owner' => array(
+		'stockland_document_search',
 		'stockland_supplier_search',
 		'stockland_purchase_orders_list',
 		'stockland_purchase_order_get',
 		'stockland_purchase_order_prepare_approve',
 	),
 	'management' => array(
+		'stockland_document_search',
 		'stockland_supplier_search',
 		'stockland_purchase_orders_list',
 		'stockland_purchase_order_get',
 		'stockland_purchase_order_prepare_create',
 		'stockland_purchase_order_prepare_submit',
 	),
-	'branch_manager' => array(),
-	'sales_employee' => array(),
-	'warehouse_employee' => array(),
+	'branch_manager' => array( 'stockland_document_search' ),
+	'sales_employee' => array( 'stockland_document_search' ),
+	'warehouse_employee' => array( 'stockland_document_search' ),
 	'warehouse_manager' => array(
+		'stockland_document_search',
 		'stockland_purchase_orders_list',
 		'stockland_purchase_order_get',
 		'stockland_purchase_order_prepare_receive',
 	),
-	'auditor' => array(),
+	'auditor' => array( 'stockland_document_search' ),
 );
 $denied = array(
 	'owner' => array(
@@ -355,6 +358,86 @@ if ( empty( $completed_data['ok'] ) || empty( $completed_data['replayed'] ) ) {
 	$fail( 'A previously completed action did not return the stored replay result.' );
 }
 $pass( 'Completed action replay returns stored result without a second transaction' );
+
+// An A0 profile cannot expose or invoke an A1 capability even if misconfigured.
+// Use the versioned Owner registry that the installed Gateway actually reads;
+// the legacy option is consulted only once during migration to schema v2.
+wp_set_current_user( $fixtures['owner'] );
+$known_method = new ReflectionMethod( 'Stockland_Agent_Gateway', 'registered_capability_names' );
+$known_method->setAccessible( true );
+$known_capabilities = $known_method->invoke( $gateway );
+$original_registry = Stockland_Agent_Registry_Store::load( $known_capabilities );
+if ( is_wp_error( $original_registry ) ) { $fail( 'Could not load the saved versioned agent registry for A0 QA: ' . $original_registry->get_error_message() ); }
+$a0_registry = array(
+	'schema_version' => '2.0.0',
+	'registry_id' => 'stockland-operational-agents',
+	'revision' => (int) $original_registry['revision'],
+	'description' => 'Disposable A0 role-tier enforcement fixture.',
+	'profiles' => array(
+		array(
+			'id' => 'stockland_qa_a0_profile',
+			'version' => '1.0.0',
+			'name' => 'Disposable A0 QA Profile',
+			'purpose' => 'Verify tier enforcement with synthetic configuration only.',
+			'domain' => 'qa',
+			'roles' => array( 'owner' ),
+			'capabilities' => array( 'stockland_product_search', 'stockland_agent_prepare_workflow_brief' ),
+			'action_tier' => 'A0',
+			'enabled' => true,
+			'instructions' => 'Synthetic QA fixture; no business transaction authority.',
+		),
+	),
+);
+$a0_saved = Stockland_Agent_Registry_Store::replace( $a0_registry, (int) $original_registry['revision'], $known_capabilities, $fixtures['owner'] );
+if ( is_wp_error( $a0_saved ) ) { $fail( 'Could not save the synthetic A0 registry fixture: ' . $a0_saved->get_error_message() ); }
+$a0 = $gateway->resolve_agent_for_user( 'stockland_qa_a0_profile' );
+if ( ! is_array( $a0 ) ) { $fail( 'A valid synthetic A0 specialist profile should resolve.' ); }
+$tier_method = new ReflectionMethod( 'Stockland_Agent_Gateway', 'capability_tier_allows_agent' );
+$tier_method->setAccessible( true );
+if ( true !== $tier_method->invoke( $gateway, 'stockland_product_search', 'A0' ) || false !== $tier_method->invoke( $gateway, 'stockland_agent_prepare_workflow_brief', 'A0' ) ) { $fail( 'A0/A1 capability rank comparison did not enforce the profile ceiling.' ); }
+$tools_method = new ReflectionMethod( 'Stockland_Agent_Gateway', 'tools_for_agent' );
+$tools_method->setAccessible( true );
+$a0_tools = $tools_method->invoke( $gateway, $a0 );
+$a0_names = array_map( static function ( $tool ) { return $tool['name']; }, $a0_tools );
+if ( ! in_array( 'stockland_product_search', $a0_names, true ) || in_array( 'stockland_agent_prepare_workflow_brief', $a0_names, true ) ) { $fail( 'A0 specialist model tool surface did not exclude A1 workflow-brief capability.' ); }
+$outside_context = $gateway->invoke_capability( 'stockland_product_search', array( 'q' => 'synthetic', 'limit' => 1 ) );
+if ( 'agent_capability_not_assigned' !== ( $outside_context['error'] ?? '' ) ) { $fail( 'Provider capability invocation outside an active specialist context was not rejected.' ); }
+$current_registry = Stockland_Agent_Registry_Store::load( $known_capabilities );
+if ( is_wp_error( $current_registry ) ) { $fail( 'A0 registry fixture could not be reloaded for cleanup.' ); }
+$restored = Stockland_Agent_Registry_Store::replace(
+	array(
+		'schema_version' => '2.0.0',
+		'registry_id' => 'stockland-operational-agents',
+		'revision' => (int) $current_registry['revision'],
+		'description' => (string) ( $original_registry['description'] ?? 'Restored original Owner registry.' ),
+		'profiles' => $original_registry['profiles'],
+	),
+	(int) $current_registry['revision'],
+	$known_capabilities,
+	$fixtures['owner']
+);
+if ( is_wp_error( $restored ) ) { $fail( 'Could not restore the original agent registry after A0 QA: ' . $restored->get_error_message() ); }
+$pass( 'A0 specialist cannot expose A1 capability and provider dispatch requires the active assigned specialist' );
+
+// Finite PHP memory/post budgets that reach zero must disable intake, never restore defaults.
+$memory_zero = Stockland_Agent_Attachment_Intake::calculate_limits( 25 * 1024 * 1024, 50 * 1024 * 1024, 32 * 1024 * 1024, 64 * 1024 * 1024, 128 * 1024 * 1024, 32 * 1024 * 1024, 112 * 1024 * 1024, 12 );
+$post_zero = Stockland_Agent_Attachment_Intake::calculate_limits( 25 * 1024 * 1024, 50 * 1024 * 1024, 32 * 1024 * 1024, 1 * 1024 * 1024, 256 * 1024 * 1024, 32 * 1024 * 1024, 32 * 1024 * 1024, 12 );
+if ( 0 !== $memory_zero['max_file_bytes'] || 0 !== $memory_zero['max_total_bytes'] || 0 !== $post_zero['max_file_bytes'] || 0 !== $post_zero['max_total_bytes'] ) { $fail( 'Exhausted finite PHP memory or POST budgets must fail closed with zero permitted file bytes.' ); }
+$normal_budget = Stockland_Agent_Attachment_Intake::calculate_limits( 25 * 1024 * 1024, 50 * 1024 * 1024, 32 * 1024 * 1024, 64 * 1024 * 1024, 256 * 1024 * 1024, 32 * 1024 * 1024, 64 * 1024 * 1024, 12 );
+if ( $normal_budget['max_file_bytes'] < 1 || $normal_budget['max_total_bytes'] < 1 ) { $fail( 'A host with positive memory and POST headroom should retain bounded file intake.' ); }
+$pass( 'Attachment limits preserve zero as a hard stop and retain bounded limits when safe headroom exists' );
+
+// Developer Agent signed callback replay protection uses one atomic option insert.
+if ( ! class_exists( 'Stockland_Developer_Agent_Admin' ) ) { $fail( 'Developer Agent callback component was not loaded.' ); }
+$developer_admin = new Stockland_Developer_Agent_Admin();
+$nonce_method = new ReflectionMethod( 'Stockland_Developer_Agent_Admin', 'consume_callback_nonce' );
+$nonce_method->setAccessible( true );
+$callback_nonce = wp_generate_uuid4();
+$nonce_first = $nonce_method->invoke( $developer_admin, $callback_nonce );
+$nonce_replay = $nonce_method->invoke( $developer_admin, $callback_nonce );
+if ( true !== $nonce_first || false !== $nonce_replay ) { $fail( 'Developer Agent callback nonce must be consumed exactly once under concurrent-safe option uniqueness.' ); }
+delete_option( 'stockland_dev_cb_' . hash( 'sha256', $callback_nonce ) );
+$pass( 'Developer Agent callback nonce is one-use and atomically recorded' );
 
 wp_set_current_user( 0 );
 echo "STOCKLAND LIVE ROLE MATRIX E2E PASS" . PHP_EOL;

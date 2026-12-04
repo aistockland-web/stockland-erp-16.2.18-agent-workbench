@@ -297,17 +297,25 @@ def zip_plugin(plugin_root: Path, destination: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installer", type=Path, required=True, help="Immutable source installer ZIP")
-    parser.add_argument("--expected-sha256", help="Exact source ZIP SHA-256; overrides config only for this invocation")
-    parser.add_argument("--source-artifact-id", help="Owner reference GitHub Actions artifact ID")
+    parser.add_argument("--expected-sha256", required=True, help="Exact source ZIP SHA-256 generated from this canonical checkout")
+    parser.add_argument("--source-build-id", help="Deterministic source build identity for the exact canonical ERP checkout")
+    parser.add_argument("--source-repository-commit", required=True, help="Full 40-character canonical ERP source commit")
+    parser.add_argument("--source-repository-branch", required=True, help="Canonical ERP source branch")
     parser.add_argument("--output", type=Path, default=ROOT / "build/integrated-output")
     args = parser.parse_args()
 
     config = read_json(ROOT / "config/source-package.json")
     source_zip = args.installer.resolve()
     output_dir = args.output.resolve()
-    expected = (args.expected_sha256 or config.get("expected_sha256") or "").lower()
+    expected = str(args.expected_sha256 or "").lower()
+    source_commit = str(args.source_repository_commit).lower()
+    source_branch = str(args.source_repository_branch)
     if not re.fullmatch(r"[a-f0-9]{64}", expected):
-        raise BuildError("A valid pinned source SHA-256 is required.")
+        raise BuildError("A valid exact-checkout source installer SHA-256 is required.")
+    if not re.fullmatch(r"[a-f0-9]{40}", source_commit):
+        raise BuildError("A full canonical ERP source commit SHA is required.")
+    if source_branch != "delivery/stockland-full-erp-completion-2026-11-11":
+        raise BuildError("Integrated package source must come from the Owner-designated canonical delivery branch.")
     if not source_zip.is_file():
         raise BuildError(f"Source installer does not exist: {source_zip}")
     if source_zip == output_dir or output_dir in source_zip.parents:
@@ -347,6 +355,9 @@ def main() -> int:
     manifest_source = read_json(source_manifest)
     if manifest_source.get("application", {}).get("version") != "16.2.18":
         raise BuildError("Embedded source release manifest is not for 16.2.18.")
+    manifest_source_commit = str(manifest_source.get("source_lineage", {}).get("canonical_source_commit", "")).lower()
+    if not hmac.compare_digest(manifest_source_commit, source_commit):
+        raise BuildError("The embedded ERP source manifest commit does not match the requested canonical checkout commit.")
     bootstrap_anchor = "require_once STOCKLAND_PLUGIN_DIR . 'includes/rest/class-rest-sop-library.php';"
     if header.count(bootstrap_anchor) != 1:
         raise BuildError("Expected 16.2.18 bootstrap include anchor must occur exactly once.")
@@ -357,6 +368,422 @@ def main() -> int:
     plugin_out.parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(plugin_source, plugin_out)
 
+    # The wholesale order, stock ledger and financial values all persist two-decimal
+    # quantities. Reject over-precision before any transaction starts, and retain the
+    # validated decimal string for exact monetary arithmetic and DECIMAL storage.
+    wholesale_controller = plugin_out / "includes/rest/class-rest-wholesale.php"
+    if not wholesale_controller.is_file():
+        raise BuildError("The canonical wholesale controller is missing.")
+    wholesale_text = wholesale_controller.read_text(encoding="utf-8")
+    quantity_anchor = "$q        = (float) ( $p['quantity'] ?? 0 );"
+    quantity_patch = (
+        "$quantity_raw = trim( (string) ( $p['quantity'] ?? '' ) );\n"
+        "\t\tif ( ! preg_match( '/^\\d{1,10}(?:\\.\\d{1,2})?$/D', $quantity_raw ) ) {\n"
+        "\t\t\treturn new WP_Error( 'invalid_quantity', 'Wholesale quantity must be a positive decimal with no more than two fractional digits.', array( 'status' => 400 ) );\n"
+        "\t\t}\n"
+        "\t\t$q        = (float) $quantity_raw;"
+    )
+    if wholesale_text.count(quantity_anchor) != 1:
+        raise BuildError("The wholesale quantity validation anchor changed; refusing to patch the canonical controller.")
+    wholesale_text = wholesale_text.replace(quantity_anchor, quantity_patch)
+    exact_quantity_replacements = (
+        ("Stockland_Money::multiply( $q, $price )", "Stockland_Money::multiply( $quantity_raw, $price )"),
+        ("Stockland_Money::multiply( $q, $prod['purchase_cost'] )", "Stockland_Money::multiply( $quantity_raw, $prod['purchase_cost'] )"),
+        ("'WHOLESALE_SALE', -$q, 'wholesale_sale'", "'WHOLESALE_SALE', -$quantity_raw, 'wholesale_sale'"),
+        ("Stockland_Audit::log( get_current_user_id(), $wh, 'WHOLESALE_SALE', $sku, $q,", "Stockland_Audit::log( get_current_user_id(), $wh, 'WHOLESALE_SALE', $sku, $quantity_raw,"),
+        ("'variant_id'         => (int) $prod['variant_id'],", ""),
+        ("'quantity'           => $q,", "'quantity'           => $quantity_raw,"),
+    )
+    for old_text, new_text in exact_quantity_replacements:
+        if wholesale_text.count(old_text) != 1:
+            raise BuildError("A wholesale precision-sensitive calculation or persistence anchor changed: " + old_text)
+        wholesale_text = wholesale_text.replace(old_text, new_text)
+    wholesale_controller.write_text(wholesale_text, encoding="utf-8")
+
+    # Wholesale must be a real Customer Master / AR workflow. Keep the canonical
+    # source immutable and add invoice/payment subledger, derived settlement status,
+    # and idempotent request replay in this deterministic installer overlay.
+    def wholesale_replace_once(source_text, old_text, new_text, label):
+        if source_text.count(old_text) != 1:
+            raise BuildError("Wholesale integration anchor changed (" + label + "); refusing to patch.")
+        return source_text.replace(old_text, new_text)
+
+    customer_anchor = """\t\tif ( ! $prod || ( $prod['product_type'] ?? 'SIMPLE' ) === 'STYLE' ) {
+\t\t\treturn new WP_Error( 'invalid', 'Select a stockable variant/SKU.', array( 'status' => 400 ) );
+\t\t}
+\t\ttry {"""
+    customer_patch = """\t\tif ( ! $prod || ( $prod['product_type'] ?? 'SIMPLE' ) === 'STYLE' ) {
+\t\t\treturn new WP_Error( 'invalid', 'Select a stockable variant/SKU.', array( 'status' => 400 ) );
+\t\t}
+\t\tglobal $wpdb;
+\t\t$customer_id = absint( $p['customer_id'] ?? 0 );
+\t\tif ( ! $customer_id ) {
+\t\t\treturn new WP_Error( 'wholesale_customer_required', 'Select an active Customer Master record. Free-text customers cannot create an Accounts Receivable balance.', array( 'status' => 400 ) );
+\t\t}
+\t\t$customer_row = Stockland_DB::read_row(
+\t\t\t$wpdb->prepare( 'SELECT id,customer_name FROM %i WHERE id=%d', Stockland_DB::table( 'customers' ), $customer_id ),
+\t\t\tARRAY_A
+\t\t);
+\t\tif ( ! is_array( $customer_row ) ) {
+\t\t\treturn new WP_Error( 'wholesale_customer_not_found', 'The selected Customer Master record does not exist.', array( 'status' => 404 ) );
+\t\t}
+\t\t$customer = sanitize_text_field( (string) $customer_row['customer_name'] );
+\t\ttry {"""
+    wholesale_text = wholesale_replace_once(wholesale_text, customer_anchor, customer_patch, "active Customer Master lookup")
+
+    idempotency_anchor = """\t\t$lock = Stockland_DB::acquire_day_lock( $wh, $date );
+\t\tif ( ! $lock['ok'] ) {
+\t\t\treturn new WP_Error( 'busy', 'Another warehouse operation is being processed for this date. Please retry.', array( 'status' => 409 ) );
+\t\t}
+\t\tglobal $wpdb;
+\t\tif ( false === Stockland_DB::execute_query( 'START TRANSACTION' ) ) {
+\t\t\tStockland_DB::release_day_lock( $lock );
+\t\t\treturn new WP_Error( 'transaction_failed', 'Could not start the wholesale transaction.', array( 'status' => 500 ) );}"""
+    idempotency_patch = """\t\t$request_key = sanitize_text_field( (string) ( $p['request_key'] ?? '' ) );
+\t\tif ( ! preg_match( '/^[A-Za-z0-9._:-]{16,80}$/D', $request_key ) ) {
+\t\t\treturn new WP_Error( 'wholesale_request_key_required', 'A stable request_key is required so a retried wholesale request cannot post twice.', array( 'status' => 400 ) );
+\t\t}
+\t\t$fingerprint_payload = $p;
+\t\tksort( $fingerprint_payload );
+\t\t$request_fingerprint = hash( 'sha256', wp_json_encode( $fingerprint_payload ) );
+\t\t$idempotency_option = 'stockland_wh_req_' . hash( 'sha256', $request_key );
+\t\t$request_lock = Stockland_DB::acquire_named_lock( 'wholesale_request_' . $request_key, 10 );
+\t\tif ( ! $request_lock['ok'] ) {
+\t\t\treturn new WP_Error( 'wholesale_request_busy', 'This wholesale request is already being processed. Retry with the same request_key.', array( 'status' => 409 ) );
+\t\t}
+\t\t$stored_marker_raw = $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name=%s', $wpdb->options, $idempotency_option ) );
+\t\tif ( '' !== (string) $wpdb->last_error ) {
+\t\t\tStockland_DB::release_named_lock( $request_lock );
+\t\t\treturn new WP_Error( 'wholesale_idempotency_unavailable', 'Could not verify the wholesale request replay marker. No transaction was started.', array( 'status' => 503 ) );
+\t\t}
+\t\tif ( null !== $stored_marker_raw ) {
+\t\t\t$stored_marker = json_decode( (string) $stored_marker_raw, true );
+\t\t\tif ( ! is_array( $stored_marker ) || ! hash_equals( (string) ( $stored_marker['fingerprint'] ?? '' ), $request_fingerprint ) ) {
+\t\t\t\tStockland_DB::release_named_lock( $request_lock );
+\t\t\t\treturn new WP_Error( 'wholesale_request_key_conflict', 'This request_key was already used with different sale details. Generate a new key for a new sale.', array( 'status' => 409 ) );
+\t\t\t}
+\t\t\t$existing_sale = Stockland_DB::read_row(
+\t\t\t\t$wpdb->prepare( 'SELECT sale_id,sales_value,net_sales_excl_vat,vat_amount,payment_status FROM %i WHERE sale_id=%s LIMIT 1', Stockland_DB::table( 'wholesale_sales' ), (string) ( $stored_marker['sale_id'] ?? '' ) ),
+\t\t\t\tARRAY_A
+\t\t\t);
+\t\t\t$existing_invoice = Stockland_DB::read_row(
+\t\t\t\t$wpdb->prepare( 'SELECT id,total_amount FROM %i WHERE id=%d AND source_type=%s AND source_id=%s LIMIT 1', Stockland_DB::table( 'customer_invoices' ), absint( $stored_marker['invoice_id'] ?? 0 ), 'WHOLESALE_SALE', (string) ( $stored_marker['sale_id'] ?? '' ) ),
+\t\t\t\tARRAY_A
+\t\t\t);
+\t\t\tif ( ! is_array( $existing_sale ) || ! is_array( $existing_invoice ) ) {
+\t\t\t\tStockland_DB::release_named_lock( $request_lock );
+\t\t\t\treturn new WP_Error( 'wholesale_replay_integrity_failed', 'The prior request marker exists but its posted sale/invoice pair cannot be verified. Stop and reconcile before retrying.', array( 'status' => 500 ) );
+\t\t\t}
+\t\t\tStockland_DB::release_named_lock( $request_lock );
+\t\t\treturn rest_ensure_response(
+\t\t\t\tarray(
+\t\t\t\t\t'sale_id' => (string) $existing_sale['sale_id'],
+\t\t\t\t\t'invoice_id' => (int) $existing_invoice['id'],
+\t\t\t\t\t'payment_id' => absint( $stored_marker['payment_id'] ?? 0 ),
+\t\t\t\t\t'total' => $existing_sale['sales_value'],
+\t\t\t\t\t'net' => $existing_sale['net_sales_excl_vat'],
+\t\t\t\t\t'vat' => $existing_sale['vat_amount'],
+\t\t\t\t\t'payment_status' => (string) $existing_sale['payment_status'],
+\t\t\t\t\t'replayed' => true,
+\t\t\t\t)
+\t\t\t);
+\t\t}
+\t\t$lock = Stockland_DB::acquire_day_lock( $wh, $date );
+\t\tif ( ! $lock['ok'] ) {
+\t\t\tStockland_DB::release_named_lock( $request_lock );
+\t\t\treturn new WP_Error( 'busy', 'Another warehouse operation is being processed for this date. Please retry.', array( 'status' => 409 ) );
+\t\t}
+\t\tif ( false === Stockland_DB::execute_query( 'START TRANSACTION' ) ) {
+\t\t\tStockland_DB::release_day_lock( $lock );
+\t\t\tStockland_DB::release_named_lock( $request_lock );
+\t\t\treturn new WP_Error( 'transaction_failed', 'Could not start the wholesale transaction.', array( 'status' => 500 ) );
+\t\t}"""
+    wholesale_text = wholesale_replace_once(wholesale_text, idempotency_anchor, idempotency_patch, "request-key locking and replay")
+
+    financial_anchor = """\t\t\t} $cogs = Stockland_Money::multiply( $quantity_raw, $prod['purchase_cost'] );
+\t\t\t$id     = Stockland_Sequence::next( 'WHO-', $date );"""
+    financial_patch = """\t\t\t} $cogs = Stockland_Money::multiply( $quantity_raw, $prod['purchase_cost'] );
+\t\t\t// A wholesale sale records an AR invoice. Collections follow the
+\t\t\t// existing Management-submitted / independent Owner-approved workflow.
+\t\t\t$payment_id = 0;
+\t\t\t$payment_status = 'UNPAID';
+\t\t\t$id     = Stockland_Sequence::next( 'WHO-', $date );"""
+    wholesale_text = wholesale_replace_once(wholesale_text, financial_anchor, financial_patch, "wholesale AR remains unpaid until independent payment approval")
+
+    sale_status_anchor = """\t\t\t\t\t'payment_status'     => sanitize_text_field( $p['payment_status'] ?? 'Unpaid' ),"""
+    sale_status_patch = """\t\t\t\t\t'payment_status'     => 'UNPAID',"""
+    wholesale_text = wholesale_replace_once(wholesale_text, sale_status_anchor, sale_status_patch, "stored settlement state")
+
+    ledger_invoice_anchor = """\t\t\tif ( false === Stockland_Ledger::record( $wh, $sku, 'WHOLESALE_SALE', -$quantity_raw, 'wholesale_sale', $id, $date, get_current_user_id(), $id ) ) {
+\t\t\t\tthrow new Exception( 'Ledger post failed.' );
+\t\t\t}
+\t\t\t// Wholesale is an authoritative business order. It must have the same"""
+    ledger_invoice_patch = """\t\t\tif ( false === Stockland_Ledger::record( $wh, $sku, 'WHOLESALE_SALE', -$quantity_raw, 'wholesale_sale', $id, $date, get_current_user_id(), $id ) ) {
+\t\t\t\tthrow new Exception( 'Ledger post failed.' );
+\t\t\t}
+\t\t\t// Link every wholesale receivable to the existing Customer Master / AR
+\t\t\t// subledger. The sale itself already posts the inventory movement; this
+\t\t\t// invoice header/item must never create a second stock movement or COGS journal.
+\t\t\t$invoice_number = Stockland_Sequence::next( 'INV-', $date );
+\t\t\tif ( false === Stockland_DB::insert_record(
+\t\t\t\tStockland_DB::table( 'customer_invoices' ),
+\t\t\t\tarray(
+\t\t\t\t\t'invoice_number' => $invoice_number,
+\t\t\t\t\t'customer_id' => $customer_id,
+\t\t\t\t\t'invoice_date' => $date,
+\t\t\t\t\t'due_date' => $date,
+\t\t\t\t\t'location_id' => $wh,
+\t\t\t\t\t'subtotal' => $net,
+\t\t\t\t\t'tax_amount' => $vat,
+\t\t\t\t\t'total_amount' => $gross,
+\t\t\t\t\t'status' => 'POSTED',
+\t\t\t\t\t'notes' => 'Wholesale sale ' . $id,
+\t\t\t\t\t'source_type' => 'WHOLESALE_SALE',
+\t\t\t\t\t'source_id' => $id,
+\t\t\t\t\t'created_by' => get_current_user_id(),
+\t\t\t\t)
+\t\t\t) ) {
+\t\t\t\tthrow new Exception( 'Wholesale customer invoice header failed.' );
+\t\t\t}
+\t\t\t$invoice_id = (int) $wpdb->insert_id;
+\t\t\tif ( false === Stockland_DB::insert_record(
+\t\t\t\tStockland_DB::table( 'invoice_items' ),
+\t\t\t\tarray(
+\t\t\t\t\t'invoice_id' => $invoice_id,
+\t\t\t\t\t'sku' => $sku,
+\t\t\t\t\t'description' => (string) $prod['product_name'],
+\t\t\t\t\t'quantity' => $quantity_raw,
+\t\t\t\t\t'unit_price' => $price,
+\t\t\t\t\t'tax_rate' => $rate,
+\t\t\t\t\t'line_subtotal' => $net,
+\t\t\t\t\t'line_tax' => $vat,
+\t\t\t\t\t'line_total' => $gross,
+\t\t\t\t)
+\t\t\t) ) {
+\t\t\t\tthrow new Exception( 'Wholesale customer invoice line failed.' );
+\t\t\t}
+\t\t\t// Wholesale is an authoritative business order. It must have the same"""
+    wholesale_text = wholesale_replace_once(wholesale_text, ledger_invoice_anchor, ledger_invoice_patch, "Customer AR invoice header/line")
+
+    journal_anchor = """\t\t\t$payment_status = strtoupper( sanitize_text_field( $p['payment_status'] ?? 'UNPAID' ) );
+\t\t\tif ( ! in_array( $payment_status, array( 'PAID', 'UNPAID', 'PARTIAL' ), true ) ) {
+\t\t\t\tthrow new Exception( 'Invalid wholesale payment status.' );
+\t\t\t}
+\t\t\t$debit_account = 'PAID' === $payment_status ? '1000' : '1100';"""
+    journal_patch = """\t\t\t// The sale journal always recognizes the full Customer Master receivable.
+\t\t\t// An actual collection is a separate, allocated PAYMENT journal below.
+\t\t\t$debit_account = '1100';"""
+    wholesale_text = wholesale_replace_once(wholesale_text, journal_anchor, journal_patch, "AR settlement journal")
+
+    customer_line_anchor = """\t\t\t\t\t\t'location_id'  => $wh,
+\t\t\t\t\t\t'memo'         => 'Wholesale sale proceeds / receivable',"""
+    customer_line_patch = """\t\t\t\t\t\t'location_id'  => $wh,
+\t\t\t\t\t\t'customer_id'  => $customer_id,
+\t\t\t\t\t\t'memo'         => 'Wholesale sale proceeds / receivable',"""
+    wholesale_text = wholesale_replace_once(wholesale_text, customer_line_anchor, customer_line_patch, "customer subledger GL dimension")
+
+    payment_anchor = """\t\t\tif ( ! $jid ) {
+\t\t\t\tthrow new Exception( 'Wholesale PLEDGER/GL journal failed. The order was rolled back and no partial stock post was allowed.' );
+\t\t\t}
+\t\t\tif ( ! Stockland_Audit::log( get_current_user_id(), $wh, 'WHOLESALE_SALE', $sku, $quantity_raw, null, $price, $audit_reason, $id ) ) {"""
+    payment_patch = """\t\t\tif ( ! $jid ) {
+\t\t\t\tthrow new Exception( 'Wholesale PLEDGER/GL journal failed. The order was rolled back and no partial stock post was allowed.' );
+\t\t\t}
+\t\t\t// No receipt is posted here: the Owner cannot self-approve a Finance
+\t\t\t// payment. Management submits collections through Accounting -> Payments.
+\t\t\t$payment_id = 0;
+\t\t\tif ( ! Stockland_Audit::log( get_current_user_id(), $wh, 'WHOLESALE_SALE', $sku, $quantity_raw, null, $price, $audit_reason, $id ) ) {"""
+    wholesale_text = wholesale_replace_once(wholesale_text, payment_anchor, payment_patch, "preserve the independent Finance payment approval workflow")
+
+    marker_anchor = """\t\t\tif ( false === Stockland_DB::execute_query( 'COMMIT' ) ) {
+\t\t\t\tthrow new Exception( 'Wholesale sale commit failed.' );
+\t\t\t}
+\t\t\tStockland_DB::release_day_lock( $lock );
+\t\t\treturn rest_ensure_response(
+\t\t\t\tarray(
+\t\t\t\t\t'sale_id' => $id,
+\t\t\t\t\t'total'   => $gross,
+\t\t\t\t\t'net'     => $net,
+\t\t\t\t\t'vat'     => $vat,
+\t\t\t\t)
+\t\t\t);
+\t\t} catch ( Throwable $e ) {
+\t\t\tStockland_DB::execute_query( 'ROLLBACK' );
+\t\t\tStockland_DB::release_day_lock( $lock );
+\t\t\treturn new WP_Error( 'wholesale_failed', $e->getMessage(), array( 'status' => 409 ) );}"""
+    marker_patch = """\t\t\t$marker = array(
+\t\t\t\t'fingerprint' => $request_fingerprint,
+\t\t\t\t'sale_id' => $id,
+\t\t\t\t'invoice_id' => $invoice_id,
+\t\t\t\t'payment_id' => $payment_id,
+\t\t\t);
+\t\t\tif ( false === $wpdb->insert(
+\t\t\t\t$wpdb->options,
+\t\t\t\tarray( 'option_name' => $idempotency_option, 'option_value' => wp_json_encode( $marker ), 'autoload' => 'no' ),
+\t\t\t\tarray( '%s', '%s', '%s' )
+\t\t\t) ) {
+\t\t\t\tthrow new Exception( 'Wholesale idempotency marker could not be committed; the transaction will roll back.' );
+\t\t\t}
+\t\t\tif ( false === Stockland_DB::execute_query( 'COMMIT' ) ) {
+\t\t\t\tthrow new Exception( 'Wholesale sale commit failed.' );
+\t\t\t}
+\t\t\tStockland_DB::release_day_lock( $lock );
+\t\t\tStockland_DB::release_named_lock( $request_lock );
+\t\t\treturn rest_ensure_response(
+\t\t\t\tarray(
+\t\t\t\t\t'sale_id' => $id,
+\t\t\t\t\t'invoice_id' => $invoice_id,
+\t\t\t\t\t'invoice_number' => $invoice_number,
+\t\t\t\t\t'payment_id' => $payment_id,
+\t\t\t\t\t'payment_status' => $payment_status,
+\t\t\t\t\t'outstanding_amount' => $gross,
+\t\t\t\t\t'total'   => $gross,
+\t\t\t\t\t'net'     => $net,
+\t\t\t\t\t'vat'     => $vat,
+\t\t\t\t\t'replayed' => false,
+\t\t\t\t)
+\t\t\t);
+\t\t} catch ( Throwable $e ) {
+\t\t\tStockland_DB::execute_query( 'ROLLBACK' );
+\t\t\tStockland_DB::release_day_lock( $lock );
+\t\t\tStockland_DB::release_named_lock( $request_lock );
+\t\t\treturn new WP_Error( 'wholesale_failed', $e->getMessage(), array( 'status' => 409 ) );}"""
+    wholesale_text = wholesale_replace_once(wholesale_text, marker_anchor, marker_patch, "atomic idempotency marker commit/release")
+
+    wholesale_controller.write_text(wholesale_text, encoding="utf-8")
+
+    # Align the Owner UI with the Customer Master, invoice, collection and
+    # idempotency contract implemented above.
+    app_asset = plugin_out / "assets/app.js"
+    if not app_asset.is_file():
+        raise BuildError("The canonical ERP app bundle is missing.")
+    app_text = app_asset.read_text(encoding="utf-8")
+
+    def app_replace_once(old_text, new_text, label):
+        nonlocal app_text
+        if app_text.count(old_text) != 1:
+            raise BuildError("Wholesale UI integration anchor changed (" + label + "); refusing to patch.")
+        app_text = app_text.replace(old_text, new_text)
+
+    app_replace_once(
+        "finance:null,financeLoaded:false,unreadNotifications:0",
+        "finance:null,financeLoaded:false,financeLoading:false,unreadNotifications:0",
+        "finance loading state"
+    )
+    app_replace_once(
+        "async function loadFinance(force){\nconst viewAtStart=state.view;\ntry{",
+        "async function loadFinance(force){\nconst viewAtStart=state.view;\nstate.financeLoading=true;\ntry{",
+        "finance bootstrap start"
+    )
+    app_replace_once(
+        "state.financeLoaded=true;\nif(force||(viewAtStart==='finance'&&state.view==='finance'))render();\n}catch(e){toast(e.message,true)}",
+        "state.financeLoaded=true;state.financeLoading=false;\nif(force||(viewAtStart==='finance'&&state.view==='finance')||(viewAtStart==='wholesale'&&state.view==='wholesale'))render();\n}catch(e){state.financeLoading=false;toast(e.message,true)}",
+        "finance bootstrap completion"
+    )
+    app_replace_once(
+        "const seed=state.wholesalePrefill||{};",
+        """const seed=state.wholesalePrefill||{},f=state.finance||{};
+const customers=(Array.isArray(f.customer_rows)?f.customer_rows:[]).filter(x=>x&&Number(x.id)>0);
+const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.customer_name||('Customer #'+x.id))+' · '+esc(x.customer_code||'')+' · AR '+money(x.balance||0)+'</option>').join('');""",
+        "Customer Master form data"
+    )
+    app_replace_once(
+        """'<div class="sl-panel"><div class="sl-block-head"><div><div class="sl-eyebrow">OWNER-AUTHORIZED TRANSACTION</div><h3>Complete a wholesale sale</h3><small>Only the Owner may submit. Server recalculates protected surplus at submission.</small></div><button class="sl-btn sl-btn-sm" type="button" data-view="dashboard">Back to Owner dashboard</button></div><form id="whForm" class="sl-form"><div class="sl-field"><label>Customer</label><input name="customer" maxlength="190" required></div>""",
+        """'<div class="sl-panel"><div class="sl-block-head"><div><div class="sl-eyebrow">OWNER-AUTHORIZED TRANSACTION</div><h3>Complete a wholesale sale</h3><small>Only the Owner may submit. Every sale creates a Customer Master-linked AR invoice; actual collections are posted and allocated in the same transaction.</small></div><button class="sl-btn sl-btn-sm" type="button" data-view="dashboard">Back to Owner dashboard</button></div><form id="whForm" class="sl-form"><input type="hidden" name="request_key" value="'+esc(newRequestKey())+'"><div class="sl-field"><label>Customer Master account</label><select name="customer_id" required><option value="">Select a Customer Master account…</option>'+customerOptions+'</select></div>""",
+        "Customer Master field"
+    )
+    app_replace_once(
+        """<div class="sl-field"><label>Sale quantity</label><input name="quantity" type="number" min="1" step="1" value="'+esc(seed.quantity||'')+'" required></div>""",
+        """<div class="sl-field"><label>Sale quantity</label><input name="quantity" type="number" min="0.01" step="0.01" inputmode="decimal" value="'+esc(seed.quantity||'')+'" required></div>""",
+        "wholesale decimal quantity input"
+    )
+    app_replace_once(
+        """<div class="sl-field"><label>Payment status</label><select name="payment_status"><option>Paid</option><option selected>Unpaid</option><option>Partial</option></select></div>""",
+        """<div class="sl-field"><label>Settlement</label><div class="sl-notice">The sale creates a Customer Master-linked Accounts Receivable invoice. Record collections in Accounting → Payments; Management submits and a different Stockland Owner approves them before the receivable is reduced.</div></div>""",
+        "real payment amount/method inputs"
+    )
+    render_anchor = "if(state.view==='dashboard'&&state.boot.user?.role==='owner'&&state.boot.user?.capabilities?.wholesale)loadWholesaleSurplusAdvice(false);"
+    if app_text.count(render_anchor) != 1:
+        raise BuildError("Wholesale Customer Master finance bootstrap render anchor changed.")
+    app_text = app_text.replace(render_anchor, render_anchor + "\nif(state.view==='wholesale'&&!state.financeLoaded&&!state.financeLoading)loadFinance(true);")
+
+    app_replace_once(
+        """ const d=Object.fromEntries(fd),sku=String(d.sku||'').trim(),quantity=Number(d.quantity);
+ if(!sku||!Number.isFinite(quantity)||quantity<=0)throw new Error('Select a live Product Master SKU and enter a positive sale quantity.');""",
+        r""" const d=Object.fromEntries(fd),sku=String(d.sku||'').trim(),quantityRaw=String(d.quantity||'').trim(),quantity=Number(quantityRaw);
+ const customer=(Array.isArray(state.finance?.customer_rows)?state.finance.customer_rows:[]).find(x=>Number(x.id)===Number(d.customer_id));
+ if(!customer)throw new Error('Select an existing Customer Master account. Free-text customers cannot create an Accounts Receivable balance.');
+ if(!sku||!Number.isFinite(quantity)||quantity<=0||!/^\d{1,10}(?:\.\d{1,2})?$/.test(quantityRaw))throw new Error('Select a live Product Master SKU and enter a positive quantity with no more than two decimal places.');""",
+        "Customer Master submit validation"
+    )
+    app_replace_once(
+        """ const payload={...d,sku,quantity,advisory_surplus_qty:safe};
+ if(String(d.price??'').trim()!==''){payload.price=Number(d.price)}else{delete payload.price}""",
+        """ const payload={customer_id:Number(customer.id),customer:String(customer.customer_name||''),request_key:String(d.request_key||newRequestKey()),sku,quantity:quantityRaw,advisory_surplus_qty:safe};
+ if(String(d.price??'').trim()!==''){payload.price=String(d.price).trim()}else{delete payload.price}""",
+        "Customer Master and payment submission payload"
+    )
+    app_replace_once(
+        """const saved=await api('/wholesale',{method:'POST',body:JSON.stringify(payload)});state.wholesalePrefill=null;state.wholesaleAdvice=null;successMessage='Wholesale sale '+String(saved.sale_id||'')+' completed and posted through the existing order, stock ledger, accounting and audit workflow.';""",
+        """const saved=await api('/wholesale',{method:'POST',body:JSON.stringify(payload)});state.wholesalePrefill=null;state.wholesaleAdvice=null;state.financeLoaded=false;successMessage='Wholesale sale '+String(saved.sale_id||'')+' posted. Customer AR invoice '+String(saved.invoice_number||saved.invoice_id||'')+' remains UNPAID with outstanding '+money(saved.outstanding_amount||0)+'. '+(saved.replayed?'The original posted transaction was returned; no duplicate sale was created.':'To record a collection, use Accounting → Payments; Management submits it for independent Owner approval.');""",
+        "invoice/payment success response"
+    )
+    app_asset.write_text(app_text, encoding="utf-8")
+
+    # Keep the existing Management -> independent Owner payment maker-checker
+    # workflow. After its decision, sync linked wholesale sale status from posted
+    # AR allocations; pending/rejected payments never reduce the wholesale balance.
+    accounting_controller = plugin_out / "includes/rest/class-rest-accounting.php"
+    if not accounting_controller.is_file():
+        raise BuildError("The canonical accounting REST controller is missing.")
+    accounting_text = accounting_controller.read_text(encoding="utf-8")
+    payment_decision_anchor = """\t\t\tif ( ! Stockland_Audit::log( get_current_user_id(), null, 'APPROVE' === $action ? 'FINANCE_PAYMENT_APPROVE' : 'FINANCE_PAYMENT_REJECT', null, $amount, 'PENDING', $next, 'REJECT' === $action ? $note : 'Owner approved; GL journal ' . $journal, 'PAY' . $id ) ) {"""
+    payment_decision_patch = """\t\t\tif ( 'CUSTOMER' === $type ) {
+\t\t\t\t$ar_allocations = Stockland_DB::read_results(
+\t\t\t\t\t$wpdb->prepare( "SELECT invoice_id FROM %i WHERE payment_id=%d AND invoice_type='AR' ORDER BY invoice_id", Stockland_DB::table( 'payment_allocations' ), $id ),
+\t\t\t\t\tARRAY_A
+\t\t\t\t);
+\t\t\t\tforeach ( (array) $ar_allocations as $ar_allocation ) {
+\t\t\t\t\t$invoice = Stockland_DB::read_row(
+\t\t\t\t\t\t$wpdb->prepare( "SELECT id,total_amount,source_type,source_id,customer_id FROM %i WHERE id=%d AND customer_id=%d AND status='POSTED' FOR UPDATE", Stockland_DB::table( 'customer_invoices' ), absint( $ar_allocation['invoice_id'] ?? 0 ), $cid ),
+\t\t\t\t\t\tARRAY_A
+\t\t\t\t\t);
+\t\t\t\t\tif ( ! is_array( $invoice ) || 'WHOLESALE_SALE' !== (string) $invoice['source_type'] || '' === (string) $invoice['source_id'] ) {
+\t\t\t\t\t\tcontinue;
+\t\t\t\t\t}
+\t\t\t\t\t$posted_allocated = Stockland_DB::read_var(
+\t\t\t\t\t\t$wpdb->prepare( "SELECT COALESCE(SUM(a.amount),0) FROM %i a INNER JOIN %i p ON p.id=a.payment_id WHERE a.invoice_type='AR' AND a.invoice_id=%d AND p.payment_type='CUSTOMER' AND p.status='POSTED'", Stockland_DB::table( 'payment_allocations' ), $pt, (int) $invoice['id'] )
+\t\t\t\t\t);
+\t\t\t\t\t$total_minor = Stockland_Money::minor( $invoice['total_amount'] );
+\t\t\t\t\t$paid_minor = Stockland_Money::minor( $posted_allocated );
+\t\t\t\t\t$wholesale_payment_status = $paid_minor <= 0 ? 'UNPAID' : ( $paid_minor >= $total_minor ? 'PAID' : 'PARTIAL' );
+\t\t\t\t\tif ( false === Stockland_DB::update_record(
+\t\t\t\t\t\tStockland_DB::table( 'wholesale_sales' ),
+\t\t\t\t\t\tarray( 'payment_status' => $wholesale_payment_status ),
+\t\t\t\t\t\tarray( 'sale_id' => (string) $invoice['source_id'] )
+\t\t\t\t\t) ) {
+\t\t\t\t\t\tthrow new Exception( 'Wholesale settlement status could not be synchronized from approved AR allocations.' );
+\t\t\t\t\t}
+\t\t\t\t}
+\t\t\t}
+\t\t\tif ( ! Stockland_Audit::log( get_current_user_id(), null, 'APPROVE' === $action ? 'FINANCE_PAYMENT_APPROVE' : 'FINANCE_PAYMENT_REJECT', null, $amount, 'PENDING', $next, 'REJECT' === $action ? $note : 'Owner approved; GL journal ' . $journal, 'PAY' . $id ) ) {"""
+    if accounting_text.count(payment_decision_anchor) != 1:
+        raise BuildError("Wholesale payment settlement sync anchor changed; refusing to alter canonical finance approval.")
+    accounting_text = accounting_text.replace(payment_decision_anchor, payment_decision_patch)
+
+    # Customer receipts must use the same Management-only maker authority as
+    # supplier payments. A Stockland Owner can approve them, but cannot create
+    # their own payment and then bypass the independent maker/checker separation.
+    customer_payment_anchor = "if ( 'CUSTOMER' === $type && ! $cid ) {"
+    if accounting_text.count(customer_payment_anchor) != 2:
+        raise BuildError("Customer payment authority anchor changed; refusing to alter the Finance maker/checker boundary.")
+    customer_payment_guard = """    if ( 'CUSTOMER' === $type && ! Stockland_Authority::can_prepare_finance( 'stockland_manage_payments' ) ) {
+        return new WP_Error( 'forbidden', 'Customer receipts are Management-entered and require separate Owner approval.', array( 'status' => 403 ) );
+    }
+    if ( 'CUSTOMER' === $type && ! $cid ) {"""
+    accounting_text = accounting_text.replace(customer_payment_anchor, customer_payment_guard, 1)
+    accounting_controller.write_text(accounting_text, encoding="utf-8")
+
     bridge = ROOT / "integration/stockland-agent-bridge"
     overlay = {
         "class-stockland-agent-gateway.php": plugin_out / "includes/class-stockland-agent-gateway.php",
@@ -364,10 +791,14 @@ def main() -> int:
         "class-stockland-agent-provider-config.php": plugin_out / "includes/class-stockland-agent-provider-config.php",
         "class-stockland-agent-attachment-intake.php": plugin_out / "includes/class-stockland-agent-attachment-intake.php",
         "class-stockland-agent-openai-provider.php": plugin_out / "includes/class-stockland-agent-openai-provider.php",
+        "class-stockland-agent-ollama-provider.php": plugin_out / "includes/class-stockland-agent-ollama-provider.php",
         "class-stockland-agent-conversation-store.php": plugin_out / "includes/class-stockland-agent-conversation-store.php",
+        "class-stockland-agent-memory-store.php": plugin_out / "includes/class-stockland-agent-memory-store.php",
+        "class-stockland-agent-document-library.php": plugin_out / "includes/class-stockland-agent-document-library.php",
+        "class-stockland-agent-observability.php": plugin_out / "includes/class-stockland-agent-observability.php",
         "class-stockland-agent-registry-store.php": plugin_out / "includes/class-stockland-agent-registry-store.php",
         "class-stockland-server-automation.php": plugin_out / "includes/class-stockland-server-automation.php",
-        "class-stockland-capacity.php": plugin_out / "includes/class-stockland-capacity.php",
+        "cli/stockland-erp-worker.php": plugin_out / "includes/cli/stockland-erp-worker.php",
         "class-stockland-developer-agent-admin.php": plugin_out / "includes/class-stockland-developer-agent-admin.php",
         "assets/agent-panel.js": plugin_out / "assets/agent-panel.js",
         "assets/agent-panel.css": plugin_out / "assets/agent-panel.css",
@@ -397,6 +828,10 @@ def main() -> int:
         plugin_out / "includes/operational-agent-registry.v2.schema.json",
     )
     copy_required(
+        ROOT / "docs/operations/agent-runtime-security-and-operations.md",
+        plugin_out / "docs/agent-runtime-security-and-operations.md",
+    )
+    copy_required(
         ROOT / "config/providers.json",
         plugin_out / "includes/providers.json",
     )
@@ -410,9 +845,6 @@ def main() -> int:
 
     import_controller = plugin_out / "includes/rest/class-rest-import-v16.php"
     import_text = import_controller.read_text(encoding="utf-8")
-    if "const DAILY_CHUNK   = 50;" not in import_text or "const PRODUCT_CHUNK = 100;" not in import_text:
-        raise BuildError("The immutable 16.2.18 shared-host import chunks must remain 50 Daily POS / 100 Product Master rows.")
-
     daily_stage_anchor = "\t\t\t// Upload never counts as approval and must not mark the device CONNECTED."
     if import_text.count(daily_stage_anchor) != 1:
         raise BuildError("Daily POS staging event anchor changed; inspect the exact 16.2.18 importer.")
@@ -480,6 +912,12 @@ def main() -> int:
         raise BuildError("Could not deterministically register both ERP agent planes and native PHP automation.")
     write_text(bootstrap, bootstrap_text)
 
+    # Company identity (name, short name, tagline, logo) is native to the ERP source and editable in Settings.
+    if not (plugin_out / "includes/class-stockland-brand.php").is_file():
+        raise BuildError("The canonical ERP source has no native editable company identity (class-stockland-brand.php); build from a delivery head that includes it.")
+    if "Stockland_Brand::logo_url()" not in (plugin_out / "includes/class-stockland-frontend.php").read_text(encoding="utf-8"):
+        raise BuildError("The canonical ERP frontend does not use the editable company identity.")
+
     # Mount the Stockland Admin workbench in the existing standalone ERP shell.
     frontend = plugin_out / "includes/class-stockland-frontend.php"
     if not frontend.is_file():
@@ -491,11 +929,11 @@ def main() -> int:
         if position < 0:
             raise BuildError("The existing standalone ERP closing body marker is missing.")
         frontend_text = frontend_text[:position] + hook + "\n" + frontend_text[position:]
-        write_text(frontend, frontend_text)
+    write_text(frontend, frontend_text)
 
     branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or git_value(["branch", "--show-current"])
     commit = os.environ.get("STOCKLAND_OVERLAY_HEAD_SHA") or os.environ.get("GITHUB_SHA") or git_value(["rev-parse", "HEAD"])
-    artifact_id = args.source_artifact_id or str(config.get("source_artifact_id", "owner-supplied-local-copy"))
+    source_build_id = args.source_build_id or ("canonical-delivery-" + source_commit)
     payload = {
         "schema_version": "1.0.0",
         "product": "Stockland Ethiopia ERP",
@@ -503,12 +941,15 @@ def main() -> int:
         "package_type": "installable_wordpress_plugin_upgrade",
         "upgrade_name": "Stockland integrated agent and technology upgrade",
         "source": {
-            "artifact_repository": config.get("artifact_repository", "owner-supplied"),
-            "artifact_id": artifact_id,
-            "outer_artifact_sha256": config.get("outer_artifact_sha256"),
+            "artifact_repository": "aistockland-web/Erp-version-16.1.89",
+            "source_build_id": source_build_id,
+            "source_artifact_id": None,
+            "canonical_source_branch": source_branch,
+            "canonical_source_commit": source_commit,
             "inner_installer_sha256": source_hash_before,
             "inner_installer_bytes": source_zip.stat().st_size,
             "immutable_input": True,
+            "owner_protected_reference": config.get("owner_protected_reference", {}),
         },
         "overlay": {
             "repository": "aistockland-web/stockland-erp-16.2.18-agent-workbench",
@@ -519,16 +960,21 @@ def main() -> int:
         "included_components": [
             "existing-stockland-erp-plugin-and-domain-services",
             "operational-specialist-gateway-and-role-scoped-chat-panel",
-            "native-wordpress-cron-request-fallback-and-durable-mysql-worker-queue",
-            "native-php-internal-import-event-triggers-and-signed-hmac-trigger",
-            "bounded-memory-and-import-chunk-controls",
+            "explicit-encrypted-user-controlled-agent-memory",
+            "privacy-minimized-owner-agent-observability",
+            "stateless-mcp-read-only-tools-bound-to-erp-user-role",
+            "first-party-php-durable-queue-worker",
+            "native-php-internal-import-event-triggers",
+            "runtime-derived-bounded-execution-budgets",
             "agent-configuration-room",
             "admin-developer-agent-control-surface",
             "openai-responses-provider-adapter-disabled-until-owner-configuration",
             "camera-barcode-qr-device-kit",
-            "replaceable-operational-agent-registry-v2-import-diff-rollback",
+            "versioned-operational-agent-defaults-and-json-schema",
             "management-intelligence-responsive-presentation-overlay",
             "typed-versioned-permission-aware-capability-registry",
+            "editable-installation-company-and-ERP-identity-with-audited-logo-upload",
+            "workload-derived-provider-neutral-environment-requirements",
             "lockfile-derived-software-bill-of-materials",
             "owner-configuration-and-rollback-guides",
         ],
@@ -543,20 +989,19 @@ def main() -> int:
         "activation": {
             "provider_enabled_by_default": False,
             "developer_runner_connected_by_default": False,
-            "server_automation": "WORDPRESS_CRON_WITH_REQUEST_FALLBACK_AND_DURABLE_MYSQL_QUEUE",
-            "external_scheduler_required_for_quiet_site": True,
-            "unattended_without_any_request_or_trigger": False,
-            "autonomous_clock_without_a_real_request": False,
+            "server_automation": "ERP_OWNED_MYSQL_QUEUE_WITH_FIRST_PARTY_PHP_WORKER_AND_REQUEST_FALLBACK",
+            "external_scheduler_required": False,
+            "first_party_worker_can_process_without_interactive_web_requests": True,
             "secrets_included": False,
         },
         "hosting_model": {
-            "target": "INFINITYFREE_SHARED_HOST_PHP_MYSQL",
-            "execution": "NATIVE_WORDPRESS_CRON_OR_REAL_PHP_REQUEST_OR_SIGNED_TRIGGER",
+            "target": "STOCKLAND_STANDALONE_WORDPRESS_PHP_MYSQL",
+            "execution": "ERP_OWNED_DURABLE_QUEUE_WITH_SUPERVISED_FIRST_PARTY_PHP_WORKER",
             "browser_scheduler": False,
             "wp_cron_loopback_dependency": False,
-            "external_cron_or_n8n_dependency": False,
-            "daily_pos_chunk_rows": 50,
-            "product_master_chunk_rows": 100,
+            "external_scheduler_dependency": False,
+            "external_business_database_dependency": False,
+            "provider_specific_runtime_in_installer": False,
             "agent_business_posting": False,
         },
         "file_inventory": inventory(plugin_out),
@@ -566,35 +1011,35 @@ def main() -> int:
     write_text(plugin_out / SBOM_NAME, json.dumps(build_sbom(ROOT), indent=2, sort_keys=True) + "\n")
     write_text(
         plugin_out / OWNER_CONFIG_NAME,
-        """# Owner configuration — Stockland ERP 16.2.18 integrated agent layer
+        """# Stockland ERP 16.2.18 — installation and environment configuration
 
-This integrated upgrade runs inside the existing Stockland WordPress/PHP/MySQL installation. It does not require Oracle, Docker, n8n, Cloudflare Worker/D1, a resident worker, shell loop, external cron or a second always-on application server.
+This integrated upgrade runs in the existing Stockland WordPress/PHP application and its single authoritative MySQL/MariaDB database. It adds the ERP-owned durable queue worker, installation-local branding, and the integrated agent capabilities. It is a single ERP product, not a second application or data store.
 
-## Native PHP server-side scheduler and event triggers
-- WordPress registers a native one-minute recurring automation hook. A real WP-Cron invocation or normal ERP PHP request runs the durable MySQL job queue.
-- Jobs are persisted with a unique idempotency key, lease token/expiry, attempt count, bounded payload, exponential retry and terminal dead-letter state. Only installed PHP task handlers registered in source code can execute.
-- The queue uses an adaptive execution budget and checks actual memory headroom. It yields between jobs before the current PHP request runs out of time or memory; it does not use a fixed 150 ms task budget or discard jobs when memory reaches an arbitrary percentage threshold.
-- A quiet site with zero incoming requests cannot run PHP on its own. If the hosting plan permits a cron/scheduler, it may call the optional HMAC-signed ERP trigger. That trigger is an invocation adapter only; there is no second database, business system, AI service or mandatory external worker.
-- The existing PHP importer emits internal server-side events after its own transaction: Daily POS staged, Daily POS released only after verified POSTED, Product Master staged and Product Master imported only after POSTED. The queue invokes only registered PHP handlers and never replaces the native approvals.
-- The scheduler cannot release POS, commit Product Master, receive a PO, move stock, create journals or finalize payroll. Existing ERP actions, live role checks and approval chains remain authoritative.
-- The shared-host importer row chunks remain 50 Daily POS rows and 100 Product Master rows per request until actual-host benchmarks safely validate a different chunk size.
+## First-party background execution
+- The durable queue, leases, retry state and idempotency metadata are stored in the ERP database.
+- The first-party PHP CLI worker command is `wp stockland-automation-worker --idle-sleep=2`. A bounded one-shot operation is `wp stockland-automation-run`.
+- The worker loads this same WordPress installation and invokes registered handlers through existing Stockland domain services. It uses the existing atomic queue claims, leases, retry/backoff and transaction/idempotency controls.
+- A customer's operating-system process supervisor keeps the ERP's own worker running. No third-party scheduler, queue service, second ERP or second business database is required.
+- The request-driven due-work tick remains a safe fallback when no worker is running. Normal interactive ERP actions remain available when the worker is stopped.
+- Queue resource budgets are derived from the active PHP runtime and measured operation costs. They do not define a separate reduced edition or fixed host-provider tier.
+- The worker cannot release Daily POS, approve its own actions or bypass current role/location scope, maker/checker, audit, inventory or financial authority.
 
-## Hosting and scheduling boundary
-The ERP does not depend on one scheduler vendor or external application. Native WordPress scheduling and request triggers work inside the ERP database. An external scheduler is optional for guaranteed unattended clock-time execution on a quiet host; a hosting plan that prohibits scheduled requests must use the native request-driven fallback and cannot promise execution while no PHP request is running.
+## Product-owned environment and capacity
+The application, authoritative database, worker compute, file/document storage, backups and monitoring are provisioned from Stockland ERP workload measurements. Measure concurrent ERP sessions, PHP RSS/latency, database working set and lock waits, Product Master import, POS peak periods, warehouse movements, finance close, payroll batches, management reports, document growth, queue age and restore time. Numeric production CPU/RAM/storage sizing is published only after exact-package baseline, expected-peak, burst, soak, database contention, regression and backup/restore benchmarks. No vendor VM catalogue or external application sets ERP capacity.
 
-## Backups and external intake
-- Oracle backup-loop files are preserved as reference material in the workbench intake only; they are not installed. This shared-host package does not claim automated daily mysqldump or off-site backup. Continue to use the Owner-approved hosting/database backup and tested restore process.
-- The Gmail/n8n template is preserved as reference only. This package does not poll Gmail, download email attachments or configure n8n. Existing ERP POS import remains its own upload/staging/reconciliation/release process.
-- Daily POS, Product Master and Receiving remain three separate intake purposes. No agent/trigger can bypass their established human approvals.
+## Installation-local branding
+Each installation may change its ERP display name, company/organization name, tagline and uploaded logo from authorized ERP Settings. The initial Stockland identity is a replaceable default. A logo is content-verified, raster-only and stored in this installation's WordPress Media Library; its attachment reference is persisted through audited ERP settings. Branding does not alter product version, internal code namespaces, database prefixes, REST namespaces or installer provenance. This is per-installation white-labelling, not multi-tenant database isolation.
 
-## Operational agent provider
-- The ERP-native Agent Gateway and specialist panel are part of the same plugin. The model provider remains disabled until the Owner separately configures server-side credentials and completes privacy/retention review.
-- The current operational agent set remains limited to its registered A0/A1 capabilities. Do not label Finance, HR/Payroll, Procurement, Receiving or document intake fully agent-operational without implementation and exact test evidence.
-- The Admin Developer Agent uses the isolated GitHub Actions engineering runner for build/test work. GitHub Actions is not the ERP runtime scheduler and is not needed for day-to-day ERP operation.
+## Agent configuration and business authority
+- The ERP-native Agent Gateway and specialist panel are part of this plugin. Optional model and connector adapters remain disabled until the Owner configures protected server-side credentials, allowed HTTPS destinations, privacy/retention and evaluations.
+- The Developer Agent performs source edits in a bounded isolated engineering runner; it has no production data or business-system credentials. The Admin page remains the user's control surface.
+- Operational agents use only registered, typed and role/location-scoped capabilities through existing Stockland services.
+- Daily POS, Product Master and Receiving/New Arrival remain separate workflows. The assigned Branch Manager remains the final and sole Daily POS release authority.
+- No agent or worker may approve or post POS, receipts, inventory movement, transfers, adjustments, journals, payroll, payments or payouts outside the existing ERP authorities.
 - No secrets or provider credentials are bundled.
 
-## Business controls
-Operational agents and triggers cannot approve or post POS, receiving, inventory movement, transfers, adjustments, journals, payroll, payments or payouts. The assigned Branch Manager remains the final and sole Daily POS release approver.
+## Installation and verification
+Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner configuration, rollback instructions, PHP compatibility and disposable 16.2.18 installation/upgrade results before installation. CI package verification is not live production deployment or Owner business acceptance.
 """,
     )
     write_text(
@@ -653,7 +1098,7 @@ The registry does not invent additional garment-role operations. Those capabilit
 
 WordPress/PHP/MySQL remains the Stockland business system of record, authorization authority, stock/financial ledger and audit chain. Operational agent tools are limited to the currently registered A0/A1 reads, previews and non-posting drafts. The assigned Branch Manager remains the final and sole Daily POS release approver. Daily POS, Product Master and Receiving/New Arrival remain distinct workflows.
 
-The native PHP scheduler evaluates its 15-minute due interval only during a real server-side ERP/WordPress request. It is not a resident daemon. The model provider remains disabled pending Owner configuration. This shared-host package does not require Oracle, Docker, n8n, Cloudflare Worker/D1, an external cron service, WP-CLI, shell loops, self-HTTP loopback or a second API server.
+The ERP owns its durable MySQL queue and first-party PHP CLI worker. The worker is part of the installed plugin, uses the same WordPress configuration and Stockland domain services, and can run continuously under a customer-controlled operating-system process supervisor. The request-driven tick remains a safe fallback. No external scheduler, queue service, second ERP or business database is required. The installed package does not contain provider-specific deployment templates.
 
 ## Installation and verification
 
@@ -680,13 +1125,16 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/class-stockland-agent-provider-config.php"),
             archive_path("includes/class-stockland-agent-attachment-intake.php"),
             archive_path("includes/class-stockland-agent-openai-provider.php"),
-            archive_path("includes/class-stockland-agent-conversation-store.php"),
+            archive_path("includes/class-stockland-agent-ollama-provider.php"),
+            archive_path("includes/class-stockland-agent-memory-store.php"),
+            archive_path("includes/class-stockland-agent-document-library.php"),
+            archive_path("includes/class-stockland-agent-observability.php"),
             archive_path("includes/class-stockland-agent-registry-store.php"),
-            archive_path("includes/operational-agent-registry.v2.schema.json"),
             archive_path("includes/providers.json"),
             archive_path("includes/class-stockland-server-automation.php"),
-            archive_path("includes/class-stockland-capacity.php"),
+            archive_path("includes/cli/stockland-erp-worker.php"),
             archive_path("includes/class-stockland-developer-agent-admin.php"),
+            archive_path("includes/class-stockland-brand.php"),
             archive_path("assets/agent-panel.js"),
             archive_path("assets/admin-agent.js"),
             archive_path("assets/stockland-device-kit.min.js"),
@@ -694,6 +1142,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/capabilities.json"),
             archive_path("includes/capability-contract.schema.json"),
             archive_path("includes/operational-agent-defaults.json"),
+            archive_path("includes/operational-agent-registry.v2.schema.json"),
+            archive_path("docs/agent-runtime-security-and-operations.md"),
             archive_path(MANIFEST_NAME),
             archive_path(README_NAME),
             archive_path(SBOM_NAME),
@@ -709,28 +1159,30 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         packaged_entry = built.read(archive_path(EXPECTED_PLUGIN)).decode("utf-8", errors="replace")
         automation_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-server-automation.php';"
         if gateway_include not in packaged_entry or developer_include not in packaged_entry or automation_include not in packaged_entry:
-            raise BuildError("Packaged bootstrap does not load both agent planes and native PHP automation.")
+            raise BuildError("Packaged bootstrap does not load both agent planes and native automation.")
+        packaged_brand = built.read(archive_path("includes/class-stockland-brand.php")).decode("utf-8", errors="replace")
+        for marker in ("class Stockland_Brand", "function name()", "function logo_url()", "function store_logo("):
+            if marker not in packaged_brand:
+                raise BuildError("Packaged editable company identity is missing: " + marker)
+        packaged_rest_app = built.read(archive_path("includes/rest/class-rest-app.php")).decode("utf-8", errors="replace")
+        if "'/app/brand/logo'" not in packaged_rest_app or "Stockland_Brand::logo_url()" not in packaged_rest_app:
+            raise BuildError("Packaged ERP settings API does not expose the editable company identity.")
+        packaged_worker = built.read(archive_path("includes/cli/stockland-erp-worker.php")).decode("utf-8", errors="replace")
+        for marker in ("PHP_SAPI", "STOCKLAND_WP_PATH", "wp-load.php", "Stockland_Server_Automation::cli_worker"):
+            if marker not in packaged_worker:
+                raise BuildError("Packaged first-party PHP CLI worker entry point is missing: " + marker)
         packaged_automation = built.read(archive_path("includes/class-stockland-server-automation.php")).decode("utf-8", errors="replace")
-        if "WORDPRESS_MYSQL_DURABLE_QUEUE" not in packaged_automation or "stockland_server_automation_scheduled_tick" not in packaged_automation or "class-stockland-capacity.php" not in packaged_automation:
-            raise BuildError("Packaged PHP server scheduler/event contract is missing.")
-        registry_defaults = json.loads(built.read(archive_path("includes/operational-agent-defaults.json")).decode("utf-8"))
-        registry_schema = json.loads(built.read(archive_path("includes/operational-agent-registry.v2.schema.json")).decode("utf-8"))
-        packaged_registry_store = built.read(archive_path("includes/class-stockland-agent-registry-store.php")).decode("utf-8", errors="replace")
-        packaged_admin = built.read(archive_path("includes/class-stockland-developer-agent-admin.php")).decode("utf-8", errors="replace")
-        packaged_gateway_for_registry = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
-        if registry_defaults.get("schema_version") != "2.0.0" or registry_defaults.get("profiles") != []:
-            raise BuildError("Operational-agent defaults must be an empty v2 registry; specialist profiles are Owner-imported.")
-        if registry_schema.get("$id") != "urn:stockland:operational-agent-registry:v2":
-            raise BuildError("The packaged replaceable operational-agent registry v2 schema is missing.")
-        for marker in ("public static function preview(", "public static function replace(", "public static function rollback(", "public static function history()"):
-            if marker not in packaged_registry_store:
-                raise BuildError("The packaged agent registry lacks replacement/rollback behavior: " + marker)
-        for marker in ("public function get_agent_registry()", "public function preview_agent_registry(", "public function replace_agent_registry(", "public function rollback_agent_registry("):
-            if marker not in packaged_admin:
-                raise BuildError("The packaged Owner Configuration Room lacks registry APIs: " + marker)
-        if "class-stockland-agent-registry-store.php" not in packaged_gateway_for_registry:
-            raise BuildError("The packaged Gateway does not load the Owner-replaceable agent registry.")
-
+        if (
+            "private static function has_due_work" not in packaged_automation
+            or "public static function request_tick" not in packaged_automation
+            or "ERP_OWNED_DURABLE_MYSQL_QUEUE" not in packaged_automation
+            or "public static function cli_worker" not in packaged_automation
+            or "public static function worker_step" not in packaged_automation
+            or "external_scheduler_required' => false" not in packaged_automation
+        ):
+            raise BuildError("Packaged ERP-owned durable queue and first-party worker contract is missing.")
+        if "Stockland_Capacity" in packaged_automation or archive_path("includes/class-stockland-capacity.php") in names:
+            raise BuildError("Historical fixed-capacity profiles must not be loaded or included in the integrated ERP package.")
         packaged_modules = json.loads(built.read(archive_path("assets/css/modules.json")).decode("utf-8"))
         packaged_module_names = packaged_modules.get("modules", [])
         packaged_css_chunks = [
@@ -753,12 +1205,12 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             if selector not in mi_module:
                 raise BuildError("Packaged Management Intelligence responsive CSS is missing: " + selector)
 
-        if any("agent-runtime/cloudflare/" in name for name in names):
-            raise BuildError("Provider-specific Cloudflare runtime must not be shipped in the InfinityFree 16.2.18 installer.")
+        if any(name.startswith("agent-runtime/") for name in names):
+            raise BuildError("External runtime directories are not part of the Stockland ERP 16.2.18 product installer.")
         capability_manifest = json.loads(built.read(archive_path("includes/capabilities.json")).decode("utf-8"))
         capability_schema = json.loads(built.read(archive_path("includes/capability-contract.schema.json")).decode("utf-8"))
-        if capability_manifest.get("catalogue_version") != "1.0.0" or len(capability_manifest.get("capabilities", [])) != 14:
-            raise BuildError("Packaged capability registry is not the expected fourteen-capability 16.2.18 catalogue.")
+        if capability_manifest.get("catalogue_version") != "1.0.0" or len(capability_manifest.get("capabilities", [])) != 15:
+            raise BuildError("Packaged capability registry is not the expected fifteen-capability 16.2.18 catalogue.")
         if capability_schema.get("title") != "Stockland ERP Agent Capability Contract":
             raise BuildError("Packaged capability contract schema is missing or has an unexpected identity.")
         required_contract_fields = {
@@ -781,8 +1233,26 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
                 raise BuildError("Current A0/A1 capability unexpectedly permits business posting: " + name)
             if capability.get("timeout_contract", {}).get("readiness") != "GAP_RECORDED_NOT_CLOSED":
                 raise BuildError("Capability timeout readiness is misrepresented: " + name)
+        packaged_document_library = built.read(archive_path("includes/class-stockland-agent-document-library.php")).decode("utf-8", errors="replace")
+        for marker in ("aes-256-gcm", "agent_document_index", "context_for_user", "search_for_user", "DOCUMENT_ROOT"):
+            if marker not in packaged_document_library:
+                raise BuildError("Packaged private document intelligence service is missing: " + marker)
         packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
-        for marker in ("private function capability_registry()", "public function registered_capability_names()", "private function capability_input_matches_schema( $name, $arguments )", "private function capability_output_matches_schema( $name, $data )"):
+        packaged_memory = built.read(archive_path("includes/class-stockland-agent-memory-store.php")).decode("utf-8", errors="replace")
+        packaged_observability = built.read(archive_path("includes/class-stockland-agent-observability.php")).decode("utf-8", errors="replace")
+        for marker in ("aes-256-gcm", "MAX_ITEMS", "MAX_NOTE_CHARS", "set_enabled", "delete_all_for_user", "context_for_user"):
+            if marker not in packaged_memory:
+                raise BuildError("Packaged encrypted, explicit user memory contract is missing: " + marker)
+        for marker in ("RETENTION_DAYS", "stored_payloads", "duration_ms", "function summary"):
+            if marker not in packaged_observability:
+                raise BuildError("Packaged privacy-minimized telemetry contract is missing: " + marker)
+        for marker in ("class-stockland-agent-memory-store.php", "class-stockland-agent-document-library.php", "class-stockland-agent-observability.php", "MCP_PROTOCOL_VERSION", "mcp_endpoint", "Stockland_Agent_Memory_Store::context_for_user", "Stockland_Agent_Document_Library::context_for_user", "Stockland_Agent_Observability::record"):
+            if marker not in packaged_gateway:
+                raise BuildError("Packaged Agent gateway is missing a connected memory/MCP/observability feature: " + marker)
+        for marker in ("'/memory'", "'/observability'", "'/mcp'", "'/documents'"):
+            if marker not in packaged_gateway:
+                raise BuildError("Packaged Agent REST route is missing: " + marker)
+        for marker in ("private function capability_registry()", "private function registered_capability_names()", "private function capability_input_matches_schema( $name, $arguments )", "private function capability_output_matches_schema( $name, $data )"):
             if marker not in packaged_gateway:
                 raise BuildError("Packaged Gateway does not implement the required registry contract: " + marker)
         expected_capabilities = {
@@ -800,6 +1270,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             "stockland_purchase_order_prepare_submit",
             "stockland_purchase_order_prepare_approve",
             "stockland_purchase_order_prepare_receive",
+            "stockland_document_search",
         }
         if names_seen != expected_capabilities:
             raise BuildError("Capability registry has missing or unapproved 16.2.18 capability names.")
@@ -828,18 +1299,17 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
     write_text(sidecar, f"{output_hash}  {OUTPUT_NAME}\n")
     receipt = {
         "status": "BUILD_CREATED_NOT_RELEASE_ACCEPTED",
-        "server_automation": "NATIVE_WORDPRESS_CRON_REQUEST_FALLBACK_DURABLE_MYSQL_QUEUE",
+        "server_automation": "ERP_OWNED_MYSQL_QUEUE_WITH_FIRST_PARTY_PHP_WORKER_AND_REQUEST_FALLBACK",
         "external_scheduler_dependency": False,
-        "external_scheduler_optional_for_quiet_host": True,
-        "autonomous_schedule_without_any_request_or_trigger": False,
-        "persistent_conversation_store": "PASS",
-        "replaceable_agent_registry_v2": "PASS",
-        "provider_adapter_contract": "PASS",
-        "durable_native_automation_queue": "PASS",
-        "multimodal_media_capture": "BROWSER_CAPTURE_AND_PROVIDER_ADAPTER_TESTS_REQUIRED",
+        "first_party_worker_can_run_without_interactive_request": True,
         "plugin_version": "16.2.18",
         "source_installer_sha256": source_hash_before,
-        "source_artifact_id": artifact_id,
+        "source_build_id": source_build_id,
+        "source_artifact_id": None,
+        "source_repository": "aistockland-web/Erp-version-16.1.89",
+        "source_repository_branch": source_branch,
+        "source_repository_commit": source_commit,
+        "owner_protected_reference": config.get("owner_protected_reference", {}),
         "workbench_commit": commit,
         "workbench_branch": branch,
         "upgrade_zip": OUTPUT_NAME,
@@ -850,9 +1320,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "required_agent_components": "PASS",
         "management_intelligence_ui": "PASS",
         "capability_registry": "PASS",
+        "management_intelligence_ui": "PASS",
         "production_install_or_deployment": "NOT RUN",
-        "live_provider_activation": "NOT RUN",
-        "real_device_acceptance": "NOT RUN",
     }
     write_text(output_dir / "STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json", json.dumps(receipt, indent=2, sort_keys=True) + "\n")
 

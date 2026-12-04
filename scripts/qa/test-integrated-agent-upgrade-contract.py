@@ -9,8 +9,11 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-EXPECTED_SOURCE_SHA = "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6"
-EXPECTED_ARTIFACT_ID = "erp-installer-22b63464"
+EXPECTED_LEGACY_SNAPSHOT_SHA = "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6"
+EXPECTED_OWNER_REFERENCE_SHA = "54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601"
+EXPECTED_OWNER_OUTER_SHA = "051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879"
+EXPECTED_OWNER_ARTIFACT_ID = "14764621822"
+EXPECTED_CANONICAL_BRANCH = "delivery/stockland-full-erp-completion-2026-11-11"
 errors: list[str] = []
 
 
@@ -27,24 +30,43 @@ developer_workflow = (ROOT / ".github/workflows/developer-agent.yml").read_text(
 developer_runner = (ROOT / "scripts/developer-agent/run_task.py").read_text(encoding="utf-8")
 developer_admin = (ROOT / "integration/stockland-agent-bridge/class-stockland-developer-agent-admin.php").read_text(encoding="utf-8")
 
-require(config.get("expected_sha256") == EXPECTED_SOURCE_SHA, "source config pins the Owner-verified inner installer SHA-256")
-require(str(config.get("source_artifact_id")) == EXPECTED_ARTIFACT_ID, "source config pins exact Owner Actions artifact ID")
-require(config.get("immutable_source") is True, "source installer is marked immutable")
+owner_reference = config.get("owner_protected_reference", {})
+canonical_source = config.get("canonical_source", {})
+require(config.get("repository_snapshot_role") == "historical_development_snapshot_not_active_build_input", "the committed 22b installer is explicitly a historical development snapshot only")
+require(config.get("expected_sha256") == EXPECTED_LEGACY_SNAPSHOT_SHA, "historical development snapshot keeps its original checksum unchanged")
+require(hashlib.sha256((ROOT / config["repository_path"]).read_bytes()).hexdigest() == EXPECTED_LEGACY_SNAPSHOT_SHA, "historical development ZIP bytes remain unchanged")
+require(config.get("immutable_source") is True, "historical ZIP is immutable")
 require(config.get("target_plugin_version") == "16.2.18", "upgrade keeps product identity 16.2.18")
+require(canonical_source.get("repository") == "aistockland-web/Erp-version-16.1.89" and canonical_source.get("branch") == EXPECTED_CANONICAL_BRANCH, "source selection is the exact canonical ERP delivery branch")
+require(owner_reference.get("artifact_id") == EXPECTED_OWNER_ARTIFACT_ID, "Owner reference artifact ID is retained separately")
+require(owner_reference.get("inner_installer_sha256") == EXPECTED_OWNER_REFERENCE_SHA, "Owner reference inner SHA-256 is preserved")
+require(owner_reference.get("outer_artifact_sha256") == EXPECTED_OWNER_OUTER_SHA, "Owner reference outer artifact SHA-256 is preserved")
+require(owner_reference.get("immutable") is True, "Owner reference remains immutable")
 
-TARGET_BRANCH = "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"
-require(f'const BASE_REF = \'{TARGET_BRANCH}\';' in developer_admin, "Admin Developer Agent dispatch targets the integrated 16.2.18 upgrade branch")
-require(f'BASE_REF!="{TARGET_BRANCH}"' in developer_runner, "isolated Developer Agent runner rejects all other base branches")
-require(f'test "$BASE_REF" = "{TARGET_BRANCH}"' in developer_workflow, "Developer Agent workflow validates the exact integrated task base")
-require("STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN" not in developer_workflow and "STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN" not in workflow, "CI needs no cross-repository token; the base installer is pinned in-repo")
-require("installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" in developer_workflow, "Developer Agent verifies the in-repo pinned installer")
-require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" in developer_workflow, "Developer Agent source retrieval pins the exact Owner installer hash")
+TARGET_BRANCH = "main"
+require(f"const BASE_REF = '{TARGET_BRANCH}';" in developer_admin, "Admin Developer Agent task PRs target the main cumulative delivery branch")
+require(f'BASE_REF!="{TARGET_BRANCH}"' in developer_runner, "isolated Developer Agent runner rejects unapproved task bases")
+require(f'test "$BASE_REF" = "{TARGET_BRANCH}"' in developer_workflow, "Developer Agent workflow validates the exact main workbench base")
+require("repository: aistockland-web/Erp-version-16.1.89" in workflow and f"ref: {EXPECTED_CANONICAL_BRANCH}" in workflow, "integrated CI checks out the exact canonical ERP repository branch")
+require("repository: aistockland-web/Erp-version-16.1.89" in developer_workflow and f"ref: {EXPECTED_CANONICAL_BRANCH}" in developer_workflow, "in-product Developer Agent checks out the same canonical ERP branch")
+require("scripts/release/build_master_installer.py --update-manifest" in workflow, "integrated CI builds the master ZIP from exact source checkout and regenerates its manifest")
+require("scripts/release/build_master_installer.py --update-manifest" in developer_workflow, "Developer Agent builds the master ZIP from the exact source checkout")
+require("--source-repository-commit" in workflow and "--source-repository-branch" in workflow and "$BASE_INSTALLER_SHA" in workflow, "integrated builder receives exact source commit, branch and generated installer SHA")
+require("--source-repository-commit" in developer_runner and "--source-repository-branch" in developer_runner and "BASE_INSTALLER_SHA" in developer_runner, "Developer Agent records exact canonical source identity and digest")
+require("source_repository_commit" in builder_text and "source_repository_branch" in builder_text, "overlay manifest and receipt bind output to canonical source commit and branch")
+require('parser.add_argument("--expected-sha256", required=True' in builder_text, "every overlay build requires an explicit generated source ZIP SHA-256")
+require("manifest_source_commit" in builder_text and "does not match the requested canonical checkout commit" in builder_text, "builder cross-checks the ZIP embedded release manifest against the exact checkout SHA")
+require("--source-build-id" in workflow and "--source-build-id" in developer_runner, "build provenance uses an explicit source build identity, not a fabricated artifact ID")
+require(EXPECTED_CANONICAL_BRANCH in builder_text, "overlay builder rejects source branches outside canonical policy")
+require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" not in workflow, "integrated CI never selects the historical development snapshot")
+require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" not in developer_workflow, "Developer Agent never selects the historical development snapshot")
+require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" not in developer_runner, "Developer Agent runner does not pin the historical development snapshot")
 require("build-integrated-agent-upgrade.py" in developer_runner, "Developer Agent invokes the integrated 16.2.18 builder")
-require("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip" in developer_runner, "Developer Agent publishes the distinct integrated upgrade artifact")
-require('git","add","--","integration","config","docs","tests","scripts/qa' in developer_runner, "Developer Agent stages only approved source paths, not generated build outputs")
-require('"upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"' in workflow, "integrated installer CI runs for PRs targeting the 16.2.18 upgrade branch")
-require("STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER (7).zip" not in config.get("repository_path", ""), "non-authoritative de7 package is not selected")
-require(hashlib.sha256((ROOT / config["repository_path"]).read_bytes()).hexdigest() == config["expected_sha256"], "committed base installer matches the pinned SHA-256")
+require("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip" in developer_runner, "Developer Agent emits the distinct additive 16.2.18 upgrade")
+require('git","add","--","integration","config","docs","tests","scripts/qa' in developer_runner, "Developer Agent stages only approved source/config/docs/tests, not generated artifacts")
+require('pull_request:' in workflow and '- "main"' in workflow and "work/agent-native-integration" not in workflow and "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30" not in workflow, "integrated installer CI validates PRs against main and publishes on main pushes")
+require("https://api.openai.com/v1/responses" not in developer_runner and "validate_provider_configuration" in developer_runner and "urllib.request.Request(endpoint" in developer_runner, "Developer Agent runner uses an Owner-selected HTTPS endpoint and hostname allowlist")
+require("draft" in developer_runner, "Developer Agent-created PRs are created in Draft")
 
 for token, message in [
     ("validate_archive", "builder validates ZIP paths, symlinks and CRC"),
@@ -89,15 +111,18 @@ for rejected in ["../stockland-inventory.php", "/etc/passwd", "C:/Windows/file",
 
 automation_class = ROOT / "integration/stockland-agent-bridge/class-stockland-server-automation.php"
 automation = automation_class.read_text(encoding="utf-8")
+capacity_source = ROOT / "integration/stockland-agent-bridge/class-stockland-capacity.php"
+require(not capacity_source.exists(), "historical full/standard/compact capacity profile source is removed from active integration")
+require("Stockland_Capacity" not in automation and "class-stockland-capacity.php" not in automation, "native automation has no fixed-capacity profile dependency")
 for token, message in [
     ("class Stockland_Server_Automation", "native PHP server automation class is present"),
-    ("TICK_INTERVAL = 60", "native ERP scheduler uses a one-minute interval"),
-    ("add_filter( 'cron_schedules'", "native WordPress schedule is registered"),
-    ("add_action( self::CRON_HOOK, array( __CLASS__, 'scheduled_tick' ) )", "scheduled job runs through the native WordPress cron hook"),
-    ("add_action( 'init', array( __CLASS__, 'request_tick' ), 99 )", "server request fallback is registered"),
-    ("WORDPRESS_CRON_WITH_REQUEST_FALLBACK", "automation status identifies the native scheduler mode"),
-    ("external_scheduler_required_for_quiet_site", "quiet-site execution limits are reported explicitly"),
-    ("LOCK_TTL = 40", "scheduler uses a short-lived atomic lock"),
+    ("add_action( 'init', array( __CLASS__, 'request_tick' ), 99 )", "native due-work runner is registered on legitimate requests"),
+    ("private static function has_due_work", "request runner checks for due jobs before execution"),
+    ("SELECT 1 FROM", "due-work check reads only queue-job presence"),
+    ("REQUEST_DRIVEN_DUE_WORK_QUEUE", "automation state identifies request-driven due-work execution"),
+    ("external_scheduler_required", "an external scheduler is not required by the ERP"),
+    ("execution_waits_for_next_request_when_idle", "idle work waits for the next legitimate request"),
+    ("LOCK_TTL = 90", "scheduler uses an expiring atomic worker lock"),
     ("ON DUPLICATE KEY UPDATE option_value=IF", "scheduler lock acquisition is an atomic conditional MySQL upsert"),
     ("AND option_value=%s", "scheduler releases only its own matching lock token"),
     ("MAX_EVENTS = 100", "observability event ring is bounded separately from durable jobs"),
@@ -106,8 +131,8 @@ for token, message in [
     ("public static function enqueue_task", "code-owned handlers can enqueue durable tasks"),
     ("private static function claim_job", "worker leases due jobs atomically"),
     ("private static function finish_job", "worker stores completion and retry state"),
-    ("stockland_server_automation_budget_ms", "execution budget is configurable"),
-    ("stockland_server_automation_memory_reserve_bytes", "worker yields against actual PHP memory headroom"),
+    ("stockland_server_automation_execution_budget_ratio", "execution budget is derived from the active PHP execution window"),
+    ("stockland_server_automation_memory_reserve_ratio", "worker derives memory reserve from actual PHP memory headroom"),
     ("hash_hmac( 'sha256'", "external trigger authenticates its timestamp, nonce and request body"),
     ("stockland_server_automation_tick", "scheduler invokes only code-registered PHP tick listeners"),
     ("stockland_server_automation_event_", "business events are delivered to internal PHP listeners"),
@@ -145,39 +170,69 @@ require("MediaRecorder" in (ROOT / "integration/stockland-agent-bridge/assets/ag
 require("test-server-automation-queue-integration.php" in disposable_runner, "MariaDB/MySQL disposable install runs durable queue E2E")
 require("test-agent-conversation-store-integration.php" in disposable_runner, "MariaDB/MySQL disposable install runs conversation archive E2E")
 require("class-stockland-agent-conversation-store.php" in builder_text, "integrated installer packages the persistent conversation store")
-require("class-stockland-agent-registry-store.php" in builder_text, "integrated installer packages the whole-profile registry runtime")
-require("operational-agent-registry.v2.schema.json" in builder_text, "integrated installer packages the replaceable registry v2 schema")
-require("replaceable-operational-agent-registry-v2-import-diff-rollback" in builder_text, "integrated package manifest identifies complete registry replacement support")
-require("test-agent-registry-v2-integration.php" in disposable_runner, "MariaDB/MySQL install runs full registry import/replace/rollback E2E")
 
-require("DAILY_CHUNK   = 50" in builder_text and "PRODUCT_CHUNK = 100" in builder_text, "builder preserves the exact 16.2.18 shared-host import chunks")
+require("DAILY_CHUNK   = 50" not in builder_text and "PRODUCT_CHUNK = 100" not in builder_text and "daily_pos_chunk_rows" not in builder_text, "overlay does not impose fixed importer row ceilings")
+require(
+    'ledger_invoice_anchor = """' in builder_text
+    and "Stockland_Money::multiply( $q, $price )" in builder_text
+    and "Stockland_Money::multiply( $q, $prod['purchase_cost'] )" in builder_text
+    and "'WHOLESALE_SALE', -$q, 'wholesale_sale'" in builder_text
+    and "Stockland_Audit::log( get_current_user_id(), $wh, 'WHOLESALE_SALE', $sku, $q," in builder_text
+    and "'quantity'           => $q," in builder_text
+    and "Stockland_Ledger::record( $wh, $sku, 'WHOLESALE_SALE', -$quantity_raw," in builder_text
+    and "Stockland_Audit::log( get_current_user_id(), $wh, 'WHOLESALE_SALE', $sku, $quantity_raw," in builder_text
+    and "Stockland_Money::multiply( $quantity_raw, $price )" in builder_text
+    and "Stockland_Money::multiply( $quantity_raw, $prod['purchase_cost'] )" in builder_text
+    and "'quantity'           => $quantity_raw," in builder_text,
+    "wholesale installer overlay maps the validated two-decimal quantity consistently through gross, COGS, order, stock ledger and audit",
+)
+require(
+    """("'variant_id'         => (int) $prod['variant_id'],", "")""" in builder_text,
+    "wholesale sales insert does not add variant_id to the frozen 16.2.18 wholesale_sales schema",
+)
 require("daily_stage_anchor" in builder_text and "product_stage_anchor" in builder_text, "builder attaches staged events to the existing PHP importer")
 require("daily_commit_anchor" in builder_text and "product_commit_anchor" in builder_text, "builder attaches completion events to the existing PHP commit paths")
 require("'POSTED' === (string) ( $verify['status'] ?? '' )" in builder_text, "Daily POS release event requires a verified POSTED result")
 require("'POSTED' === (string) $status" in builder_text, "Product Master completion event requires a committed POSTED status")
 require("class-stockland-server-automation.php" in builder_text and "automation_include" in builder_text, "native PHP automation is copied and loaded by the existing plugin bootstrap")
+gateway = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php").read_text(encoding="utf-8")
+product_preview = gateway.split("public function preview_product_master", 1)[1].split("\n\t}\n\n\t/**", 1)[0]
+pos_preview = gateway.split("public function preview_daily_pos", 1)[1].split("\n\t}\n\n\t/**", 1)[0]
+require("$inner->set_file_params( $files )" in product_preview and "stockland/v16/import/products/preview" in product_preview, "Product Master upload is passed to its distinct canonical preview importer")
+require("$inner->set_file_params( $files )" in pos_preview and "stockland/v16/import/daily-sales/preview" in pos_preview, "Daily POS upload remains on its distinct canonical preview importer")
+require("commit" not in product_preview.lower() and "release" not in pos_preview.lower(), "Import preview handlers do not expose commit or release operations")
+ui = (ROOT / "integration/stockland-agent-bridge/assets/agent-panel.js").read_text(encoding="utf-8")
+confirm_ui = ui.split("function renderPendingAction", 1)[1].split("function renderAttachmentTray", 1)[0]
+require("fetch(config.action_confirm" in confirm_ui and "button.addEventListener" in confirm_ui, "Procurement proposals require a human click in the Stockland UI")
 require('archive_path("includes/class-stockland-server-automation.php")' in builder_text, "native PHP automation is required in the integrated ZIP")
+require('archive_path("includes/cli/stockland-erp-worker.php")' in builder_text, "first-party PHP CLI worker entry is packaged")
+require('cli/stockland-erp-worker.php' in builder_text and 'Stockland_Server_Automation::cli_worker' in (ROOT / "integration/stockland-agent-bridge/cli/stockland-erp-worker.php").read_text(encoding="utf-8"), "worker has a direct PHP entrypoint and does not require WP-CLI")
 require("class-stockland-agent-readonly-bridge.php" not in builder_text and "bridge_include" not in builder_text, "provider-specific signed bridge is not packaged")
 require("runtime_source" not in builder_text and 'plugin_out / "agent-runtime/cloudflare/stockland-agent-runtime"' not in builder_text, "provider-specific Worker source is not copied into the installer")
 require("build_sbom(ROOT)" in builder_text and "build_sbom(ROOT, runtime_source)" not in builder_text, "SBOM covers only installer build dependencies, not a cloud runtime")
-require("WORDPRESS_CRON_WITH_REQUEST_FALLBACK_AND_DURABLE_MYSQL_QUEUE" in builder_text and "NATIVE_WORDPRESS_CRON_REQUEST_FALLBACK_DURABLE_MYSQL_QUEUE" in builder_text, "manifest and receipt identify native PHP automation")
+require("ERP_OWNED_MYSQL_QUEUE_WITH_FIRST_PARTY_PHP_WORKER_AND_REQUEST_FALLBACK" in builder_text, "integrated manifest identifies the ERP-owned queue and first-party worker")
 runtime_harness = ROOT / "scripts/qa/test-server-automation-runtime.php"
+worker_harness = ROOT / "scripts/qa/test-first-party-php-worker.py"
 static_runner = (ROOT / "scripts/qa/run-static-tests.sh").read_text(encoding="utf-8")
 developer_runner = (ROOT / "scripts/developer-agent/run_task.py").read_text(encoding="utf-8")
-require(runtime_harness.is_file(), "standalone request-scheduler runtime harness is present")
+require(runtime_harness.is_file(), "durable queue runtime harness is present")
+require(worker_harness.is_file(), "direct PHP worker entrypoint harness is present")
 require("test-server-automation-runtime.php" in static_runner, "static CI invokes the request-scheduler runtime harness")
 require('"scripts/qa/test-server-automation-runtime.php"' in developer_runner, "Developer Agent cannot edit its mandatory automation runtime harness")
-require("INFINITYFREE_SHARED_HOST_PHP_MYSQL" in builder_text, "manifest identifies the shared-host deployment target")
-require("external_cron_or_n8n_dependency" in builder_text, "manifest states external cron/n8n are not required")
-require('agent-runtime/cloudflare/' in builder_text, "builder rejects any accidental Cloudflare runtime files in the output archive")
+require("STOCKLAND_STANDALONE_WORDPRESS_PHP_MYSQL" in builder_text, "manifest identifies a standalone ERP rather than a host vendor")
+require('"external_scheduler_dependency": False' in builder_text and '"provider_specific_runtime_in_installer": False' in builder_text, "manifest confirms no external scheduler or provider-specific runtime dependency")
+require('name.startswith("agent-runtime/")' in builder_text, "builder rejects external runtime directories from the product installer")
 
 intake_manifest = json.loads((ROOT / "intake/SOURCE_MANIFEST.json").read_text(encoding="utf-8"))
-require(intake_manifest["target"]["automation_mode"] == "PHP_REQUEST_DRIVEN_INTERNAL_ONLY", "intake manifest records the native server-side automation choice")
+require(intake_manifest["target"]["automation_mode"] == "ERP_OWNED_MYSQL_QUEUE_WITH_FIRST_PARTY_PHP_WORKER_AND_REQUEST_FALLBACK", "intake manifest records the ERP-owned first-party worker")
 require(intake_manifest["target"]["external_scheduler_dependency"] is False, "intake manifest records no external scheduler dependency")
-require(intake_manifest["target"]["oracle_docker_n8n_runtime_in_installer"] is False, "intake manifest records Oracle/Docker/n8n as reference only")
-require((ROOT / "intake/reference/oracle-free/config/cron-loop.sh").is_file(), "original Oracle cron loop is preserved as reference")
-require((ROOT / "intake/reference/oracle-free/config/backup-loop.sh").is_file(), "original Oracle backup loop is preserved as reference")
-require((ROOT / "intake/reference/oracle-free/n8n/gmail-pos-export-to-erp-api.workflow.json").is_file(), "original Gmail/n8n trigger is preserved as reference")
+require("daily_pos_chunk_rows" not in intake_manifest["target"] and "product_master_chunk_rows" not in intake_manifest["target"], "intake manifest does not impose fixed business import row caps")
+require(intake_manifest["target"]["durable_operational_task_queue_enabled"] is True, "intake manifest records the native durable task queue")
+require("TICK_INTERVAL" not in automation and "add_cron_schedule" not in automation and "ensure_scheduled" not in automation, "active ERP queue has no fixed periodic scheduler")
+require(intake_manifest["target"]["provider_specific_runtime_in_installer"] is False, "intake manifest records no provider-specific runtime package")
+require(intake_manifest["target"]["external_business_database_dependency"] is False, "intake manifest retains one ERP business database")
+require((ROOT / "deploy/systemd/stockland-erp-worker.service.example").is_file(), "generic ERP-owned worker supervision example is present")
+require((ROOT / "docs/operations/first-party-worker-operations.md").is_file(), "first-party worker operations runbook is present")
 require((ROOT / "intake/STOCKLAND_ERP_INTELLIGENT_TECHNOLOGY_LAYER_2026-11-29.md").is_file(), "source technology-layer specification is preserved verbatim")
 require((ROOT / "intake/16.2.18_CANONICAL_BASELINE_AND_BUILD_ORDER_2026-11-28.md").is_file(), "16.2.18 baseline/build-order reference is preserved")
 

@@ -2,13 +2,13 @@
 /**
  * Native Stockland server automation and durable job runner.
  *
- * WordPress/MySQL remains the scheduler and durable queue. Work is executed
- * inside a legitimate WordPress PHP request, WP-Cron event, WP-CLI command or
- * signed external trigger. No second ERP, database or provider is required.
+ * WordPress/MySQL remains the durable queue and system of record. Due work is
+ * considered on legitimate WordPress requests, an explicitly invoked WP-CLI
+ * command, or an Owner-configured signed trigger. No polling timer or external
+ * scheduler is required by the ERP.
  *
- * No PHP process can run while the host starts no PHP requests. For unattended
- * wall-clock execution, a host cron or external scheduler may call the signed
- * trigger; this is an optional trigger, not a new system of record.
+ * When the site is idle, queued work waits until the next legitimate request
+ * or an explicitly configured trigger. No autonomous clock execution is claimed.
  *
  * @package Stockland_ERP
  */
@@ -16,7 +16,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once __DIR__ . '/class-stockland-capacity.php';
 if ( defined( 'STOCKLAND_SERVER_AUTOMATION_LOADED' ) ) {
 	return;
 }
@@ -28,86 +27,245 @@ final class Stockland_Server_Automation {
 	const EVENTS_OPTION = 'stockland_server_automation_events_v2';
 	const QUEUE_SCHEMA_OPTION = 'stockland_server_automation_queue_schema_v1';
 	const CRON_HOOK = 'stockland_server_automation_scheduled_tick';
-	const TICK_INTERVAL = 60;
-	const LOCK_TTL = 40;
+	const LOCK_TTL = 90;
 	const MAX_EVENTS = 100;
 	const DEFAULT_JOB_ATTEMPTS = 5;
-	const DEFAULT_JOB_BATCH = 10;
-	const DEFAULT_BUDGET_MS = 4000;
-	const MEMORY_RESERVE_BYTES = 16 * 1024 * 1024;
+	const TERMINAL_PAYLOAD_RETENTION_DAYS = 30;
+	const TERMINAL_PAYLOAD_PURGE_BATCH = 100;
 	private static $active_lock_value = '';
+	private static $worker_should_stop = false;
 
-	/** Register request, native WP-Cron, CLI and authenticated trigger paths. */
+	/** Register only legitimate-request, WP-CLI and explicitly signed trigger paths. */
 	public static function boot() {
-		add_filter( 'cron_schedules', array( __CLASS__, 'add_cron_schedule' ) );
-		add_action( 'init', array( __CLASS__, 'ensure_scheduled' ), 20 );
+		add_action( 'init', array( __CLASS__, 'remove_legacy_scheduled_event' ), 20 );
 		add_action( 'init', array( __CLASS__, 'request_tick' ), 99 );
-		add_action( self::CRON_HOOK, array( __CLASS__, 'scheduled_tick' ) );
 		add_action( 'rest_api_init', array( __CLASS__, 'register_routes' ), 40 );
 		if ( defined( 'WP_CLI' ) && WP_CLI && class_exists( 'WP_CLI' ) && method_exists( 'WP_CLI', 'add_command' ) ) {
 			WP_CLI::add_command( 'stockland-automation-run', array( __CLASS__, 'cli_run' ) );
+			WP_CLI::add_command( 'stockland-automation-worker', array( __CLASS__, 'cli_worker' ) );
 		}
 	}
 
-	/** Add a one-minute native WordPress schedule. */
-	public static function add_cron_schedule( $schedules ) {
-		$schedules['stockland_minutely'] = array(
-			'interval' => self::TICK_INTERVAL,
-			'display' => 'Stockland every minute',
-		);
-		return $schedules;
+	/** Remove the old recurring event created by historical builds. */
+	public static function remove_legacy_scheduled_event() {
+		if ( function_exists( 'wp_clear_scheduled_hook' ) ) {
+			wp_clear_scheduled_hook( self::CRON_HOOK );
+		}
 	}
 
-	/** Ensure the recurring WP-Cron event exists; no loopback request is made. */
-	public static function ensure_scheduled() {
-		if ( ! function_exists( 'wp_next_scheduled' ) || ! function_exists( 'wp_schedule_event' ) ) {
-			return false;
-		}
-		if ( ! wp_next_scheduled( self::CRON_HOOK ) ) {
-			wp_schedule_event( time() + 60, 'stockland_minutely', self::CRON_HOOK );
-		}
-		return true;
-	}
-
-	/** Ordinary request fallback; WP-Cron and CLI use their dedicated callbacks. */
+	/** Run only when an actual due queue record exists; no timer is used. */
 	public static function request_tick() {
 		if ( ( defined( 'DOING_CRON' ) && DOING_CRON ) || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
-			return;
+			return array( 'status' => 'NOT_REQUEST_CONTEXT' );
 		}
-		self::run_tick( 'REQUEST_FALLBACK', false );
+		if ( '1.1.0' !== (string) get_option( self::QUEUE_SCHEMA_OPTION, '' ) ) {
+			$schema = self::ensure_queue_schema();
+			if ( is_wp_error( $schema ) ) {
+				return array( 'status' => 'SCHEMA_UNAVAILABLE' );
+			}
+		}
+		if ( ! self::has_due_work() ) {
+			return array( 'status' => 'NO_DUE_WORK' );
+		}
+		return self::run_tick( 'REQUEST' );
 	}
 
-	/** Scheduled WP-Cron callback. Unlike the request fallback, this is allowed during DOING_CRON. */
-	public static function scheduled_tick() {
-		return self::run_tick( 'WORDPRESS_CRON', true );
+	/** Check the persistent queue without creating schema or reading job payloads. */
+	private static function has_due_work() {
+		global $wpdb;
+		if ( '1.1.0' !== (string) get_option( self::QUEUE_SCHEMA_OPTION, '' ) ) {
+			return false;
+		}
+		$table = self::queue_table();
+		$now = gmdate( 'Y-m-d H:i:s' );
+		$retention_days = self::terminal_payload_retention_days();
+		$retention_cutoff = gmdate( 'Y-m-d H:i:s', time() - ( DAY_IN_SECONDS * $retention_days ) );
+		$due = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT 1 FROM {$table} WHERE ((status IN ('QUEUED','RETRY') AND run_after_gmt<=%s) OR (status='RUNNING' AND lease_expires_gmt<=%s) OR (status IN ('COMPLETE','DEAD') AND completed_at_gmt<%s AND (payload_json IS NOT NULL OR result_json IS NOT NULL OR last_error IS NOT NULL))) LIMIT 1",
+				$now,
+				$now,
+				$retention_cutoff
+			)
+		);
+		return 1 === (int) $due;
 	}
 
-	/** Optional WP-CLI operation: wp stockland-automation-run */
+	/** Optional one-shot WP-CLI operation: wp stockland-automation-run */
 	public static function cli_run() {
-		$result = self::run_tick( 'WP_CLI', true );
+		$result = self::worker_step( 'WP_CLI' );
 		if ( class_exists( 'WP_CLI' ) ) {
 			WP_CLI::log( wp_json_encode( $result ) );
 		}
 		return $result;
 	}
 
-	/** Execute one bounded batch from the persistent queue. */
-	public static function run_tick( $trigger = 'INTERNAL', $force = false ) {
-		$now = time();
-		$state = get_option( self::STATE_OPTION, array() );
-		$last_tick = is_array( $state ) ? absint( $state['last_tick_epoch'] ?? 0 ) : 0;
-		if ( ! $force && $last_tick > 0 && ( $now - $last_tick ) < self::TICK_INTERVAL ) {
-			return array( 'status' => 'NOT_DUE', 'next_due_after_epoch' => $last_tick + self::TICK_INTERVAL );
+	/**
+	 * Run one due-work step from the persistent ERP-owned queue.
+	 *
+	 * This method is shared by the one-shot CLI command and the supervised
+	 * worker. Queue claims, leases, retries and all domain authority remain
+	 * inside the existing WordPress/MySQL ERP runtime.
+	 *
+	 * @param string $trigger Execution source.
+	 * @return array Structured worker result.
+	 */
+	public static function worker_step( $trigger = 'WP_CLI_WORKER' ) {
+		if ( '1.1.0' !== (string) get_option( self::QUEUE_SCHEMA_OPTION, '' ) ) {
+			$schema = self::ensure_queue_schema();
+			if ( is_wp_error( $schema ) ) {
+				return array( 'status' => 'SCHEMA_UNAVAILABLE' );
+			}
+		}
+		if ( ! self::has_due_work() ) {
+			return array(
+				'status' => 'NO_DUE_WORK',
+				'queue'  => array( 'processed' => 0, 'completed' => 0, 'retried' => 0, 'dead' => 0 ),
+			);
+		}
+		return self::run_tick( $trigger );
+	}
+
+	/** Request a graceful worker stop after the current bounded queue tick. */
+	public static function request_worker_stop( $signal = 0 ) {
+		self::$worker_should_stop = true;
+	}
+
+	/**
+	 * Supervised first-party worker: wp stockland-automation-worker.
+	 *
+	 * Supported options:
+	 * --idle-sleep=N   Idle delay in seconds (1..30, default 2).
+	 * --max-runtime=N  Maximum process life in seconds (0 means supervised/infinite).
+	 * --max-ticks=N    Maximum queue checks (0 means supervised/infinite).
+	 *
+	 * SIGTERM/SIGINT stops the loop after the current bounded tick. If pcntl is
+	 * unavailable, the process supervisor may terminate the process; the queue
+	 * lease expiry safely recovers an interrupted job.
+	 */
+	public static function cli_worker( $args = array(), $assoc_args = array() ) {
+		$assoc_args = is_array( $assoc_args ) ? $assoc_args : array();
+		$integer_option = static function ( $name, $default, $minimum, $maximum ) use ( $assoc_args ) {
+			if ( ! array_key_exists( $name, $assoc_args ) ) {
+				return $default;
+			}
+			$value = filter_var( $assoc_args[ $name ], FILTER_VALIDATE_INT );
+			if ( false === $value || $value < $minimum || $value > $maximum ) {
+				if ( class_exists( 'WP_CLI' ) ) {
+					WP_CLI::error( sprintf( 'Invalid --%1$s value. Expected an integer from %2$d to %3$d.', $name, $minimum, $maximum ) );
+				}
+				throw new InvalidArgumentException( 'Invalid worker option: ' . $name );
+			}
+			return (int) $value;
+		};
+
+		$idle_sleep  = $integer_option( 'idle-sleep', 2, 1, 30 );
+		$max_runtime = $integer_option( 'max-runtime', 0, 0, 604800 );
+		$max_ticks   = $integer_option( 'max-ticks', 0, 0, 1000000 );
+		self::$worker_should_stop = false;
+
+		$signal_support = function_exists( 'pcntl_signal' ) && function_exists( 'pcntl_signal_dispatch' );
+		if ( $signal_support ) {
+			if ( function_exists( 'pcntl_async_signals' ) ) {
+				pcntl_async_signals( true );
+			}
+			pcntl_signal( SIGTERM, array( __CLASS__, 'request_worker_stop' ) );
+			pcntl_signal( SIGINT, array( __CLASS__, 'request_worker_stop' ) );
+		}
+		if ( function_exists( 'set_time_limit' ) ) {
+			@set_time_limit( 0 );
 		}
 
+		$started = microtime( true );
+		$ticks = 0;
+		$processed = 0;
+		$completed = 0;
+		$retried = 0;
+		$dead = 0;
+		$last_status = 'STARTED';
+
+		if ( class_exists( 'WP_CLI' ) ) {
+			WP_CLI::log( 'Stockland first-party worker started; business data and queue remain in this ERP installation.' );
+		}
+
+		while ( ! self::$worker_should_stop ) {
+			if ( $signal_support ) {
+				pcntl_signal_dispatch();
+			}
+			if ( self::$worker_should_stop ) {
+				break;
+			}
+			if ( $max_runtime > 0 && ( microtime( true ) - $started ) >= $max_runtime ) {
+				$last_status = 'MAX_RUNTIME_REACHED';
+				break;
+			}
+
+			$result = self::worker_step( 'WP_CLI_WORKER' );
+			++$ticks;
+			$last_status = sanitize_key( strtolower( (string) ( $result['status'] ?? 'unknown' ) ) );
+			$queue = isset( $result['queue'] ) && is_array( $result['queue'] ) ? $result['queue'] : array();
+			$step_processed = absint( $queue['processed'] ?? 0 );
+			$processed += $step_processed;
+			$completed += absint( $queue['completed'] ?? 0 );
+			$retried += absint( $queue['retried'] ?? 0 );
+			$dead += absint( $queue['dead'] ?? 0 );
+
+			if ( $step_processed > 0 || in_array( $last_status, array( 'failed', 'schema_unavailable' ), true ) ) {
+				if ( class_exists( 'WP_CLI' ) ) {
+					WP_CLI::log( wp_json_encode( array(
+						'status'    => $last_status,
+						'ticks'     => $ticks,
+						'processed' => $step_processed,
+						'completed' => absint( $queue['completed'] ?? 0 ),
+						'retried'   => absint( $queue['retried'] ?? 0 ),
+						'dead'      => absint( $queue['dead'] ?? 0 ),
+					) ) );
+				}
+			}
+
+			if ( $max_ticks > 0 && $ticks >= $max_ticks ) {
+				$last_status = 'MAX_TICKS_REACHED';
+				break;
+			}
+			if ( self::$worker_should_stop ) {
+				break;
+			}
+
+			// Avoid spinning when idle or when another worker owns the queue lock.
+			if ( 0 === $step_processed || in_array( $last_status, array( 'locked', 'failed', 'schema_unavailable', 'no_due_work' ), true ) ) {
+				sleep( $idle_sleep );
+			} else {
+				usleep( 250000 );
+			}
+		}
+
+		$summary = array(
+			'status'        => self::$worker_should_stop ? 'STOPPED' : $last_status,
+			'elapsed_ms'    => (int) round( ( microtime( true ) - $started ) * 1000 ),
+			'ticks'         => $ticks,
+			'processed'     => $processed,
+			'completed'     => $completed,
+			'retried'       => $retried,
+			'dead'          => $dead,
+			'signal_support' => $signal_support,
+		);
+		if ( class_exists( 'WP_CLI' ) ) {
+			WP_CLI::log( 'Stockland first-party worker stopped: ' . wp_json_encode( $summary ) );
+		}
+		return $summary;
+	}
+
+	/** Execute due queue work under a host-derived execution budget. */
+	public static function run_tick( $trigger = 'INTERNAL' ) {
+		$now = time();
+		$memory = self::memory_snapshot();
+		$budget_ms = self::execution_budget_ms( $memory );
 		$token = wp_generate_uuid4();
 		if ( ! self::acquire_lock( $token, $now ) ) {
 			return array( 'status' => 'LOCKED' );
 		}
 
 		$started = microtime( true );
-		$memory = self::memory_snapshot();
-		$budget_ms = self::execution_budget_ms( $memory );
 		$memory_headroom = self::memory_headroom_bytes( $memory );
 		$queue = array( 'processed' => 0, 'completed' => 0, 'retried' => 0, 'dead' => 0, 'yield_reason' => '' );
 		$error_code = '';
@@ -119,13 +277,14 @@ final class Stockland_Server_Automation {
 				throw new RuntimeException( 'queue_schema_unavailable' );
 			}
 			self::compact_event_history();
+			self::purge_terminal_payloads();
 			$context = array(
 				'trigger' => sanitize_key( (string) $trigger ),
 				'current_time_gmt' => gmdate( 'c', $now ),
 				'memory' => $memory,
 				'memory_headroom_bytes' => $memory_headroom,
 				'budget_ms' => $budget_ms,
-				'deadline_monotonic' => microtime( true ) + ( $budget_ms / 1000 ),
+				'deadline_monotonic' => null === $budget_ms ? null : microtime( true ) + ( $budget_ms / 1000 ),
 			);
 			do_action( 'stockland_server_automation_tick', $context );
 			$queue = self::process_queue( $context );
@@ -144,16 +303,16 @@ final class Stockland_Server_Automation {
 		$state = array(
 			'last_tick_epoch' => $now,
 			'last_tick_gmt' => gmdate( 'c', $now ),
-			'next_due_after_epoch' => $now + self::TICK_INTERVAL,
 			'status' => $status,
 			'elapsed_ms' => $elapsed_ms,
 			'budget_ms' => $budget_ms,
 			'memory' => $memory,
 			'memory_headroom_bytes' => $memory_headroom,
-			'execution_mode' => 'WORDPRESS_MYSQL_DURABLE_QUEUE',
+			'execution_mode' => 'WORDPRESS_MYSQL_REQUEST_DRIVEN_DUE_WORK_QUEUE',
 			'trigger' => sanitize_key( (string) $trigger ),
 			'autonomous_without_request' => false,
-			'external_scheduler_required_for_quiet_site' => true,
+			'external_scheduler_required' => false,
+			'execution_waits_for_next_request_when_idle' => true,
 			'error_code' => $error_code,
 			'queue' => $queue,
 		);
@@ -200,20 +359,22 @@ final class Stockland_Server_Automation {
 		if ( $limit <= 0 ) {
 			return PHP_INT_MAX;
 		}
-		$reserve = max( 8 * 1024 * 1024, (int) apply_filters( 'stockland_server_automation_memory_reserve_bytes', self::MEMORY_RESERVE_BYTES, $memory ) );
+		$reserve_ratio = (float) apply_filters( 'stockland_server_automation_memory_reserve_ratio', 0.10, $memory );
+		$reserve_ratio = max( 0.0, min( 0.50, $reserve_ratio ) );
+		$reserve = (int) ceil( $limit * $reserve_ratio );
 		return max( 0, $limit - (int) ( $memory['used_bytes'] ?? 0 ) - $reserve );
 	}
 
-	/** Derive a batch time budget from the host's configured PHP execution window. */
+	/** Derive the work window from the active PHP execution limit; unlimited hosts process one job per request. */
 	private static function execution_budget_ms( $memory ) {
-		$requested = (int) apply_filters( 'stockland_server_automation_budget_ms', self::DEFAULT_BUDGET_MS, $memory );
-		$requested = max( 500, min( 15000, $requested ) );
 		$max_execution = (int) ( $memory['max_execution_time_seconds'] ?? 0 );
-		if ( $max_execution > 0 ) {
-			$host_budget = max( 500, ( $max_execution - 2 ) * 1000 );
-			$requested = min( $requested, $host_budget );
+		if ( $max_execution <= 0 ) {
+			return null;
 		}
-		return $requested;
+		$ratio = (float) apply_filters( 'stockland_server_automation_execution_budget_ratio', 0.80, $memory );
+		$ratio = max( 0.10, min( 0.90, $ratio ) );
+		$budget = (int) floor( $max_execution * $ratio * 1000 );
+		return $budget > 0 ? $budget : null;
 	}
 
 	/** Atomic lock via the WordPress options table. */
@@ -268,7 +429,7 @@ final class Stockland_Server_Automation {
 	/** Install or upgrade additive MySQL tables. */
 	public static function ensure_queue_schema() {
 		global $wpdb;
-		if ( '1.0.0' === (string) get_option( self::QUEUE_SCHEMA_OPTION, '' ) ) {
+		if ( '1.1.0' === (string) get_option( self::QUEUE_SCHEMA_OPTION, '' ) ) {
 			return true;
 		}
 		if ( ! function_exists( 'dbDelta' ) ) {
@@ -288,7 +449,7 @@ final class Stockland_Server_Automation {
 			id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
 			job_id char(36) NOT NULL,
 			task_type varchar(96) NOT NULL,
-			payload_json longtext NOT NULL,
+			payload_json longtext NULL,
 			idempotency_key char(64) NOT NULL,
 			status varchar(16) NOT NULL DEFAULT 'QUEUED',
 			attempts smallint(5) unsigned NOT NULL DEFAULT 0,
@@ -319,7 +480,7 @@ final class Stockland_Server_Automation {
 		if ( $jobs !== $jobs_exists || $nonces !== $nonces_exists ) {
 			return new WP_Error( 'stockland_automation_schema_failed', 'Stockland automation tables could not be created.', array( 'status' => 500 ) );
 		}
-		update_option( self::QUEUE_SCHEMA_OPTION, '1.0.0', false );
+		update_option( self::QUEUE_SCHEMA_OPTION, '1.1.0', false );
 		return true;
 	}
 
@@ -337,6 +498,87 @@ final class Stockland_Server_Automation {
 			}
 		}
 		return $valid;
+	}
+
+	/** Allow only opaque identifiers and small enumerated execution metadata. */
+	private static function metadata_payload_is_safe( $payload, $depth = 0 ) {
+		if ( ! is_array( $payload ) || count( $payload ) > 32 || $depth > 2 ) {
+			return false;
+		}
+		$allowed = array(
+			'id', 'job_id', 'task_id', 'source_id', 'fixture_id', 'branch_id', 'warehouse_id',
+			'location_id', 'product_id', 'batch_id', 'run_id', 'request_id', 'event_id',
+			'status', 'type', 'kind', 'source', 'mode', 'version', 'event_type', 'import_type', 'processed', 'ok',
+			'attempt', 'attempts', 'count', 'offset', 'limit', 'cursor', 'sha256', 'hash',
+		);
+		$enum_fields = array( 'status', 'type', 'kind', 'source', 'mode', 'version', 'event_type', 'import_type' );
+		foreach ( $payload as $key => $value ) {
+			if ( is_int( $key ) ) {
+				if ( ! self::metadata_value_is_safe( $value, 'id', $depth + 1 ) ) {
+					return false;
+				}
+				continue;
+			}
+			$key = sanitize_key( (string) $key );
+			if ( ! in_array( $key, $allowed, true ) ) {
+				return false;
+			}
+			if ( ! self::metadata_value_is_safe( $value, $key, $depth + 1 ) ) {
+				return false;
+			}
+			if ( in_array( $key, $enum_fields, true ) && is_string( $value ) && ! preg_match( '/^[A-Za-z0-9_.:-]{1,48}$/', $value ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Validate each metadata value; arbitrary text, binary data and floats are not queue data. */
+	private static function metadata_value_is_safe( $value, $key, $depth ) {
+		if ( $depth > 3 ) {
+			return false;
+		}
+		if ( is_array( $value ) ) {
+			return self::metadata_payload_is_safe( $value, $depth );
+		}
+		if ( is_bool( $value ) || is_int( $value ) || null === $value ) {
+			return true;
+		}
+		if ( ! is_string( $value ) || '' === $value || strlen( $value ) > 128 ) {
+			return false;
+		}
+		if ( in_array( $key, array( 'status', 'type', 'kind', 'source', 'mode', 'version', 'event_type', 'import_type' ), true ) ) {
+			return (bool) preg_match( '/^[A-Za-z0-9_.:-]{1,48}$/', $value );
+		}
+		if ( preg_match( '/(?:^|_)id$/', $key ) ) {
+			return (bool) preg_match( '/^(?:[0-9]{1,20}|[a-f0-9]{32,64}|[0-9a-f-]{36})$/i', $value );
+		}
+		if ( in_array( $key, array( 'sha256', 'hash' ), true ) ) {
+			return (bool) preg_match( '/^[a-f0-9]{64}$/i', $value );
+		}
+		return (bool) preg_match( '/^[A-Za-z0-9_.:-]{1,64}$/', $value );
+	}
+
+	/** Retention period is configurable by trusted server code, bounded to one day–ten years. */
+	private static function terminal_payload_retention_days() {
+		$days = (int) apply_filters( 'stockland_server_automation_terminal_payload_retention_days', self::TERMINAL_PAYLOAD_RETENTION_DAYS );
+		return max( 1, min( 3650, $days ) );
+	}
+
+	/**
+	 * Purge payload/result/error content from old terminal jobs in a bounded batch.
+	 * Keep the row and its unique idempotency hash as a permanent duplicate tombstone.
+	 */
+	private static function purge_terminal_payloads() {
+		global $wpdb;
+		$table = self::queue_table();
+		$cutoff = gmdate( 'Y-m-d H:i:s', time() - ( DAY_IN_SECONDS * self::terminal_payload_retention_days() ) );
+		return $wpdb->query(
+			$wpdb->prepare(
+				"UPDATE {$table} SET payload_json=NULL,result_json=NULL,last_error=NULL WHERE status IN ('COMPLETE','DEAD') AND completed_at_gmt<%s AND (payload_json IS NOT NULL OR result_json IS NOT NULL OR last_error IS NOT NULL) ORDER BY completed_at_gmt ASC LIMIT " . self::TERMINAL_PAYLOAD_PURGE_BATCH,
+				$cutoff
+			)
+		);
 	}
 
 	/**
@@ -360,8 +602,8 @@ final class Stockland_Server_Automation {
 		if ( ! isset( $handlers[ $task_type ] ) ) {
 			return new WP_Error( 'stockland_automation_handler_unregistered', 'The requested automation task has no installed, code-registered handler.', array( 'status' => 400 ) );
 		}
-		if ( ! is_array( $payload ) ) {
-			return new WP_Error( 'stockland_automation_payload_invalid', 'Automation task payload must be a bounded object.', array( 'status' => 400 ) );
+		if ( ! is_array( $payload ) || ! self::metadata_payload_is_safe( $payload ) ) {
+			return new WP_Error( 'stockland_automation_payload_invalid', 'Automation tasks accept only small opaque identifiers and enumerated metadata; business records, personal data and free text must be read from their authorized ERP service.', array( 'status' => 400 ) );
 		}
 		$payload_json = wp_json_encode( $payload );
 		if ( ! is_string( $payload_json ) || strlen( $payload_json ) > 65536 ) {
@@ -373,24 +615,24 @@ final class Stockland_Server_Automation {
 		$now = time();
 		$job_id = wp_generate_uuid4();
 		$table = self::queue_table();
-		$inserted = $wpdb->insert(
-			$table,
-			array(
-				'job_id' => $job_id,
-				'task_type' => $task_type,
-				'payload_json' => $payload_json,
-				'idempotency_key' => $idempotency_key,
-				'status' => 'QUEUED',
-				'attempts' => 0,
-				'max_attempts' => max( 1, min( 10, absint( $max_attempts ) ) ),
-				'run_after_gmt' => gmdate( 'Y-m-d H:i:s', $now + max( 0, absint( $delay_seconds ) ) ),
-				'created_at_gmt' => gmdate( 'Y-m-d H:i:s', $now ),
-				'updated_at_gmt' => gmdate( 'Y-m-d H:i:s', $now ),
+		$inserted = $wpdb->query(
+			$wpdb->prepare(
+				"INSERT IGNORE INTO {$table}
+					(job_id,task_type,payload_json,idempotency_key,status,attempts,max_attempts,run_after_gmt,created_at_gmt,updated_at_gmt)
+				 VALUES (%s,%s,%s,%s,'QUEUED',0,%d,%s,%s,%s)",
+				$job_id,
+				$task_type,
+				$payload_json,
+				$idempotency_key,
+				max( 1, min( 10, absint( $max_attempts ) ) ),
+				gmdate( 'Y-m-d H:i:s', $now + max( 0, absint( $delay_seconds ) ) ),
+				gmdate( 'Y-m-d H:i:s', $now ),
+				gmdate( 'Y-m-d H:i:s', $now )
 			)
 		);
-		if ( false === $inserted ) {
+		if ( 1 !== (int) $inserted ) {
 			$existing = $wpdb->get_row( $wpdb->prepare( "SELECT job_id,status,attempts,created_at_gmt FROM {$table} WHERE idempotency_key=%s LIMIT 1", $idempotency_key ), ARRAY_A );
-			if ( is_array( $existing ) ) {
+			if ( 0 === (int) $inserted && is_array( $existing ) ) {
 				return array( 'job_id' => $existing['job_id'], 'status' => $existing['status'], 'duplicate' => true );
 			}
 			return new WP_Error( 'stockland_automation_enqueue_failed', 'The automation job could not be persisted.', array( 'status' => 500 ) );
@@ -443,16 +685,17 @@ final class Stockland_Server_Automation {
 	/** Execute registered task handlers in bounded chunks. */
 	private static function process_queue( $context ) {
 		$handlers = self::task_handlers();
-		$max_jobs = max( 1, min( 50, (int) apply_filters( 'stockland_server_automation_max_jobs_per_tick', self::DEFAULT_JOB_BATCH, $context ) ) );
-		$deadline = (float) ( $context['deadline_monotonic'] ?? ( microtime( true ) + 4 ) );
+		$default_jobs = null === ( $context['budget_ms'] ?? null ) ? 1 : PHP_INT_MAX;
+		$max_jobs = max( 1, (int) apply_filters( 'stockland_server_automation_max_jobs_per_tick', $default_jobs, $context ) );
+		$deadline = isset( $context['deadline_monotonic'] ) ? (float) $context['deadline_monotonic'] : null;
 		$processed = 0;
 		$completed = 0;
 		$retried = 0;
 		$dead = 0;
 		$yield_reason = '';
-		while ( $processed < $max_jobs && microtime( true ) < $deadline ) {
+		while ( $processed < $max_jobs && ( null === $deadline || microtime( true ) < $deadline ) ) {
 			$memory = self::memory_snapshot();
-			if ( self::memory_headroom_bytes( $memory ) < 4 * 1024 * 1024 ) {
+			if ( self::memory_headroom_bytes( $memory ) <= 0 ) {
 				$yield_reason = 'MEMORY_HEADROOM';
 				break;
 			}
@@ -494,9 +737,9 @@ final class Stockland_Server_Automation {
 				}
 			}
 		}
-		if ( $processed >= $max_jobs && microtime( true ) < $deadline ) {
+		if ( $processed >= $max_jobs && ( null === $deadline || microtime( true ) < $deadline ) ) {
 			$yield_reason = 'JOB_BATCH_LIMIT';
-		} elseif ( microtime( true ) >= $deadline ) {
+		} elseif ( null !== $deadline && microtime( true ) >= $deadline ) {
 			$yield_reason = 'TIME_BUDGET';
 		}
 		return array(
@@ -519,9 +762,10 @@ final class Stockland_Server_Automation {
 		$retry_delay = min( 3600, 15 * ( 2 ** min( 8, max( 0, $attempt - 1 ) ) ) );
 		$result_json = null;
 		if ( $success ) {
-			$result_json = wp_json_encode( $result );
+			$safe_result = is_array( $result ) && self::metadata_payload_is_safe( $result );
+			$result_json = $safe_result ? wp_json_encode( $result ) : wp_json_encode( array( 'stored' => false, 'notice' => 'Non-metadata handler output was omitted; authoritative business results remain in the ERP service.' ) );
 			if ( ! is_string( $result_json ) || strlen( $result_json ) > 16384 ) {
-				$result_json = wp_json_encode( array( 'stored' => false, 'notice' => 'Task result was larger than the 16 KB audit summary limit.' ) );
+				$result_json = wp_json_encode( array( 'stored' => false, 'notice' => 'Task result exceeded the bounded metadata summary limit.' ) );
 			}
 		}
 		$update = array(
@@ -529,7 +773,7 @@ final class Stockland_Server_Automation {
 			'lease_token' => '',
 			'lease_expires_gmt' => null,
 			'result_json' => $result_json,
-			'last_error' => $success ? null : sanitize_text_field( substr( (string) $error, 0, 500 ) ),
+			'last_error' => $success ? null : sanitize_key( substr( (string) $error, 0, 64 ) ),
 			'run_after_gmt' => gmdate( 'Y-m-d H:i:s', $now + ( 'RETRY' === $status ? $retry_delay : 0 ) ),
 			'updated_at_gmt' => gmdate( 'Y-m-d H:i:s', $now ),
 			'completed_at_gmt' => 'COMPLETE' === $status || 'DEAD' === $status ? gmdate( 'Y-m-d H:i:s', $now ) : null,
@@ -566,7 +810,15 @@ final class Stockland_Server_Automation {
 
 		$task_type = str_replace( '.', '_', 'event.' . $event );
 		if ( isset( self::task_handlers()[ $task_type ] ) ) {
-			self::enqueue_task( $task_type, $entry, $entry['event_id'] );
+			$task_payload = array(
+				'event_id' => $entry['event_id'],
+				'event_type' => $event,
+				'job_id' => $entry['job_id'],
+				'location_id' => $entry['location_id'],
+				'import_type' => $entry['import_type'],
+				'status' => $entry['status'],
+			);
+			self::enqueue_task( $task_type, $task_payload, $entry['event_id'] );
 		}
 		try {
 			do_action( 'stockland_server_automation_event', $entry );
@@ -645,7 +897,7 @@ final class Stockland_Server_Automation {
 	}
 
 	public static function signed_trigger() {
-		return rest_ensure_response( self::run_tick( 'SIGNED_EXTERNAL_TRIGGER', true ) );
+		return rest_ensure_response( self::run_tick( 'SIGNED_EXTERNAL_TRIGGER' ) );
 	}
 
 	/** Current user settings endpoint is independent from the provider and worker endpoints. */
@@ -666,15 +918,21 @@ final class Stockland_Server_Automation {
 			'events' => is_array( $events ) ? array_slice( $events, 0, 10 ) : array(),
 			'queue' => $queue,
 			'scheduler' => array(
-				'mode' => 'WORDPRESS_CRON_WITH_REQUEST_FALLBACK',
-				'tick_interval_seconds' => self::TICK_INTERVAL,
+				'mode' => 'ERP_OWNED_DURABLE_MYSQL_QUEUE',
 				'runs_in_real_wordpress_request' => true,
-				'wp_cron_configured' => function_exists( 'wp_next_scheduled' ) ? (bool) wp_next_scheduled( self::CRON_HOOK ) : false,
-				'autonomous_without_any_request_or_trigger' => false,
-				'signed_external_trigger_available' => true,
+				'first_party_supervised_worker_available' => true,
+				'worker_is_part_of_this_erp_installation' => true,
+				'wp_cron_scheduled' => false,
+				'autonomous_without_an_explicit_worker_process' => false,
+				'external_scheduler_required' => false,
+				'waits_for_next_request_when_no_worker_is_running' => true,
 				'wp_cli_command' => 'wp stockland-automation-run',
+				'first_party_php_cli_worker_command' => 'php wp-content/plugins/stockland-erp-app/includes/cli/stockland-erp-worker.php --idle-sleep=2',
+				'wp_cli_worker_command' => 'wp stockland-automation-worker --idle-sleep=2',
+				'worker_idle_sleep_is_configurable' => true,
+				'worker_graceful_sigterm_sigint' => function_exists( 'pcntl_signal' ),
 				'browser_timer_used' => false,
-				'separate_database_or_server_required' => false,
+				'separate_business_database_or_external_erp_required' => false,
 			),
 		) );
 	}

@@ -4,25 +4,53 @@
   "captured_on": "2026-11-30",
   "target": {
     "repository": "aistockland-web/stockland-erp-16.2.18-agent-workbench",
-    "branch": "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30",
+    "branch": "main",
     "product": "Stockland Ethiopia ERP 16.2.18",
-    "hosting_target": "InfinityFree free shared hosting; WordPress/PHP/MySQL",
-    "automation_mode": "PHP_REQUEST_DRIVEN_INTERNAL_ONLY",
-    "autonomous_clock_execution_without_real_request": false,
+    "environment_model": "PROVIDER_NEUTRAL_PRODUCT_OWNED",
+    "automation_mode": "ERP_OWNED_MYSQL_QUEUE_WITH_FIRST_PARTY_PHP_WORKER_AND_REQUEST_FALLBACK",
+    "interactive_web_operations_remain_available_without_worker": true,
+    "first_party_worker_can_process_without_interactive_web_requests": true,
     "external_scheduler_dependency": false,
+    "external_business_database_dependency": false,
+    "external_erp_dependency": false,
     "external_automation_provider_dependency": false,
+    "provider_specific_runtime_in_installer": false,
     "browser_scheduler": false,
     "wp_cron_loopback_dependency": false,
-    "cloudflare_runtime_in_installer": false,
-    "oracle_docker_n8n_runtime_in_installer": false,
-    "daily_pos_chunk_rows": 50,
-    "product_master_chunk_rows": 100,
-    "document_intake_enabled": false,
-    "persistent_agent_memory_enabled": false,
     "agent_or_trigger_business_posting": false,
-    "short_lived_conversation_context": "USER_SCOPED_PER_AGENT_MAX_20_MESSAGES_24_HOUR_EXPIRY_ON_ACCESS",
+    "installation_local_branding": true,
+    "installation_local_branding_fields": [
+      "erp_display_name",
+      "business_name",
+      "tagline",
+      "brand_logo_attachment_id"
+    ],
+    "multi_tenant_data_isolation": false,
+    "document_intake_enabled": true,
+    "persistent_agent_memory_enabled": true,
+    "short_lived_conversation_context": "PERSISTENT_USER_SCOPED_PER_AGENT_ARCHIVE_WITH_BOUNDED_PROVIDER_CONTEXT",
     "curated_shared_knowledge_memory_enabled": false,
-    "durable_operational_task_queue_enabled": false
+    "durable_operational_task_queue_enabled": true,
+    "document_image_pdf_attachment_ingress_enabled": true,
+    "semantic_document_extraction_and_search_enabled": false,
+    "multimodal_image_audio_video_ingress_enabled": true,
+    "mcp_server_and_tools_enabled": true,
+    "persistent_agent_conversation_archive_enabled": true,
+    "agent_observability_enabled": true,
+    "baseline_operational_specialists": 5,
+    "provider_configuration_enabled": false,
+    "provider_adapter_contract_present": true,
+    "configured_provider_adapters": [
+      "openai_responses_realtime"
+    ],
+    "alternative_provider_adapters_enabled": false,
+    "durable_private_document_library_enabled": true,
+    "keyword_document_extraction_and_search_enabled": true,
+    "semantic_vector_retrieval_enabled": false,
+    "document_ocr_optional": true,
+    "document_ocr_requires_local_tesseract_and_poppler": true,
+    "document_originals_encrypted_outside_web_root": true,
+    "document_search_access_model": "owner_or_explicit_owner_grant_only"
   },
   "owner_installer": {
     "repository": "aistockland-web/Erp-version-16.1.89",
@@ -51,66 +79,22 @@
       }
     ]
   },
-  "oracle_reference": {
-    "repository": "aistockland-web/Erp-version-16.1.89",
-    "branch": "delivery/stockland-full-erp-completion-2026-11-11",
-    "files": [
-      {
-        "source": "deploy/oracle-free/README.md",
-        "target": "intake/reference/oracle-free/README.source.md",
-        "blob": "eb23fdd874f549ab66da173d92f0a2da4bb7cb48"
-      },
-      {
-        "source": "deploy/oracle-free/docker-compose.yml",
-        "target": "intake/reference/oracle-free/docker-compose.yml",
-        "blob": "593495dce01ac4a2a3654e6bc36087549a92b7e5"
-      },
-      {
-        "source": "deploy/oracle-free/config/cron-loop.sh",
-        "target": "intake/reference/oracle-free/config/cron-loop.sh",
-        "blob": "e57ad8b03a17162c16afa61d08503fa9197fae4b"
-      },
-      {
-        "source": "deploy/oracle-free/config/backup-loop.sh",
-        "target": "intake/reference/oracle-free/config/backup-loop.sh",
-        "blob": "c12d45a1440f7f245fa5cc1f7bfdff8ec2dce0aa"
-      },
-      {
-        "source": "deploy/oracle-free/n8n/gmail-pos-export-to-erp-api.workflow.json",
-        "target": "intake/reference/oracle-free/n8n/gmail-pos-export-to-erp-api.workflow.json",
-        "blob": "7c75ee6aa1706e6f265399a66b4b9b95eedacd7a"
-      },
-      {
-        "source": "deploy/oracle-free/config/stockland-php.ini",
-        "target": "intake/reference/oracle-free/config/stockland-php.ini",
-        "blob": "9bf567d42e2faf75d25cf291060b14faa87e5036"
-      },
-      {
-        "source": "deploy/oracle-free/.env.example",
-        "target": "intake/reference/oracle-free/.env.example",
-        "blob": "436b8f08a2f8095037ef6c95f22a66853376585a"
-      }
-    ],
-    "included_in_installer": false,
-    "runtime_dependency": false
-  },
-  "cloudflare_reference": {
-    "repository": "aistockland-web/stockland-erp-16.2.18-agent-workbench",
-    "pre_port_branch_head": "6f1031d400372d8bc715612a41d5b292c701a775",
-    "target_folder": "intake/reference/cloudflare-worker/",
-    "included_in_installer": false,
-    "deployed": false,
-    "dependency": false
-  },
   "engineering_status": {
-    "native_php_scheduler": "source_contracts_and_executable_php_harness_passed_at_f77125bc7c04577e8cd121bc4d54b1698ece4e29; live_host_not_verified",
-    "internal_import_events": "source_contracts_and_executable_php_harness_passed_at_f77125bc7c04577e8cd121bc4d54b1698ece4e29; disposable_database_integration_not_run",
-    "backup_loop": "not_enabled_on_shared_host",
-    "gmail_n8n_trigger": "reference_only_not_enabled",
+    "first_party_php_worker": "implemented_in_finalization_branch; exact_main_head_CI_pending",
+    "worker_recovery": "durable_mysql_queue_claim_leases_retry_backoff_and_idempotency_preserved; exact_main_head_CI_pending",
+    "branding": "installation_local_settings_and_validated_media_upload_implemented_in_finalization_branch; exact_main_head_CI_pending",
+    "environment_capacity": "Workload requirements documented; numerical production sizing remains pending measured throughput, concurrency and storage benchmarks",
+    "canonical_source": "fresh_master_installer_generated_from_exact_canonical_delivery_checkout_by_integrated_ci",
     "live_site": "not_accessed",
     "production_deployment": "not_performed",
-    "integrated_installer_build": "blocked_owner_artifact_read_secret_missing; no_output_artifact",
-    "persistent_shared_memory": "not_implemented"
+    "integrated_installer_build": "Not verified until final exact-main-head PHP 8.3/8.4 plus MariaDB/MySQL CI and packaged archive verification pass",
+    "capability_security": "request_scoped_specialist_assignment_and_A0_A1_capability_ceiling_implemented; exact_main_head_CI_pending",
+    "operational_specialists": "five_v2_profiles_seeded_from_installed_capabilities; owner_can_replace_preview_and_rollback",
+    "multimodal_intake": "Authenticated request-scoped multimodal image/audio/video intake remains available; durable private document library now encrypts originals outside the web root, extracts PDF/Office/text formats, indexes bounded text chunks through the ERP-owned queue, supports local optional OCR through Poppler/Tesseract and scopes retrieval to owner or explicit Owner grant. Retrieval is keyword-ranked, not vector-semantic; exact-main-head CI pending.",
+    "provider_integrations": "Provider-neutral adapter interface and server-side allow-list factory; optional OpenAI Responses/Realtime adapter over Owner-allowlisted HTTPS and optional local Ollama Responses adapter restricted to exact loopback port 11434/path /v1/responses; both disabled until explicit Owner configuration; no other provider adapters or in-product credential manager; exact-main-head CI pending",
+    "mcp_tools": "Stateless MCP Streamable HTTP protocol 2026-07-28 endpoint; authenticated through current WordPress ERP session and Stockland role; A0 read-only capabilities only; no proposal or posting tools; exact-main-head CI pending",
+    "persistent_memory": "Explicit opt-in per Stockland user; user-saved notes only; AES-256-GCM encrypted at rest; maximum 20 notes and 2000 characters each; individual and full erase; only inserted as bounded untrusted context when enabled; exact-main-head CI pending",
+    "observability": "Owner/platform-admin-only event telemetry; event type, user ID, specialist, capability, status, latency and error code; no prompt, reply, attachment or provider payload storage; 90-day retention; exact-main-head CI pending"
   },
   "erp_builder_lineage": {
     "product_version": "16.2.18",

@@ -66,7 +66,8 @@
           "stockland_purchase_order_prepare_create",
           "stockland_purchase_order_prepare_submit",
           "stockland_purchase_order_prepare_approve",
-          "stockland_purchase_order_prepare_receive"
+          "stockland_purchase_order_prepare_receive",
+          "stockland_document_search"
         ]
       }
     },

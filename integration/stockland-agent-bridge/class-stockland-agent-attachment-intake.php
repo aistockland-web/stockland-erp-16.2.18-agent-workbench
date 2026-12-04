@@ -32,11 +32,43 @@ class Stockland_Agent_Attachment_Intake {
 		return max( 0, (int) $number );
 	}
 
-	/**
-	 * Derive safe upload limits from PHP, WordPress, memory headroom and the
-	 * model-file API ceiling. This removes the old arbitrary 5/8 MB constants
-	 * where the host can safely accept more, without promising to exceed it.
-	 */
+	/** Pure limit calculation so finite zero budgets can be regression-tested. */
+	public static function calculate_limits( $provider_file, $provider_total, $php_upload, $php_post, $php_memory, $wp_upload, $memory_usage, $max_files ) {
+		$provider_file = max( 0, (int) $provider_file );
+		$provider_total = max( 0, (int) $provider_total );
+		$php_upload = max( 0, (int) $php_upload );
+		$php_post = max( 0, (int) $php_post );
+		$php_memory = max( 0, (int) $php_memory );
+		$wp_upload = max( 0, (int) $wp_upload );
+		$memory_usage = max( 0, (int) $memory_usage );
+		$memory_headroom = $php_memory > 0 ? max( 0, $php_memory - $memory_usage - ( 24 * 1024 * 1024 ) ) : 0;
+		$memory_budget = $php_memory > 0 ? (int) floor( $memory_headroom * 0.35 ) : 0;
+		$post_budget = $php_post > 0 ? max( 0, $php_post - ( 1024 * 1024 ) ) : 0;
+		$finite_memory_exhausted = $php_memory > 0 && $memory_budget < 1;
+		$finite_post_exhausted = $php_post > 0 && $post_budget < 1;
+		if ( $finite_memory_exhausted || $finite_post_exhausted || 0 === $provider_file || 0 === $provider_total ) {
+			$max_file = 0;
+			$max_total = 0;
+		} else {
+			$file_candidates = array_values( array_filter( array( $provider_file, $php_upload, $wp_upload, $post_budget, $memory_budget ), static function ( $value ) { return $value > 0; } ) );
+			$total_candidates = array_values( array_filter( array( $provider_total, $post_budget, $memory_budget ), static function ( $value ) { return $value > 0; } ) );
+			$max_file = empty( $file_candidates ) ? self::MAX_FILE_BYTES : min( $file_candidates );
+			$max_total = empty( $total_candidates ) ? self::MAX_TOTAL_BYTES : min( $total_candidates );
+		}
+		return array(
+			'max_files' => max( 1, min( 20, (int) $max_files ) ),
+			'max_file_bytes' => (int) $max_file,
+			'max_total_bytes' => (int) $max_total,
+			'memory_budget_bytes' => (int) $memory_budget,
+			'php_upload_bytes' => $php_upload,
+			'php_post_bytes' => $php_post,
+			'php_memory_bytes' => $php_memory,
+			'provider_file_bytes' => $provider_file,
+			'provider_total_bytes' => $provider_total,
+		);
+	}
+
+	/** Derive safe upload limits from the active PHP, WordPress and provider configuration. */
 	public static function limits() {
 		$provider_file = (int) apply_filters( 'stockland_agent_provider_max_file_bytes', self::MAX_FILE_BYTES );
 		$provider_total = (int) apply_filters( 'stockland_agent_provider_max_total_bytes', self::MAX_TOTAL_BYTES );
@@ -44,27 +76,7 @@ class Stockland_Agent_Attachment_Intake {
 		$php_post = self::ini_bytes( ini_get( 'post_max_size' ) );
 		$php_memory = self::ini_bytes( ini_get( 'memory_limit' ) );
 		$wp_upload = function_exists( 'wp_max_upload_size' ) ? (int) wp_max_upload_size() : 0;
-		$memory_headroom = 0;
-		if ( $php_memory > 0 ) {
-			$memory_headroom = max( 0, $php_memory - memory_get_usage( true ) - ( 24 * 1024 * 1024 ) );
-		}
-		$memory_budget = $memory_headroom > 0 ? (int) floor( $memory_headroom * 0.35 ) : 0;
-		$post_budget = $php_post > 0 ? max( 0, $php_post - ( 1024 * 1024 ) ) : 0;
-		$file_candidates = array_filter( array( $provider_file, $php_upload, $wp_upload, $post_budget, $memory_budget ) );
-		$total_candidates = array_filter( array( $provider_total, $post_budget, $memory_budget ) );
-		$max_file = empty( $file_candidates ) ? self::MAX_FILE_BYTES : min( $file_candidates );
-		$max_total = empty( $total_candidates ) ? self::MAX_TOTAL_BYTES : min( $total_candidates );
-		$max_files = max( 1, min( 20, (int) apply_filters( 'stockland_agent_max_attachments', self::MAX_FILES ) ) );
-		return array(
-			'max_files' => $max_files,
-			'max_file_bytes' => max( 1, $max_file ),
-			'max_total_bytes' => max( 1, $max_total ),
-			'php_upload_bytes' => $php_upload,
-			'php_post_bytes' => $php_post,
-			'php_memory_bytes' => $php_memory,
-			'provider_file_bytes' => $provider_file,
-			'provider_total_bytes' => $provider_total,
-		);
+		return self::calculate_limits( $provider_file, $provider_total, $php_upload, $php_post, $php_memory, $wp_upload, memory_get_usage( true ), apply_filters( 'stockland_agent_max_attachments', self::MAX_FILES ) );
 	}
 
 	private static function extension_mime_map() {
@@ -124,6 +136,9 @@ class Stockland_Agent_Attachment_Intake {
 		$files = isset( $file_params['attachments'] ) ? self::normalize_files( $file_params['attachments'] ) : array();
 		if ( empty( $files ) ) { return array(); }
 		$limits = self::limits();
+		if ( (int) $limits['max_file_bytes'] < 1 || (int) $limits['max_total_bytes'] < 1 ) {
+			return new WP_Error( 'stockland_agent_upload_memory_budget_exhausted', 'The current PHP/provider safety budget does not permit file intake in this request. No file bytes were read or forwarded.', array( 'status' => 503 ) );
+		}
 		if ( count( $files ) > $limits['max_files'] ) {
 			return new WP_Error( 'stockland_agent_too_many_attachments', 'The current ERP host accepts up to ' . $limits['max_files'] . ' attachments per request.', array( 'status' => 413 ) );
 		}

@@ -39,6 +39,10 @@ $provider_files = array(
 	'class-stockland-agent-provider-config.php',
 	'class-stockland-agent-attachment-intake.php',
 	'class-stockland-agent-openai-provider.php',
+	'class-stockland-agent-ollama-provider.php',
+	'class-stockland-agent-memory-store.php',
+	'class-stockland-agent-observability.php',
+	'class-stockland-agent-registry-store.php',
 );
 foreach ( $provider_files as $provider_file ) {
 	if ( ! copy( $bridge . '/' . $provider_file, $plugin_out . '/includes/' . $provider_file ) ) {
@@ -57,6 +61,10 @@ copy( $bridge . '/assets/admin-agent.js', $plugin_out . '/assets/admin-agent.js'
 copy( $bridge . '/assets/admin-agent.css', $plugin_out . '/assets/admin-agent.css' );
 copy( $root . '/config/operational-agent.schema.json', $plugin_out . '/includes/operational-agent.schema.json' );
 copy( $root . '/config/operational-agent-defaults.json', $plugin_out . '/includes/operational-agent-defaults.json' );
+copy( $root . '/config/operational-agent-registry.v2.schema.json', $plugin_out . '/includes/operational-agent-registry.v2.schema.json' );
+$runtime_docs = $root . '/docs/operations/agent-runtime-security-and-operations.md';
+if ( ! is_dir( $plugin_out . '/docs' ) ) { mkdir( $plugin_out . '/docs', 0775, true ); }
+if ( ! copy( $runtime_docs, $plugin_out . '/docs/agent-runtime-security-and-operations.md' ) ) { fwrite( STDERR, "Agent runtime operations guide copy failed.\n" ); exit( 4 ); }
 $device_bundle = $root . '/build/stockland-device-kit.min.js';
 if ( ! is_file( $device_bundle ) ) { fwrite( STDERR, "Bundled camera/barcode/QR assets are missing. Run npm run build:devices first.\n" ); exit( 4 ); }
 copy( $device_bundle, $plugin_out . '/assets/stockland-device-kit.min.js' );

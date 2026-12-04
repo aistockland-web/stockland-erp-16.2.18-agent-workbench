@@ -22,6 +22,9 @@ function stockland_queue_assert( $condition, $message ) {
 }
 
 global $wpdb;
+update_option( Stockland_Server_Automation::QUEUE_SCHEMA_OPTION, '1.0.0', false );
+$schema_before = Stockland_Server_Automation::ensure_queue_schema();
+stockland_queue_assert( true === $schema_before && '1.1.0' === get_option( Stockland_Server_Automation::QUEUE_SCHEMA_OPTION ), 'existing 1.0.0 queue schema upgrades additively to 1.1.0 before request processing' );
 $processed = 0;
 $retry_calls = 0;
 
@@ -47,6 +50,9 @@ add_filter(
 	}
 );
 
+$unsafe_payload = Stockland_Server_Automation::enqueue_task( 'qa_queue_increment', array( 'fixture_id' => 16217, 'employee_email' => 'synthetic@example.invalid', 'amount' => 123 ), 'stockland-qa-unsafe-payload-16217', 1, 0 );
+stockland_queue_assert( is_wp_error( $unsafe_payload ) && 'stockland_automation_payload_invalid' === $unsafe_payload->get_error_code(), 'queue rejects personal and financial fields before persisting a task' );
+
 $job = Stockland_Server_Automation::enqueue_task(
 	'qa_queue_increment',
 	array( 'fixture_id' => 16218 ),
@@ -65,7 +71,7 @@ $duplicate = Stockland_Server_Automation::enqueue_task(
 );
 stockland_queue_assert( is_array( $duplicate ) && ! empty( $duplicate['duplicate'] ) && $duplicate['job_id'] === $job['job_id'], 'idempotency key returns the same job instead of inserting a duplicate' );
 
-$first_tick = Stockland_Server_Automation::run_tick( 'DISPOSABLE_QUEUE_QA', true );
+$first_tick = Stockland_Server_Automation::run_tick( 'DISPOSABLE_QUEUE_QA' );
 stockland_queue_assert( 'COMPLETED' === ( $first_tick['status'] ?? '' ) || 'YIELDED' === ( $first_tick['status'] ?? '' ), 'worker executes a bounded queue tick' );
 stockland_queue_assert( 1 === $processed, 'idempotent job invokes its handler exactly once' );
 
@@ -75,6 +81,18 @@ $stored = $wpdb->get_row(
 	ARRAY_A
 );
 stockland_queue_assert( is_array( $stored ) && 'COMPLETE' === $stored['status'] && 1 === (int) $stored['attempts'], 'successful job persists COMPLETE state, attempt count and result' );
+$stored_result = json_decode( (string) $stored['result_json'], true );
+stockland_queue_assert( is_array( $stored_result ) && true === ( $stored_result['processed'] ?? false ) && 16218 === (int) ( $stored_result['fixture_id'] ?? 0 ), 'successful queue result persists only bounded synthetic metadata' );
+
+$wpdb->update( $table, array( 'completed_at_gmt' => gmdate( 'Y-m-d H:i:s', time() - ( 31 * DAY_IN_SECONDS ) ), 'payload_json' => '{"fixture_id":16218}', 'result_json' => '{"processed":true}', 'last_error' => 'SYNTHETIC_OLD_ERROR' ), array( 'job_id' => $job['job_id'] ), array( '%s', '%s', '%s', '%s' ), array( '%s' ) );
+$purge_method = new ReflectionMethod( 'Stockland_Server_Automation', 'purge_terminal_payloads' );
+$purge_method->setAccessible( true );
+$purge_method->invoke( null );
+$purged = $wpdb->get_row( $wpdb->prepare( "SELECT status,payload_json,result_json,last_error,idempotency_key FROM {$table} WHERE job_id=%s LIMIT 1", $job['job_id'] ), ARRAY_A );
+stockland_queue_assert( is_array( $purged ) && 'COMPLETE' === $purged['status'] && null === $purged['payload_json'] && null === $purged['result_json'] && null === $purged['last_error'], 'old terminal job payload/result/error are purged after retention while terminal state remains' );
+stockland_queue_assert( ! empty( $purged['idempotency_key'] ), 'terminal row keeps its unique idempotency tombstone after payload purge' );
+$old_duplicate = Stockland_Server_Automation::enqueue_task( 'qa_queue_increment', array( 'fixture_id' => 16218 ), 'stockland-qa-idempotency-key-16218', 3, 0 );
+stockland_queue_assert( is_array( $old_duplicate ) && ! empty( $old_duplicate['duplicate'] ) && $old_duplicate['job_id'] === $job['job_id'], 'replayed old idempotency key resolves to its retained tombstone instead of creating a second task' );
 
 $retry_job = Stockland_Server_Automation::enqueue_task(
 	'qa_queue_retry_once',
@@ -85,7 +103,7 @@ $retry_job = Stockland_Server_Automation::enqueue_task(
 );
 stockland_queue_assert( is_array( $retry_job ) && ! empty( $retry_job['job_id'] ), 'retry fixture job is persisted' );
 
-Stockland_Server_Automation::run_tick( 'DISPOSABLE_QUEUE_RETRY_QA', true );
+Stockland_Server_Automation::run_tick( 'DISPOSABLE_QUEUE_RETRY_QA' );
 $retry_row = $wpdb->get_row(
 	$wpdb->prepare( "SELECT status,attempts FROM {$table} WHERE job_id=%s LIMIT 1", $retry_job['job_id'] ),
 	ARRAY_A
@@ -99,14 +117,23 @@ $wpdb->update(
 	array( '%s' ),
 	array( '%s', '%s' )
 );
-Stockland_Server_Automation::run_tick( 'DISPOSABLE_QUEUE_RETRY_QA', true );
+Stockland_Server_Automation::run_tick( 'DISPOSABLE_QUEUE_RETRY_QA' );
 $retry_row = $wpdb->get_row(
 	$wpdb->prepare( "SELECT status,attempts,result_json FROM {$table} WHERE job_id=%s LIMIT 1", $retry_job['job_id'] ),
 	ARRAY_A
 );
 stockland_queue_assert( is_array( $retry_row ) && 'COMPLETE' === $retry_row['status'] && 2 === (int) $retry_row['attempts'], 'retry succeeds on the next attempt without creating a second job' );
 
-stockland_queue_assert( (bool) wp_next_scheduled( Stockland_Server_Automation::CRON_HOOK ), 'native WordPress recurring scheduler is registered in the disposable site' );
+wp_schedule_single_event( time() + 60, Stockland_Server_Automation::CRON_HOOK );
+Stockland_Server_Automation::remove_legacy_scheduled_event();
+stockland_queue_assert( false === wp_next_scheduled( Stockland_Server_Automation::CRON_HOOK ), 'legacy recurring/single cron events are removed and the ERP does not register a timer' );
+$runtime_response = Stockland_Server_Automation::read_status();
+$runtime_status = is_object( $runtime_response ) && method_exists( $runtime_response, 'get_data' ) ? $runtime_response->get_data() : $runtime_response;
+stockland_queue_assert( 'ERP_OWNED_DURABLE_MYSQL_QUEUE' === ( $runtime_status['scheduler']['mode'] ?? '' ), 'runtime status describes the ERP-owned durable queue' );
+stockland_queue_assert( true === ( $runtime_status['scheduler']['first_party_supervised_worker_available'] ?? false ), 'runtime status exposes the first-party worker' );
+stockland_queue_assert( false === ( $runtime_status['scheduler']['external_scheduler_required'] ?? true ), 'no external scheduler is required' );
+stockland_queue_assert( true === ( $runtime_status['scheduler']['waits_for_next_request_when_no_worker_is_running'] ?? false ), 'request tick remains the fallback when the worker is stopped' );
+stockland_queue_assert( 'php wp-content/plugins/stockland-erp-app/includes/cli/stockland-erp-worker.php --idle-sleep=2' === ( $runtime_status['scheduler']['first_party_php_cli_worker_command'] ?? '' ), 'runtime status describes the direct PHP worker entry point' );
 
 if ( ! defined( 'STOCKLAND_AUTOMATION_TRIGGER_SECRET' ) ) {
 	define( 'STOCKLAND_AUTOMATION_TRIGGER_SECRET', 'stockland-disposable-trigger-secret-16218-qa-only-2026' );

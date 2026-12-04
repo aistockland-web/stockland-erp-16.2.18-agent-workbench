@@ -23,14 +23,96 @@ final class Stockland_Agent_Registry_Store {
 	const MAX_HISTORY = 15;
 	const LOCK_SECONDS = 20;
 
-	/** Build an empty registry; named profiles are optional and Owner-imported. */
-	private static function empty_registry() {
+	/**
+	 * Baseline operational specialists. Each profile is restricted to an
+	 * installed capability and the ERP's existing role checks. A1 actions only
+	 * prepare proposals; they do not commit ERP transactions.
+	 *
+	 * @param array $known_capabilities Installed capability IDs.
+	 * @return array
+	 */
+	private static function default_profiles( $known_capabilities = array() ) {
+		$known = array_values( array_unique( array_map( 'sanitize_key', (array) $known_capabilities ) ) );
+		$profiles = array(
+			array(
+				'id' => 'product-master',
+				'version' => '1.0.0',
+				'name' => 'Product Master Specialist',
+				'purpose' => 'Find and explain existing Stockland SKU/Product Master records and prepare non-posting workflow briefs. It cannot create or import catalogue records.',
+				'domain' => 'product_master',
+				'roles' => array( 'owner', 'management', 'branch_manager', 'sales_employee', 'warehouse_employee', 'warehouse_manager', 'auditor' ),
+				'capabilities' => array( 'stockland_product_search', 'stockland_agent_prepare_workflow_brief' , 'stockland_document_search' ),
+				'action_tier' => 'A1',
+				'enabled' => true,
+				'instructions' => 'Use exact existing SKU search results. Never invent a SKU, size, colour, price or stock balance. Do not create, update, import or post Product Master records.',
+			),
+			array(
+				'id' => 'warehouse-inventory',
+				'version' => '1.0.0',
+				'name' => 'Warehouse and Inventory Specialist',
+				'purpose' => 'Assist with authorized SKU lookup and current location-scoped stock visibility. It does not execute transfers, adjustments, receiving or stock posting.',
+				'domain' => 'inventory',
+				'roles' => array( 'owner', 'management', 'branch_manager', 'warehouse_employee', 'warehouse_manager', 'auditor' ),
+				'capabilities' => array( 'stockland_inventory_get_stock', 'stockland_product_search', 'stockland_agent_prepare_workflow_brief' , 'stockland_document_search' ),
+				'action_tier' => 'A1',
+				'enabled' => true,
+				'instructions' => 'Use only authenticated ERP location scope. Do not infer User Warehouse balances from Central Warehouse or another branch. Never execute movement, adjustment, transfer or receiving actions.',
+			),
+			array(
+				'id' => 'retail-pos',
+				'version' => '1.0.0',
+				'name' => 'Retail and POS Specialist',
+				'purpose' => 'Review authorized daily POS import job status and prepare non-posting operational briefs. It cannot release or post a POS import.',
+				'domain' => 'retail_pos',
+				'roles' => array( 'owner', 'management', 'branch_manager', 'auditor' ),
+				'capabilities' => array( 'stockland_pos_list_import_jobs', 'stockland_pos_get_import_job', 'stockland_agent_prepare_workflow_brief' , 'stockland_document_search' ),
+				'action_tier' => 'A1',
+				'enabled' => true,
+				'instructions' => 'Daily POS import is upload, validation, staging, reconciliation, Branch Manager final release, then ERP posting. Never claim release or posting; only the existing Branch Manager workflow can authorize the final release.',
+			),
+			array(
+				'id' => 'procurement-receiving',
+				'version' => '1.0.0',
+				'name' => 'Procurement and Receiving Specialist',
+				'purpose' => 'Search authorized suppliers and purchase orders and prepare the existing ERP purchase-order proposals for the responsible role to confirm.',
+				'domain' => 'procurement',
+				'roles' => array( 'owner', 'management', 'warehouse_manager' ),
+				'capabilities' => array( 'stockland_supplier_search', 'stockland_purchase_orders_list', 'stockland_purchase_order_get', 'stockland_purchase_order_prepare_create', 'stockland_purchase_order_prepare_submit', 'stockland_purchase_order_prepare_approve', 'stockland_purchase_order_prepare_receive' , 'stockland_document_search' ),
+				'action_tier' => 'A1',
+				'enabled' => true,
+				'instructions' => 'Purchase-order capabilities create expiring proposals only. The responsible Management user submits, a different Owner approves, and the Warehouse Manager records physically accepted quantities through the ERP. Never claim a proposal is a committed transaction.',
+			),
+			array(
+				'id' => 'management-intelligence',
+				'version' => '1.0.0',
+				'name' => 'Management Intelligence Specialist',
+				'purpose' => 'Summarize authorized management dashboard information and prepare evidence-based, non-posting management briefs.',
+				'domain' => 'management_intelligence',
+				'roles' => array( 'owner', 'management', 'auditor' ),
+				'capabilities' => array( 'stockland_management_dashboard', 'stockland_agent_prepare_workflow_brief' , 'stockland_document_search' ),
+				'action_tier' => 'A1',
+				'enabled' => true,
+				'instructions' => 'Use only authorized dashboard data returned by Stockland. Never invent financial, tax, payroll, inventory or sales calculations. This specialist is read-only and non-posting.',
+			),
+		);
+		if ( ! empty( $known ) ) {
+			foreach ( $profiles as $index => $profile ) {
+				$profiles[ $index ]['capabilities'] = array_values( array_intersect( $profile['capabilities'], $known ) );
+			}
+		}
+		return array_values( array_filter( $profiles, static function ( $profile ) {
+			return ! empty( $profile['capabilities'] );
+		} ) );
+	}
+
+	/** Build the initial registry with only implemented, role-filtered specialists. */
+	private static function empty_registry( $known_capabilities = array() ) {
 		return array(
 			'schema_version' => self::SCHEMA_VERSION,
 			'registry_id' => 'stockland-operational-agents',
 			'revision' => 0,
-			'description' => 'Empty by default. The generic Stockland assistant works without named profiles.',
-			'profiles' => array(),
+			'description' => 'Stockland baseline operational specialists, restricted to implemented ERP capabilities and existing role authorization. The generic assistant remains available independently.',
+			'profiles' => self::default_profiles( $known_capabilities ),
 		);
 	}
 
@@ -44,7 +126,7 @@ final class Stockland_Agent_Registry_Store {
 			return new WP_Error( 'stockland_agent_registry_corrupt', 'The stored operational-agent registry is invalid. Restore a previous Owner-reviewed registry revision.', array( 'status' => 500 ) );
 		}
 
-		$registry = self::empty_registry();
+		$registry = self::empty_registry( $known_capabilities );
 		$legacy = get_option( 'stockland_agent_definitions', array() );
 		if ( is_array( $legacy ) ) {
 			foreach ( $legacy as $id => $definition ) {
@@ -305,12 +387,13 @@ final class Stockland_Agent_Registry_Store {
 			}
 		}
 
+		$profiles = ! empty( $migrated_profiles ) ? $migrated_profiles : self::default_profiles( $known_capabilities );
 		$registry = array(
 			'schema_version' => self::SCHEMA_VERSION,
 			'registry_id' => 'stockland-operational-agents',
 			'revision' => empty( $migrated_profiles ) ? 0 : 1,
-			'description' => empty( $migrated_profiles ) ? 'Empty by default. The generic Stockland assistant works without named profiles.' : 'Migrated saved legacy profiles. Owner can now replace the complete set as one JSON registry.',
-			'profiles' => $migrated_profiles,
+			'description' => ! empty( $migrated_profiles ) ? 'Migrated saved legacy profiles. Owner can now replace the complete set as one JSON registry.' : 'Stockland baseline operational specialists restricted to implemented, role-checked ERP capabilities.',
+			'profiles' => $profiles,
 		);
 		update_option( self::REGISTRY_OPTION, $registry, false );
 		return $registry;

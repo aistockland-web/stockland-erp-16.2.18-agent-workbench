@@ -2,6 +2,122 @@
   "schema_version": "2.0.0",
   "registry_id": "stockland-operational-agents",
   "revision": 0,
-  "description": "Empty by default. The generic Stockland assistant runs without named profiles. Import optional Owner-approved specialists through the Agent Configuration Room.",
-  "profiles": []
+  "description": "Stockland baseline operational specialists. Each profile is restricted to installed ERP capabilities and existing server-side role authorization. Provider selection and credentials remain server-managed; Owner may replace or roll back the complete registry in the Agent Configuration Room.",
+  "profiles": [
+    {
+      "id": "product-master",
+      "version": "1.0.0",
+      "name": "Product Master Specialist",
+      "purpose": "Find and explain existing Stockland SKU/Product Master records and prepare non-posting workflow briefs. It cannot create or import catalogue records.",
+      "domain": "product_master",
+      "roles": [
+        "owner",
+        "management",
+        "branch_manager",
+        "sales_employee",
+        "warehouse_employee",
+        "warehouse_manager",
+        "auditor"
+      ],
+      "capabilities": [
+        "stockland_product_search",
+        "stockland_agent_prepare_workflow_brief",
+        "stockland_document_search"
+      ],
+      "action_tier": "A1",
+      "enabled": true,
+      "instructions": "Use exact existing SKU search results. Never invent a SKU, size, colour, price or stock balance. Do not create, update, import or post Product Master records."
+    },
+    {
+      "id": "warehouse-inventory",
+      "version": "1.0.0",
+      "name": "Warehouse and Inventory Specialist",
+      "purpose": "Assist with authorized SKU lookup and current location-scoped stock visibility. It does not execute transfers, adjustments, receiving or stock posting.",
+      "domain": "inventory",
+      "roles": [
+        "owner",
+        "management",
+        "branch_manager",
+        "warehouse_employee",
+        "warehouse_manager",
+        "auditor"
+      ],
+      "capabilities": [
+        "stockland_inventory_get_stock",
+        "stockland_product_search",
+        "stockland_agent_prepare_workflow_brief",
+        "stockland_document_search"
+      ],
+      "action_tier": "A1",
+      "enabled": true,
+      "instructions": "Use only authenticated ERP location scope. Do not infer User Warehouse balances from Central Warehouse or another branch. Never execute movement, adjustment, transfer or receiving actions."
+    },
+    {
+      "id": "retail-pos",
+      "version": "1.0.0",
+      "name": "Retail and POS Specialist",
+      "purpose": "Review authorized daily POS import job status and prepare non-posting operational briefs. It cannot release or post a POS import.",
+      "domain": "retail_pos",
+      "roles": [
+        "owner",
+        "management",
+        "branch_manager",
+        "auditor"
+      ],
+      "capabilities": [
+        "stockland_pos_list_import_jobs",
+        "stockland_pos_get_import_job",
+        "stockland_agent_prepare_workflow_brief",
+        "stockland_document_search"
+      ],
+      "action_tier": "A1",
+      "enabled": true,
+      "instructions": "Daily POS import is upload, validation, staging, reconciliation, Branch Manager final release, then ERP posting. Never claim release or posting; only the existing Branch Manager workflow can authorize the final release."
+    },
+    {
+      "id": "procurement-receiving",
+      "version": "1.0.0",
+      "name": "Procurement and Receiving Specialist",
+      "purpose": "Search authorized suppliers and purchase orders and prepare the existing ERP purchase-order proposals for the responsible role to confirm.",
+      "domain": "procurement",
+      "roles": [
+        "owner",
+        "management",
+        "warehouse_manager"
+      ],
+      "capabilities": [
+        "stockland_supplier_search",
+        "stockland_purchase_orders_list",
+        "stockland_purchase_order_get",
+        "stockland_purchase_order_prepare_create",
+        "stockland_purchase_order_prepare_submit",
+        "stockland_purchase_order_prepare_approve",
+        "stockland_purchase_order_prepare_receive",
+        "stockland_document_search"
+      ],
+      "action_tier": "A1",
+      "enabled": true,
+      "instructions": "Purchase-order capabilities create expiring proposals only. The responsible Management user submits, a different Owner approves, and the Warehouse Manager records physically accepted quantities through the ERP. Never claim a proposal is a committed transaction."
+    },
+    {
+      "id": "management-intelligence",
+      "version": "1.0.0",
+      "name": "Management Intelligence Specialist",
+      "purpose": "Summarize authorized management dashboard information and prepare evidence-based, non-posting management briefs.",
+      "domain": "management_intelligence",
+      "roles": [
+        "owner",
+        "management",
+        "auditor"
+      ],
+      "capabilities": [
+        "stockland_management_dashboard",
+        "stockland_agent_prepare_workflow_brief",
+        "stockland_document_search"
+      ],
+      "action_tier": "A1",
+      "enabled": true,
+      "instructions": "Use only authorized dashboard data returned by Stockland. Never invent financial, tax, payroll, inventory or sales calculations. This specialist is read-only and non-posting."
+    }
+  ]
 }

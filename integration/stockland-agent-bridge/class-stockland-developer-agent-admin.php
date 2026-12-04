@@ -20,7 +20,7 @@ class Stockland_Developer_Agent_Admin {
 	const TASK_OPTION = 'stockland_developer_agent_tasks';
 	const AGENT_OPTION = 'stockland_agent_definitions';
 	const REPOSITORY = 'aistockland-web/stockland-erp-16.2.18-agent-workbench';
-	const BASE_REF = 'upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30';
+	const BASE_REF = 'main';
 	const TASK_LIMIT = 50;
 
 	public function boot() {
@@ -48,6 +48,7 @@ class Stockland_Developer_Agent_Admin {
 			'data-registry-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry' ) ),
 			'data-registry-preview-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry/preview' ) ),
 			'data-registry-rollback-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry/rollback' ) ),
+			'data-observability-url' => esc_url( rest_url( 'stockland-agent/v1/observability' ) ),
 			'data-nonce' => wp_create_nonce( 'wp_rest' ),
 			'data-repository' => self::REPOSITORY,
 			'data-base-ref' => self::BASE_REF,
@@ -66,6 +67,7 @@ class Stockland_Developer_Agent_Admin {
 				<nav class="sl-admin-agent-tabs" aria-label="Agent administration">
 					<button type="button" data-agent-tab="developer" class="active" aria-selected="true">Developer Agent</button>
 					<button type="button" data-agent-tab="configuration" aria-selected="false">Agent Configuration Room</button>
+					<button type="button" data-agent-tab="observability" aria-selected="false">Runtime observability</button>
 				</nav>
 				<section class="sl-admin-agent-view" data-agent-view="developer">
 					<h3>Develop and upgrade Stockland ERP</h3>
@@ -113,6 +115,12 @@ class Stockland_Developer_Agent_Admin {
 					</section>
 					<section class="sl-admin-agent-card"><h4>Registered operational agents</h4><button type="button" class="sl-admin-agent-secondary" id="slAgentRefresh">Refresh</button><div id="slAgentList">Loading agents…</div></section>
 					<p class="description">Configuration combines existing capabilities. A missing API, device driver, data model or business process is developed once through the Developer Agent, then becomes reusable here.</p>
+				</section>
+				<section class="sl-admin-agent-view" data-agent-view="observability" hidden>
+					<h3>Agent runtime observability</h3>
+					<p class="description">Owner-only operational telemetry. It stores request identifiers, role-authorized specialist/tool IDs, status, duration and error codes. Prompts, replies, file contents, attachments and provider request/response bodies are not stored here. Events are retained for up to 90 days.</p>
+					<section class="sl-admin-agent-card"><h4>Last 24 hours</h4><button type="button" class="sl-admin-agent-secondary" id="slAgentObservabilityRefresh">Refresh metrics</button><div id="slAgentObservabilitySummary" aria-live="polite">Loading telemetry…</div></section>
+					<section class="sl-admin-agent-card"><h4>Recent Agent events</h4><div id="slAgentObservabilityEvents" aria-live="polite">Loading events…</div></section>
 				</section>
 			</div>
 		</div>
@@ -414,6 +422,34 @@ class Stockland_Developer_Agent_Admin {
 		) );
 	}
 
+	/**
+	 * Atomically consume a signed-runner callback nonce to reject replayed deliveries.
+	 *
+	 * WordPress option_name has a unique index; add_option() makes this a
+	 * single-winner operation when callbacks arrive concurrently.
+	 */
+	private function consume_callback_nonce( $nonce ) {
+		$nonce = sanitize_text_field( (string) $nonce );
+		if ( ! preg_match( '/^[a-f0-9-]{16,64}$/i', $nonce ) ) {
+			return false;
+		}
+		$key = 'stockland_dev_cb_' . hash( 'sha256', $nonce );
+		if ( ! add_option( $key, time(), '', false ) ) {
+			return false;
+		}
+		// Keep replay keys slightly longer than the five-minute signature window.
+		global $wpdb;
+		$cutoff = time() - ( 10 * MINUTE_IN_SECONDS );
+		$wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->options} WHERE option_name LIKE %s AND CAST(option_value AS UNSIGNED) < %d",
+				$wpdb->esc_like( 'stockland_dev_cb_' ) . '%',
+				$cutoff
+			)
+		);
+		return true;
+	}
+
 	public function runner_callback( WP_REST_Request $request ) {
 		$secret = $this->secret_value( 'STOCKLAND_DEVELOPER_CALLBACK_SECRET' );
 		$raw = $request->get_body();
@@ -425,9 +461,9 @@ class Stockland_Developer_Agent_Admin {
 		}
 		$expected = hash_hmac( 'sha256', $timestamp . '.' . $nonce . '.' . $raw, $secret );
 		if ( ! hash_equals( $expected, $signature ) ) { return new WP_Error( 'stockland_developer_callback_signature', 'Callback signature rejected.', array( 'status' => 401 ) ); }
-		$replay_key = 'stockland_dev_cb_' . hash( 'sha256', $nonce );
-		if ( get_transient( $replay_key ) ) { return new WP_Error( 'stockland_developer_callback_replay', 'Callback nonce has already been used.', array( 'status' => 409 ) ); }
-		set_transient( $replay_key, 1, 10 * MINUTE_IN_SECONDS );
+		if ( ! $this->consume_callback_nonce( $nonce ) ) {
+			return new WP_Error( 'stockland_developer_callback_replay', 'Callback nonce has already been used.', array( 'status' => 409 ) );
+		}
 		$body = $request->get_json_params();
 		if ( ! is_array( $body ) || empty( $body['task_id'] ) || empty( $body['status'] ) ) { return new WP_Error( 'stockland_developer_callback_body', 'Callback task and status are required.', array( 'status' => 400 ) ); }
 		$status = sanitize_key( $body['status'] );

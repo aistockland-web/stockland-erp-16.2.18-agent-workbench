@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Hermetic tests for the isolated Stockland Developer Agent runner boundary."""
+from __future__ import annotations
+
+import importlib.util
+import os
+import tempfile
+import unittest
+import uuid
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[2]
+RUNNER_PATH = ROOT / "scripts" / "developer-agent" / "run_task.py"
+SPEC = importlib.util.spec_from_file_location("stockland_developer_agent_runner", RUNNER_PATH)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError("Could not load the isolated Developer Agent runner.")
+RUNNER = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(RUNNER)
+
+
+class DeveloperAgentRunnerBoundaryTests(unittest.TestCase):
+    def test_parent_traversal_is_rejected(self):
+        with self.assertRaises(ValueError):
+            RUNNER.safe_path("../outside.txt")
+
+    def test_symlink_escape_is_rejected(self):
+        with tempfile.TemporaryDirectory() as outside:
+            link = ROOT / "scripts" / "qa" / (".runner-boundary-" + uuid.uuid4().hex)
+            link.symlink_to(outside, target_is_directory=True)
+            try:
+                with self.assertRaises(ValueError):
+                    RUNNER.safe_path(link.relative_to(ROOT).as_posix() + "/secret.txt")
+                with self.assertRaises(ValueError):
+                    RUNNER.safe_path(link.relative_to(ROOT).as_posix() + "/secret.txt", writing=True)
+            finally:
+                link.unlink(missing_ok=True)
+
+    def test_qa_environment_excludes_credentials_but_keeps_runtime_path(self):
+        fake_credentials = {
+            "GITHUB_TOKEN": "synthetic-token",
+            "CALLBACK_SECRET": "synthetic-secret",
+            "STOCKLAND_DEVELOPER_PROVIDER_API_KEY": "synthetic-provider-key",
+            "OPENAI_API_KEY": "synthetic-legacy-key",
+            "PATH": os.environ.get("PATH", ""),
+        }
+        with patch.dict(os.environ, fake_credentials, clear=False):
+            safe = RUNNER.sanitized_environment()
+        for key in fake_credentials:
+            if key == "PATH":
+                self.assertIn(key, safe)
+            else:
+                self.assertNotIn(key, safe)
+
+    def test_provider_endpoint_is_owner_configured_and_https_only(self):
+        source = RUNNER_PATH.read_text(encoding="utf-8")
+        self.assertIn("STOCKLAND_DEVELOPER_PROVIDER_RESPONSES_URL", source)
+        self.assertIn("parsed_provider.scheme != \"https\"", source)
+        self.assertIn("parsed_provider.hostname.lower() not in PROVIDER_ALLOWED_HOSTS", source)
+        self.assertIn("STOCKLAND_DEVELOPER_PROVIDER_ALLOWED_HOSTS", source)
+        self.assertNotIn("https://api.openai.com/v1/responses", source)
+
+    def test_build_and_qa_checks_use_sanitized_environment(self):
+        source = RUNNER_PATH.read_text(encoding="utf-8")
+        self.assertGreaterEqual(source.count("env=sanitized_environment()"), 3)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

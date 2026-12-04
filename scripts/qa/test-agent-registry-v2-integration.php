@@ -26,12 +26,14 @@ stockland_registry_assert( $owner_id > 0, 'synthetic Owner profile from the role
 wp_set_current_user( $owner_id );
 
 $gateway = new Stockland_Agent_Gateway();
-$known = $gateway->registered_capability_names();
+$known_method = new ReflectionMethod( 'Stockland_Agent_Gateway', 'registered_capability_names' );
+$known_method->setAccessible( true );
+$known = $known_method->invoke( $gateway );
 stockland_registry_assert( in_array( 'stockland_product_search', $known, true ) && in_array( 'stockland_inventory_get_stock', $known, true ), 'registry validation uses the actual live Gateway capability catalogue' );
 
 $current = Stockland_Agent_Registry_Store::load( $known );
 stockland_registry_assert( is_array( $current ) && '2.0.0' === $current['schema_version'], 'v2 registry loads on the installed ERP' );
-stockland_registry_assert( 0 === count( $current['profiles'] ), 'generic runtime starts with an empty named-agent registry' );
+stockland_registry_assert( 5 === count( $current['profiles'] ), 'five baseline specialists are loaded from the implemented v2 registry' );
 
 $response = $gateway->list_available_agents();
 $data = $response instanceof WP_REST_Response ? $response->get_data() : array();
@@ -39,7 +41,7 @@ $generic_found = false;
 foreach ( (array) ( $data['agents'] ?? array() ) as $agent ) {
 	if ( 'stockland_general_runtime' === ( $agent['id'] ?? '' ) ) { $generic_found = true; }
 }
-stockland_registry_assert( $generic_found, 'generic Stockland assistant is available with zero named profiles' );
+stockland_registry_assert( $generic_found, 'generic Stockland assistant remains available alongside the five baseline specialists' );
 
 $profile = array(
 	'id' => 'warehouse-e2e',
@@ -63,16 +65,21 @@ $replacement = array(
 );
 $preview = Stockland_Agent_Registry_Store::preview( $replacement, (int) $current['revision'], $known );
 stockland_registry_assert( is_array( $preview ) && 1 === (int) $preview['diff']['counts']['added'], 'Owner preview calculates a complete registry diff without activating it' );
-stockland_registry_assert( 0 === count( Stockland_Agent_Registry_Store::load( $known )['profiles'] ), 'preview does not change live registry state' );
+stockland_registry_assert( 5 === count( Stockland_Agent_Registry_Store::load( $known )['profiles'] ), 'preview does not change the five baseline live profiles' );
 
 $invalid = $replacement;
 $invalid['profiles'][0]['capabilities'][] = 'stockland_arbitrary_sql';
 $invalid_result = Stockland_Agent_Registry_Store::validate_registry( $invalid, $known );
 stockland_registry_assert( is_wp_error( $invalid_result ) && 'stockland_agent_profile_capabilities_invalid' === $invalid_result->get_error_code(), 'unknown capability IDs cannot be added through agent JSON' );
 
+$expected_applied_revision = (int) $current['revision'] + 1;
 $applied = Stockland_Agent_Registry_Store::replace( $replacement, (int) $current['revision'], $known, $owner_id );
-stockland_registry_assert( is_array( $applied ) && 1 === (int) $applied['registry']['revision'], 'Owner replacement atomically creates the next registry revision' );
-stockland_registry_assert( 1 === count( $applied['registry']['profiles'] ), 'replacement installs the complete new profile set' );
+stockland_registry_assert(
+	is_array( $applied )
+	&& $expected_applied_revision === (int) ( $applied['registry']['revision'] ?? -1 ),
+	'Owner replacement atomically creates the next registry revision'
+);
+stockland_registry_assert( is_array( $applied ) && 1 === count( $applied['registry']['profiles'] ), 'replacement installs the complete new profile set' );
 
 $response = $gateway->list_available_agents();
 $data = $response instanceof WP_REST_Response ? $response->get_data() : array();
@@ -83,13 +90,19 @@ foreach ( (array) ( $data['agents'] ?? array() ) as $agent ) {
 stockland_registry_assert( $profile_found, 'new Owner-approved profile is discovered by the live Gateway' );
 stockland_registry_assert( $generic_found, 'generic assistant remains independent of optional specialist profiles' );
 
-$stale = Stockland_Agent_Registry_Store::replace( $replacement, 0, $known, $owner_id );
+$stale = Stockland_Agent_Registry_Store::replace( $replacement, (int) $current['revision'], $known, $owner_id );
 stockland_registry_assert( is_wp_error( $stale ) && 'stockland_agent_registry_revision_conflict' === $stale->get_error_code(), 'stale registry replacement is rejected by optimistic revision control' );
 
 $empty = $applied['registry'];
 $empty['profiles'] = array();
-$emptied = Stockland_Agent_Registry_Store::replace( $empty, 1, $known, $owner_id );
-stockland_registry_assert( is_array( $emptied ) && 2 === (int) $emptied['registry']['revision'] && empty( $emptied['registry']['profiles'] ), 'Owner can replace the complete registry with zero named agents' );
+$expected_empty_revision = (int) $applied['registry']['revision'] + 1;
+$emptied = Stockland_Agent_Registry_Store::replace( $empty, (int) $applied['registry']['revision'], $known, $owner_id );
+stockland_registry_assert(
+	is_array( $emptied )
+	&& $expected_empty_revision === (int) ( $emptied['registry']['revision'] ?? -1 )
+	&& empty( $emptied['registry']['profiles'] ),
+	'Owner can replace the complete registry with zero named agents'
+);
 $response = $gateway->list_available_agents();
 $data = $response instanceof WP_REST_Response ? $response->get_data() : array();
 $generic_after_empty = false;
@@ -100,8 +113,18 @@ foreach ( (array) ( $data['agents'] ?? array() ) as $agent ) {
 }
 stockland_registry_assert( $generic_after_empty && ! $specialist_after_empty, 'generic assistant remains while removed specialist disappears from discovery' );
 
-$rollback = Stockland_Agent_Registry_Store::rollback( 1, 2, $known, $owner_id );
-stockland_registry_assert( is_array( $rollback ) && 3 === (int) $rollback['registry']['revision'], 'rollback restores the previous full registry as a new revision' );
+$expected_rollback_revision = (int) $emptied['registry']['revision'] + 1;
+$rollback = Stockland_Agent_Registry_Store::rollback(
+	(int) $applied['registry']['revision'],
+	(int) $emptied['registry']['revision'],
+	$known,
+	$owner_id
+);
+stockland_registry_assert(
+	is_array( $rollback )
+	&& $expected_rollback_revision === (int) ( $rollback['registry']['revision'] ?? -1 ),
+	'rollback restores the previous full registry as a new revision'
+);
 stockland_registry_assert( 'warehouse-e2e' === ( $rollback['registry']['profiles'][0]['id'] ?? '' ), 'rollback restores the previous specialist definition' );
 stockland_registry_assert( ! empty( Stockland_Agent_Registry_Store::history() ), 'registry revision history and hashes remain available for audit' );
 

@@ -38,7 +38,7 @@ jobs:
           BASE_REF: ${{ inputs.base_ref }}
           TASK_ID: ${{ inputs.task_id }}
         run: |
-          test "$BASE_REF" = "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30"
+          test "$BASE_REF" = "main"
           [[ "$TASK_ID" =~ ^[a-f0-9-]{36}$ ]]
       - uses: actions/checkout@v4
         with:
@@ -63,15 +63,30 @@ jobs:
       - name: Audit installed npm dependencies
         run: npm audit --audit-level=high
 
-      - name: Verify the pinned base installer committed in this repository
+      - name: Checkout exact canonical Stockland ERP source branch
+        uses: actions/checkout@v4
+        with:
+          repository: aistockland-web/Erp-version-16.1.89
+          ref: delivery/stockland-full-erp-completion-2026-11-11
+          path: product-source
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build master installer from exact canonical ERP checkout
+        id: source
         run: |
           set -euo pipefail
-          F="installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
-          test "$(sha256sum "$F" | awk '{print $1}')" = "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6"
-          unzip -tq "$F"
+          PRODUCT_BRANCH="delivery/stockland-full-erp-completion-2026-11-11"
+          PRODUCT_SOURCE_SHA="$(git -C product-source rev-parse --verify HEAD)"
           mkdir -p build/source
-          cp "$F" build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
-          echo "## Base installer: PASS (22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6)" >> "$GITHUB_STEP_SUMMARY"
+          GITHUB_SHA="$PRODUCT_SOURCE_SHA" python3 product-source/scripts/release/build_master_installer.py --update-manifest --out-dir "$GITHUB_WORKSPACE/build/source"
+          INSTALLER="build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
+          (cd "$(dirname "$INSTALLER")" && sha256sum -c "$(basename "$INSTALLER").sha256")
+          unzip -tq "$INSTALLER"
+          BASE_INSTALLER_SHA="$(sha256sum "$INSTALLER" | awk '{print $1}')"
+          echo "BASE_SOURCE_BRANCH=$PRODUCT_BRANCH" >> "$GITHUB_ENV"
+          echo "BASE_SOURCE_COMMIT=$PRODUCT_SOURCE_SHA" >> "$GITHUB_ENV"
+          echo "BASE_INSTALLER_SHA=$BASE_INSTALLER_SHA" >> "$GITHUB_ENV"
+          echo "## Canonical source build: PASS ($PRODUCT_SOURCE_SHA / $BASE_INSTALLER_SHA)" >> "$GITHUB_STEP_SUMMARY"
       - name: Create isolated task branch
         env:
           TASK_ID: ${{ inputs.task_id }}
@@ -81,8 +96,10 @@ jobs:
           git checkout -b "agent/${TASK_ID}"
       - name: Run in-product Developer Agent
         env:
-          OPENAI_API_KEY: ${{ secrets.STOCKLAND_DEVELOPER_OPENAI_API_KEY }}
-          OPENAI_MODEL: ${{ vars.STOCKLAND_DEVELOPER_MODEL }}
+          STOCKLAND_DEVELOPER_PROVIDER_API_KEY: ${{ secrets.STOCKLAND_DEVELOPER_PROVIDER_API_KEY }}
+          STOCKLAND_DEVELOPER_PROVIDER_MODEL: ${{ vars.STOCKLAND_DEVELOPER_PROVIDER_MODEL }}
+          STOCKLAND_DEVELOPER_PROVIDER_RESPONSES_URL: ${{ vars.STOCKLAND_DEVELOPER_PROVIDER_RESPONSES_URL }}
+          STOCKLAND_DEVELOPER_PROVIDER_ALLOWED_HOSTS: ${{ vars.STOCKLAND_DEVELOPER_PROVIDER_ALLOWED_HOSTS }}
           GITHUB_TOKEN: ${{ github.token }}
           TASK_ID: ${{ inputs.task_id }}
           REQUEST_TEXT: ${{ inputs.request_text }}

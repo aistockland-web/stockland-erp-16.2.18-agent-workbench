@@ -50,6 +50,8 @@ wp core install \
 
 export STOCKLAND_DISPOSABLE_SITE=yes
 export STOCKLAND_AGENT_BRIDGE_SECRET="stockland-disposable-bridge-secret-32-characters"
+# Isolated random key for document-library tests; never reused outside this disposable CI job.
+export STOCKLAND_AGENT_DOCUMENT_KEY="$(php -r 'echo bin2hex(random_bytes(32));')"
 
 # Install and initialize the exact Owner-verified 16.2.18 plugin before upgrading it.
 wp plugin install "$BASELINE_ERP_INSTALLER_ZIP" --path="$WP_PATH" --activate
@@ -63,9 +65,20 @@ wp plugin install "$INTEGRATED_UPGRADE_ZIP" --path="$WP_PATH" --force --activate
 
 cat > "$WP_PATH/router.php" <<'PHP'
 <?php
-$path = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+$request_uri = (string) ( $_SERVER['REQUEST_URI'] ?? '/' );
+$path = parse_url( $request_uri, PHP_URL_PATH );
+$path = is_string( $path ) && '' !== $path ? $path : '/';
+
+// PHP's built-in server does not apply Apache rewrite rules. Explicitly dispatch
+// WordPress REST paths via rest_route so the E2E calls reach WP_REST_Server.
+if ( preg_match( '#^/wp-json(?:/(.*))?$#D', $path, $matches ) ) {
+    $rest_route = isset( $matches[1] ) && '' !== $matches[1] ? '/' . rawurldecode( $matches[1] ) : '/';
+    $_GET['rest_route'] = $rest_route;
+    $_REQUEST['rest_route'] = $rest_route;
+}
+
 $file = __DIR__ . $path;
-if ('/' !== $path && is_file($file)) {
+if ( '/' !== $path && is_file( $file ) ) {
     return false;
 }
 require __DIR__ . '/index.php';
@@ -84,7 +97,14 @@ cleanup() {
 trap cleanup EXIT
 
 for attempt in $(seq 1 30); do
-  if curl --fail --silent http://127.0.0.1:8080/wp-json/ >/dev/null; then
+  REST_INDEX="$(curl --fail --silent --show-error http://127.0.0.1:8080/wp-json/ 2>/dev/null || true)"
+  if [[ -n "$REST_INDEX" ]] && printf '%s' "$REST_INDEX" | php -r '
+    $data = json_decode( stream_get_contents( STDIN ), true );
+    if ( ! is_array( $data ) || ! in_array( "stockland/v16", (array) ( $data["namespaces"] ?? array() ), true ) ) {
+      fwrite( STDERR, "WordPress REST index is not JSON or the Stockland v16 namespace is missing.\\n" );
+      exit( 1 );
+    }
+  '; then
     break
   fi
   if [[ "$attempt" -eq 30 ]]; then
@@ -99,4 +119,20 @@ wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-role-e2e.php" --path="$WP_
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-registry-v2-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-server-automation-queue-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-conversation-store-integration.php" --path="$WP_PATH"
+wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-memory-mcp-observability-integration.php" --path="$WP_PATH"
+wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-document-library-integration.php" --path="$WP_PATH"
+
+# Run the canonical 16.2.18 business regression suite against the integrated plugin.
+# This is the exact delivery-source E2E suite, with a workbench-pinned port-compatible
+# payroll scenario; it runs only after all agent integration tests on this disposable DB.
+STOCKLAND_SOURCE_E2E_DIR="${STOCKLAND_SOURCE_E2E_DIR:-$GITHUB_WORKSPACE/product-source/scripts/release/e2e}"
+if [[ ! -f "$STOCKLAND_SOURCE_E2E_DIR/lib.php" ]]; then
+  echo "FAIL: canonical Stockland business E2E source is not available." >&2
+  exit 2
+fi
+STOCKLAND_SOURCE_E2E_DIR="$STOCKLAND_SOURCE_E2E_DIR" \
+WP_PATH="$WP_PATH" \
+WP_DB_NAME="$WP_DB_NAME" \
+bash "$GITHUB_WORKSPACE/scripts/qa/run-stockland-business-e2e.sh"
+
 wp plugin list --path="$WP_PATH" --status=active --format=table
