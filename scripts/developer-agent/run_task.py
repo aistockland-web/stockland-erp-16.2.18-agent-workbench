@@ -186,6 +186,9 @@ def build_integrated_upgrade():
         return {"exit_code": 2, "stdout": "", "stderr": "Immutable repository ERP installer is missing; refusing to use another source."}
     if len(expected_sha) != 64 or len(source_commit) != 40 or source_branch != "main":
         return {"exit_code": 2, "stdout": "", "stderr": "Exact repository installer SHA, owning commit and main branch are required."}
+    source_revision = command(["git", "log", "-1", "--format=%H", "--", str(source.relative_to(ROOT))], 30, env=sanitized_environment())
+    if source_revision["exit_code"] or source_revision["stdout"].strip().lower() != source_commit:
+        return {"exit_code": 2, "stdout": "", "stderr": "Source commit does not contain the exact immutable repository installer."}
     actual_sha = hashlib.sha256(source.read_bytes()).hexdigest()
     if not hmac.compare_digest(expected_sha, actual_sha):
         return {"exit_code": 2, "stdout": "", "stderr": "Immutable repository ERP installer SHA-256 differs from source-package.json."}
