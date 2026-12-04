@@ -32,7 +32,11 @@ if ( $central_location_id < 1 || $branch_location_id < 1 ) {
 	$fail( 'The verified 16.2.18 database must contain Central Warehouse and Goro (the seeded Branch) for the synthetic role fixture.' );
 }
 
+if ( ! get_role( 'stockland_agent_custom_profile' ) ) {
+	add_role( 'stockland_agent_custom_profile', 'Stockland Agent Custom Profile', array( 'read' => true ) );
+}
 $role_map = array(
+	'custom_inventory_clerk' => 'stockland_agent_custom_profile',
 	'owner' => Stockland_Roles::ROLE_OWNER,
 	'management' => Stockland_Roles::ROLE_MANAGEMENT,
 	'branch_manager' => Stockland_Roles::ROLE_BRANCH_MANAGER,
@@ -42,6 +46,7 @@ $role_map = array(
 	'auditor' => Stockland_Roles::ROLE_AUDITOR,
 );
 $allowed = array(
+	'custom_inventory_clerk' => array(),
 	'owner' => array(
 		'stockland_document_search',
 		'stockland_supplier_search',
@@ -69,6 +74,15 @@ $allowed = array(
 	'auditor' => array( 'stockland_document_search' ),
 );
 $denied = array(
+	'custom_inventory_clerk' => array(
+		'stockland_supplier_search',
+		'stockland_purchase_orders_list',
+		'stockland_purchase_order_get',
+		'stockland_purchase_order_prepare_create',
+		'stockland_purchase_order_prepare_submit',
+		'stockland_purchase_order_prepare_approve',
+		'stockland_purchase_order_prepare_receive',
+	),
 	'owner' => array(
 		'stockland_purchase_order_prepare_create',
 		'stockland_purchase_order_prepare_submit',
