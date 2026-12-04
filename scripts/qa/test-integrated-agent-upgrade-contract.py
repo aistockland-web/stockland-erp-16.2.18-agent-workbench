@@ -119,6 +119,11 @@ require('sop_ui_anchor = "function bind(){"' in builder_text and "app_js_text = 
 require("sop_ui_helpers" not in builder_text and "sop_library_ui =" not in builder_text and "sop_handlers =" not in builder_text, "one SOP UI implementation owns the catalogue, editor and history handlers")
 
 require('"class-rest-sop-library.php": plugin_out / "includes/rest/class-rest-sop-library.php"' in builder_text, "integrated builder overlays the complete HR SOP document lifecycle API")
+css_source_read = builder_text.index('final_module_text = final_css_module.read_text(encoding="utf-8")')
+sop_css_append = builder_text.index('if sop_css_marker not in final_module_text:')
+brand_css_append = builder_text.index('if brand_css_marker not in final_module_text:')
+require(css_source_read < sop_css_append < brand_css_append, "ordered CSS source is initialized before SOP and branding style overlays")
+require('alt=\"\\${esc(state.boot.settings.business_name||\'Company logo\')}' not in builder_text, "editable logo alt text is evaluated as a JavaScript template expression")
 require('"resources/erp-sops/manifest.json"' in builder_text and 'plugin_out / "resources/erp-sops/manifest.json"' in builder_text, "integrated builder carries the explicit approved SOP manifest")
 for marker in ("public function sop_content(", "public function sop_history(", "public function revise_sop(", "public function download_sop(", "Stockland_HR_Private_Vault::store_content(", "Stockland_Audit::log("):
     require(marker in sop_source, "SOP service implements the authorized, encrypted and audited lifecycle: " + marker)
