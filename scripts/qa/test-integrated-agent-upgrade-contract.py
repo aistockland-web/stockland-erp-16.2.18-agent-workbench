@@ -115,6 +115,8 @@ require("brand_logo_upload" in builder_text and "brand_logo_reset" in builder_te
 require("'brand_short_name' === $k ? 24" in builder_text and "'tagline' === $k ? 180" in builder_text, "ERP settings API enforces company identity field-specific length limits")
 require("brandLogoUpload" in builder_text and "brandLogoReset" in builder_text and "bindBrandLogo" in builder_text, "ERP Settings UI provides working logo upload and reset actions")
 require("Stockland_Brand::product_name()" in builder_text and "Stockland_Brand::logo_url()" in builder_text and "Stockland_Brand::payload()" in builder_text, "branding flows through the login, ERP frontend, PWA and bootstrap")
+require('"14-table-holders-legacy-colors.css"' in builder_text and "ordered_css_chunks" in builder_text, "branding styles are stored in an ordered CSS source module")
+require("write_text(app_css, rebuilt_app_css)" in builder_text and "write_text(app_min_css, normalize_css(rebuilt_app_css))" in builder_text, "compiled and minified CSS are rebuilt deterministically from ordered source modules")
 
 
 # Exercise the ZIP path guard directly without needing an installed WordPress site.
