@@ -1,0 +1,207 @@
+#!/usr/bin/env python3
+"""Verify the exact committed Stockland ERP 16.2.18 distribution ZIP before release acceptance."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import re
+import subprocess
+import sys
+import zipfile
+from pathlib import Path, PurePosixPath
+
+PRODUCT = "Stockland Ethiopia ERP"
+VERSION = "16.2.18"
+PLUGIN_ROOT = "stockland-erp-app"
+CANONICAL_REPOSITORY = "aistockland-web/Erp-version-16.1.89"
+CANONICAL_BRANCH = "delivery/stockland-full-erp-completion-2026-11-11"
+WORKBENCH_REPOSITORY = "aistockland-web/stockland-erp-16.2.18-agent-workbench"
+
+
+class VerificationError(RuntimeError):
+    pass
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def read_json(archive: zipfile.ZipFile, name: str) -> dict:
+    try:
+        value = json.loads(archive.read(name))
+    except (KeyError, json.JSONDecodeError) as exc:
+        raise VerificationError(f"Required valid JSON is missing: {name}") from exc
+    if not isinstance(value, dict):
+        raise VerificationError(f"Manifest must be a JSON object: {name}")
+    return value
+
+
+def verify_inventory(archive: zipfile.ZipFile, prefix: str, rows: object, label: str) -> int:
+    if not isinstance(rows, list):
+        raise VerificationError(f"{label} file inventory is not a list")
+    checked = 0
+    for row in rows:
+        if not isinstance(row, dict):
+            raise VerificationError(f"{label} contains an invalid inventory row")
+        relative = str(row.get("path", ""))
+        candidate = PurePosixPath(relative)
+        if (
+            not relative
+            or candidate.is_absolute()
+            or "\\" in relative
+            or any(part in ("", ".", "..") for part in candidate.parts)
+        ):
+            raise VerificationError(f"{label} contains an unsafe path: {relative!r}")
+        member = f"{prefix}/{relative}"
+        try:
+            data = archive.read(member)
+        except KeyError as exc:
+            raise VerificationError(f"{label} member is missing: {member}") from exc
+        expected_bytes = row.get("bytes")
+        expected_hash = str(row.get("sha256", "")).lower()
+        if not isinstance(expected_bytes, int) or len(expected_hash) != 64:
+            raise VerificationError(f"{label} has invalid byte/hash metadata for {relative}")
+        if len(data) != expected_bytes:
+            raise VerificationError(f"{label} byte count mismatch for {relative}")
+        actual_hash = hashlib.sha256(data).hexdigest()
+        if not re.fullmatch(r"[a-f0-9]{64}", expected_hash) or actual_hash != expected_hash:
+            raise VerificationError(f"{label} SHA-256 mismatch for {relative}")
+        checked += 1
+    return checked
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--archive", type=Path, required=True)
+    parser.add_argument("--checksum", type=Path, required=True)
+    parser.add_argument("--readme", type=Path, required=True)
+    parser.add_argument("--expected-source-commit", required=True)
+    parser.add_argument("--expected-source-installer-sha256", required=True)
+    parser.add_argument("--workbench-commit", required=True)
+    parser.add_argument("--receipt-out", type=Path, required=True)
+    args = parser.parse_args()
+
+    archive_path = args.archive.resolve()
+    if not archive_path.is_file():
+        raise VerificationError(f"Committed distribution archive is missing: {archive_path}")
+    expected_archive_hash = args.checksum.read_text(encoding="utf-8").split()[0].lower()
+    if not re.fullmatch(r"[a-f0-9]{64}", expected_archive_hash):
+        raise VerificationError("Committed distribution checksum sidecar is malformed")
+    actual_archive_hash = sha256_file(archive_path)
+    if actual_archive_hash != expected_archive_hash:
+        raise VerificationError(
+            f"Committed distribution SHA-256 mismatch: sidecar={expected_archive_hash}, actual={actual_archive_hash}"
+        )
+
+    with zipfile.ZipFile(archive_path, "r") as package:
+        names = package.namelist()
+        if len(names) != len(set(names)):
+            raise VerificationError("Committed distribution contains duplicate ZIP entries")
+        for name in names:
+            candidate = PurePosixPath(name)
+            if candidate.is_absolute() or "\\" in name or any(part in ("", ".", "..") for part in candidate.parts):
+                raise VerificationError(f"Unsafe ZIP path in committed distribution: {name!r}")
+        bad_member = package.testzip()
+        if bad_member is not None:
+            raise VerificationError(f"ZIP CRC failure in committed distribution: {bad_member}")
+
+        entry = f"{PLUGIN_ROOT}/stockland-inventory.php"
+        if entry not in names:
+            raise VerificationError("Stockland 16.2.18 plugin entry point is missing")
+        release = read_json(package, f"{PLUGIN_ROOT}/RELEASE_MANIFEST.json")
+        agent = read_json(package, f"{PLUGIN_ROOT}/AGENT_TECHNOLOGY_UPGRADE_MANIFEST.json")
+
+        if release.get("application", {}).get("version") != VERSION:
+            raise VerificationError("Embedded ERP release manifest is not version 16.2.18")
+        if release.get("application", {}).get("plugin_entrypoint") != "stockland-inventory.php":
+            raise VerificationError("Embedded ERP release manifest has an unexpected plugin entry point")
+        release_source = str(release.get("source_lineage", {}).get("canonical_source_commit", "")).lower()
+        if release_source != args.expected_source_commit.lower():
+            raise VerificationError("Embedded ERP source commit differs from the exact canonical checkout")
+
+        if agent.get("product") != PRODUCT or agent.get("plugin_version") != VERSION:
+            raise VerificationError("Integrated agent manifest does not identify Stockland ERP 16.2.18")
+        source = agent.get("source", {})
+        if source.get("artifact_repository") != CANONICAL_REPOSITORY:
+            raise VerificationError("Integrated agent manifest identifies the wrong canonical source repository")
+        if source.get("canonical_source_branch") != CANONICAL_BRANCH:
+            raise VerificationError("Integrated agent manifest identifies the wrong canonical source branch")
+        if str(source.get("canonical_source_commit", "")).lower() != args.expected_source_commit.lower():
+            raise VerificationError("Integrated agent manifest source commit differs from the exact canonical checkout")
+        if str(source.get("inner_installer_sha256", "")).lower() != args.expected_source_installer_sha256.lower():
+            raise VerificationError("Integrated agent manifest source installer hash differs from the generated source ZIP")
+        if source.get("immutable_input") is not True:
+            raise VerificationError("Integrated agent manifest does not preserve the immutable source input")
+
+        overlay = agent.get("overlay", {})
+        if overlay.get("repository") != WORKBENCH_REPOSITORY:
+            raise VerificationError("Integrated agent manifest identifies the wrong workbench repository")
+        overlay_commit = str(overlay.get("commit", "")).lower()
+        if not re.fullmatch(r"[a-f0-9]{40}", overlay_commit):
+            raise VerificationError("Integrated agent manifest has no valid full workbench commit")
+        if overlay_commit != args.workbench_commit.lower():
+            raise VerificationError("Integrated ZIP was built from a different workbench commit than the release record")
+
+        agent_count = verify_inventory(
+            package, PLUGIN_ROOT, agent.get("file_inventory"), "Agent technology manifest"
+        )
+        release_count = verify_inventory(
+            package, PLUGIN_ROOT, release.get("file_inventory", {}).get("files"), "ERP release manifest"
+        )
+
+    readme = args.readme.read_text(encoding="utf-8")
+    if expected_archive_hash not in readme:
+        raise VerificationError("Distribution README does not publish the exact archive SHA-256")
+    if args.expected_source_commit not in readme:
+        raise VerificationError("Distribution README does not identify the exact canonical ERP source commit")
+
+    try:
+        ancestry = subprocess.run(
+            ["git", "merge-base", "--is-ancestor", overlay_commit, args.workbench_commit],
+            check=False, capture_output=True, text=True, timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise VerificationError(f"Could not verify workbench commit ancestry: {exc}") from exc
+    if ancestry.returncode != 0:
+        raise VerificationError("Embedded workbench build commit is not an ancestor of the tested workbench commit")
+
+    receipt = {
+        "schema_version": "1.0.0",
+        "product": PRODUCT,
+        "product_version": VERSION,
+        "distribution_artifact": archive_path.name,
+        "distribution_sha256": actual_archive_hash,
+        "distribution_bytes": archive_path.stat().st_size,
+        "zip_crc": "PASS",
+        "embedded_erp_manifest": "PASS",
+        "embedded_agent_manifest": "PASS",
+        "erp_source_file_hashes_verified": release_count,
+        "agent_overlay_file_hashes_verified": agent_count,
+        "canonical_source_repository": CANONICAL_REPOSITORY,
+        "canonical_source_branch": CANONICAL_BRANCH,
+        "canonical_source_commit": args.expected_source_commit.lower(),
+        "canonical_source_installer_sha256": args.expected_source_installer_sha256.lower(),
+        "workbench_repository": WORKBENCH_REPOSITORY,
+        "workbench_build_commit": overlay_commit,
+        "workbench_tested_commit": args.workbench_commit.lower(),
+        "workbench_build_commit_is_ancestor": True,
+        "production_installation_or_deployment": "NOT RUN",
+    }
+    args.receipt_out.parent.mkdir(parents=True, exist_ok=True)
+    args.receipt_out.write_text(json.dumps(receipt, indent=2) + "\\n", encoding="utf-8")
+    print("COMMITTED STOCKLAND 16.2.18 DISTRIBUTION VERIFICATION PASS")
+    print(json.dumps(receipt, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except VerificationError as exc:
+        print(f"COMMITTED DISTRIBUTION VERIFICATION FAIL: {exc}", file=sys.stderr)
+        raise SystemExit(1)
