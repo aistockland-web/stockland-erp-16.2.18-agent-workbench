@@ -1236,7 +1236,7 @@ finally{reset.disabled=false;reset.removeAttribute('aria-busy')}
     if sidebar_anchor not in app_js_text:
         raise BuildError("The ERP sidebar company label anchor is missing.")
     app_js_text = app_js_text.replace(sidebar_anchor, sidebar_brand, 1)
-    app_js_text = app_js_text.replace('alt="Stockland Ethiopia"', "alt=\"\${esc(state.boot.settings.business_name||'Company logo')}\"")
+    app_js_text = app_js_text.replace('alt="Stockland Ethiopia"', "alt=\"${esc(state.boot.settings.business_name||'Company logo')}\"")
 
     # Add the complete owner-approved SOP workspace to the existing HR lifecycle screen.
     sop_ui_path = bridge / "assets/sop-library-ui.js"
@@ -1309,6 +1309,7 @@ finally{reset.disabled=false;reset.removeAttribute('aria-busy')}
     final_css_module = css_root / final_css_module_name
     if not final_css_module.is_file():
         raise BuildError("The final ordered ERP CSS source module is missing.")
+    final_module_text = final_css_module.read_text(encoding="utf-8")
     brand_css = """
 .sl-brand-logo-controls{display:grid;gap:9px;margin-top:16px;padding:14px;border:1px solid var(--sl-border,#dbe3ee);border-radius:12px;background:var(--sl-surface-soft,#f7f9fc)}
 .sl-brand-logo-controls>label{font-weight:700;font-size:12px;color:var(--sl-ink,#1d2c43)}
@@ -1327,7 +1328,6 @@ finally{reset.disabled=false;reset.removeAttribute('aria-busy')}
         write_text(final_css_module, final_module_text)
 
     brand_css_marker = ".sl-brand-logo-controls{"
-    final_module_text = final_css_module.read_text(encoding="utf-8")
     if brand_css_marker not in final_module_text:
         final_module_text = final_module_text.rstrip() + "\n\n" + brand_css.strip() + "\n"
         write_text(final_css_module, final_module_text)
