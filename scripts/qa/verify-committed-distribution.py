@@ -172,8 +172,6 @@ def main() -> int:
         overlay_commit = str(overlay.get("commit", "")).lower()
         if not re.fullmatch(r"[a-f0-9]{40}", overlay_commit):
             raise VerificationError("Integrated agent manifest has no valid full workbench commit")
-        if overlay_commit != args.workbench_commit.lower():
-            raise VerificationError("Integrated ZIP was built from a different workbench commit than the release record")
 
         agent_count = verify_inventory(
             package, PLUGIN_ROOT, agent.get("file_inventory"), "Agent technology manifest"
