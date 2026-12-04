@@ -172,17 +172,29 @@ def delete_file(path):
     p.unlink(); return {"deleted":str(path)}
 
 def build_integrated_upgrade():
-    source = ROOT / "build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
-    if not source.is_file():
-        return {"exit_code": 2, "stdout": "", "stderr": "Fresh installer from the exact canonical ERP checkout is missing; refusing to use a repository snapshot."}
-    expected_sha = os.environ.get("BASE_INSTALLER_SHA", "").strip().lower()
+    try:
+        config = json.loads((ROOT / "config/source-package.json").read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return {"exit_code": 2, "stdout": "", "stderr": "Cannot load immutable ERP source-package configuration: " + str(exc)}
+    source = (ROOT / str(config.get("repository_path", ""))).resolve()
+    expected_sha = str(config.get("expected_sha256", "")).strip().lower()
     source_commit = os.environ.get("BASE_SOURCE_COMMIT", "").strip().lower()
     source_branch = os.environ.get("BASE_SOURCE_BRANCH", "").strip()
-    if len(expected_sha) != 64 or len(source_commit) != 40 or not source_branch:
-        return {"exit_code": 2, "stdout": "", "stderr": "Exact canonical ERP source commit, branch and generated installer SHA are required."}
+    if source != (ROOT / "installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip").resolve():
+        return {"exit_code": 2, "stdout": "", "stderr": "Configured ERP installer path is not the immutable in-repository 16.2.18 source."}
+    if not source.is_file():
+        return {"exit_code": 2, "stdout": "", "stderr": "Immutable repository ERP installer is missing; refusing to use another source."}
+    if len(expected_sha) != 64 or len(source_commit) != 40 or source_branch != "main":
+        return {"exit_code": 2, "stdout": "", "stderr": "Exact repository installer SHA, owning commit and main branch are required."}
     actual_sha = hashlib.sha256(source.read_bytes()).hexdigest()
     if not hmac.compare_digest(expected_sha, actual_sha):
-        return {"exit_code": 2, "stdout": "", "stderr": "Generated canonical installer SHA-256 does not match the workflow receipt."}
+        return {"exit_code": 2, "stdout": "", "stderr": "Immutable repository ERP installer SHA-256 differs from source-package.json."}
+    sidecar_path = ROOT / str(config.get("repository_sidecar_path", ""))
+    if not sidecar_path.is_file() or actual_sha not in sidecar_path.read_text(encoding="utf-8"):
+        return {"exit_code": 2, "stdout": "", "stderr": "Immutable repository ERP installer checksum sidecar is missing or mismatched."}
+    expected_bytes = config.get("recorded_size_bytes")
+    if isinstance(expected_bytes, int) and source.stat().st_size != expected_bytes:
+        return {"exit_code": 2, "stdout": "", "stderr": "Immutable repository ERP installer byte count mismatch."}
     overlay_head = command(["git", "rev-parse", "HEAD"], 30, env=sanitized_environment())
     if overlay_head["exit_code"]:
         return overlay_head
@@ -193,7 +205,7 @@ def build_integrated_upgrade():
         "scripts/build/build-integrated-agent-upgrade.py",
         "--installer", str(source.relative_to(ROOT)),
         "--expected-sha256", expected_sha,
-        "--source-build-id", "canonical-delivery-" + source_commit,
+        "--source-build-id", "repository-installer-" + expected_sha,
         "--source-repository-commit", source_commit,
         "--source-repository-branch", source_branch,
         "--output", "build/integrated-output",
