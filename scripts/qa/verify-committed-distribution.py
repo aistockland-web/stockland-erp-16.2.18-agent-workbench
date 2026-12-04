@@ -182,10 +182,15 @@ def main() -> int:
         raise VerificationError("Distribution README does not publish the exact archive SHA-256")
     if args.expected_source_commit not in readme:
         raise VerificationError("Distribution README does not identify the exact canonical ERP source commit")
-    code_match = re.search(r"workbench main \`([a-f0-9]{40})\`", readme)
-    if not code_match:
-        raise VerificationError("Distribution README does not identify the exact workbench code source commit")
+    code_match = re.search(r"workbench code source commit `([a-f0-9]{40})`", readme)
+    branch_match = re.search(r"workbench code source branch `([^`]+)`", readme)
+    if not code_match or not branch_match:
+        raise VerificationError("Distribution README does not identify the exact workbench code source branch and commit")
     workbench_code_commit = code_match.group(1)
+    if workbench_code_commit != overlay_commit:
+        raise VerificationError("Distribution README workbench code commit differs from its embedded agent manifest")
+    if branch_match.group(1) != str(overlay.get("branch", "")):
+        raise VerificationError("Distribution README workbench code branch differs from its embedded agent manifest")
 
     try:
         overlay_ancestry = subprocess.run(
