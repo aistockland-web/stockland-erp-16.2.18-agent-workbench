@@ -169,14 +169,24 @@ jobs:
           cp "$RUNNER_TEMP/stockland-dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256" dist/
           cp "$RUNNER_TEMP/stockland-dist/package-lock.json" package-lock.json
           ARCHIVE_SHA="$(sha256sum dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip | awk '{print $1}')"
+          [[ "$ARCHIVE_SHA" =~ ^[a-f0-9]{64}$ ]]
+          [[ "$BASE_SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$EXPECTED_HEAD" =~ ^[a-f0-9]{40}$ ]]
+          test -n "$BASE_SOURCE_BRANCH"
+          test "$BRANCH" = "fix/developer-agent-callback-and-qa-boundary-2026-12-04"
           cat > dist/README.md <<EOF
           # Stockland ERP 16.2.18 final integrated installer
 
-          `STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip` — SHA-256 `$ARCHIVE_SHA`.
+          Archive file: STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          Archive SHA-256: $ARCHIVE_SHA
+          ERP delivery repository: aistockland-web/Erp-version-16.1.89
+          ERP delivery branch: $BASE_SOURCE_BRANCH
+          ERP delivery source commit: $BASE_SOURCE_COMMIT
+          Workbench code source repository: aistockland-web/stockland-erp-16.2.18-agent-workbench
+          Workbench code source branch: $BRANCH
+          Workbench code source commit: $EXPECTED_HEAD
 
-          Built from ERP delivery branch head `$BASE_SOURCE_COMMIT` and workbench code source branch `$BRANCH` at `$EXPECTED_HEAD`.
-
-          Contains the integrated Stockland Ethiopia ERP 16.2.18 product, the Developer Agent, operational specialist agents, the Agent Configuration Room, first-party worker and durable queue, document library, memory, MCP and observability. Company name, short name, tagline and logo remain editable in ERP Settings. The Owner-protected reference installer remains independently preserved and unchanged.
+          This archive contains the integrated Stockland Ethiopia ERP 16.2.18 product, the Developer Agent, operational specialist agents, the Agent Configuration Room, first-party worker and durable queue, document library, memory, MCP and observability. Company name, short name, tagline and logo remain editable in ERP Settings. The Owner-protected reference installer remains independently preserved and unchanged.
 
           Install: back up the existing WordPress site and database, upload this ZIP over the existing Stockland ERP plugin, activate, then complete the guided health checks. Do not skip the existing backup and rollback procedure.
           EOF
