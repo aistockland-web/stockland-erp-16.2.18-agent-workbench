@@ -1162,7 +1162,7 @@ const body='<div class="sl-notice sl-notice-soft">'+notice+'</div>'+(data.error?
 return hrlcSection('ERP Policy & SOP Library','24 controlled operating procedures for inventory, sales, finance, HR, payroll and system administration.',body);
 }
 """
-    sop_library_pattern = r"function hrlcSopLibrary\\(d\\)\\{.*?\\nasync function downloadHRLSop"
+    sop_library_pattern = r"function hrlcSopLibrary\(d\)\{.*?\nasync function downloadHRLSop"
     app_js_text, sop_library_count = re.subn(sop_library_pattern, sop_library_ui + "\\nasync function downloadHRLSop", app_js_text, count=1, flags=re.DOTALL)
     if sop_library_count != 1:
         raise BuildError("The ERP SOP catalogue renderer changed; refusing to replace an unknown UI implementation.")
