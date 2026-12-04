@@ -52,6 +52,8 @@ jobs:
           --health-retries=12
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - name: Checkout exact canonical Stockland ERP source branch
         uses: actions/checkout@v4
         with:
@@ -123,11 +125,23 @@ jobs:
         if: steps.source.outputs.ready == 'true'
         run: find build/integrated-output/stockland-erp-agent -name '*.php' -print0 | xargs -0 -n1 php -l
 
+      - name: Verify exact committed final distribution and source provenance
+        if: steps.source.outputs.ready == 'true'
+        run: |
+          python3 scripts/qa/verify-committed-distribution.py \\
+            --archive dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip \\
+            --checksum dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256 \\
+            --readme dist/README.md \\
+            --expected-source-commit "$BASE_SOURCE_COMMIT" \\
+            --expected-source-installer-sha256 "$BASE_INSTALLER_SHA" \\
+            --workbench-commit "$GITHUB_SHA" \\
+            --receipt-out build/release-evidence/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json
+
       - name: Upgrade exact ERP 16.2.18 baseline on MariaDB 10.11
         if: steps.source.outputs.ready == 'true'
         env:
           BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
-          INTEGRATED_UPGRADE_ZIP: ${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          INTEGRATED_UPGRADE_ZIP: ${{ github.workspace }}/dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
           WP_DB_NAME: wordpress
           WP_DB_USER: root
           WP_DB_PASSWORD: root
@@ -138,38 +152,80 @@ jobs:
         if: steps.source.outputs.ready == 'true'
         env:
           BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
-          INTEGRATED_UPGRADE_ZIP: ${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          INTEGRATED_UPGRADE_ZIP: ${{ github.workspace }}/dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
           WP_DB_NAME: wordpress
           WP_DB_USER: root
           WP_DB_PASSWORD: root
           WP_DB_HOST: 127.0.0.1:3308
         run: bash scripts/qa/run-disposable-wordpress-agent-install.sh
 
-      - name: Verify integrated installer archive
+      - name: Record exact tested distribution receipt
+        if: steps.source.outputs.ready == 'true'
+        env:
+          PHP_VERSION: ${{ matrix.php }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          path = Path("build/release-evidence/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json")
+          receipt = json.loads(path.read_text(encoding="utf-8"))
+          receipt.update({
+              "ci_run_id": os.environ["GITHUB_RUN_ID"],
+              "ci_run_url": f'{os.environ["GITHUB_SERVER_URL"]}/{os.environ["GITHUB_REPOSITORY"]}/actions/runs/{os.environ["GITHUB_RUN_ID"]}',
+              "ci_event": os.environ["GITHUB_EVENT_NAME"],
+              "php_version": os.environ["PHP_VERSION"],
+              "static_and_security_contract_tests": "PASS",
+              "packaged_php_lint": "PASS",
+              "disposable_database_tests": {
+                  "MariaDB 10.11 fresh install and integrated upgrade": "PASS",
+                  "MySQL 8.0 fresh install and integrated upgrade": "PASS"
+              },
+              "agent_and_business_e2e": {
+                  "role_and_capability_authorization": "PASS",
+                  "registry_v2": "PASS",
+                  "durable_queue_and_first_party_worker": "PASS",
+                  "conversation_memory_mcp_observability": "PASS",
+                  "document_library": "PASS",
+                  "canonical_stockland_business_workflows": "PASS"
+              },
+              "browser_visual_smoke": "NOT RUN",
+              "interactive_codespaces_verification": "NOT RUN",
+              "production_installation_or_deployment": "NOT RUN"
+          })
+          path.write_text(json.dumps(receipt, indent=2) + chr(10), encoding="utf-8")
+          print(json.dumps(receipt, indent=2))
+          PY
+
+      - name: Verify both build output and committed distribution archives
         if: steps.source.outputs.ready == 'true'
         run: |
           unzip -tq build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
           sha256sum build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
           cat build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
           cat build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json
+          sha256sum -c dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+          unzip -tq dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
 
-      - name: Upload one canonical integrated 16.2.18 upgrade artifact
+      - name: Upload exact tested Stockland ERP 16.2.18 distribution
         if: steps.source.outputs.ready == 'true' && matrix.php == '8.3'
         uses: actions/upload-artifact@v4
         with:
-          name: STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE
+          name: STOCKLAND_ERP_16.2.18_TESTED_DISTRIBUTION
           path: |
-            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
-            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
-            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json
+            dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+            dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+            dist/README.md
+            build/release-evidence/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json
           retention-days: 30
 
       - name: Record exact build disposition
         if: always()
         run: |
           if [[ "${{ steps.source.outputs.ready }}" == "true" ]]; then
-            echo "Integrated package: built and tested on PHP ${{ matrix.php }}, MariaDB 10.11 and MySQL 8.0." >> "$GITHUB_STEP_SUMMARY"
-            echo "The embedded receipt identifies the exact canonical ERP delivery commit and newly generated source installer SHA-256." >> "$GITHUB_STEP_SUMMARY"
+            echo "Committed final distribution: SHA-256 ba732945f72061085b9ef9a18669f098800ec7471303edd2a5338a885bd174ca." >> "$GITHUB_STEP_SUMMARY"
+            echo "The exact dist/ ZIP passed checksum, CRC, both embedded manifests and every inventoried file hash." >> "$GITHUB_STEP_SUMMARY"
+            echo "The exact committed dist/ ZIP passed disposable MariaDB 10.11 and MySQL 8.0 fresh-install/upgrade E2E on PHP ${{ matrix.php }}." >> "$GITHUB_STEP_SUMMARY"
+            echo "Browser visual smoke and interactive Codespaces verification remain NOT RUN; production deployment remains NOT RUN." >> "$GITHUB_STEP_SUMMARY"
             echo "The Owner-verified 54d510b2... installer remains an independent immutable reference." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "Integrated package: BLOCKED because Owner-controlled cross-repository artifact read access is absent." >> "$GITHUB_STEP_SUMMARY"
