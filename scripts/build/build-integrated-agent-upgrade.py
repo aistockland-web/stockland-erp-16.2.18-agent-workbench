@@ -807,6 +807,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     overlay = {
         "class-stockland-agent-gateway.php": plugin_out / "includes/class-stockland-agent-gateway.php",
         "class-stockland-brand.php": plugin_out / "includes/class-stockland-brand.php",
+        "class-rest-sop-library.php": plugin_out / "includes/rest/class-rest-sop-library.php",
         "class-stockland-agent-provider-interface.php": plugin_out / "includes/class-stockland-agent-provider-interface.php",
         "class-stockland-agent-provider-config.php": plugin_out / "includes/class-stockland-agent-provider-config.php",
         "class-stockland-agent-attachment-intake.php": plugin_out / "includes/class-stockland-agent-attachment-intake.php",
@@ -828,6 +829,10 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     }
     for source_rel, destination in overlay.items():
         copy_required(bridge / source_rel, destination)
+    copy_required(
+        bridge / "resources/erp-sops/manifest.json",
+        plugin_out / "resources/erp-sops/manifest.json",
+    )
     copy_required(
         ROOT / "config/capabilities.json",
         plugin_out / "includes/capabilities.json",
@@ -1431,6 +1436,25 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         for marker in ("class Stockland_Brand", "function name()", "function logo_url()", "function store_logo("):
             if marker not in packaged_brand:
                 raise BuildError("Packaged editable company identity is missing: " + marker)
+        packaged_sop_library = built.read(archive_path("includes/rest/class-rest-sop-library.php")).decode("utf-8", errors="replace")
+        for marker in (
+            "public function sop_content(",
+            "public function sop_history(",
+            "public function revise_sop(",
+            "public function download_sop(",
+            "Stockland_HR_Private_Vault::store_content(",
+            "Stockland_Audit::log(",
+        ):
+            if marker not in packaged_sop_library:
+                raise BuildError("Packaged Owner-approved SOP document lifecycle is missing: " + marker)
+        packaged_sop_manifest = json.loads(built.read(archive_path("resources/erp-sops/manifest.json")).decode("utf-8"))
+        if (
+            packaged_sop_manifest.get("status") != "APPROVED"
+            or packaged_sop_manifest.get("owner_approval", {}).get("status") != "APPROVED"
+            or len(packaged_sop_manifest.get("documents", [])) != 24
+        ):
+            raise BuildError("Packaged SOP manifest must declare the 24-document Owner-approved baseline.")
+
         packaged_rest_app = built.read(archive_path("includes/rest/class-rest-app.php")).decode("utf-8", errors="replace")
         if "'/app/brand/logo'" not in packaged_rest_app or "Stockland_Brand::payload()" not in packaged_rest_app:
             raise BuildError("Packaged ERP settings API does not expose the editable company identity.")
