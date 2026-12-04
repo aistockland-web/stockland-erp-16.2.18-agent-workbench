@@ -9,6 +9,7 @@ SCHEMA_FILE = ROOT / "config/capability-contract.schema.json"
 GATEWAY_FILE = ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php"
 LIMITER_FILE = ROOT / "integration/stockland-agent-bridge/class-stockland-agent-capability-rate-limiter.php"
 OBSERVABILITY_FILE = ROOT / "integration/stockland-agent-bridge/class-stockland-agent-observability.php"
+WORKFLOW_FILE = ROOT / ".github/workflows/agent-workbench.yml"
 
 
 class AgentCapabilityGuardContracts(unittest.TestCase):
@@ -51,6 +52,12 @@ class AgentCapabilityGuardContracts(unittest.TestCase):
         self.assertIn("ON DUPLICATE KEY UPDATE hit_count=hit_count+1", self.limiter)
         self.assertIn("stockland_agent_rate_limit_unavailable", self.limiter)
         self.assertIn("The tool was not executed", self.limiter)
+
+    def test_php_matrix_reconciliation_does_not_race_committed_archive_verification(self):
+        workflow = WORKFLOW_FILE.read_text(encoding="utf-8")
+        self.assertIn("(github.event_name != 'pull_request' || matrix.php == '8.3')", workflow)
+        self.assertIn("format('{0}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace)", workflow)
+        self.assertIn("format('{0}/dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace)", workflow)
 
     def test_audit_stores_metadata_only_and_finalizes_existing_start_row(self):
         self.assertIn("begin_tool_call", self.observability)
