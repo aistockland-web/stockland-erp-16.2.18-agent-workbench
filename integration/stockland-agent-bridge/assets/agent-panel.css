@@ -143,3 +143,12 @@
 .sl-agent-document-actions input{width:132px}
 #slAgentDocumentStatus{font-size:11px;color:#53677f;overflow-wrap:anywhere}
 @media(max-width:560px){.sl-agent-documents form{grid-template-columns:1fr}.sl-agent-documents form label{grid-column:1}.sl-agent-document-card,.sl-agent-document-result{padding:8px}}
+
+
+/* Accessible keyboard focus and reduced-motion behavior. */
+.sl-admin-agent-overlay :focus-visible,
+.sl-agent-panel :focus-visible{outline:3px solid #1d65b5;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){
+ .sl-admin-agent-overlay *,
+ .sl-agent-panel *{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}
