@@ -253,6 +253,11 @@ def main() -> int:
              "integration", "config", "agent", "runtime", "scripts/build", "intake"],
             check=False, capture_output=True, text=True, timeout=30,
         )
+        immutable_input_diff = subprocess.run(
+            ["git", "diff", "--quiet", args.expected_source_commit, args.workbench_commit, "--",
+             INPUT_PATH, source_config.get("repository_sidecar_path", INPUT_PATH + ".sha256")],
+            check=False, capture_output=True, text=True, timeout=30,
+        )
     except (OSError, subprocess.TimeoutExpired) as exc:
         raise VerificationError(f"Could not verify workbench source provenance: {exc}") from exc
     if overlay_ancestry.returncode != 0:
@@ -263,6 +268,15 @@ def main() -> int:
         raise VerificationError("Packaged workbench source inputs changed after the code source commit; rebuild the distribution ZIP")
     if source_diff.returncode != 0:
         raise VerificationError("Could not compare packaged workbench source inputs against the tested commit")
+
+    if source_diff.returncode == 1:
+        raise VerificationError("Packaged workbench source inputs changed after the code source commit; rebuild the distribution ZIP")
+    if source_diff.returncode != 0:
+        raise VerificationError("Could not compare packaged workbench source inputs against the tested commit")
+    if immutable_input_diff.returncode == 1:
+        raise VerificationError("The immutable ERP installer ZIP or checksum sidecar changed after its recorded source commit.")
+    if immutable_input_diff.returncode != 0:
+        raise VerificationError("Could not verify that the immutable ERP installer and checksum sidecar remain unchanged.")
 
     receipt = {
         "schema_version": "1.0.0",
