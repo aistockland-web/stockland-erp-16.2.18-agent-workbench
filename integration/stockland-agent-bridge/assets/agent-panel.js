@@ -1802,6 +1802,8 @@
     if (registry.selected_agent_id) agentSelect.value = registry.selected_agent_id;
     agentSelect.disabled = agentSelect.options.length < 2;
     voiceStartButton.disabled = !state.available || !state.modalities || !state.modalities.live_voice;
+    if (liveCameraButton) liveCameraButton.disabled = !state.available || !state.modalities || !state.modalities.live_camera_frames;
+    if (liveCameraButton && liveCameraButton.disabled) liveCameraButton.title = 'Live camera streaming requires a configured Realtime image-capable provider; camera photos remain available.';
     if (photoButton) photoButton.disabled = !state.available || !state.modalities || !state.modalities.image;
     if (audioButton) audioButton.disabled = !state.available || !state.modalities || !state.modalities.recorded_audio;
     if (videoButton) videoButton.disabled = !state.available || !state.modalities || !state.modalities.recorded_video_frames;
