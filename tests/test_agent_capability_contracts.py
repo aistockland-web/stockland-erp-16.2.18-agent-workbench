@@ -51,6 +51,7 @@ class AgentCapabilityGuardContracts(unittest.TestCase):
     def test_counter_uses_atomic_conditional_update_and_fails_closed(self):
         self.assertIn("INSERT IGNORE INTO wp_stockland_agent_rate_limits", self.limiter)
         self.assertIn("hit_count < %d", self.limiter)
+        self.assertNotIn("$count", self.limiter)
         self.assertIn("stockland_agent_rate_limit_unavailable", self.limiter)
         self.assertIn("The tool was not executed", self.limiter)
 
@@ -63,7 +64,9 @@ class AgentCapabilityGuardContracts(unittest.TestCase):
     def test_audit_stores_metadata_only_and_finalizes_existing_start_row(self):
         self.assertIn("begin_tool_call", self.observability)
         self.assertIn("finish_tool_call", self.observability)
-        self.assertIn("'status' => 'started'", self.observability)
+        self.assertIn("self::prune_old_events();", self.observability)
+        self.assertIn("created_at_gmt (created_at_gmt)", self.observability)
+        self.assertIn("const SCHEMA_VERSION = '1.1.0';", self.observability)
         self.assertNotIn("prompt_text", self.observability)
         self.assertNotIn("reply_text", self.observability)
 
