@@ -94,12 +94,10 @@ final class Stockland_Agent_Rate_QA_Fake_DB {
 		if ( ! is_array( $statement ) || empty( $statement['query'] ) ) { return false; }
 		$sql = ltrim( (string) $statement['query'] );
 		$args = $statement['args'] ?? array();
-		if ( 0 === strpos( $sql, 'INSERT INTO wp_stockland_agent_rate_limits' ) ) {
+		if ( 0 === strpos( $sql, 'INSERT IGNORE INTO wp_stockland_agent_rate_limits' ) ) {
 			$key = implode( '|', array( (string) $args[0], (string) $args[1], (string) $args[2] ) );
 			if ( isset( $this->rows['wp_stockland_agent_rate_limits'][ $key ] ) ) {
-				++$this->rows['wp_stockland_agent_rate_limits'][ $key ]['hit_count'];
-				$this->rows['wp_stockland_agent_rate_limits'][ $key ]['updated_at_gmt'] = $args[6];
-				return 2;
+				return 0;
 			}
 			$this->rows['wp_stockland_agent_rate_limits'][ $key ] = array(
 				'user_id' => (int) $args[0],
@@ -110,6 +108,14 @@ final class Stockland_Agent_Rate_QA_Fake_DB {
 				'created_at_gmt' => (string) $args[4],
 				'updated_at_gmt' => (string) $args[5],
 			);
+			return 1;
+		}
+		if ( 0 === strpos( $sql, 'UPDATE wp_stockland_agent_rate_limits' ) ) {
+			$key = implode( '|', array( (string) $args[1], (string) $args[2], (string) $args[3] ) );
+			if ( ! isset( $this->rows['wp_stockland_agent_rate_limits'][ $key ] ) ) { return 0; }
+			if ( (int) $this->rows['wp_stockland_agent_rate_limits'][ $key ]['hit_count'] >= (int) $args[4] ) { return 0; }
+			++$this->rows['wp_stockland_agent_rate_limits'][ $key ]['hit_count'];
+			$this->rows['wp_stockland_agent_rate_limits'][ $key ]['updated_at_gmt'] = (string) $args[0];
 			return 1;
 		}
 		if ( 0 === strpos( $sql, 'DELETE FROM wp_stockland_agent_rate_limits' ) ) { return 1; }
