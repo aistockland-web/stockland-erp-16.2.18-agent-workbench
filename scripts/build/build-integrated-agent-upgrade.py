@@ -387,10 +387,7 @@ def main() -> int:
         $sales_table    = $wpdb->prefix . 'stock_wholesale_sales';
         $products_table = $wpdb->prefix . 'stock_products';
         if ( ! self::table_exists_static( $sales_table ) ) {
-            if ( '' !== (string) $wpdb->last_error ) {
-                throw new RuntimeException( 'Could not inspect wholesale_sales table: ' . $wpdb->last_error );
-            }
-            return;
+            throw new RuntimeException( 'Wholesale sales table is unavailable for Product Master variant identity migration.' );
         }
         if ( ! self::table_exists_static( $products_table ) ) {
             throw new RuntimeException( 'Product Master table is unavailable for wholesale variant identity migration.' );
@@ -416,10 +413,15 @@ def main() -> int:
             }
         }
 
-        $variant_index = $wpdb->get_var(
-            $wpdb->prepare( 'SHOW INDEX FROM %i WHERE Key_name = %s', $sales_table, 'variant_id' )
+        $variant_index = (int) $wpdb->get_var(
+            $wpdb->prepare(
+                'SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=%s AND TABLE_NAME=%s AND INDEX_NAME=%s',
+                DB_NAME,
+                $sales_table,
+                'variant_id'
+            )
         );
-        if ( ! $variant_index ) {
+        if ( 0 >= $variant_index ) {
             if ( '' !== (string) $wpdb->last_error ) {
                 throw new RuntimeException( 'Could not inspect wholesale_sales.variant_id index: ' . $wpdb->last_error );
             }
@@ -460,10 +462,15 @@ def main() -> int:
         $verified_column = $wpdb->get_var(
             $wpdb->prepare( 'SHOW COLUMNS FROM %i LIKE %s', $sales_table, 'variant_id' )
         );
-        $verified_index = $wpdb->get_var(
-            $wpdb->prepare( 'SHOW INDEX FROM %i WHERE Key_name = %s', $sales_table, 'variant_id' )
+        $verified_index = (int) $wpdb->get_var(
+            $wpdb->prepare(
+                'SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS WHERE TABLE_SCHEMA=%s AND TABLE_NAME=%s AND INDEX_NAME=%s',
+                DB_NAME,
+                $sales_table,
+                'variant_id'
+            )
         );
-        if ( ! $verified_column || ! $verified_index || '' !== (string) $wpdb->last_error ) {
+        if ( ! $verified_column || 0 >= $verified_index || '' !== (string) $wpdb->last_error ) {
             throw new RuntimeException( 'Wholesale variant identity schema did not pass post-migration verification: ' . $wpdb->last_error );
         }
 

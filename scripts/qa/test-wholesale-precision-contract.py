@@ -60,6 +60,8 @@ for token, message in (
     ("Stockland_Activator::upgrade_wholesale_sales_variant_identity();", "migration runs during plugin bootstrap before REST registration"),
     ("ADD COLUMN %i BIGINT UNSIGNED NULL AFTER %i", "migration adds the nullable variant identity column without destructive table recreation"),
     ("ADD KEY %i (%i)", "migration indexes variant identity"),
+    ("SELECT COUNT(*) FROM INFORMATION_SCHEMA.STATISTICS", "migration verifies the exact index by schema/table/index identity rather than SHOW INDEX's first column"),
+    ("Wholesale sales table is unavailable for Product Master variant identity migration.", "migration fails closed if the required wholesale table is absent"),
     ("UPDATE %i AS ws", "migration backfills historical wholesale sales by SKU"),
     ("stockland_wholesale_sales_variant_identity_schema", "migration completion is recorded only after successful schema repair"),
     ("wholesale schema migration failed", "migration failure is logged and operational REST bootstrap fails closed"),
