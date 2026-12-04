@@ -394,6 +394,7 @@ final class Stockland_REST_SOP_Library extends Stockland_REST_Base {
 		}
 		$new_code = $code . '-R' . $version;
 		global $wpdb;
+		// Duplicate SOP version labels are rejected before opening a database transaction or replacing the current approved version.
 		if ( Stockland_DB::read_var( $wpdb->prepare( 'SELECT id FROM %i WHERE resource_type=%s AND resource_code=%s LIMIT 1', $this->table(), 'SOP', $new_code ) ) ) {
 			Stockland_HR_Private_Vault::delete( $stored['private_file_ref'] );
 			return $this->error( 'stockland_sop_version_exists', 'That version number already exists in the document history. Use the next version number.', 400 );
