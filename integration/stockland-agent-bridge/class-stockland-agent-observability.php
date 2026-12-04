@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 final class Stockland_Agent_Observability {
-	const SCHEMA_VERSION = '1.0.0';
+	const SCHEMA_VERSION = '1.1.0';
 	const SCHEMA_OPTION  = 'stockland_agent_observability_schema_version';
 	const RETENTION_DAYS = 90;
 	const MAX_ROWS       = 100;
@@ -26,6 +26,21 @@ final class Stockland_Agent_Observability {
 		global $wpdb;
 		$found = $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', self::table_name() ) );
 		return self::table_name() === $found;
+	}
+
+	/** Prune expired metadata events at most once per hour on active writes. */
+	private static function prune_old_events() {
+		global $wpdb;
+		if ( get_transient( 'stockland_agent_observability_prune' ) ) {
+			return true;
+		}
+		$cutoff = gmdate( 'Y-m-d H:i:s', time() - ( self::RETENTION_DAYS * DAY_IN_SECONDS ) );
+		$result = $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::table_name() . ' WHERE created_at_gmt < %s', $cutoff ) );
+		if ( false === $result ) {
+			return false;
+		}
+		set_transient( 'stockland_agent_observability_prune', 1, HOUR_IN_SECONDS );
+		return true;
 	}
 
 	public static function ensure_schema() {
@@ -60,7 +75,8 @@ final class Stockland_Agent_Observability {
 			KEY request_id (request_id),
 			KEY event_time (event_type,created_at_gmt),
 			KEY user_time (user_id,created_at_gmt),
-			KEY capability_time (capability,created_at_gmt)
+			KEY capability_time (capability,created_at_gmt),
+			KEY created_at_gmt (created_at_gmt)
 		) {$charset};" );
 		if ( ! self::table_exists() ) {
 			return new WP_Error( 'stockland_agent_observability_schema_failed', 'The Agent event table could not be created.', array( 'status' => 500 ) );
@@ -102,6 +118,7 @@ final class Stockland_Agent_Observability {
 		if ( 1 !== (int) $inserted || empty( $wpdb->insert_id ) ) {
 			return false;
 		}
+		self::prune_old_events();
 		return absint( $wpdb->insert_id );
 	}
 
@@ -160,9 +177,8 @@ final class Stockland_Agent_Observability {
 			),
 			array( '%s', '%d', '%s', '%s', '%s', '%s', '%d', '%s', '%s' )
 		);
-		if ( false !== $result && ! get_transient( 'stockland_agent_observability_prune' ) ) {
-			$wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::table_name() . ' WHERE created_at_gmt < %s', gmdate( 'Y-m-d H:i:s', time() - ( self::RETENTION_DAYS * DAY_IN_SECONDS ) ) ) );
-			set_transient( 'stockland_agent_observability_prune', 1, HOUR_IN_SECONDS );
+		if ( false !== $result ) {
+			self::prune_old_events();
 		}
 		return false !== $result;
 	}
