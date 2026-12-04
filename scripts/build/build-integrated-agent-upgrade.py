@@ -968,7 +968,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         methods_anchor = "public function save_settings("
         if rest_text.count(methods_anchor) != 1:
             raise BuildError("The Settings API handler cannot be located for safe brand logo methods.")
-        brand_methods = \"\"\"public function brand_logo_upload( WP_REST_Request $request ) {
+        brand_methods = """public function brand_logo_upload( WP_REST_Request $request ) {
         $files = $request->get_file_params();
         $attachment_id = Stockland_Brand::store_logo( $files['logo'] ?? null );
         if ( is_wp_error( $attachment_id ) ) { return $attachment_id; }
@@ -1019,7 +1019,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         return rest_ensure_response( array( 'brand' => Stockland_Brand::payload() ) );
     }
 
-    \"\"\"
+    """
         rest_text = rest_text.replace(methods_anchor, brand_methods + methods_anchor, 1)
 
     allowed_match = re.search(r"(\\$allowed\\s*=\\s*array\\s*\\()(.*?)(\\);)", rest_text, re.DOTALL)
