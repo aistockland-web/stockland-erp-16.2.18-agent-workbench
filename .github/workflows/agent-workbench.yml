@@ -188,7 +188,7 @@ jobs:
           Archive SHA-256: $ARCHIVE_SHA
           ERP base installer repository: $BASE_SOURCE_REPOSITORY
           ERP base installer path: $BASE_SOURCE_PATH
-          ERP base installer branch: $BRANCH
+          ERP base installer branch: $BASE_SOURCE_BRANCH
           ERP base installer commit: $BASE_SOURCE_COMMIT
           ERP base installer SHA-256: $BASE_INSTALLER_SHA
           Workbench code source repository: aistockland-web/stockland-erp-16.2.18-agent-workbench
