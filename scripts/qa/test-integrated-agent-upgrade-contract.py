@@ -114,8 +114,8 @@ for marker in ("function hrlcSopLibrary(d)", "async function openStocklandSopEdi
     require(marker in sop_ui_source, "SOP screen provides searchable, editable, multilingual and versioned actions: " + marker)
 for marker in ("#hrPage .sl-sop-row{", ".sl-sop-editor{", ".sl-sop-history{", "@media(max-width:760px)", "@media(max-width:480px)"):
     require(marker in sop_css_source, "SOP screen has responsive UI styling: " + marker)
-require('out+=hrlcSopLibrary(d);' in builder_text and '"api16(\'/hr/sops\')"' in builder_text and '"bindSopLibrary()"' in builder_text, "integrated builder mounts, loads and binds the SOP catalogue in the existing HR screen")
-require('"sop_ui_functions = ("' in builder_text and "partial SOP UI" in builder_text, "SOP builder rejects partial/duplicate UI source rather than shipping broken controls")
+require('out+=hrlcSopLibrary(d);' in builder_text and "api16('/hr/sops')" in builder_text and "bindSopLibrary()" in builder_text, "integrated builder mounts, loads and binds the SOP catalogue in the existing HR screen")
+require("sop_ui_functions = (" in builder_text and "partial SOP UI" in builder_text, "SOP builder rejects partial/duplicate UI source rather than shipping broken controls")
 
 require('"class-rest-sop-library.php": plugin_out / "includes/rest/class-rest-sop-library.php"' in builder_text, "integrated builder overlays the complete HR SOP document lifecycle API")
 require('"resources/erp-sops/manifest.json"' in builder_text and 'plugin_out / "resources/erp-sops/manifest.json"' in builder_text, "integrated builder carries the explicit approved SOP manifest")
