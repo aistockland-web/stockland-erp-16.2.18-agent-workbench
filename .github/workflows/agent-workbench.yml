@@ -128,13 +128,13 @@ jobs:
       - name: Verify exact committed final distribution and source provenance
         if: steps.source.outputs.ready == 'true'
         run: |
-          python3 scripts/qa/verify-committed-distribution.py \\
-            --archive dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip \\
-            --checksum dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256 \\
-            --readme dist/README.md \\
-            --expected-source-commit "$BASE_SOURCE_COMMIT" \\
-            --expected-source-installer-sha256 "$BASE_INSTALLER_SHA" \\
-            --workbench-commit "$GITHUB_SHA" \\
+          python3 scripts/qa/verify-committed-distribution.py \
+            --archive dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip \
+            --checksum dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256 \
+            --readme dist/README.md \
+            --expected-source-commit "$BASE_SOURCE_COMMIT" \
+            --expected-source-installer-sha256 "$BASE_INSTALLER_SHA" \
+            --workbench-commit "$GITHUB_SHA" \
             --receipt-out build/release-evidence/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json
 
       - name: Upgrade exact ERP 16.2.18 baseline on MariaDB 10.11
