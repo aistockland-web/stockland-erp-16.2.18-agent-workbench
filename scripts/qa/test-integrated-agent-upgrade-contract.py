@@ -113,6 +113,7 @@ for marker in ("public function sop_content(", "public function sop_history(", "
     require(marker in sop_source, "SOP service implements the authorized, encrypted and audited lifecycle: " + marker)
 require(sop_manifest_source.get("status") == "APPROVED" and sop_manifest_source.get("owner_approval", {}).get("status") == "APPROVED" and len(sop_manifest_source.get("documents", [])) == 24, "SOP overlay manifest declares 24 Owner-approved baseline procedures")
 require("v1.0-DRAFT/not effective" not in sop_manifest_source.get("approval_note", ""), "SOP manifest does not contradict its Owner-approved status")
+require("duplicate SOP version labels" in sop_source and "'stockland_sop_version_exists'" in sop_source and "document history. Use the next version number.', 400" in sop_source, "duplicate SOP version labels are rejected by the documented validation contract")
 require('packaged_sop_library = built.read(archive_path("includes/rest/class-rest-sop-library.php"))' in builder_text and 'packaged_sop_manifest = json.loads' in builder_text, "installer build verifies the SOP API and approved manifest inside the final ZIP")
 
 brand_source = (ROOT / "integration/stockland-agent-bridge/class-stockland-brand.php").read_text(encoding="utf-8")
