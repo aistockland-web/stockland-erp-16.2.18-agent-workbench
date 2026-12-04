@@ -124,6 +124,7 @@
   let voiceActive = false;
   let liveCameraFrameTimer = null;
   let liveCameraFrameGeneration = 0;
+  let liveCameraFrameRequested = false;
   let liveCameraFrameSending = false;
   let liveCameraFrameCount = 0;
   let liveCameraFrameCanvas = null;
@@ -402,6 +403,7 @@
   });
 
   function stopLiveCameraFrameStream() {
+    liveCameraFrameRequested = false;
     liveCameraFrameGeneration += 1;
     if (liveCameraFrameTimer !== null) {
       window.clearTimeout(liveCameraFrameTimer);
@@ -414,8 +416,10 @@
 
   function startLiveCameraFrameStream() {
     if (!voiceActive || !voiceChannel || 'open' !== voiceChannel.readyState || !captureStream || !captureStream.active || 'live' !== mediaRecordingType) {
+      liveCameraFrameRequested = false;
       return false;
     }
+    liveCameraFrameRequested = true;
     if (liveFrameCameraStreamIsRunning()) return true;
     const generation = ++liveCameraFrameGeneration;
     liveCameraFrameCount = 0;
@@ -511,7 +515,7 @@
         liveCameraFrameSending = false;
         if (generation === liveCameraFrameGeneration && voiceActive && voiceChannel && 'open' === voiceChannel.readyState && captureStream && captureStream.active && 'live' === mediaRecordingType) {
           liveCameraFrameTimer = window.setTimeout(sendNextFrame, LIVE_CAMERA_FRAME_INTERVAL_MS);
-        } else if (generation !== liveCameraFrameGeneration && voiceActive && voiceChannel && 'open' === voiceChannel.readyState && captureStream && captureStream.active && 'live' === mediaRecordingType) {
+        } else if (generation !== liveCameraFrameGeneration && liveCameraFrameRequested && voiceActive && voiceChannel && 'open' === voiceChannel.readyState && captureStream && captureStream.active && 'live' === mediaRecordingType) {
           startLiveCameraFrameStream();
         }
       }
