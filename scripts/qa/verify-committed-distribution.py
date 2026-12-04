@@ -134,6 +134,7 @@ def main() -> int:
         if str(source.get("canonical_source_commit", "")).lower() != args.expected_source_commit.lower():
             raise VerificationError("Integrated agent manifest source commit differs from the exact canonical checkout")
         if str(source.get("inner_installer_sha256", "")).lower() != args.expected_source_installer_sha256.lower():
+            print("PACKAGED_SOURCE_SHA=" + str(source.get("inner_installer_sha256", "")) + " EXPECTED_SOURCE_SHA=" + args.expected_source_installer_sha256.lower(), file=sys.stderr)
             raise VerificationError("Integrated agent manifest source installer hash differs from the generated source ZIP")
         if source.get("immutable_input") is not True:
             raise VerificationError("Integrated agent manifest does not preserve the immutable source input")
