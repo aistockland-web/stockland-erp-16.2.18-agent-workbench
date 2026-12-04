@@ -55,17 +55,25 @@ class AgentCapabilityGuardContracts(unittest.TestCase):
         self.assertIn("stockland_agent_rate_limit_unavailable", self.limiter)
         self.assertIn("The tool was not executed", self.limiter)
 
-    def test_php_matrix_reconciliation_does_not_race_committed_archive_verification(self):
+    def test_php_matrix_tests_the_fresh_candidate_without_pr_write_permissions(self):
         workflow = WORKFLOW_FILE.read_text(encoding="utf-8")
-        self.assertIn("(github.event_name != 'pull_request' || matrix.php == '8.3')", workflow)
-        build_archive = "format('{0}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace)"
-        committed_archive = "format('{0}/dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace)"
-        self.assertGreaterEqual(workflow.count(build_archive), 2, "both MariaDB and MySQL pull-request E2E tests use the freshly built artifact")
-        self.assertGreaterEqual(workflow.count(committed_archive), 2, "both database E2E tests retain the committed archive for non-PR runs")
+        self.assertNotIn("contents: write", workflow, "PR build/test job must not receive repository write permission")
+        self.assertNotIn("actions: write", workflow, "PR build/test job must not receive workflow-dispatch permission")
+        self.assertNotIn("gh workflow run", workflow, "PR build/test must not dispatch privileged workflows")
+        self.assertNotIn("git push", workflow, "PR build/test must not push a reconciled package")
+        build_archive = "${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip"
+        self.assertEqual(2, workflow.count(f"INTEGRATED_UPGRADE_ZIP: {build_archive}"), "both MariaDB and MySQL E2E tests use the exact fresh build")
         for engine in ("MariaDB 10.11", "MySQL 8.0"):
             section = workflow.split(f"- name: Upgrade exact ERP 16.2.18 baseline on {engine}", 1)[1].split("run: bash scripts/qa/run-disposable-wordpress-agent-install.sh", 1)[0]
             self.assertIn("INTEGRATED_UPGRADE_ZIP:", section)
-            self.assertIn(build_archive, section, f"{engine} must test the current PR build, not a stale dist ZIP")
+            self.assertIn(build_archive, section, f"{engine} must install the freshly built candidate")
+
+        publisher = (WORKFLOW_FILE.parent / "publish-integrated-installer.yml").read_text(encoding="utf-8")
+        self.assertIn("workflow_run:", publisher)
+        self.assertIn("conclusion == 'success'", publisher)
+        self.assertIn("head_branch == 'main'", publisher)
+        self.assertIn("contents: write", publisher, "write permission is isolated to the trusted main publisher")
+        self.assertNotIn("pull_request:", publisher, "the publisher cannot be invoked by a pull-request event")
 
     def test_audit_stores_metadata_only_and_finalizes_existing_start_row(self):
         self.assertIn("begin_tool_call", self.observability)
