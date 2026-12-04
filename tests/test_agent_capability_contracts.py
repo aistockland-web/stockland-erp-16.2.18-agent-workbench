@@ -48,8 +48,9 @@ class AgentCapabilityGuardContracts(unittest.TestCase):
         self.assertLess(method.index("begin_tool_call"), method.index("dispatch_tool"))
         self.assertLess(method.index("Rate_Limiter::consume"), method.index("dispatch_tool"))
 
-    def test_counter_uses_atomic_database_upsert_and_fails_closed(self):
-        self.assertIn("ON DUPLICATE KEY UPDATE hit_count=hit_count+1", self.limiter)
+    def test_counter_uses_atomic_conditional_update_and_fails_closed(self):
+        self.assertIn("INSERT IGNORE INTO wp_stockland_agent_rate_limits", self.limiter)
+        self.assertIn("hit_count < %d", self.limiter)
         self.assertIn("stockland_agent_rate_limit_unavailable", self.limiter)
         self.assertIn("The tool was not executed", self.limiter)
 
