@@ -14,9 +14,11 @@ from pathlib import Path, PurePosixPath
 PRODUCT = "Stockland Ethiopia ERP"
 VERSION = "16.2.18"
 PLUGIN_ROOT = "stockland-erp-app"
-CANONICAL_REPOSITORY = "aistockland-web/Erp-version-16.1.89"
-CANONICAL_BRANCH = "delivery/stockland-full-erp-completion-2026-11-11"
+INPUT_REPOSITORY = "aistockland-web/stockland-erp-16.2.18-agent-workbench"
+INPUT_BRANCH = "main"
+INPUT_PATH = "installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
 WORKBENCH_REPOSITORY = "aistockland-web/stockland-erp-16.2.18-agent-workbench"
+ROOT = Path(__file__).resolve().parents[2]
 
 
 class VerificationError(RuntimeError):
@@ -81,7 +83,8 @@ def main() -> int:
     parser.add_argument("--checksum", type=Path, required=True)
     parser.add_argument("--source-installer", type=Path, required=True)
     parser.add_argument("--readme", type=Path, required=True)
-    parser.add_argument("--expected-source-commit", required=True)
+    parser.add_argument("--expected-source-commit", required=True, help="Git commit that stores the immutable repository installer")
+    parser.add_argument("--expected-source-branch", required=True, help="Repository branch that owns the immutable installer")
     parser.add_argument("--expected-source-installer-sha256", required=True)
     parser.add_argument("--workbench-commit", required=True)
     parser.add_argument("--receipt-out", type=Path, required=True)
@@ -99,12 +102,30 @@ def main() -> int:
             f"Committed distribution SHA-256 mismatch: sidecar={expected_archive_hash}, actual={actual_archive_hash}"
         )
 
+    source_config_path = ROOT / "config/source-package.json"
+    source_config = json.loads(source_config_path.read_text(encoding="utf-8"))
+    configured_path = str(source_config.get("repository_path", ""))
+    if configured_path != INPUT_PATH or str(source_config.get("input_repository", "")) != INPUT_REPOSITORY:
+        raise VerificationError("Source-package configuration does not identify the immutable in-repository installer")
+    if args.expected_source_branch != INPUT_BRANCH or source_config.get("input_branch") != INPUT_BRANCH:
+        raise VerificationError("Integrated build input must come from the main branch")
+    if str(source_config.get("expected_sha256", "")).lower() != args.expected_source_installer_sha256.lower():
+        raise VerificationError("Workflow source checksum differs from the committed source-package configuration")
     source_installer_path = args.source_installer.resolve()
-    if not source_installer_path.is_file():
-        raise VerificationError(f"Fresh canonical source installer is missing: {source_installer_path}")
+    configured_source_path = (ROOT / configured_path).resolve()
+    if source_installer_path != configured_source_path or not source_installer_path.is_file():
+        raise VerificationError(f"Build did not use the exact configured immutable source installer: {source_installer_path}")
     generated_source_installer_hash = sha256_file(source_installer_path)
     if generated_source_installer_hash != args.expected_source_installer_sha256.lower():
-        raise VerificationError("Fresh canonical source installer does not match the workflow's recorded SHA-256")
+        raise VerificationError("Immutable in-repository source installer does not match its configured SHA-256")
+    source_sidecar = ROOT / str(source_config.get("repository_sidecar_path", ""))
+    if not source_sidecar.is_file():
+        raise VerificationError("Immutable source installer checksum sidecar is missing")
+    sidecar_fields = source_sidecar.read_text(encoding="utf-8").split()
+    if not sidecar_fields or sidecar_fields[0].lower() != generated_source_installer_hash:
+        raise VerificationError("Immutable source installer sidecar does not match the source ZIP SHA-256")
+    if isinstance(source_config.get("recorded_size_bytes"), int) and source_installer_path.stat().st_size != source_config["recorded_size_bytes"]:
+        raise VerificationError("Immutable source installer byte count differs from source-package.json")
     with zipfile.ZipFile(source_installer_path, "r") as source_package:
         source_bad_member = source_package.testzip()
         if source_bad_member is not None:
@@ -114,8 +135,9 @@ def main() -> int:
         source_release = read_json(source_package, source_release_name)
         if source_release.get("application", {}).get("version") != VERSION:
             raise VerificationError("Fresh canonical source installer manifest is not version 16.2.18")
-        if str(source_release.get("source_lineage", {}).get("canonical_source_commit", "")).lower() != args.expected_source_commit.lower():
-            raise VerificationError("Fresh canonical source installer manifest does not identify the exact source checkout")
+        original_release_lineage = source_release.get("source_lineage", {})
+        if not isinstance(original_release_lineage, dict):
+            raise VerificationError("Immutable ERP installer source_lineage metadata is missing or invalid")
         source_inventory_count = verify_inventory(
             source_package, PLUGIN_ROOT, source_release.get("file_inventory", {}).get("files"),
             "Fresh canonical source installer manifest"
@@ -147,22 +169,27 @@ def main() -> int:
             raise VerificationError("Embedded ERP release manifest is not version 16.2.18")
         if release.get("application", {}).get("plugin_entrypoint") != "stockland-inventory.php":
             raise VerificationError("Embedded ERP release manifest has an unexpected plugin entry point")
-        release_source = str(release.get("source_lineage", {}).get("canonical_source_commit", "")).lower()
-        if release_source != args.expected_source_commit.lower():
-            raise VerificationError("Embedded ERP source commit differs from the exact canonical checkout")
+        if release.get("source_lineage", {}) != original_release_lineage:
+            raise VerificationError("Embedded ERP original release lineage was changed from the immutable source installer")
 
         if agent.get("product") != PRODUCT or agent.get("plugin_version") != VERSION:
             raise VerificationError("Integrated agent manifest does not identify Stockland ERP 16.2.18")
         source = agent.get("source", {})
-        if source.get("artifact_repository") != CANONICAL_REPOSITORY:
-            raise VerificationError("Integrated agent manifest identifies the wrong canonical source repository")
-        if source.get("canonical_source_branch") != CANONICAL_BRANCH:
-            raise VerificationError("Integrated agent manifest identifies the wrong canonical source branch")
-        if str(source.get("canonical_source_commit", "")).lower() != args.expected_source_commit.lower():
-            raise VerificationError("Integrated agent manifest source commit differs from the exact canonical checkout")
+        if source.get("input_repository") != INPUT_REPOSITORY:
+            raise VerificationError("Integrated agent manifest identifies the wrong installer input repository")
+        if source.get("input_path") != INPUT_PATH:
+            raise VerificationError("Integrated agent manifest identifies the wrong installer input path")
+        if source.get("input_branch") != INPUT_BRANCH or source.get("input_branch") != args.expected_source_branch:
+            raise VerificationError("Integrated agent manifest identifies the wrong immutable input branch")
+        if str(source.get("input_commit", "")).lower() != args.expected_source_commit.lower():
+            raise VerificationError("Integrated agent manifest input commit differs from the commit that stores the immutable installer")
         packaged_source_installer_hash = str(source.get("inner_installer_sha256", "")).lower()
-        if not re.fullmatch(r"[a-f0-9]{64}", packaged_source_installer_hash):
-            raise VerificationError("Integrated agent manifest has no valid recorded source installer SHA-256")
+        if packaged_source_installer_hash != generated_source_installer_hash:
+            raise VerificationError("Integrated agent manifest installer SHA-256 differs from the exact repository ZIP")
+        if source.get("original_release_lineage") != original_release_lineage:
+            raise VerificationError("Integrated agent manifest does not preserve the original embedded release lineage")
+        if source.get("original_release_manifest_sha256") != hashlib.sha256(source_release_bytes).hexdigest():
+            raise VerificationError("Integrated agent manifest original release-manifest SHA-256 is incorrect")
         if source.get("immutable_input") is not True:
             raise VerificationError("Integrated agent manifest does not preserve the immutable source input")
 
@@ -181,8 +208,16 @@ def main() -> int:
     archive_readme_match = re.search(r"^Archive SHA-256: ([a-f0-9]{64})$", readme, re.MULTILINE)
     if not archive_readme_match or archive_readme_match.group(1) != expected_archive_hash:
         raise VerificationError("Distribution README does not publish the exact archive SHA-256")
-    if args.expected_source_commit not in readme:
-        raise VerificationError("Distribution README does not identify the exact canonical ERP source commit")
+    for label, expected_value in (
+        ("ERP base installer repository", INPUT_REPOSITORY),
+        ("ERP base installer path", INPUT_PATH),
+        ("ERP base installer branch", INPUT_BRANCH),
+        ("ERP base installer commit", args.expected_source_commit.lower()),
+        ("ERP base installer SHA-256", generated_source_installer_hash),
+    ):
+        match = re.search(r"^" + re.escape(label) + r": (.+)$", readme, re.MULTILINE)
+        if not match or match.group(1).strip() != expected_value:
+            raise VerificationError(f"Distribution README does not identify the exact {label}")
     code_match = re.search(r"^Workbench code source commit: ([a-f0-9]{40})$", readme, re.MULTILINE)
     branch_match = re.search(r"^Workbench code source branch: ([A-Za-z0-9_./-]+)$", readme, re.MULTILINE)
     if not code_match or not branch_match:
@@ -234,10 +269,12 @@ def main() -> int:
         "source_installer_sha256_regenerated_during_verification": generated_source_installer_hash,
         "source_archive_container_hash_match": packaged_source_installer_hash == generated_source_installer_hash,
         "source_payload_manifest_identity": "PASS",
-        "canonical_source_repository": CANONICAL_REPOSITORY,
-        "canonical_source_branch": CANONICAL_BRANCH,
-        "canonical_source_commit": args.expected_source_commit.lower(),
-        "canonical_source_installer_sha256": args.expected_source_installer_sha256.lower(),
+        "source_input_repository": INPUT_REPOSITORY,
+        "source_input_path": INPUT_PATH,
+        "source_input_branch": INPUT_BRANCH,
+        "source_input_commit": args.expected_source_commit.lower(),
+        "source_input_installer_sha256": args.expected_source_installer_sha256.lower(),
+        "original_embedded_release_lineage": original_release_lineage,
         "workbench_repository": WORKBENCH_REPOSITORY,
         "workbench_code_source_commit": workbench_code_commit,
         "workbench_build_commit": overlay_commit,
