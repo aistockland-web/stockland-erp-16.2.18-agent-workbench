@@ -59,7 +59,7 @@ class Stockland_Developer_Agent_Admin {
 			<?php foreach ( $attributes as $name => $value ) : ?>
 				<?php echo esc_attr( $name ); ?>="<?php echo esc_attr( $value ); ?>"
 			<?php endforeach; ?>>
-			<div class="sl-admin-agent-dialog" role="dialog" aria-modal="true" aria-labelledby="slAdminAgentTitle">
+			<div class="sl-admin-agent-dialog" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="slAdminAgentTitle">
 				<header class="sl-admin-agent-header">
 					<div><span>STOCKLAND ETHIOPIA · OWNER WORKSPACE</span><h2 id="slAdminAgentTitle">ERP Developer Agent</h2></div>
 					<button type="button" class="sl-admin-agent-close" id="slAdminAgentClose" aria-label="Close Agent Workbench">×</button>
