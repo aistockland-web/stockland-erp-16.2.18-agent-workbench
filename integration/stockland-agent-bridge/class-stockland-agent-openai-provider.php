@@ -47,7 +47,7 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 			'audio_interruption' => Stockland_Agent_Provider_Config::realtime_ready(),
 			'video_file_pipeline' => '' !== Stockland_Agent_Provider_Config::transcription_endpoint(),
 			'native_video_input' => false,
-			'live_camera_frames' => Stockland_Agent_Provider_Config::realtime_ready(),
+			'live_camera_frames' => Stockland_Agent_Provider_Config::realtime_image_input_supported(),
 		);
 	}
 
