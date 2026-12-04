@@ -86,6 +86,31 @@ The JavaScript syntax and CSS source are included in normal CI checks. **A brows
 
 The GitHub branch metadata returned `protected: false` for `main`. Required pull-request reviews and required status checks therefore need a repository administrator to enable branch protection/rulesets. This connector session can read repository state but does not expose a branch-protection write operation; no settings change is claimed.
 
+## Remediation-branch package and latest CI evidence
+
+The audit branch has a rebuilt distribution committed at its current branch head **5971f578913980851f8987cf0e01a58cafead404**. This is an audit-branch candidate, not a published release or a merge to `main`.
+
+| Item | Exact value / result |
+|---|---|
+| Installer path | `dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip` |
+| Committed installer SHA-256 | `5c3a77ed1415b2c839e3216a41df318131d30f932a8ef2b7555594ea39bd12b6` |
+| SHA-256 sidecar | Matches the committed installer ZIP |
+| Canonical ERP source | `aistockland-web/Erp-version-16.1.89` / `delivery/stockland-full-erp-completion-2026-11-11` |
+| Canonical ERP source commit | `86be7c124e891bde4110b1644c8cff571a2fe012` |
+| Workbench code source branch | `fix/developer-agent-callback-and-qa-boundary-2026-12-04` |
+| Workbench code source / embedded overlay commit | `ff49d44f9c0ebe617e9d348e719170ad79b2c477` |
+| Current PR branch head | `5971f578913980851f8987cf0e01a58cafead404` (distribution/README/sidecar reconciliation commit only after the code source commit) |
+
+Latest clean manual CI run on the current PR head: [47394442912](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47394442912). At the time of this audit snapshot:
+
+- PHP 8.3 and PHP 8.4 both passed dependency installation from the committed lockfile, source/security contracts, installer build, PHP lint, exact committed ZIP/checksum/CRC/manifest/README/provenance verification, and the disposable MariaDB 10.11 install/upgrade step.
+- The run had not yet completed its MySQL 8.0 steps or final receipt/artifact publication; the overall matrix was still `in_progress`. Do not count this as a completed all-green installer matrix yet.
+- Provider-neutral runtime contract workflow [47394453665](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47394453665) passed on the current branch head.
+- Dev Container/Compose/Codespaces configuration run [47394447784](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47394447784) had passed Compose validation, locked Node dependency installation, canonical 16.2.18 installer verification and disposable container image pulls; WordPress bootstrap and the rest of the container acceptance job had not completed at the snapshot.
+- The earlier pull-request run [47394251960](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47394251960) failed PHP 8.4's packaged-source-input comparison on the pre-reconciliation commit. The subsequent current-head manual run passes the strict provenance check on both PHP versions; the gate was retained and not bypassed.
+
+The source archive is therefore internally reconciled and has passed the exact distribution verification stage on both PHP versions, but full installer-matrix completion and full Codespaces bootstrap are still outstanding.
+
 ## Remediation branch scope
 
 The remediation branch addresses callback URL egress validation, redirect handling, the Developer Agent QA-write boundary, queue lease-owned completion, voice-tool context/rate limiting, deterministic dependency locking, exact installer provenance, normal CI discovery of Python tests, stale setup instructions, and keyboard focus/reduced-motion behavior in the two Agent UI layers. Its committed ZIP and sidecar are rebuilt from the canonical ERP source and the exact Agent Workbench code commit. The PR's own PHP/Node/QA/package checks must pass before merge.
