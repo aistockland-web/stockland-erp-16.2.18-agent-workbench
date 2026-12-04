@@ -8,6 +8,9 @@ CSS = (ROOT / "integration/stockland-agent-bridge/assets/agent-panel.css").read_
 PROVIDER = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-openai-provider.php").read_text(encoding="utf-8")
 
 
+GATEWAY = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php").read_text(encoding="utf-8")
+
+
 class AgentInboxMultimodalContracts(unittest.TestCase):
     def test_attachment_picker_and_drag_drop_are_both_available(self):
         self.assertIn('id="slAgentFiles"', JS)
@@ -42,6 +45,16 @@ class AgentInboxMultimodalContracts(unittest.TestCase):
         self.assertIn("attachments.splice(0, attachments.length)", JS)
         self.assertIn("if (result)", JS)
         self.assertIn("stopCamera()", JS)
+
+    def test_live_camera_control_is_provider_capability_gated(self):
+        status_start = GATEWAY.index("public function status()")
+        status_end = GATEWAY.index("public function capabilities()", status_start)
+        status_method = GATEWAY[status_start:status_end]
+        self.assertIn("'live_camera_frames' => ! empty( $declared['live_camera_frames'] )", status_method)
+        self.assertIn("! empty( $declared['realtime_audio_input'] )", status_method)
+        self.assertIn("! empty( $declared['speech_output'] )", status_method)
+        self.assertIn("liveCameraButton.disabled = !state.available || !state.modalities || !state.modalities.live_camera_frames", JS)
+        self.assertIn("Live camera streaming requires a configured Realtime image-capable provider", JS)
 
     def test_live_camera_frames_are_streamed_over_realtime_voice(self):
         self.assertIn("function startLiveCameraFrameStream()", JS)
