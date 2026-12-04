@@ -204,7 +204,7 @@ jobs:
           gh workflow run provider-neutral-runtime.yml --ref "$BRANCH"
 
       - name: Verify exact committed final distribution and source provenance
-        if: steps.source.outputs.ready == 'true'
+        if: steps.source.outputs.ready == 'true' && (github.event_name != 'pull_request' || matrix.php == '8.3')
         run: |
           python3 scripts/qa/verify-committed-distribution.py \
             --archive dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip \
@@ -220,7 +220,7 @@ jobs:
         if: steps.source.outputs.ready == 'true'
         env:
           BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
-          INTEGRATED_UPGRADE_ZIP: ${{ github.workspace }}/dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          INTEGRATED_UPGRADE_ZIP: ${{ github.event_name == 'pull_request' && format('{0}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace) || format('{0}/dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace) }}
           WP_DB_NAME: wordpress
           WP_DB_USER: root
           WP_DB_PASSWORD: root
@@ -239,7 +239,7 @@ jobs:
         run: bash scripts/qa/run-disposable-wordpress-agent-install.sh
 
       - name: Record exact tested distribution receipt
-        if: steps.source.outputs.ready == 'true'
+        if: steps.source.outputs.ready == 'true' && (github.event_name != 'pull_request' || matrix.php == '8.3')
         env:
           PHP_VERSION: ${{ matrix.php }}
         run: |
