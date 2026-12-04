@@ -204,7 +204,7 @@ jobs:
           sha256sum build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
           cat build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
           cat build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json
-          sha256sum -c dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+          (cd dist && sha256sum -c STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256)
           unzip -tq dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
 
       - name: Upload exact tested Stockland ERP 16.2.18 distribution
