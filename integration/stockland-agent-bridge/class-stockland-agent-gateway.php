@@ -1297,12 +1297,28 @@ class Stockland_Agent_Gateway {
 			|| ! $this->tool_allowed( $name ) ) {
 			return new WP_Error( 'stockland_agent_voice_tool_rejected', 'The requested voice tool is not available for this Stockland role.', array( 'status' => 403 ) );
 		}
+		if ( ! $this->consume_rate_limit() ) {
+			return new WP_Error( 'stockland_agent_rate_limited', 'Voice tool request limit reached. Wait briefly before retrying.', array( 'status' => 429 ) );
+		}
 		$args = $request->get_param( 'arguments' );
 		if ( is_string( $args ) ) { $args = json_decode( $args, true ); }
 		if ( ! is_array( $args ) ) {
 			return new WP_Error( 'stockland_agent_voice_tool_arguments_invalid', 'The voice tool arguments are invalid.', array( 'status' => 400 ) );
 		}
-		return rest_ensure_response( $this->invoke_capability( $name, $args ) );
+
+		// invoke_capability intentionally requires the authenticated agent context.
+		// Bind it explicitly for this independent voice-tool HTTP request and always clear it.
+		$this->active_agent = $agent;
+		$this->active_request_id = wp_generate_uuid4();
+		try {
+			$result = $this->invoke_capability( $name, $args );
+		} catch ( Throwable $error ) {
+			return new WP_Error( 'stockland_agent_voice_tool_failed', 'The authorized Stockland voice tool could not complete.', array( 'status' => 500 ) );
+		} finally {
+			$this->active_agent = null;
+			$this->active_request_id = '';
+		}
+		return rest_ensure_response( $result );
 	}
 
 	/** Return only the current user's last ten non-posting workflow briefs. */
