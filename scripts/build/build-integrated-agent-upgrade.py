@@ -1229,65 +1229,6 @@ finally{reset.disabled=false;reset.removeAttribute('aria-busy')}
 }"""
 
     app_js_text = brand_replace_once(app_js_text, "function bind(){", brand_handler + "\nfunction bind(){", "logo upload/reset event handlers")
-    sop_ui_helpers = """async function openHRLSopEditor(code,button){
-if(!/^STK-ERP-SOP-\\d{3}$/.test(String(code||'')))throw new Error('Invalid SOP document reference.');
-const doc=await api16('/hr/sops/'+encodeURIComponent(code)+'/content');
-if(!doc.editable)throw new Error(doc.note||'You do not have permission to revise this procedure.');
-const version=String(doc.version_label||'v1.0').replace(/^v/i,'');
-const match=/^(\\d+)\\.(\\d+)$/.exec(version);
-const nextVersion=match?'v'+match[1]+'.'+(Number(match[2])+1):'v'+version+'-r2';
-const ov=document.createElement('div');ov.className='sl-overlay';
-ov.innerHTML='<div class=\"sl-modal sl-accessible-dialog sl-editor\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"slSopEditTitle\"><div class=\"sl-page-title\"><div><div class=\"sl-eyebrow\">ERP POLICY & SOP LIBRARY</div><h2 id=\"slSopEditTitle\" style=\"font-size:21px\">Revise '+esc(doc.title||code)+'</h2><p class=\"sl-sub\">The approved baseline remains effective until this revision is published. Publishing retains the prior Word version in history and records an audit event.</p></div><button type=\"button\" class=\"sl-icon-btn\" id=\"slSopEditClose\" aria-label=\"Close editor\">×</button></div><div class=\"sl-form\"><div class=\"sl-field\"><label for=\"slSopEditVersion\">New version label</label><input id=\"slSopEditVersion\" maxlength=\"40\" value=\"'+esc(nextVersion)+'\" required></div><div class=\"sl-field\"><label for=\"slSopEditTitleInput\">Document title</label><input id=\"slSopEditTitleInput\" maxlength=\"190\" value=\"'+esc(doc.title||code)+'\" required></div></div><div class=\"sl-field full\"><label for=\"slSopEditText\">Procedure text (Amharic and English supported)</label><textarea id=\"slSopEditText\" rows=\"20\" dir=\"auto\" spellcheck=\"true\" style=\"min-height:50vh;width:100%\"></textarea><div class=\"sl-sub\" id=\"slSopEditCount\" aria-live=\"polite\"></div></div><div class=\"sl-action-row\"><button type=\"button\" class=\"sl-btn\" id=\"slSopEditDownload\">Download text</button><button type=\"button\" class=\"sl-btn\" id=\"slSopEditCopy\">Copy text</button><button type=\"button\" class=\"sl-btn\" id=\"slSopEditCancel\">Cancel</button><button type=\"button\" class=\"sl-btn primary\" id=\"slSopEditSave\">PUBLISH NEW VERSION</button></div></div>';
-document.body.appendChild(ov);const g=id=>ov.querySelector('#'+id),ta=g('slSopEditText');ta.value=String(doc.text||'');
-const updateCount=()=>{g('slSopEditCount').textContent=ta.value.length.toLocaleString()+' characters · maximum 200,000 · Word table rows are represented as | cell | cell |';};updateCount();ta.addEventListener('input',updateCount);
-const close=()=>{document.removeEventListener('keydown',onKey);ov.remove();if(button)button.focus();};const onKey=e=>{if(e.key==='Escape')close();};document.addEventListener('keydown',onKey);ov.addEventListener('click',e=>{if(e.target===ov)close();});
-g('slSopEditClose').onclick=close;g('slSopEditCancel').onclick=close;
-g('slSopEditCopy').onclick=async()=>toast(await slCopyText(ta.value)?'Procedure text copied.':'Could not copy automatically.');
-g('slSopEditDownload').onclick=()=>{const blob=new Blob([ta.value],{type:'text/plain;charset=utf-8'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download=String(doc.id||code).replace(/[^A-Za-z0-9_-]/g,'_')+'.txt';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);};
-g('slSopEditSave').onclick=async()=>{const save=g('slSopEditSave'),versionLabel=g('slSopEditVersion').value.trim(),title=g('slSopEditTitleInput').value.trim();if(!versionLabel||!title||!ta.value.trim()){toast('Enter a version, title and document content.',true);return;}if(!confirm('Publish '+code+' as version '+versionLabel+'? The previous approved version will remain in Version History.'))return;save.disabled=true;save.setAttribute('aria-busy','true');try{const result=await api16('/hr/sops/'+encodeURIComponent(code)+'/revise',{method:'POST',body:JSON.stringify({version_label:versionLabel,title,content:ta.value})});toast('SOP '+code+' published as '+String(result.version_label||versionLabel)+'. Previous version retained.');close();state.hrLifecycleLoaded=false;await loadHRLifecycle();}catch(e){toast(e.message||'SOP revision could not be published.',true);}finally{save.disabled=false;save.removeAttribute('aria-busy');}};
-requestAnimationFrame(()=>ta.focus());
-}
-async function openHRLSopHistory(code,button){
-if(!/^STK-ERP-SOP-\\d{3}$/.test(String(code||'')))throw new Error('Invalid SOP document reference.');
-const history=await api16('/hr/sops/'+encodeURIComponent(code)+'/history'),items=Array.isArray(history.items)?history.items:[];
-const ov=document.createElement('div');ov.className='sl-overlay';
-ov.innerHTML='<div class=\"sl-modal sl-accessible-dialog\" role=\"dialog\" aria-modal=\"true\" aria-labelledby=\"slSopHistoryTitle\"><div class=\"sl-page-title\"><div><div class=\"sl-eyebrow\">CONTROLLED DOCUMENT HISTORY</div><h2 id=\"slSopHistoryTitle\" style=\"font-size:21px\">'+esc(code)+' · Version history</h2><p class=\"sl-sub\">Approved and superseded versions are retained with checksums and audit history.</p></div><button type=\"button\" class=\"sl-icon-btn\" id=\"slSopHistoryClose\" aria-label=\"Close history\">×</button></div><div class=\"sl-table-wrap\"><table class=\"sl-table\"><thead><tr><th>Version</th><th>Status</th><th>Created by</th><th>Date</th><th>File</th></tr></thead><tbody>'+(items.length?items.map(x=>'<tr><td><b>'+esc(x.version||'')+'</b></td><td>'+esc(x.status||'')+'</td><td>'+esc(x.created_by||'')+'</td><td>'+esc(x.created_at||'')+'</td><td><button type=\"button\" class=\"sl-btn sl-btn-sm\" data-sop-version-download=\"'+Number(x.id||0)+'\">Download DOCX</button></td></tr>').join(''):'<tr><td colspan=\"5\">No versions recorded.</td></tr>')+'</tbody></table></div></div>';
-document.body.appendChild(ov);const close=()=>{document.removeEventListener('keydown',onKey);ov.remove();if(button)button.focus();};const onKey=e=>{if(e.key==='Escape')close();};document.addEventListener('keydown',onKey);ov.querySelector('#slSopHistoryClose').onclick=close;ov.addEventListener('click',e=>{if(e.target===ov)close();});ov.querySelectorAll('[data-sop-version-download]').forEach(b=>{b.onclick=async()=>{b.disabled=true;try{await downloadHRLSop(code,b,Number(b.dataset.sopVersionDownload));}catch(e){toast(e.message||'Historical version download failed.',true);}finally{b.disabled=false;}};});requestAnimationFrame(()=>ov.querySelector('#slSopHistoryClose').focus());
-}
-"""
-    app_js_text = brand_replace_once(app_js_text, "function bind(){", sop_ui_helpers + "\\nfunction bind(){", "SOP document editor and version-history dialogs")
-    sop_library_ui = """function hrlcSopLibrary(d){
-const data=d.sops||{},items=Array.isArray(data.items)?data.items:[];
-const cards=items.map(x=>{const words=[x.id,x.title,x.owner,x.summary].join(' '),editable=!!x.editable;
-const actions='<div class="sl-action-row"><button type="button" class="sl-btn sl-btn-sm primary" data-sop-download="'+hrlcEsc(x.id)+'" '+(x.downloadable?'':'disabled')+'>'+(x.downloadable?'Download DOCX':'Document unavailable')+'</button>'+(editable?'<button type="button" class="sl-btn sl-btn-sm" data-sop-edit="'+hrlcEsc(x.id)+'">Edit / publish</button><button type="button" class="sl-btn sl-btn-sm" data-sop-history="'+hrlcEsc(x.id)+'">Version history</button>':'')+'</div>';
-return '<article class="sl-panel" data-sop-card data-sop-searchable="'+hrlcEsc(words.toLowerCase())+'"><div class="sl-eyebrow">'+hrlcEsc(x.id)+'</div><h4>'+hrlcEsc(x.title)+'</h4><p class="sl-sub">'+hrlcEsc(x.summary||'ERP operating procedure')+'</p><div class="sl-statline"><div class="sl-stat"><b>'+hrlcEsc(x.version||'v1.0')+'</b><span>Document version</span></div><div class="sl-stat"><b>'+hrlcEsc(x.status||'UNAVAILABLE').replace(/_/g,' ')+'</b><span>Approval state</span></div></div><p class="sl-sub">Owner: '+hrlcEsc(x.owner||'Process owner')+'</p>'+actions+'</article>';
-}).join('');
-const approved=String(data.status||'').toUpperCase()==='OWNER_APPROVED';
-const notice=approved?'<b>Owner-approved business procedures.</b> These 24 controlled SOPs are effective baseline procedures. Authorized HR Managers can publish a new version; the previous approved Word file remains in the version history and every change is audited.':'<b>Controlled business procedures.</b> The current procedure catalogue is not marked Owner-approved. Do not treat draft entries as effective policy.';
-const body='<div class="sl-notice sl-notice-soft">'+notice+'</div>'+(data.error?'<div class="sl-notice sl-danger-block">SOP library could not be loaded: '+hrlcEsc(data.error)+'</div>':'')+'<div class="sl-hrlc-toolbar"><label class="sl-hrlc-search"><span class="sl-hrlc-search-icon" aria-hidden="true">⌕</span><input id="hrlcSopSearch" type="search" aria-label="Search ERP procedures" placeholder="Search procedure, code or owner"></label><span class="sl-hrlc-module-count" id="hrlcSopCount">'+items.length+' documents</span></div><div class="sl-grid" id="hrlcSopGrid">'+(cards||'<div class="sl-empty">No SOP documents are available to this role.</div>')+'</div>';
-return hrlcSection('ERP Policy & SOP Library','24 controlled operating procedures for inventory, sales, finance, HR, payroll and system administration.',body);
-}
-"""
-    sop_library_pattern = r"function hrlcSopLibrary\(d\)\{.*?\nasync function downloadHRLSop"
-    app_js_text, sop_library_count = re.subn(sop_library_pattern, sop_library_ui + "\\nasync function downloadHRLSop", app_js_text, count=1, flags=re.DOTALL)
-    if sop_library_count != 1:
-        raise BuildError("The ERP SOP catalogue renderer changed; refusing to replace an unknown UI implementation.")
-    app_js_text = brand_replace_once(app_js_text, "async function downloadHRLSop(code,button){", "async function downloadHRLSop(code,button,versionId){", "version-specific SOP download signature")
-    app_js_text = brand_replace_once(
-        app_js_text,
-        "const url=resolveTrustedApiUrl('/hr/sops/'+encodeURIComponent(code)+'/download',base);",
-        "const url=resolveTrustedApiUrl('/hr/sops/'+encodeURIComponent(code)+'/download'+(versionId?'?version_id='+encodeURIComponent(versionId):''),base);",
-        "download a selected SOP history version"
-    )
-    sop_handlers = """document.querySelectorAll('[data-sop-edit]').forEach(button=>{if(button.__sopEditBound)return;button.__sopEditBound=true;button.addEventListener('click',async()=>{button.disabled=true;try{await openHRLSopEditor(button.dataset.sopEdit,button)}catch(e){toast(e.message||'SOP editor could not be opened.',true)}finally{button.disabled=false}})});
-document.querySelectorAll('[data-sop-history]').forEach(button=>{if(button.__sopHistoryBound)return;button.__sopHistoryBound=true;button.addEventListener('click',async()=>{button.disabled=true;try{await openHRLSopHistory(button.dataset.sopHistory,button)}catch(e){toast(e.message||'SOP history could not be loaded.',true)}finally{button.disabled=false}})});
-"""
-    app_js_text = brand_replace_once(
-        app_js_text,
-        "document.querySelectorAll('[data-sop-download]')",
-        sop_handlers + "document.querySelectorAll('[data-sop-download]')",
-        "SOP edit/history event bindings"
-    )
     form_bind_anchor = "['receiveForm','transferForm','whForm','retForm','closeForm','userForm','settingsForm','reqForm'].forEach(id=>{const f=document.getElementById(id);if(f&&!f.__slBound){f.__slBound=1;f.addEventListener('submit',submit)}});"
     app_js_text = brand_replace_once(app_js_text, form_bind_anchor, form_bind_anchor + "\nbindBrandLogo();", "company logo event binding")
     sidebar_anchor = '<strong>STOCKLAND</strong><small>ETHIOPIA • OPERATIONS</small>'
@@ -1302,22 +1243,11 @@ document.querySelectorAll('[data-sop-history]').forEach(button=>{if(button.__sop
     if not sop_ui_path.is_file():
         raise BuildError("The integrated SOP catalogue editor UI source is missing.")
     sop_ui_text = sop_ui_path.read_text(encoding="utf-8").strip() + "\n"
-    sop_ui_functions = (
-        "function hrlcSopLibrary(d)",
-        "async function downloadHRLSop",
-        "async function openStocklandSopEditor",
-        "async function openStocklandSopHistory",
-        "function openStocklandSopShare",
-        "function bindSopLibrary",
-    )
-    present_sop_functions = [marker for marker in sop_ui_functions if marker in app_js_text]
-    if present_sop_functions and len(present_sop_functions) != len(sop_ui_functions):
-        raise BuildError("The ERP app.js contains a partial SOP UI; refusing to create duplicate or incomplete editor functions.")
-    if not present_sop_functions:
-        sop_ui_anchor = "function bind(){"
-        if app_js_text.count(sop_ui_anchor) != 1:
-            raise BuildError("Could not find the existing ERP app binding point for the additive SOP UI.")
-        app_js_text = app_js_text.replace(sop_ui_anchor, sop_ui_text + "\n" + sop_ui_anchor, 1)
+    # Override the base screen's legacy SOP hooks with one audited UI implementation.
+    sop_ui_anchor = "function bind(){"
+    if app_js_text.count(sop_ui_anchor) != 1:
+        raise BuildError("Could not find the existing ERP app binding point for the integrated SOP UI.")
+    app_js_text = app_js_text.replace(sop_ui_anchor, sop_ui_text + "\n" + sop_ui_anchor, 1)
 
     lifecycle_start = app_js_text.find("function hrlcLifecycleLists(d)")
     lifecycle_end = app_js_text.find("function loadHRLifecycle()", lifecycle_start + 1)
