@@ -68,6 +68,16 @@ class AgentInboxMultimodalContracts(unittest.TestCase):
         self.assertIn("liveCameraFrameRequested = false;", JS)
         self.assertIn("generation !== liveCameraFrameGeneration && liveCameraFrameRequested &&", JS)
 
+    def test_voice_tools_remain_bound_to_the_authorized_session_agent(self):
+        self.assertIn("let voiceAgentId = '';", JS)
+        self.assertIn("const requestedAgentId = agentSelect.value || 'stockland_general_runtime';", JS)
+        self.assertIn("agentSelect.disabled = true;", JS)
+        self.assertIn("body: JSON.stringify({ agent_id: requestedAgentId })", JS)
+        self.assertIn("voiceAgentId = String(session.agent_id || requestedAgentId);", JS)
+        self.assertIn("agent_id: voiceAgentId || 'stockland_general_runtime'", JS)
+        self.assertIn("voiceAgentId = '';", JS)
+        self.assertIn("agentSelect.disabled = agentSelect.options.length < 2;", JS)
+
     def test_mobile_attachment_tray_and_preview_constraints_exist(self):
         self.assertIn("@media(max-width:560px)", CSS)
         self.assertIn("max-height:180px", CSS)
