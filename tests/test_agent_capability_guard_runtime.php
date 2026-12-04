@@ -162,6 +162,8 @@ $second = Stockland_Agent_Capability_Rate_Limiter::consume( 7, 'stockland_produc
 $third = Stockland_Agent_Capability_Rate_Limiter::consume( 7, 'stockland_product_search', 2, 300 );
 qa_rate_assert( true === $first && true === $second, 'valid calls within the configured per-capability allowance succeed' );
 qa_rate_assert( is_wp_error( $third ) && 'stockland_agent_capability_rate_limited' === $third->get_error_code(), 'the next call is rejected at the per-user capability threshold' );
+$product_bucket = reset( $wpdb->rows['wp_stockland_agent_rate_limits'] );
+qa_rate_assert( 2 === (int) $product_bucket['hit_count'], 'a rejected call never increments the counter beyond the configured ceiling' );
 qa_rate_assert( true === Stockland_Agent_Capability_Rate_Limiter::consume( 8, 'stockland_product_search', 2, 300 ), 'one user cannot consume another user\'s allowance' );
 qa_rate_assert( true === Stockland_Agent_Capability_Rate_Limiter::consume( 7, 'stockland_inventory_get_stock', 2, 300 ), 'one capability cannot consume a different capability\'s allowance' );
 $invalid = Stockland_Agent_Capability_Rate_Limiter::consume( 0, 'stockland_product_search', 2, 300 );
