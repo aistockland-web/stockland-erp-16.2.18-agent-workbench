@@ -69,6 +69,72 @@ final class Stockland_Agent_Observability {
 		return true;
 	}
 
+	/**
+	 * Persist a metadata-only tool-call start record before capability dispatch.
+	 *
+	 * @return int|false Inserted event ID, or false when auditing is unavailable.
+	 */
+	public static function begin_tool_call( $request_id, $user_id, $agent_id, $capability ) {
+		global $wpdb;
+		$ready = self::ensure_schema();
+		if ( is_wp_error( $ready ) ) {
+			return false;
+		}
+		$request_id = sanitize_text_field( (string) $request_id );
+		if ( ! preg_match( '/^[a-f0-9-]{16,64}$/i', $request_id ) ) {
+			$request_id = wp_generate_uuid4();
+		}
+		$inserted = $wpdb->insert(
+			self::table_name(),
+			array(
+				'request_id' => $request_id,
+				'user_id' => absint( $user_id ),
+				'agent_id' => substr( sanitize_key( (string) $agent_id ), 0, 48 ),
+				'event_type' => 'tool_call',
+				'capability' => substr( sanitize_key( (string) $capability ), 0, 64 ),
+				'status' => 'started',
+				'duration_ms' => 0,
+				'error_code' => '',
+				'created_at_gmt' => current_time( 'mysql', true ),
+			),
+			array( '%s', '%d', '%s', '%s', '%s', '%s', '%d', '%s', '%s' )
+		);
+		if ( 1 !== (int) $inserted || empty( $wpdb->insert_id ) ) {
+			return false;
+		}
+		return absint( $wpdb->insert_id );
+	}
+
+	/**
+	 * Finalize the same start row. A failed update leaves a durable STARTED
+	 * event, which is distinguishable from a completed or denied tool call.
+	 */
+	public static function finish_tool_call( $event_id, $request_id, $status, $duration_ms = 0, $error_code = '' ) {
+		global $wpdb;
+		$event_id = absint( $event_id );
+		if ( 0 === $event_id ) {
+			return false;
+		}
+		$request_id = sanitize_text_field( (string) $request_id );
+		$updated = $wpdb->update(
+			self::table_name(),
+			array(
+				'status' => substr( sanitize_key( (string) $status ), 0, 20 ),
+				'duration_ms' => min( 2147483647, max( 0, absint( $duration_ms ) ) ),
+				'error_code' => substr( sanitize_key( (string) $error_code ), 0, 64 ),
+			),
+			array(
+				'id' => $event_id,
+				'request_id' => $request_id,
+				'event_type' => 'tool_call',
+				'status' => 'started',
+			),
+			array( '%s', '%d', '%s' ),
+			array( '%d', '%s', '%s', '%s' )
+		);
+		return 1 === (int) $updated;
+	}
+
 	public static function record( $request_id, $event_type, $user_id, $agent_id, $capability, $status, $duration_ms = 0, $error_code = '' ) {
 		global $wpdb;
 		$ready = self::ensure_schema();
