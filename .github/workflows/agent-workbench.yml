@@ -234,7 +234,9 @@ jobs:
         if: always()
         run: |
           if [[ "${{ steps.source.outputs.ready }}" == "true" ]]; then
-            echo "Committed final distribution: SHA-256 ba732945f72061085b9ef9a18669f098800ec7471303edd2a5338a885bd174ca." >> "$GITHUB_STEP_SUMMARY"
+            (cd dist && sha256sum -c STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256)
+            DIST_SHA256="$(sha256sum dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip | awk '{print $1}')"
+            echo "Committed final distribution: SHA-256 ${DIST_SHA256}." >> "$GITHUB_STEP_SUMMARY"
             echo "The exact dist/ ZIP passed checksum, CRC, both embedded manifests and every inventoried file hash." >> "$GITHUB_STEP_SUMMARY"
             echo "The exact committed dist/ ZIP passed disposable MariaDB 10.11 and MySQL 8.0 fresh-install/upgrade E2E on PHP ${{ matrix.php }}." >> "$GITHUB_STEP_SUMMARY"
             echo "Browser visual smoke and interactive Codespaces verification remain NOT RUN; production deployment remains NOT RUN." >> "$GITHUB_STEP_SUMMARY"
