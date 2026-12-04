@@ -107,6 +107,16 @@ require('"generic_sql_or_crud": False' in builder_text, "no generic SQL/CRUD cap
 
 sop_source = (ROOT / "integration/stockland-agent-bridge/class-rest-sop-library.php").read_text(encoding="utf-8")
 sop_manifest_source = json.loads((ROOT / "integration/stockland-agent-bridge/resources/erp-sops/manifest.json").read_text(encoding="utf-8"))
+sop_ui_source = (ROOT / "integration/stockland-agent-bridge/assets/sop-library-ui.js").read_text(encoding="utf-8")
+sop_css_source = (ROOT / "integration/stockland-agent-bridge/assets/sop-library.css").read_text(encoding="utf-8")
+require('sop_ui_path = bridge / "assets/sop-library-ui.js"' in builder_text and 'sop_css_path = bridge / "assets/sop-library.css"' in builder_text, "integrated builder consumes the dedicated SOP UI and responsive stylesheet overlays")
+for marker in ("function hrlcSopLibrary(d)", "async function openStocklandSopEditor", "async function openStocklandSopHistory", "function bindSopLibrary", "Publish approved revision", "Version history", "Document language"):
+    require(marker in sop_ui_source, "SOP screen provides searchable, editable, multilingual and versioned actions: " + marker)
+for marker in ("#hrPage .sl-sop-row{", ".sl-sop-editor{", ".sl-sop-history{", "@media(max-width:760px)", "@media(max-width:480px)"):
+    require(marker in sop_css_source, "SOP screen has responsive UI styling: " + marker)
+require('out+=hrlcSopLibrary(d);' in builder_text and '"api16(\'/hr/sops\')"' in builder_text and '"bindSopLibrary()"' in builder_text, "integrated builder mounts, loads and binds the SOP catalogue in the existing HR screen")
+require('"sop_ui_functions = ("' in builder_text and "partial SOP UI" in builder_text, "SOP builder rejects partial/duplicate UI source rather than shipping broken controls")
+
 require('"class-rest-sop-library.php": plugin_out / "includes/rest/class-rest-sop-library.php"' in builder_text, "integrated builder overlays the complete HR SOP document lifecycle API")
 require('"resources/erp-sops/manifest.json"' in builder_text and 'plugin_out / "resources/erp-sops/manifest.json"' in builder_text, "integrated builder carries the explicit approved SOP manifest")
 for marker in ("public function sop_content(", "public function sop_history(", "public function revise_sop(", "public function download_sop(", "Stockland_HR_Private_Vault::store_content(", "Stockland_Audit::log("):
