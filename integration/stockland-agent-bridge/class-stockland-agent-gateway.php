@@ -852,12 +852,13 @@ class Stockland_Agent_Gateway {
 			return false;
 		}
 		$role = $this->current_stockland_role();
-		$allowed_roles = array( 'owner', 'management', 'branch_manager', 'sales_employee', 'warehouse_employee', 'warehouse_manager', 'auditor' );
-		if ( '' === $role || ! in_array( $role, $allowed_roles, true ) ) {
+		if ( '' === $role ) {
 			return false;
 		}
 
-		// The generic assistant is a runtime, not a bundled agent profile. It
+		// The generic assistant is available to every authenticated Stockland
+		// profile. Its tools are still intersected with the native ERP permission
+		// checks below, so adding a role here never grants cross-module access.
 		// remains available when the Owner removes or replaces every specialist.
 		if ( in_array( $agent_id, array( 'stockland_general_runtime', 'stockland_general' ), true ) ) {
 			$capabilities = array();
@@ -876,6 +877,11 @@ class Stockland_Agent_Gateway {
 				'action_tier' => 'A1',
 				'provider' => Stockland_Agent_Provider_Config::adapter_id(),
 			);
+		}
+
+		$allowed_specialist_roles = array( 'owner', 'management', 'branch_manager', 'sales_employee', 'warehouse_employee', 'warehouse_manager', 'auditor' );
+		if ( ! in_array( $role, $allowed_specialist_roles, true ) ) {
+			return false;
 		}
 
 		$agents = $this->load_agent_definitions();
