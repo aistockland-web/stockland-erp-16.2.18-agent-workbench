@@ -45,12 +45,17 @@ The callback host variable must match the hostname in the callback URL generated
 
 ## Current build and source relationship
 
-The integrated installer workflow checks out the canonical ERP source branch:
+Every integrated build and Developer Agent task starts from the immutable installer committed in this repository:
 
-- Repository: `aistockland-web/Erp-version-16.1.89`
-- Branch: `delivery/stockland-full-erp-completion-2026-11-11`
+- Repository: `aistockland-web/stockland-erp-16.2.18-agent-workbench`
+- Base branch: `main`
+- Installer: `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip`
+- SHA-256: `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6`
+- Sidecar: `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip.sha256`
 
-It builds a fresh Stockland ERP 16.2.18 master installer from that exact checkout, records its commit and SHA-256, then applies the additive Agent Workbench layer. Developer Agent code changes remain in the Workbench repository on an isolated `agent/<task-uuid>` branch. The current workflow does not download Owner artifact `14764621822`; no `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN` is required by this workflow.
+The workflow verifies the configured hash, committed sidecar, exact file size and ZIP CRC, then records the Git commit that stores this installer. The builder does not regenerate, overwrite or replace it. Its embedded `RELEASE_MANIFEST.json` and original `source_lineage` are preserved byte-for-byte and recorded separately from the repository input commit.
+
+The old `aistockland-web/Erp-version-16.1.89` repository is not checked out as an active build source. It can be consulted read-only for specifically approved feature lineage, but it cannot replace the in-repository 16.2.18 installer. The Owner-protected rollback reference (artifact `14764621822`, inner SHA-256 `54d510b2...`) remains independent and immutable.
 
 ## Activation and verification
 
