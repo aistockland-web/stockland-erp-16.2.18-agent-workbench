@@ -66,8 +66,10 @@ final class Stockland_Agent_Rate_QA_Fake_DB {
 	public $rows = array();
 	public $insert_id = 0;
 	public $fail_next_query = false;
+	public $fail_next_increment = false;
 	public $fail_next_insert = false;
 	public $fail_next_update = false;
+	public $event_prune_queries = 0;
 
 	public function get_charset_collate() { return 'DEFAULT CHARACTER SET utf8mb4'; }
 	public function prepare( $query, ...$args ) { return array( 'query' => (string) $query, 'args' => $args ); }
@@ -111,6 +113,10 @@ final class Stockland_Agent_Rate_QA_Fake_DB {
 			return 1;
 		}
 		if ( 0 === strpos( $sql, 'UPDATE wp_stockland_agent_rate_limits' ) ) {
+			if ( $this->fail_next_increment ) {
+				$this->fail_next_increment = false;
+				return false;
+			}
 			$key = implode( '|', array( (string) $args[1], (string) $args[2], (string) $args[3] ) );
 			if ( ! isset( $this->rows['wp_stockland_agent_rate_limits'][ $key ] ) ) { return 0; }
 			if ( (int) $this->rows['wp_stockland_agent_rate_limits'][ $key ]['hit_count'] >= (int) $args[4] ) { return 0; }
@@ -119,6 +125,10 @@ final class Stockland_Agent_Rate_QA_Fake_DB {
 			return 1;
 		}
 		if ( 0 === strpos( $sql, 'DELETE FROM wp_stockland_agent_rate_limits' ) ) { return 1; }
+		if ( 0 === strpos( $sql, 'DELETE FROM wp_stockland_agent_events' ) ) {
+			++$this->event_prune_queries;
+			return 1;
+		}
 		return false;
 	}
 	public function insert( $table, $data, $format = null ) {
@@ -170,11 +180,15 @@ $invalid = Stockland_Agent_Capability_Rate_Limiter::consume( 0, 'stockland_produ
 qa_rate_assert( is_wp_error( $invalid ) && 'stockland_agent_rate_policy_invalid' === $invalid->get_error_code(), 'unauthenticated and invalid policies are rejected' );
 $wpdb->fail_next_query = true;
 $database_failure = Stockland_Agent_Capability_Rate_Limiter::consume( 12, 'stockland_product_search', 2, 300 );
-qa_rate_assert( is_wp_error( $database_failure ) && 'stockland_agent_rate_limit_unavailable' === $database_failure->get_error_code(), 'a failed atomic counter write fails closed' );
+qa_rate_assert( is_wp_error( $database_failure ) && 'stockland_agent_rate_limit_unavailable' === $database_failure->get_error_code(), 'a failed atomic counter initialization fails closed' );
+$wpdb->fail_next_increment = true;
+$increment_failure = Stockland_Agent_Capability_Rate_Limiter::consume( 13, 'stockland_product_search', 2, 300 );
+qa_rate_assert( is_wp_error( $increment_failure ) && 'stockland_agent_rate_limit_unavailable' === $increment_failure->get_error_code(), 'a failed conditional counter update fails closed' );
 
 $request_id = '123e4567-e89b-12d3-a456-426614174000';
 $event_id = Stockland_Agent_Observability::begin_tool_call( $request_id, 7, 'warehouse-inventory', 'stockland_inventory_get_stock' );
 qa_rate_assert( $event_id > 0, 'the privacy-minimized tool-call start event is durably inserted before execution' );
+qa_rate_assert( 1 === $wpdb->event_prune_queries, 'tool-call start path runs the bounded 90-day audit retention prune' );
 $event_table = 'wp_stockland_agent_events';
 $started = $wpdb->rows[ $event_table ][ $event_id ];
 qa_rate_assert( 'started' === $started['status'], 'the pre-execution audit event records a started state' );
