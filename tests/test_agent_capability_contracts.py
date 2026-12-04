@@ -58,8 +58,14 @@ class AgentCapabilityGuardContracts(unittest.TestCase):
     def test_php_matrix_reconciliation_does_not_race_committed_archive_verification(self):
         workflow = WORKFLOW_FILE.read_text(encoding="utf-8")
         self.assertIn("(github.event_name != 'pull_request' || matrix.php == '8.3')", workflow)
-        self.assertIn("format('{0}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace)", workflow)
-        self.assertIn("format('{0}/dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace)", workflow)
+        build_archive = "format('{0}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace)"
+        committed_archive = "format('{0}/dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace)"
+        self.assertGreaterEqual(workflow.count(build_archive), 2, "both MariaDB and MySQL pull-request E2E tests use the freshly built artifact")
+        self.assertGreaterEqual(workflow.count(committed_archive), 2, "both database E2E tests retain the committed archive for non-PR runs")
+        for engine in ("MariaDB 10.11", "MySQL 8.0"):
+            section = workflow.split(f"- name: Upgrade exact ERP 16.2.18 baseline on {engine}", 1)[1].split("run: bash scripts/qa/run-disposable-wordpress-agent-install.sh", 1)[0]
+            self.assertIn("INTEGRATED_UPGRADE_ZIP:", section)
+            self.assertIn(build_archive, section, f"{engine} must test the current PR build, not a stale dist ZIP")
 
     def test_audit_stores_metadata_only_and_finalizes_existing_start_row(self):
         self.assertIn("begin_tool_call", self.observability)
