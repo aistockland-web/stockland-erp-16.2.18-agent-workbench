@@ -936,7 +936,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     if brand_include not in bootstrap_text:
         if bootstrap_text.count(frontend_include) != 1:
             raise BuildError("Cannot load the additive Stockland identity class before the ERP frontend.")
-        bootstrap_text = bootstrap_text.replace(frontend_include, brand_include + "\\n" + frontend_include, 1)
+        bootstrap_text = bootstrap_text.replace(frontend_include, brand_include + "\n" + frontend_include, 1)
     if brand_include not in bootstrap_text:
         raise BuildError("The additive Stockland identity class is not loaded by the ERP bootstrap.")
     write_text(bootstrap, bootstrap_text)
@@ -1022,7 +1022,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     """
         rest_text = rest_text.replace(methods_anchor, brand_methods + methods_anchor, 1)
 
-    allowed_match = re.search(r"(\\$allowed\\s*=\\s*array\\s*\\()(.*?)(\\);)", rest_text, re.DOTALL)
+    allowed_match = re.search(r"(\$allowed\s*=\s*array\s*\()(.*?)(\);)", rest_text, re.DOTALL)
     if not allowed_match:
         raise BuildError("The Settings API has no allowlisted setting contract; refusing to add unscoped company identity writes.")
     allowed_body = allowed_match.group(2)
