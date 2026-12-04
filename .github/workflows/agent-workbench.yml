@@ -231,7 +231,7 @@ jobs:
         if: steps.source.outputs.ready == 'true'
         env:
           BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
-          INTEGRATED_UPGRADE_ZIP: ${{ github.workspace }}/dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          INTEGRATED_UPGRADE_ZIP: ${{ github.event_name == 'pull_request' && format('{0}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace) || format('{0}/dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace) }}
           WP_DB_NAME: wordpress
           WP_DB_USER: root
           WP_DB_PASSWORD: root
