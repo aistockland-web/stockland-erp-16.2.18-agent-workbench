@@ -25,6 +25,7 @@ class WP_Error {
 }
 function is_wp_error( $value ) { return $value instanceof WP_Error; }
 function absint( $value ) { return abs( (int) $value ); }
+function sanitize_text_field( $value ) { return trim( strip_tags( (string) $value ) ); }
 function sanitize_key( $value ) { return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $value ) ); }
 function current_time( $type, $gmt = false ) { return '2026-12-04 12:00:00'; }
 function wp_generate_uuid4() { return '123e4567-e89b-12d3-a456-426614174000'; }
