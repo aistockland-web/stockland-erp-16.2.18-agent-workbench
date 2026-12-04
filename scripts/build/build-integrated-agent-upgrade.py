@@ -1126,7 +1126,7 @@ The build creates a fresh Master Installer from the exact Owner-designated canon
 - Workbench overlay repository: `aistockland-web/stockland-erp-16.2.18-agent-workbench`
 - Workbench overlay branch: `{branch}`
 - Workbench overlay commit: `{commit}`
-- Integrated upgrade ZIP SHA-256: `{output_hash}`
+- Integrated upgrade ZIP SHA-256: recorded in the build receipt and adjacent .sha256 sidecar after ZIP creation; it is deliberately not embedded in its own ZIP.
 
 The build verifies the generated source ZIP before and after overlay processing. The package manifest records the same source and overlay identities and a SHA-256 inventory of packaged files.
 
