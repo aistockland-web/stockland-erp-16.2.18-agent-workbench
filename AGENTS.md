@@ -10,7 +10,7 @@ This is an evolution of the existing ERP, not a replacement ERP, a second applic
 ## Source and repository rules
 - Repository: `aistockland-web/stockland-erp-16.2.18-agent-workbench`.
 - Agent integration foundation: `work/agent-native-integration` at the reviewed source baseline. It remains the implementation ancestor, not the task branch for integrated 16.2.18 installer work.
-- Integrated 16.2.18 upgrade/task base: `upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30`. New Developer Agent task branches and review PRs target this branch so each build uses the Owner-verified 16.2.18 source artifact.
+- Active engineering and integration target: `main` in this repository. The Developer Agent creates isolated `agent/<task-id>` branches from `main` and opens review PRs back to `main`; integrated-upgrade CI rebuilds against the exact canonical 16.2.18 source branch and validates the resulting package. The `upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30` branch is preserved as a reference and is not the active task base for new work.
 - The older `aistockland-web/Erp-version-16.1.89` technology branch is read-only source/provenance for selected compatible features; do not develop there or merge its source PRs as a shortcut. Do not make the frozen reference installer or original source bytes writable.
 - Verify the exact source package against `config/source-package.json` before every integrated build. Stop on a mismatch.
 - Preserve one WordPress/PHP plugin, one Stockland ERP, one MySQL/MariaDB business-data source, existing REST/domain services, existing permissions, inventory identity, audit history and financial ledgers.
@@ -64,7 +64,7 @@ All current Stockland business processes are in the present delivery scope. Do n
 - ERP business screens and transactions continue to work when an AI provider, internet connection, device or remote runner is unavailable.
 
 ## Integrated installer branch discipline
-- The integrated 16.2.18 upgrade branch is the only target for Agent Developer task PRs and integrated installer CI. The work/agent-native-integration branch supplies the initial gateway/device/developer-agent foundation only.
+- This repository's `main` branch is the active integration and review target for Agent Developer tasks. The `work/agent-native-integration` branch supplies prior reviewed implementation only where needed; it is not a separate product or a new task target.
 - Every build starts from the in-repo base installer `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip` and verifies SHA-256 `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6` from config/source-package.json. Never substitute another copy.
 - The optional Cloudflare companion is source-only and inactive. Only its signed aggregate report-read operation is included in this package; document intake, inventory-summary dispatch, and business-write operations remain disabled until independently implemented and accepted.
 - Provider-neutral scheduler, durable-task, event, four-agent execution and memory contracts are architecture targets. Do not report them as implemented or deployed merely because the design or provider source is packaged.
