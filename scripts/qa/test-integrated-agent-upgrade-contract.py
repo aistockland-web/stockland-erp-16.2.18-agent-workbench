@@ -9,11 +9,13 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-EXPECTED_LEGACY_SNAPSHOT_SHA = "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6"
+EXPECTED_SOURCE_SHA = "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6"
+EXPECTED_SOURCE_PATH = "installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
+EXPECTED_INPUT_REPOSITORY = "aistockland-web/stockland-erp-16.2.18-agent-workbench"
+EXPECTED_INPUT_BRANCH = "main"
 EXPECTED_OWNER_REFERENCE_SHA = "54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601"
 EXPECTED_OWNER_OUTER_SHA = "051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879"
 EXPECTED_OWNER_ARTIFACT_ID = "14764621822"
-EXPECTED_CANONICAL_BRANCH = "delivery/stockland-full-erp-completion-2026-11-11"
 errors: list[str] = []
 
 
@@ -31,13 +33,15 @@ developer_runner = (ROOT / "scripts/developer-agent/run_task.py").read_text(enco
 developer_admin = (ROOT / "integration/stockland-agent-bridge/class-stockland-developer-agent-admin.php").read_text(encoding="utf-8")
 
 owner_reference = config.get("owner_protected_reference", {})
-canonical_source = config.get("canonical_source", {})
-require(config.get("repository_snapshot_role") == "historical_development_snapshot_not_active_build_input", "the committed 22b installer is explicitly a historical development snapshot only")
-require(config.get("expected_sha256") == EXPECTED_LEGACY_SNAPSHOT_SHA, "historical development snapshot keeps its original checksum unchanged")
-require(hashlib.sha256((ROOT / config["repository_path"]).read_bytes()).hexdigest() == EXPECTED_LEGACY_SNAPSHOT_SHA, "historical development ZIP bytes remain unchanged")
-require(config.get("immutable_source") is True, "historical ZIP is immutable")
-require(config.get("target_plugin_version") == "16.2.18", "upgrade keeps product identity 16.2.18")
-require(canonical_source.get("repository") == "aistockland-web/Erp-version-16.1.89" and canonical_source.get("branch") == EXPECTED_CANONICAL_BRANCH, "source selection is the exact canonical ERP delivery branch")
+source_input_repository = config.get("input_repository", "")
+require(config.get("repository_path") == EXPECTED_SOURCE_PATH, "the in-repository installer is the configured ERP 16.2.18 build input")
+require(config.get("repository_sidecar_path") == EXPECTED_SOURCE_PATH + ".sha256", "the immutable installer checksum sidecar is explicitly configured")
+require(source_input_repository == EXPECTED_INPUT_REPOSITORY and config.get("input_branch") == EXPECTED_INPUT_BRANCH, "the active source is this repository on main, not a second ERP repository")
+require(config.get("input_role") == "active_immutable_build_input", "the committed 16.2.18 installer is explicitly the active immutable build input")
+require(config.get("expected_sha256") == EXPECTED_SOURCE_SHA, "the original committed 16.2.18 installer SHA-256 is preserved")
+require(hashlib.sha256((ROOT / config["repository_path"]).read_bytes()).hexdigest() == EXPECTED_SOURCE_SHA, "the in-repository installer bytes still match their immutable checksum")
+require((ROOT / config["repository_sidecar_path"]).read_text(encoding="utf-8").split()[0] == EXPECTED_SOURCE_SHA, "the committed installer sidecar matches the immutable source hash")
+require(config.get("immutable_source") is True and config.get("target_plugin_version") == "16.2.18", "the one existing ERP product installer remains immutable and version 16.2.18")
 require(owner_reference.get("artifact_id") == EXPECTED_OWNER_ARTIFACT_ID, "Owner reference artifact ID is retained separately")
 require(owner_reference.get("inner_installer_sha256") == EXPECTED_OWNER_REFERENCE_SHA, "Owner reference inner SHA-256 is preserved")
 require(owner_reference.get("outer_artifact_sha256") == EXPECTED_OWNER_OUTER_SHA, "Owner reference outer artifact SHA-256 is preserved")
@@ -47,20 +51,19 @@ TARGET_BRANCH = "main"
 require(f"const BASE_REF = '{TARGET_BRANCH}';" in developer_admin, "Admin Developer Agent task PRs target the main cumulative delivery branch")
 require(f'BASE_REF!="{TARGET_BRANCH}"' in developer_runner, "isolated Developer Agent runner rejects unapproved task bases")
 require(f'test "$BASE_REF" = "{TARGET_BRANCH}"' in developer_workflow, "Developer Agent workflow validates the exact main workbench base")
-require("repository: aistockland-web/Erp-version-16.1.89" in workflow and f"ref: {EXPECTED_CANONICAL_BRANCH}" in workflow, "integrated CI checks out the exact canonical ERP repository branch")
-require("repository: aistockland-web/Erp-version-16.1.89" in developer_workflow and f"ref: {EXPECTED_CANONICAL_BRANCH}" in developer_workflow, "in-product Developer Agent checks out the same canonical ERP branch")
-require("scripts/release/build_master_installer.py --update-manifest" in workflow, "integrated CI builds the master ZIP from exact source checkout and regenerates its manifest")
-require("scripts/release/build_master_installer.py --update-manifest" in developer_workflow, "Developer Agent builds the master ZIP from the exact source checkout")
-require("--source-repository-commit" in workflow and "--source-repository-branch" in workflow and "$BASE_INSTALLER_SHA" in workflow, "integrated builder receives exact source commit, branch and generated installer SHA")
-require("--source-repository-commit" in developer_runner and "--source-repository-branch" in developer_runner and "BASE_INSTALLER_SHA" in developer_runner, "Developer Agent records exact canonical source identity and digest")
-require("source_repository_commit" in builder_text and "source_repository_branch" in builder_text, "overlay manifest and receipt bind output to canonical source commit and branch")
-require('parser.add_argument("--expected-sha256", required=True' in builder_text, "every overlay build requires an explicit generated source ZIP SHA-256")
-require("manifest_source_commit" in builder_text and "does not match the requested canonical checkout commit" in builder_text, "builder cross-checks the ZIP embedded release manifest against the exact checkout SHA")
-require("--source-build-id" in workflow and "--source-build-id" in developer_runner, "build provenance uses an explicit source build identity, not a fabricated artifact ID")
-require(EXPECTED_CANONICAL_BRANCH in builder_text, "overlay builder rejects source branches outside canonical policy")
-require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" not in workflow, "integrated CI never selects the historical development snapshot")
-require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" not in developer_workflow, "Developer Agent never selects the historical development snapshot")
-require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" not in developer_runner, "Developer Agent runner does not pin the historical development snapshot")
+require("installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" in workflow and "sha256sum -c" in workflow, "integrated CI verifies the immutable installer and sidecar from this repository")
+require("installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" in developer_workflow and "sha256sum -c" in developer_workflow, "Developer Agent verifies the same immutable in-repository installer")
+require("aistockland-web/Erp-version-16.1.89" not in workflow and "product-source" not in workflow, "integrated CI does not check out or substitute the historical external ERP repository")
+require("aistockland-web/Erp-version-16.1.89" not in developer_workflow and "product-source" not in developer_workflow, "Developer Agent does not check out or substitute the historical external ERP repository")
+require("git log -1 --format=%H -- \"$INSTALLER\"" in workflow and "git log -1 --format=%H -- \"$INSTALLER\"" in developer_workflow, "both workflows record the exact commit that stores the immutable installer")
+require("--source-repository-commit" in workflow and "--source-repository-branch" in workflow and "$BASE_INSTALLER_SHA" in workflow, "integrated builder receives the in-repository input commit, branch and exact installer SHA")
+require("--source-repository-commit" in developer_runner and "--source-repository-branch" in developer_runner and "config.get(\"expected_sha256\")" in developer_runner, "Developer Agent records and verifies the same in-repository source identity")
+require("input_repository" in builder_text and "input_path" in builder_text and "input_commit" in builder_text and "original_release_lineage" in builder_text, "overlay manifest binds input identity and preserves original embedded release lineage separately")
+require('parser.add_argument("--expected-sha256", required=True' in builder_text, "every overlay build requires the exact immutable source installer SHA-256")
+require("source_git_result" in builder_text and "does not contain the exact immutable repository installer" in builder_text, "builder verifies the source commit actually contains the immutable installer")
+require("--expected-source-branch" in workflow and "INPUT_BRANCH" in builder_text, "distribution verifier enforces the configured main-branch input")
+require("--source-build-id" in workflow and "--source-build-id" in developer_runner, "build provenance uses an explicit in-repository installer identity")
+require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" not in developer_runner, "Developer Agent reads the configured immutable checksum instead of embedding a second copy")
 require("build-integrated-agent-upgrade.py" in developer_runner, "Developer Agent invokes the integrated 16.2.18 builder")
 require("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip" in developer_runner, "Developer Agent emits the distinct additive 16.2.18 upgrade")
 require('git","add","--","integration","config","docs","tests","scripts/qa' in developer_runner, "Developer Agent stages only approved source/config/docs/tests, not generated artifacts")
