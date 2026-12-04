@@ -1243,7 +1243,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         packaged_memory = built.read(archive_path("includes/class-stockland-agent-memory-store.php")).decode("utf-8", errors="replace")
         packaged_observability = built.read(archive_path("includes/class-stockland-agent-observability.php")).decode("utf-8", errors="replace")
         packaged_rate_limiter = built.read(archive_path("includes/class-stockland-agent-capability-rate-limiter.php")).decode("utf-8", errors="replace")
-        for marker in ("class Stockland_Agent_Capability_Rate_Limiter", "INSERT IGNORE INTO wp_stockland_agent_rate_limits", "stockland_agent_rate_limit_unavailable", "The tool was not executed"):
+        for marker in ("class Stockland_Agent_Capability_Rate_Limiter", "INSERT IGNORE INTO wp_stockland_agent_rate_limits", "hit_count < %d", "stockland_agent_rate_limit_unavailable", "The tool was not executed"):
             if marker not in packaged_rate_limiter:
                 raise BuildError("Packaged atomic Agent capability rate limiter is missing: " + marker)
         for marker in ("aes-256-gcm", "MAX_ITEMS", "MAX_NOTE_CHARS", "set_enabled", "delete_all_for_user", "context_for_user"):
