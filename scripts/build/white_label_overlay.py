@@ -1,5 +1,7 @@
 """Deterministic white-label patch for the canonical Stockland ERP 16.2.18 source."""
 from __future__ import annotations
+import shutil
+import subprocess
 from pathlib import Path
 
 class WhiteLabelBuildError(RuntimeError):

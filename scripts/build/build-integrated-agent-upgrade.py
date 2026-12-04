@@ -1394,6 +1394,10 @@ The build receipt status is `BUILD_CREATED_NOT_RELEASE_ACCEPTED`. CI success is 
             archive_path(OWNER_CONFIG_NAME),
             archive_path(ROLLBACK_NAME),
         }
+        if native_brand:
+            required.add(archive_path("includes/class-stockland-brand.php"))
+        else:
+            required.add(archive_path("includes/class-stockland-branding.php"))
         missing = sorted(required - names)
         if missing:
             raise BuildError(f"Integrated upgrade archive is missing required components: {missing}")
