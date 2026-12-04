@@ -29,7 +29,7 @@
     '<div id="slAgentMediaCapture" class="sl-agent-media-capture" hidden><video id="slAgentMediaPreview" playsinline muted hidden></video><canvas id="slAgentMediaCanvas" hidden></canvas><div id="slAgentMediaStatus" role="status"></div><div class="sl-agent-media-actions"><button id="slAgentTakePhoto" type="button" hidden>Capture photo</button><button id="slAgentRecordAudio" type="button">Record audio</button><button id="slAgentRecordVideo" type="button">Record video</button><button id="slAgentStopRecording" type="button" hidden>Stop recording</button><button id="slAgentStopMedia" type="button" hidden>Stop camera</button></div></div>',
     '<div id="slAgentMessages" class="sl-agent-messages" aria-live="polite"></div>',
     '<div id="slAgentAttachmentTray" class="sl-agent-attachment-tray" aria-live="polite"></div>',
-    '<form id="slAgentForm" class="sl-agent-form"><label class="screen-reader-text" for="slAgentInput">Message Stockland Agent</label><input id="slAgentFiles" type="file" multiple accept=".pdf,.doc,.docx,.rtf,.odt,.ppt,.pptx,.txt,.md,.json,.xml,.csv,.tsv,.xls,.xlsx,image/*,audio/*,video/mp4,video/quicktime,video/webm" hidden><div class="sl-agent-composer-tools"><button id="slAgentAttach" class="sl-agent-tool" type="button">＋ Attach files</button><button id="slAgentPhoto" class="sl-agent-tool" type="button">▧ Camera photo</button><button id="slAgentAudio" class="sl-agent-tool" type="button">♫ Record audio</button><button id="slAgentVideo" class="sl-agent-tool" type="button">▣ Record video</button><button id="slAgentVoiceStart" class="sl-agent-tool" type="button" disabled>● Live voice</button><button id="slAgentVoiceStop" class="sl-agent-tool" type="button" hidden>Stop voice</button></div><textarea id="slAgentInput" rows="2" maxlength="8000" placeholder="Ask about a Stockland workflow…"></textarea><button id="slAgentSend" type="submit">Send</button></form>',
+    '<form id="slAgentForm" class="sl-agent-form"><label class="screen-reader-text" for="slAgentInput">Message Stockland Agent</label><input id="slAgentFiles" type="file" multiple accept=".pdf,.doc,.docx,.rtf,.odt,.ppt,.pptx,.txt,.md,.json,.xml,.csv,.tsv,.xls,.xlsx,image/*,audio/*,video/mp4,video/quicktime,video/webm" hidden><div class="sl-agent-composer-tools"><button id="slAgentAttach" class="sl-agent-tool" type="button">＋ Attach files</button><button id="slAgentPhoto" class="sl-agent-tool" type="button">▧ Camera photo</button><button id="slAgentLiveCamera" class="sl-agent-tool" type="button">◎ Live camera</button><button id="slAgentAudio" class="sl-agent-tool" type="button">♫ Record audio</button><button id="slAgentVideo" class="sl-agent-tool" type="button">▣ Record video</button><button id="slAgentVoiceStart" class="sl-agent-tool" type="button" disabled>● Live voice</button><button id="slAgentVoiceStop" class="sl-agent-tool" type="button" hidden>Stop voice</button></div><textarea id="slAgentInput" rows="2" maxlength="8000" placeholder="Ask about a Stockland workflow…"></textarea><button id="slAgentSend" type="submit">Send</button></form>',
     '<details id="slAgentMemoryDetails" class="sl-agent-memory"><summary>My saved context · optional personal memory</summary><p>Memory is off until you enable it. Only notes you explicitly save are stored for your ERP account. Saved notes are encrypted at rest and are not shared with other user accounts. Do not save passwords, API keys, tokens, payroll, customer or employee confidential information.</p><label class="sl-agent-memory-toggle"><input id="slAgentMemoryEnabled" type="checkbox"> Let Stockland Agent use my saved notes</label><form id="slAgentMemoryForm"><label for="slAgentMemoryTitle">Note title</label><input id="slAgentMemoryTitle" type="text" maxlength="120" required><label for="slAgentMemoryContent">Note text</label><textarea id="slAgentMemoryContent" rows="3" maxlength="2000" required></textarea><button id="slAgentMemorySave" type="submit">Save this note</button></form><div id="slAgentMemoryList" aria-live="polite"></div><button id="slAgentMemoryClear" type="button">Delete all notes and turn memory off</button><p id="slAgentMemoryStatus" role="status" aria-live="polite"></p></details>',    '<details id="slAgentDocumentsDetails" class="sl-agent-documents"><summary>Private document library</summary><p>Original files are encrypted outside the web root. Only your ERP account and users explicitly granted access by Stockland Owner can search them. Retrieved document text is treated as untrusted source material.</p><form id="slAgentDocumentsForm"><label for="slAgentDocumentFile">Upload a searchable document</label><input id="slAgentDocumentFile" name="document" type="file" accept=".pdf,.docx,.xlsx,.pptx,.odt,.txt,.md,.csv,.tsv,.png,.jpg,.jpeg,.webp" required><button id="slAgentDocumentUpload" type="submit">Upload and index</button></form><form id="slAgentDocumentSearchForm"><label for="slAgentDocumentSearch">Search my documents</label><input id="slAgentDocumentSearch" type="search" maxlength="200" placeholder="Enter a phrase or topic"><button type="submit">Search</button></form><button id="slAgentDocumentRefresh" type="button">Refresh library</button><div id="slAgentDocumentResults" aria-live="polite"></div><div id="slAgentDocumentList" aria-live="polite"></div><p id="slAgentDocumentStatus" role="status" aria-live="polite"></p></details>',
     '<p class="sl-agent-notice">Agent answers and drafts are assistance, not approvals or ERP postings.</p>',
     '</section>'
@@ -82,6 +82,7 @@
   const mediaCanvas = root.querySelector('#slAgentMediaCanvas');
   const mediaStatus = root.querySelector('#slAgentMediaStatus');
   const photoButton = root.querySelector('#slAgentPhoto');
+  const liveCameraButton = root.querySelector('#slAgentLiveCamera');
   const audioButton = root.querySelector('#slAgentAudio');
   const videoButton = root.querySelector('#slAgentVideo');
   const takePhotoButton = root.querySelector('#slAgentTakePhoto');
@@ -114,6 +115,7 @@
   let activeBarcodeInput = null;
   const scannerKeyState = new WeakMap();
   const attachments = [];
+  let attachmentPreviewUrls = [];
   let voicePeer = null;
   let voiceStream = null;
   let voiceChannel = null;
@@ -235,22 +237,49 @@
   }
 
   function renderAttachmentTray() {
+    attachmentPreviewUrls.forEach(function (url) { URL.revokeObjectURL(url); });
+    attachmentPreviewUrls = [];
     attachmentTray.replaceChildren();
     attachments.forEach(function (file, index) {
-      const chip = document.createElement('span');
-      chip.className = 'sl-agent-attachment-chip';
+      const card = document.createElement('div');
+      card.className = 'sl-agent-attachment-card';
+      const header = document.createElement('div');
+      header.className = 'sl-agent-attachment-card-head';
       const label = document.createElement('span');
-      label.textContent = String(file.name || 'attachment') + ' · ' + Math.round(file.size / 1024) + ' KB';
+      label.textContent = String(file.name || 'attachment') + ' · ' + Math.max(1, Math.round(file.size / 1024)) + ' KB';
+      const actions = document.createElement('div');
+      actions.className = 'sl-agent-attachment-card-actions';
       const remove = document.createElement('button');
       remove.type = 'button';
-      remove.textContent = '×';
+      remove.textContent = 'Remove';
       remove.setAttribute('aria-label', 'Remove ' + String(file.name || 'attachment'));
       remove.addEventListener('click', function () {
         attachments.splice(index, 1);
         renderAttachmentTray();
       });
-      chip.append(label, remove);
-      attachmentTray.appendChild(chip);
+      actions.appendChild(remove);
+      header.append(label, actions);
+      card.appendChild(header);
+      if (file.type && (file.type.startsWith('image/') || file.type.startsWith('audio/') || file.type.startsWith('video/'))) {
+        const url = URL.createObjectURL(file);
+        attachmentPreviewUrls.push(url);
+        let preview;
+        if (file.type.startsWith('image/')) {
+          preview = document.createElement('img');
+          preview.alt = 'Preview of ' + String(file.name || 'image attachment');
+          preview.loading = 'lazy';
+          preview.src = url;
+        } else {
+          preview = document.createElement(file.type.startsWith('audio/') ? 'audio' : 'video');
+          preview.controls = true;
+          preview.preload = 'metadata';
+          preview.src = url;
+          if (preview.tagName === 'VIDEO') preview.playsInline = true;
+        }
+        preview.className = 'sl-agent-attachment-preview';
+        card.appendChild(preview);
+      }
+      attachmentTray.appendChild(card);
     });
   }
 
@@ -336,7 +365,7 @@
         if (!addAttachment(file)) continue;
         try {
           await sampleVideoFrames(file);
-          addMessage('assistant', 'Video frame samples were extracted at the start, one-third and two-thirds of the clip. The provider transcribes the video audio track when the uploaded container includes a supported audio stream.');
+          addMessage('assistant', 'Video preview is ready. Key frames are attached for visual analysis; a supported audio track is transcribed when the provider is configured.');
         } catch (error) {
           addMessage('assistant', error.message || 'Video frame sampling failed.');
         }
@@ -344,6 +373,23 @@
         addAttachment(file);
       }
     }
+  });
+
+  ['dragenter', 'dragover'].forEach(function (eventName) {
+    form.addEventListener(eventName, function (event) {
+      event.preventDefault();
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+      form.classList.add('sl-agent-drop-active');
+    });
+  });
+  ['dragleave', 'drop'].forEach(function (eventName) {
+    form.addEventListener(eventName, function (event) {
+      event.preventDefault();
+      if (eventName === 'drop' && event.dataTransfer && event.dataTransfer.files) {
+        Array.from(event.dataTransfer.files).forEach(addAttachment);
+      }
+      if (eventName === 'drop' || !form.contains(event.relatedTarget)) form.classList.remove('sl-agent-drop-active');
+    });
   });
 
   function releaseCaptureStream() {
@@ -356,6 +402,7 @@
     mediaVideo.hidden = true;
     stopMediaButton.hidden = true;
     takePhotoButton.hidden = true;
+    takePhotoButton.textContent = 'Capture photo';
     stopRecordingButton.hidden = true;
     recordAudioButton.hidden = false;
     recordVideoButton.hidden = false;
@@ -374,7 +421,7 @@
     if (captureStream) releaseCaptureStream();
     if (cameraStream) await stopCamera();
     if (voiceActive) await stopLiveVoice();
-    const needsVideo = 'photo' === mode || 'video' === mode;
+    const needsVideo = 'photo' === mode || 'live' === mode || 'video' === mode;
     const constraints = needsVideo
       ? { audio: 'video' === mode, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } }
       : { audio: true, video: false };
@@ -389,11 +436,12 @@
       }
       stopMediaButton.hidden = false;
       mediaRecordingType = mode;
-      if ('photo' === mode) {
+      if ('photo' === mode || 'live' === mode) {
         takePhotoButton.hidden = false;
+        takePhotoButton.textContent = 'Capture snapshot';
         recordAudioButton.hidden = true;
         recordVideoButton.hidden = true;
-        mediaStatus.textContent = 'Camera active. Capture one photo or stop the camera.';
+        mediaStatus.textContent = 'Live camera preview is local to this device. Capture one or more snapshots to send selected images to the Agent.';
         return true;
       }
       if (!window.MediaRecorder) {
@@ -477,16 +525,21 @@
     mediaCanvas.height = Math.max(1, Math.round(mediaVideo.videoHeight * scale));
     mediaCanvas.getContext('2d').drawImage(mediaVideo, 0, 0, mediaCanvas.width, mediaCanvas.height);
     const blob = await new Promise(resolve => mediaCanvas.toBlob(resolve, 'image/jpeg', 0.9));
-    releaseCaptureStream();
+    const keepLiveCamera = 'live' === mediaRecordingType;
+    if (!keepLiveCamera) releaseCaptureStream();
     if (!blob) {
-      addMessage('assistant', 'The browser could not capture a photo from the camera.');
+      mediaStatus.textContent = 'The browser could not capture a photo from the camera.';
       return;
     }
     const file = new File([blob], 'stockland-camera-' + Date.now() + '.jpg', { type: 'image/jpeg' });
-    if (addAttachment(file)) addMessage('assistant', 'Camera photo attached. It will be analysed by the selected vision-capable provider after you send your message.');
+    if (addAttachment(file)) {
+      addMessage('assistant', keepLiveCamera ? 'Snapshot added to the attachment tray. Capture another snapshot or stop the live camera.' : 'Camera photo attached. It will be analysed by the selected vision-capable provider after you send your message.');
+      if (keepLiveCamera) mediaStatus.textContent = 'Snapshot selected. Live camera remains active; capture another or stop camera.';
+    }
   }
 
   photoButton.addEventListener('click', function () { startCapture('photo'); });
+  liveCameraButton.addEventListener('click', function () { startCapture('live'); });
   audioButton.addEventListener('click', function () { startCapture('audio'); });
   videoButton.addEventListener('click', function () { startCapture('video'); });
   takePhotoButton.addEventListener('click', capturePhoto);
