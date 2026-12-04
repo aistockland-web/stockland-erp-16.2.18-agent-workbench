@@ -800,7 +800,6 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         "class-stockland-server-automation.php": plugin_out / "includes/class-stockland-server-automation.php",
         "cli/stockland-erp-worker.php": plugin_out / "includes/cli/stockland-erp-worker.php",
         "class-stockland-developer-agent-admin.php": plugin_out / "includes/class-stockland-developer-agent-admin.php",
-        "class-stockland-branding.php": plugin_out / "includes/class-stockland-branding.php",
         "assets/agent-panel.js": plugin_out / "assets/agent-panel.js",
         "assets/agent-panel.css": plugin_out / "assets/agent-panel.css",
         "assets/admin-agent.js": plugin_out / "assets/admin-agent.js",
@@ -898,12 +897,6 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     gateway_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-agent-gateway.php';"
     developer_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-developer-agent-admin.php';"
     automation_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-server-automation.php';"
-    branding_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-branding.php';"
-    settings_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-settings.php';"
-    if bootstrap_text.count(settings_include) != 1:
-        raise BuildError("The existing settings bootstrap include anchor is missing or ambiguous.")
-    if branding_include not in bootstrap_text:
-        bootstrap_text = bootstrap_text.replace(settings_include, settings_include + "\n\t\t" + branding_include)
     if gateway_include not in bootstrap_text:
         bootstrap_text = bootstrap_text.replace(
             bootstrap_anchor,
@@ -919,39 +912,11 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         raise BuildError("Could not deterministically register both ERP agent planes and native PHP automation.")
     write_text(bootstrap, bootstrap_text)
 
-    # Add audited, installation-local white-label identity to the existing ERP APIs.
-    rest_app = plugin_out / "includes/rest/class-rest-app.php"
-    if not rest_app.is_file():
-        raise BuildError("The canonical ERP REST application controller is missing.")
-    rest_text = rest_app.read_text(encoding="utf-8")
-    allowed_settings_anchor = "$allowed = array( 'vat_rate', 'vat_basis', 'business_name', 'tagline', 'branch_reorder_alert_level'"
-    if rest_text.count(allowed_settings_anchor) != 1:
-        raise BuildError("The canonical settings allow-list anchor changed; refusing to patch branding settings.")
-    rest_text = rest_text.replace(
-        allowed_settings_anchor,
-        "$allowed = array( 'vat_rate', 'vat_basis', 'erp_display_name', 'business_name', 'tagline', 'branch_reorder_alert_level'",
-    )
-    rest_settings = {
-        "'business_name'               => Stockland_DB::get_setting( 'business_name', 'Stockland Ethiopia' ),":
-            "'erp_display_name'            => Stockland_Branding::erp_name(),\n\t\t\t\t\t'business_name'               => Stockland_Branding::company_name(),",
-        "'tagline'                     => Stockland_DB::get_setting( 'tagline', 'Brand Apparel — Central Warehouse & Branch Retail' ),":
-            "'tagline'                     => Stockland_Branding::tagline(),",
-        "'brand_logo'                  => STOCKLAND_PLUGIN_URL . 'assets/stockland-logo.jpg',":
-            "'brand_logo'                  => Stockland_Branding::logo_url(),",
-        "'brand_logo_source'           => 'WordPress Media Library asset supplied by Stockland',":
-            "'brand_logo_source'           => 'Installation-local WordPress Media Library logo or packaged default',",
-        "'name'        => 'Stockland Ethiopia',":
-            "'name'        => Stockland_Branding::company_name(),",
-        "'tagline'     => 'Global Brands. Local Access.',":
-            "'tagline'     => Stockland_Branding::tagline(),",
-        "'description' => 'Addis Ababa retailer and distributor of export-quality American and European brand-name apparel sourced through Ethiopia’s apparel and industrial-park supply chain, serving retail customers, wholesale buyers and online resellers.',":
-            "'description' => 'Installation identity and presentation settings for this ERP workspace.',",
-    }
-    for old_text, new_text in rest_settings.items():
-        if rest_text.count(old_text) != 1:
-            raise BuildError("A Stockland-specific bootstrap branding anchor changed or is ambiguous: " + old_text[:90])
-        rest_text = rest_text.replace(old_text, new_text)
-    write_text(rest_app, rest_text)
+    # Company identity (name, short name, tagline, logo) is native to the ERP source and editable in Settings.
+    if not (plugin_out / "includes/class-stockland-brand.php").is_file():
+        raise BuildError("The canonical ERP source has no native editable company identity (class-stockland-brand.php); build from a delivery head that includes it.")
+    if "Stockland_Brand::logo_url()" not in (plugin_out / "includes/class-stockland-frontend.php").read_text(encoding="utf-8"):
+        raise BuildError("The canonical ERP frontend does not use the editable company identity.")
 
     # Mount the Stockland Admin workbench in the existing standalone ERP shell.
     frontend = plugin_out / "includes/class-stockland-frontend.php"
@@ -965,10 +930,6 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
             raise BuildError("The existing standalone ERP closing body marker is missing.")
         frontend_text = frontend_text[:position] + hook + "\n" + frontend_text[position:]
     write_text(frontend, frontend_text)
-
-    # Apply exact-anchor white-label changes to the extracted installable product copy.
-    from white_label_overlay import apply_white_label_overlay
-    apply_white_label_overlay(plugin_out)
 
     branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or git_value(["branch", "--show-current"])
     commit = os.environ.get("STOCKLAND_OVERLAY_HEAD_SHA") or os.environ.get("GITHUB_SHA") or git_value(["rev-parse", "HEAD"])
@@ -1173,7 +1134,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/class-stockland-server-automation.php"),
             archive_path("includes/cli/stockland-erp-worker.php"),
             archive_path("includes/class-stockland-developer-agent-admin.php"),
-            archive_path("includes/class-stockland-branding.php"),
+            archive_path("includes/class-stockland-brand.php"),
             archive_path("assets/agent-panel.js"),
             archive_path("assets/admin-agent.js"),
             archive_path("assets/stockland-device-kit.min.js"),
@@ -1197,16 +1158,15 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             raise BuildError(f"Integrated upgrade archive has files outside the existing plugin directory: {unexpected_root_files}")
         packaged_entry = built.read(archive_path(EXPECTED_PLUGIN)).decode("utf-8", errors="replace")
         automation_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-server-automation.php';"
-        branding_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-branding.php';"
-        if gateway_include not in packaged_entry or developer_include not in packaged_entry or automation_include not in packaged_entry or branding_include not in packaged_entry:
-            raise BuildError("Packaged bootstrap does not load both agent planes, native automation and installation branding.")
-        packaged_branding = built.read(archive_path("includes/class-stockland-branding.php")).decode("utf-8", errors="replace")
-        for marker in ("class Stockland_Branding", "function erp_name()", "function company_name()", "function logo_url()", "function upload_logo(", "stockland_manage_settings", "Stockland_Settings::update"):
-            if marker not in packaged_branding:
-                raise BuildError("Packaged installation branding contract is missing: " + marker)
+        if gateway_include not in packaged_entry or developer_include not in packaged_entry or automation_include not in packaged_entry:
+            raise BuildError("Packaged bootstrap does not load both agent planes and native automation.")
+        packaged_brand = built.read(archive_path("includes/class-stockland-brand.php")).decode("utf-8", errors="replace")
+        for marker in ("class Stockland_Brand", "function name()", "function logo_url()", "function store_logo("):
+            if marker not in packaged_brand:
+                raise BuildError("Packaged editable company identity is missing: " + marker)
         packaged_rest_app = built.read(archive_path("includes/rest/class-rest-app.php")).decode("utf-8", errors="replace")
-        if "'erp_display_name'" not in packaged_rest_app or "Stockland_Branding::company_name()" not in packaged_rest_app or "Stockland_Branding::logo_url()" not in packaged_rest_app:
-            raise BuildError("Packaged ERP bootstrap/settings API does not use installation-local branding.")
+        if "'/app/brand/logo'" not in packaged_rest_app or "Stockland_Brand::logo_url()" not in packaged_rest_app:
+            raise BuildError("Packaged ERP settings API does not expose the editable company identity.")
         packaged_worker = built.read(archive_path("includes/cli/stockland-erp-worker.php")).decode("utf-8", errors="replace")
         for marker in ("PHP_SAPI", "STOCKLAND_WP_PATH", "wp-load.php", "Stockland_Server_Automation::cli_worker"):
             if marker not in packaged_worker:

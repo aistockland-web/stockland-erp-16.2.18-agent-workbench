@@ -38,7 +38,6 @@ provider_config_path = ROOT / "integration/stockland-agent-bridge/class-stocklan
 provider_interface_path = ROOT / "integration/stockland-agent-bridge/class-stockland-agent-provider-interface.php"
 attachment_path = ROOT / "integration/stockland-agent-bridge/class-stockland-agent-attachment-intake.php"
 automation_path = ROOT / "integration/stockland-agent-bridge/class-stockland-server-automation.php"
-branding_path = ROOT / "integration/stockland-agent-bridge/class-stockland-branding.php"
 panel_path = ROOT / "integration/stockland-agent-bridge/assets/agent-panel.js"
 gateway = gateway_path.read_text(encoding="utf-8")
 builder = builder_path.read_text(encoding="utf-8")
@@ -47,18 +46,14 @@ provider_config = provider_config_path.read_text(encoding="utf-8")
 provider_interface = provider_interface_path.read_text(encoding="utf-8")
 attachment = attachment_path.read_text(encoding="utf-8")
 automation = automation_path.read_text(encoding="utf-8")
-branding = branding_path.read_text(encoding="utf-8")
 panel = panel_path.read_text(encoding="utf-8")
 
-# First-party execution and white-label identity are installed ERP capabilities.
+# First-party execution is an installed ERP capability; company identity is native to the ERP.
 require("stockland-automation-worker" in automation and "cli_worker" in automation, "ERP registers its own supervised PHP CLI worker")
 require("stockland-automation-run" in automation and "worker_step" in automation, "one-shot and supervised worker share the durable ERP queue")
 require("pcntl_signal( SIGTERM" in automation and "pcntl_signal( SIGINT" in automation, "first-party worker supports graceful shutdown when signal handling is available")
 require("max-runtime" in automation and "max-ticks" in automation and "idle-sleep" in automation, "worker run budgets and idle polling are operator-configurable")
-require("Stockland_Branding::logo_url()" in automation or "first_party_supervised_worker_available" in automation, "runtime health exposes first-party worker availability")
-require("stockland_manage_settings" in branding and "Stockland_Settings::update(" in branding, "branding changes require Management settings capability and audited persistence")
-require("getimagesize(" in branding and "wp_check_filetype_and_ext(" in branding, "logo upload verifies actual raster image content")
-require("image/svg" not in branding.lower(), "logo upload excludes active SVG content")
+require("first_party_supervised_worker_available" in automation, "runtime health exposes first-party worker availability")
 
 # The Responses API function tool identifier has a restricted character set.
 name_pattern = re.compile(r"^stockland_[a-z0-9_]{1,55}$")
