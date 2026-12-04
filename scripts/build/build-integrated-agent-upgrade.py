@@ -297,10 +297,10 @@ def zip_plugin(plugin_root: Path, destination: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installer", type=Path, required=True, help="Immutable source installer ZIP")
-    parser.add_argument("--expected-sha256", required=True, help="Exact source ZIP SHA-256 generated from this canonical checkout")
-    parser.add_argument("--source-build-id", help="Deterministic source build identity for the exact canonical ERP checkout")
-    parser.add_argument("--source-repository-commit", required=True, help="Full 40-character canonical ERP source commit")
-    parser.add_argument("--source-repository-branch", required=True, help="Canonical ERP source branch")
+    parser.add_argument("--expected-sha256", required=True, help="Exact SHA-256 of the immutable in-repository 16.2.18 installer")
+    parser.add_argument("--source-build-id", help="Deterministic identity for the exact immutable repository installer")
+    parser.add_argument("--source-repository-commit", required=True, help="Full Git commit SHA containing the immutable repository installer")
+    parser.add_argument("--source-repository-branch", required=True, help="Repository base branch that owns the immutable installer")
     parser.add_argument("--output", type=Path, default=ROOT / "build/integrated-output")
     args = parser.parse_args()
 
@@ -314,20 +314,29 @@ def main() -> int:
         raise BuildError("A valid exact-checkout source installer SHA-256 is required.")
     if not re.fullmatch(r"[a-f0-9]{40}", source_commit):
         raise BuildError("A full canonical ERP source commit SHA is required.")
-    if source_branch != "delivery/stockland-full-erp-completion-2026-11-11":
-        raise BuildError("Integrated package source must come from the Owner-designated canonical delivery branch.")
+    if source_branch != str(config.get("input_branch", "")) or source_branch != "main":
+        raise BuildError("Integrated package input must come from the configured main-branch installer source.")
+    configured_source_path = (ROOT / str(config.get("repository_path", ""))).resolve()
+    if source_zip != configured_source_path:
+        raise BuildError("Integrated package must use the exact configured in-repository installer path; alternate ZIP copies are forbidden.")
+    configured_repository = str(config.get("input_repository", ""))
+    if configured_repository != "aistockland-web/stockland-erp-16.2.18-agent-workbench":
+        raise BuildError("Source-package configuration does not identify the active Stockland ERP 16.2.18 workbench repository.")
     if not source_zip.is_file():
         raise BuildError(f"Source installer does not exist: {source_zip}")
     if source_zip == output_dir or output_dir in source_zip.parents:
         raise BuildError("Output directory cannot contain or replace the protected source ZIP.")
 
     source_hash_before = sha256_file(source_zip)
+    configured_hash = str(config.get("expected_sha256", "")).lower()
+    if not re.fullmatch(r"[a-f0-9]{64}", configured_hash) or not hmac.compare_digest(configured_hash, expected):
+        raise BuildError("Requested source SHA-256 differs from the immutable repository source-package configuration.")
     if not hmac.compare_digest(expected, source_hash_before):
         raise BuildError(
             f"Source SHA-256 mismatch. Expected {expected}; received {source_hash_before}. Refusing build."
         )
     recorded_size = config.get("recorded_size_bytes")
-    if args.expected_sha256 is None and isinstance(recorded_size, int) and source_zip.stat().st_size != recorded_size:
+    if isinstance(recorded_size, int) and source_zip.stat().st_size != recorded_size:
         raise BuildError(
             f"Source size mismatch. Expected {recorded_size}; received {source_zip.stat().st_size}."
         )
@@ -355,9 +364,10 @@ def main() -> int:
     manifest_source = read_json(source_manifest)
     if manifest_source.get("application", {}).get("version") != "16.2.18":
         raise BuildError("Embedded source release manifest is not for 16.2.18.")
-    manifest_source_commit = str(manifest_source.get("source_lineage", {}).get("canonical_source_commit", "")).lower()
-    if not hmac.compare_digest(manifest_source_commit, source_commit):
-        raise BuildError("The embedded ERP source manifest commit does not match the requested canonical checkout commit.")
+    original_release_lineage = manifest_source.get("source_lineage", {})
+    if not isinstance(original_release_lineage, dict):
+        raise BuildError("The immutable ERP installer has no valid original source_lineage object; refusing to rewrite or invent release provenance.")
+    source_manifest_sha256 = sha256_file(source_manifest)
     bootstrap_anchor = "require_once STOCKLAND_PLUGIN_DIR . 'includes/rest/class-rest-sop-library.php';"
     if header.count(bootstrap_anchor) != 1:
         raise BuildError("Expected 16.2.18 bootstrap include anchor must occur exactly once.")
@@ -934,7 +944,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
 
     branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or git_value(["branch", "--show-current"])
     commit = os.environ.get("STOCKLAND_OVERLAY_HEAD_SHA") or os.environ.get("GITHUB_SHA") or git_value(["rev-parse", "HEAD"])
-    source_build_id = args.source_build_id or ("canonical-delivery-" + source_commit)
+    source_build_id = args.source_build_id or ("repository-installer-" + source_hash_before[:16])
     payload = {
         "schema_version": "1.0.0",
         "product": "Stockland Ethiopia ERP",
@@ -942,13 +952,17 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         "package_type": "installable_wordpress_plugin_upgrade",
         "upgrade_name": "Stockland integrated agent and technology upgrade",
         "source": {
-            "artifact_repository": "aistockland-web/Erp-version-16.1.89",
+            "input_repository": configured_repository,
+            "input_path": str(config.get("repository_path", "")),
+            "input_branch": source_branch,
+            "input_commit": source_commit,
+            "input_commit_strategy": str(config.get("input_commit_strategy", "")),
             "source_build_id": source_build_id,
             "source_artifact_id": None,
-            "canonical_source_branch": source_branch,
-            "canonical_source_commit": source_commit,
             "inner_installer_sha256": source_hash_before,
             "inner_installer_bytes": source_zip.stat().st_size,
+            "original_release_manifest_sha256": source_manifest_sha256,
+            "original_release_lineage": original_release_lineage,
             "immutable_input": True,
             "owner_protected_reference": config.get("owner_protected_reference", {}),
         },
@@ -1312,9 +1326,11 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "source_installer_sha256": source_hash_before,
         "source_build_id": source_build_id,
         "source_artifact_id": None,
-        "source_repository": "aistockland-web/Erp-version-16.1.89",
+        "source_repository": configured_repository,
+        "source_repository_path": str(config.get("repository_path", "")),
         "source_repository_branch": source_branch,
         "source_repository_commit": source_commit,
+        "original_release_lineage": original_release_lineage,
         "owner_protected_reference": config.get("owner_protected_reference", {}),
         "workbench_commit": commit,
         "workbench_branch": branch,
