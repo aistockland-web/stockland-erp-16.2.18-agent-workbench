@@ -119,7 +119,7 @@ The branch workflow contains a source-matched PR reconciliation step. Once the a
 ### Current acceptance boundaries
 
 - The five operational specialists and the 15 currently registered capabilities are a working, permission-filtered baseline, not complete coverage of every ERP transaction. The missing HR/payroll, full accounting, wholesale/returns, transfer/adjustment and other module capabilities require typed implementations and role/location/approval/idempotency/audit tests.
-- The floating inbox supports file attachments, photos, local camera preview and selectable snapshots, recorded audio/video, video file intake, and provider-configured live voice. **Live camera frame streaming into the Agent is not implemented or certified.**
+- The floating inbox source now supports file attachments, photos, selectable snapshots, recorded audio/video and provider-configured live voice. It also implements a live camera frame feed over the same authenticated Realtime voice data channel: low-detail JPEG frames are sent at approximately one per second, with backpressure handling, a 180-frame/three-minute segment cap, and shutdown on camera/voice/provider errors. This is image-frame streaming rather than a native video track. The new source-contract tests are added; exact-head CI and real camera/microphone hardware checks are still pending.
 - Browser-rendered visual/responsive and assistive-technology acceptance, real camera/microphone hardware validation, actual production installation and backup/restore rollback remain **NOT RUN**.
 - The immutable Owner-protected reference remains separate and unchanged.
 
