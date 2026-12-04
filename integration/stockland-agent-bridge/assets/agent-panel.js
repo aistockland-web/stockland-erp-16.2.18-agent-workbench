@@ -494,8 +494,7 @@
             role: 'user',
             content: [{
               type: 'input_image',
-              image_url: imageUrl,
-              detail: 'low'
+              image_url: imageUrl
             }]
           }
         }));
