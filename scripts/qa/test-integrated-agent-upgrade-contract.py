@@ -105,6 +105,16 @@ require('"voice_session" in gateway and "voice_tool" in gateway', "live voice se
 require('"Stockland_Agent_Attachment_Intake::receive" in gateway', "chat requests integrate authenticated file intake")
 require('"generic_sql_or_crud": False' in builder_text, "no generic SQL/CRUD capability is bundled")
 
+sop_source = (ROOT / "integration/stockland-agent-bridge/class-rest-sop-library.php").read_text(encoding="utf-8")
+sop_manifest_source = json.loads((ROOT / "integration/stockland-agent-bridge/resources/erp-sops/manifest.json").read_text(encoding="utf-8"))
+require('"class-rest-sop-library.php": plugin_out / "includes/rest/class-rest-sop-library.php"' in builder_text, "integrated builder overlays the complete HR SOP document lifecycle API")
+require('"resources/erp-sops/manifest.json"' in builder_text and 'plugin_out / "resources/erp-sops/manifest.json"' in builder_text, "integrated builder carries the explicit approved SOP manifest")
+for marker in ("public function sop_content(", "public function sop_history(", "public function revise_sop(", "public function download_sop(", "Stockland_HR_Private_Vault::store_content(", "Stockland_Audit::log("):
+    require(marker in sop_source, "SOP service implements the authorized, encrypted and audited lifecycle: " + marker)
+require(sop_manifest_source.get("status") == "APPROVED" and sop_manifest_source.get("owner_approval", {}).get("status") == "APPROVED" and len(sop_manifest_source.get("documents", [])) == 24, "SOP overlay manifest declares 24 Owner-approved baseline procedures")
+require("v1.0-DRAFT/not effective" not in sop_manifest_source.get("approval_note", ""), "SOP manifest does not contradict its Owner-approved status")
+require('packaged_sop_library = built.read(archive_path("includes/rest/class-rest-sop-library.php"))' in builder_text and 'packaged_sop_manifest = json.loads' in builder_text, "installer build verifies the SOP API and approved manifest inside the final ZIP")
+
 brand_source = (ROOT / "integration/stockland-agent-bridge/class-stockland-brand.php").read_text(encoding="utf-8")
 require('"class-stockland-brand.php": plugin_out / "includes/class-stockland-brand.php"' in builder_text, "integrated builder copies the editable company identity class")
 require('archive_path("includes/class-stockland-brand.php")' in builder_text and 'required.add(archive_path("includes/class-stockland-brand.php"))' in builder_text, "integrated installer requires the company identity class in its final archive")
