@@ -193,7 +193,7 @@ def main() -> int:
         "production_installation_or_deployment": "NOT RUN",
     }
     args.receipt_out.parent.mkdir(parents=True, exist_ok=True)
-    args.receipt_out.write_text(json.dumps(receipt, indent=2) + "\\n", encoding="utf-8")
+    args.receipt_out.write_text(json.dumps(receipt, indent=2) + chr(10), encoding="utf-8")
     print("COMMITTED STOCKLAND 16.2.18 DISTRIBUTION VERIFICATION PASS")
     print(json.dumps(receipt, indent=2))
     return 0
