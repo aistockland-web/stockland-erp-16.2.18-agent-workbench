@@ -55,7 +55,7 @@ The current capability catalogue contains **15 capabilities** and the default re
 
 This is a useful guarded foundation, but it is not yet agent coverage for every ERP module and every end-to-end operation. HR/payroll, general ledger/accounting, broader wholesale/returns/damages, stock transfer/adjustment and other operational transactions are not all exposed as implemented agent capabilities in the present 15-entry catalogue. Do not enable those actions by merely adding prompt text: each needs a typed capability, server-side role/location scope, maker-checker/approval policy, idempotency, audit event, timeout, retry contract and negative E2E tests.
 
-The capability catalogue currently records `capability_timeout_ms: null` and `GAP_RECORDED_NOT_CLOSED` for the timeout contract. Several entries also say per-capability rate limiting is not separately configured and that unauthorized-role, cross-location, concurrency and injected-failure tests remain open or source-contract-only. These are genuine runtime acceptance gaps even though the latest CI receipt reports an agent E2E suite pass. Reconcile the broad receipt labels with the narrower per-capability evidence before calling the complete agent platform certified.
+The capability catalogue still records **capability_timeout_ms: null** and **GAP_RECORDED_NOT_CLOSED** for hard timeout enforcement. Per-capability rate limits are configured per user and enforced with atomic MySQL counters. Tool execution is blocked when the metadata-only audit start event cannot be persisted; a finalization failure leaves a durable `started` event for reconciliation. Broader unauthorized-role, cross-location, concurrency and injected-failure acceptance remains open.
 
 The first-party MySQL durable queue, bounded PHP worker, request-driven fallback, retries/leases/idempotency, explicit user-controlled encrypted memory, persistent user-scoped conversations, encrypted private documents and bounded keyword search are implemented and exercised by disposable integration tests. The product correctly documents that a queue does not execute autonomously while the site is idle unless a worker or trigger is actually running.
 
@@ -123,7 +123,7 @@ The remediation branch addresses callback URL egress validation, redirect handli
 |---|---|---|
 | P0 | Enable protected `main`, required review and required green CI checks | Repository ruleset settings + PR merge gate |
 | P0 | Configure and test actual Developer Agent provider and callback secrets/variables | Harmless task through UI, authenticated callback, task branch, PR and artifact |
-| P1 | Add per-capability timeout, rate limit and durable audit contracts | Runtime enforcement + capability-specific tests |
+| P1 | Add hard cancellation deadlines for synchronous capability execution | A runtime mechanism that can interrupt or bound the owning ERP service/query; post-execution timing is not described as a hard timeout |
 | P1 | Expand agent capability coverage module by module without bypassing business approval rules | Typed capabilities, role/location negative tests, idempotency/audit/recovery tests |
 | P1 | Reconcile per-capability acceptance declarations with broad E2E receipt labels | Evidence matrix tied to run id, commit, capability and role |
 | P1 | Run real browser/UI review at desktop/tablet/mobile sizes, keyboard and assistive-tech checks | Screenshots/video and browser automation report |
