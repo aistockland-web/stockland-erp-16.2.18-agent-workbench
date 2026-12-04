@@ -49,7 +49,7 @@ class AgentCapabilityGuardContracts(unittest.TestCase):
         self.assertLess(method.index("Rate_Limiter::consume"), method.index("dispatch_tool"))
 
     def test_counter_uses_atomic_conditional_update_and_fails_closed(self):
-        self.assertIn("INSERT IGNORE INTO wp_stockland_agent_rate_limits", self.limiter)
+        self.assertIn("INSERT IGNORE INTO {$table}", self.limiter)
         self.assertIn("hit_count < %d", self.limiter)
         self.assertNotIn("$count", self.limiter)
         self.assertIn("stockland_agent_rate_limit_unavailable", self.limiter)
