@@ -64,6 +64,9 @@ class AgentInboxMultimodalContracts(unittest.TestCase):
         self.assertIn("if (captureStream) releaseCaptureStream();", JS)
         self.assertIn("window.addEventListener('pagehide'", JS)
         self.assertIn("liveCameraFrameGeneration += 1;", JS)
+        self.assertIn("let liveCameraFrameRequested = false;", JS)
+        self.assertIn("liveCameraFrameRequested = false;", JS)
+        self.assertIn("generation !== liveCameraFrameGeneration && liveCameraFrameRequested &&", JS)
 
     def test_mobile_attachment_tray_and_preview_constraints_exist(self):
         self.assertIn("@media(max-width:560px)", CSS)
