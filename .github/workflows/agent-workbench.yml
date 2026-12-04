@@ -219,6 +219,17 @@ jobs:
             build/release-evidence/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json
           retention-days: 30
 
+      - name: Upload deterministic integrated candidate for final source-hash reconciliation
+        if: steps.source.outputs.ready == 'true' && matrix.php == '8.3'
+        uses: actions/upload-artifact@v4
+        with:
+          name: STOCKLAND_ERP_16.2.18_REBUILT_CANDIDATE
+          path: |
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json
+          retention-days: 30
+
       - name: Record exact build disposition
         if: always()
         run: |
