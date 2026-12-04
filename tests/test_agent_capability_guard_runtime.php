@@ -181,9 +181,14 @@ qa_rate_assert( is_wp_error( $invalid ) && 'stockland_agent_rate_policy_invalid'
 $wpdb->fail_next_query = true;
 $database_failure = Stockland_Agent_Capability_Rate_Limiter::consume( 12, 'stockland_product_search', 2, 300 );
 qa_rate_assert( is_wp_error( $database_failure ) && 'stockland_agent_rate_limit_unavailable' === $database_failure->get_error_code(), 'a failed atomic counter initialization fails closed' );
+$increment_bucket = Stockland_Agent_Capability_Rate_Limiter::consume( 13, 'stockland_product_search', 2, 300 );
+qa_rate_assert( true === $increment_bucket, 'a new user bucket initializes successfully' );
 $wpdb->fail_next_increment = true;
 $increment_failure = Stockland_Agent_Capability_Rate_Limiter::consume( 13, 'stockland_product_search', 2, 300 );
 qa_rate_assert( is_wp_error( $increment_failure ) && 'stockland_agent_rate_limit_unavailable' === $increment_failure->get_error_code(), 'a failed conditional counter update fails closed' );
+$single_allowed = Stockland_Agent_Capability_Rate_Limiter::consume( 14, 'stockland_product_search', 1, 300 );
+$single_denied = Stockland_Agent_Capability_Rate_Limiter::consume( 14, 'stockland_product_search', 1, 300 );
+qa_rate_assert( true === $single_allowed && is_wp_error( $single_denied ) && 'stockland_agent_capability_rate_limited' === $single_denied->get_error_code(), 'a one-call policy allows exactly one request per window' );
 
 $request_id = '123e4567-e89b-12d3-a456-426614174000';
 $event_id = Stockland_Agent_Observability::begin_tool_call( $request_id, 7, 'warehouse-inventory', 'stockland_inventory_get_stock' );
