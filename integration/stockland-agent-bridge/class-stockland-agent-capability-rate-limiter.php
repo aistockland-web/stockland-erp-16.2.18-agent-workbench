@@ -159,18 +159,6 @@ final class Stockland_Agent_Capability_Rate_Limiter {
 			set_transient( 'stockland_agent_rate_limits_prune', 1, HOUR_IN_SECONDS );
 		}
 
-		if ( (int) $count > $limit ) {
-			return new WP_Error(
-				'stockland_agent_capability_rate_limited',
-				'This Stockland Agent capability has reached its per-user request limit. Please wait for the current window to reset.',
-				array(
-					'status' => 429,
-					'limit' => $limit,
-					'window_seconds' => $window_seconds,
-					'retry_after_seconds' => max( 1, ( $window_start + $window_seconds ) - $now ),
-				)
-			);
-		}
 		return true;
 	}
 }
