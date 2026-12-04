@@ -19,8 +19,7 @@ permissions:
 jobs:
   integrated-build-and-test:
     permissions:
-      contents: write
-      actions: write
+      contents: read
     name: PHP ${{ matrix.php }} · immutable base · MariaDB/MySQL
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -161,51 +160,18 @@ jobs:
         if: steps.source.outputs.ready == 'true'
         run: find build/integrated-output/stockland-erp-agent -name '*.php' -print0 | xargs -0 -n1 php -l
 
-      - name: Upload PR-built package for source reconciliation (not a release artifact)
-        if: steps.source.outputs.ready == 'true' && github.event_name == 'pull_request' && matrix.php == '8.3'
-        uses: actions/upload-artifact@v7
-        with:
-          name: STOCKLAND_ERP_16.2.18_PR_RECONCILIATION_CANDIDATE
-          path: |
-            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
-            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
-            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json
-            package-lock.json
-          retention-days: 7
-
-      - name: Reconcile the committed distribution on the isolated audit PR
-        if: steps.source.outputs.ready == 'true' && github.event_name == 'pull_request' && matrix.php == '8.3' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.head.ref == 'fix/developer-agent-callback-and-qa-boundary-2026-12-04'
+      - name: Write exact candidate provenance README
+        if: steps.source.outputs.ready == 'true' && steps.integrated-build.outcome == 'success'
         env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-          BASE_SOURCE_COMMIT: ${{ env.BASE_SOURCE_COMMIT }}
-          BASE_SOURCE_REPOSITORY: ${{ env.BASE_SOURCE_REPOSITORY }}
-          BASE_SOURCE_PATH: ${{ env.BASE_SOURCE_PATH }}
-          BASE_INSTALLER_SHA: ${{ env.BASE_INSTALLER_SHA }}
-          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
-          BRANCH: ${{ github.event.pull_request.head.ref }}
+          STOCKLAND_OVERLAY_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          STOCKLAND_OVERLAY_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
         run: |
           set -euo pipefail
-          test "$BRANCH" = "fix/developer-agent-callback-and-qa-boundary-2026-12-04"
-          AUTH_HEADER="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
-          git -c http.https://github.com/.extraheader="$AUTH_HEADER" fetch origin "$BRANCH"
-          test "$(git rev-parse FETCH_HEAD)" = "$EXPECTED_HEAD"
-          mkdir -p "$RUNNER_TEMP/stockland-dist"
-          cp build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip "$RUNNER_TEMP/stockland-dist/"
-          cp build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256 "$RUNNER_TEMP/stockland-dist/"
-          cp package-lock.json "$RUNNER_TEMP/stockland-dist/package-lock.json"
-          git checkout --force -B "$BRANCH" "$EXPECTED_HEAD"
-          cp "$RUNNER_TEMP/stockland-dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip" dist/
-          cp "$RUNNER_TEMP/stockland-dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256" dist/
-          cp "$RUNNER_TEMP/stockland-dist/package-lock.json" package-lock.json
-          ARCHIVE_SHA="$(sha256sum dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip | awk '{print $1}')"
+          ARCHIVE="build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip"
+          ARCHIVE_SHA="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
           [[ "$ARCHIVE_SHA" =~ ^[a-f0-9]{64}$ ]]
-          [[ "$BASE_SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
-          [[ "$EXPECTED_HEAD" =~ ^[a-f0-9]{40}$ ]]
-          test -n "$BASE_SOURCE_BRANCH"
-          test "$BRANCH" = "fix/developer-agent-callback-and-qa-boundary-2026-12-04"
-          cat > dist/README.md <<EOF
-          # Stockland ERP 16.2.18 final integrated installer
+          cat > build/integrated-output/README.md <<EOF
+          # Stockland ERP 16.2.18 integrated installer
 
           Archive file: STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
           Archive SHA-256: $ARCHIVE_SHA
@@ -215,34 +181,23 @@ jobs:
           ERP base installer commit: $BASE_SOURCE_COMMIT
           ERP base installer SHA-256: $BASE_INSTALLER_SHA
           Workbench code source repository: aistockland-web/stockland-erp-16.2.18-agent-workbench
-          Workbench code source branch: $BRANCH
-          Workbench code source commit: $EXPECTED_HEAD
+          Workbench code source branch: $STOCKLAND_OVERLAY_BRANCH
+          Workbench code source commit: $STOCKLAND_OVERLAY_HEAD_SHA
 
-          The immutable 16.2.18 installer and its original embedded RELEASE_MANIFEST.json/source_lineage are preserved byte-for-byte inside the additive upgrade. This archive adds the Agent Workbench layer to the existing Stockland Ethiopia ERP 16.2.18 product. Company name, short name, tagline and logo remain editable in ERP Settings. The independent Owner-protected rollback reference remains untouched.
+          This is one additive integrated upgrade to the existing Stockland Ethiopia ERP 16.2.18 product. It preserves the original ERP release manifest and source lineage. The five operational specialists and Agent Workbench technology layer are included in this same installer. Company name, short name, tagline and logo remain editable in ERP Settings.
 
-          Install: back up the existing WordPress site and database, upload this ZIP over the existing Stockland ERP plugin, activate, then complete the guided health checks. Do not skip the existing backup and rollback procedure.
+          Install over the existing Stockland ERP plugin after backing up the site and database, then complete the guided health checks.
           EOF
-          git add package-lock.json dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256 dist/README.md
-          if ! git diff --cached --quiet; then
-            git config user.name "Stockland ERP Release Reconciliation"
-            git config user.email "stockland-release-reconciliation@users.noreply.github.com"
-            git commit -m "build: reconcile integrated 16.2.18 distribution with audited source"
-            git -c http.https://github.com/.extraheader="$AUTH_HEADER" push origin "HEAD:refs/heads/$BRANCH"
-          fi
-          NEW_HEAD="$(git rev-parse HEAD)"
-          echo "Source-matched distribution committed at $NEW_HEAD (archive SHA-256 $ARCHIVE_SHA)." >> "$GITHUB_STEP_SUMMARY"
-          gh workflow run agent-workbench.yml --ref "$BRANCH"
-          gh workflow run codespaces-config.yml --ref "$BRANCH"
-          gh workflow run provider-neutral-runtime.yml --ref "$BRANCH"
 
-      - name: Verify exact committed final distribution and source provenance
-        if: steps.source.outputs.ready == 'true' && (github.event_name != 'pull_request' || matrix.php == '8.3')
+      - name: Verify exact freshly built candidate and source provenance
+        if: steps.source.outputs.ready == 'true' && steps.integrated-build.outcome == 'success'
         run: |
+          set -euo pipefail
           python3 scripts/qa/verify-committed-distribution.py \
-            --archive dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip \
-            --checksum dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256 \
+            --archive build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip \
+            --checksum build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256 \
             --source-installer installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip \
-            --readme dist/README.md \
+            --readme build/integrated-output/README.md \
             --expected-source-commit "$BASE_SOURCE_COMMIT" \
             --expected-source-branch "$BASE_SOURCE_BRANCH" \
             --expected-source-installer-sha256 "$BASE_INSTALLER_SHA" \
@@ -253,7 +208,7 @@ jobs:
         if: always() && steps.source.outputs.ready == 'true' && steps.integrated-build.outcome == 'success'
         env:
           BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
-          INTEGRATED_UPGRADE_ZIP: ${{ github.event_name == 'pull_request' && format('{0}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace) || format('{0}/dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace) }}
+          INTEGRATED_UPGRADE_ZIP: ${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
           WP_DB_NAME: wordpress
           WP_DB_USER: root
           WP_DB_PASSWORD: root
@@ -264,7 +219,7 @@ jobs:
         if: always() && steps.source.outputs.ready == 'true' && steps.integrated-build.outcome == 'success'
         env:
           BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
-          INTEGRATED_UPGRADE_ZIP: ${{ github.event_name == 'pull_request' && format('{0}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace) || format('{0}/dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace) }}
+          INTEGRATED_UPGRADE_ZIP: ${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
           WP_DB_NAME: wordpress
           WP_DB_USER: root
           WP_DB_PASSWORD: root
@@ -308,50 +263,44 @@ jobs:
           print(json.dumps(receipt, indent=2))
           PY
 
-      - name: Verify both build output and committed distribution archives
-        if: steps.source.outputs.ready == 'true'
+      - name: Verify exact tested candidate archive and checksum
+        if: steps.source.outputs.ready == 'true' && steps.integrated-build.outcome == 'success'
         run: |
-          unzip -tq build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
-          sha256sum build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
-          cat build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
-          cat build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json
-          (cd dist && sha256sum -c STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256)
-          unzip -tq dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          set -euo pipefail
+          cd build/integrated-output
+          sha256sum -c STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+          unzip -tq STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          test -s README.md
+          cp ../release-evidence/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json
 
-      - name: Upload exact tested Stockland ERP 16.2.18 distribution
-        if: steps.source.outputs.ready == 'true' && matrix.php == '8.3'
+      - name: Upload tested Stockland ERP 16.2.18 candidate for main-branch publication
+        if: steps.source.outputs.ready == 'true' && steps.integrated-build.outcome == 'success' && matrix.php == '8.3'
         uses: actions/upload-artifact@v7
         with:
-          name: STOCKLAND_ERP_16.2.18_TESTED_DISTRIBUTION
-          path: |
-            dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
-            dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
-            dist/README.md
-            build/release-evidence/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json
-          retention-days: 30
-
-      - name: Upload deterministic integrated candidate for final source-hash reconciliation
-        if: steps.source.outputs.ready == 'true' && matrix.php == '8.3'
-        uses: actions/upload-artifact@v7
-        with:
-          name: STOCKLAND_ERP_16.2.18_REBUILT_CANDIDATE
+          name: STOCKLAND_ERP_16.2.18_TESTED_CANDIDATE
           path: |
             build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
             build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+            build/integrated-output/README.md
+            build/integrated-output/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json
             build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json
           retention-days: 30
 
       - name: Record exact build disposition
         if: always()
+        env:
+          SOURCE_READY: ${{ steps.source.outputs.ready }}
+          BUILD_OUTCOME: ${{ steps.integrated-build.outcome }}
         run: |
-          if [[ "${{ steps.source.outputs.ready }}" == "true" ]]; then
-            (cd dist && sha256sum -c STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256)
-            DIST_SHA256="$(sha256sum dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip | awk '{print $1}')"
-            echo "Committed final distribution: SHA-256 ${DIST_SHA256}." >> "$GITHUB_STEP_SUMMARY"
-            echo "The exact dist/ ZIP passed checksum, CRC, both embedded manifests and every inventoried file hash." >> "$GITHUB_STEP_SUMMARY"
-            echo "The exact committed dist/ ZIP passed disposable MariaDB 10.11 and MySQL 8.0 fresh-install/upgrade E2E on PHP ${{ matrix.php }}." >> "$GITHUB_STEP_SUMMARY"
-            echo "Browser visual smoke and interactive Codespaces verification remain NOT RUN; production deployment remains NOT RUN." >> "$GITHUB_STEP_SUMMARY"
-            echo "The Owner-verified 54d510b2... installer remains an independent immutable reference." >> "$GITHUB_STEP_SUMMARY"
+          set -euo pipefail
+          if [[ "$SOURCE_READY" == "true" && "$BUILD_OUTCOME" == "success" ]]; then
+            (cd build/integrated-output && sha256sum -c STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256)
+            CANDIDATE_SHA256="$(sha256sum build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip | awk '{print $1}')"
+            echo "Fresh integrated candidate: SHA-256 ${CANDIDATE_SHA256}." >> "$GITHUB_STEP_SUMMARY"
+            echo "The candidate itself passed immutable-source provenance, manifest, inventory, ZIP CRC, PHP lint, source/security tests and disposable MariaDB/MySQL upgrade tests." >> "$GITHUB_STEP_SUMMARY"
+            echo "The verified candidate is uploaded as STOCKLAND_ERP_16.2.18_TESTED_CANDIDATE. Main-branch publication is handled by the separate trusted publisher workflow." >> "$GITHUB_STEP_SUMMARY"
+            echo "Browser visual smoke, hands-on device checks, and production deployment remain NOT RUN." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "Integrated package: BLOCKED because Owner-controlled cross-repository artifact read access is absent." >> "$GITHUB_STEP_SUMMARY"
+            echo "Integrated candidate build or immutable source verification did not complete successfully." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
