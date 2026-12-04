@@ -313,9 +313,18 @@ def main() -> int:
     if not re.fullmatch(r"[a-f0-9]{64}", expected):
         raise BuildError("A valid exact-checkout source installer SHA-256 is required.")
     if not re.fullmatch(r"[a-f0-9]{40}", source_commit):
-        raise BuildError("A full canonical ERP source commit SHA is required.")
+        raise BuildError("A full Git commit SHA containing the immutable ERP installer is required.")
     if source_branch != str(config.get("input_branch", "")) or source_branch != "main":
         raise BuildError("Integrated package input must come from the configured main-branch installer source.")
+    try:
+        source_git_result = subprocess.run(
+            ["git", "log", "-1", "--format=%H", "--", str(source_zip.relative_to(ROOT))],
+            cwd=ROOT, check=True, text=True, capture_output=True, timeout=10,
+        )
+    except (OSError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        raise BuildError(f"Could not identify the Git commit containing the immutable installer: {exc}") from exc
+    if not hmac.compare_digest(source_git_result.stdout.strip().lower(), source_commit):
+        raise BuildError("Requested source commit does not contain the exact immutable repository installer.")
     configured_source_path = (ROOT / str(config.get("repository_path", ""))).resolve()
     if source_zip != configured_source_path:
         raise BuildError("Integrated package must use the exact configured in-repository installer path; alternate ZIP copies are forbidden.")
