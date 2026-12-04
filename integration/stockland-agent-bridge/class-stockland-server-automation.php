@@ -692,6 +692,7 @@ final class Stockland_Server_Automation {
 		$completed = 0;
 		$retried = 0;
 		$dead = 0;
+		$stale = 0;
 		$yield_reason = '';
 		while ( $processed < $max_jobs && ( null === $deadline || microtime( true ) < $deadline ) ) {
 			$memory = self::memory_snapshot();
@@ -724,14 +725,14 @@ final class Stockland_Server_Automation {
 				) );
 				if ( is_wp_error( $result ) ) {
 					$failed = self::finish_job( $job, false, null, $result->get_error_code() );
-					if ( 'DEAD' === $failed ) { ++$dead; } else { ++$retried; }
+					if ( 'STALE_LEASE' === $failed ) { ++$stale; } elseif ( 'DEAD' === $failed ) { ++$dead; } else { ++$retried; }
 				} else {
-					self::finish_job( $job, true, $result, '' );
-					++$completed;
+					$finished = self::finish_job( $job, true, $result, '' );
+					if ( 'COMPLETE' === $finished ) { ++$completed; } elseif ( 'STALE_LEASE' === $finished ) { ++$stale; } elseif ( 'DEAD' === $finished ) { ++$dead; } else { ++$retried; }
 				}
 			} catch ( Throwable $error ) {
 				$failed = self::finish_job( $job, false, null, get_class( $error ) );
-				if ( 'DEAD' === $failed ) { ++$dead; } else { ++$retried; }
+				if ( 'STALE_LEASE' === $failed ) { ++$stale; } elseif ( 'DEAD' === $failed ) { ++$dead; } else { ++$retried; }
 				if ( class_exists( 'Stockland_Runtime_Diagnostics' ) ) {
 					Stockland_Runtime_Diagnostics::log_error( 'Automation task failed: ' . sanitize_key( get_class( $error ) ) );
 				}
@@ -747,6 +748,7 @@ final class Stockland_Server_Automation {
 			'completed' => $completed,
 			'retried' => $retried,
 			'dead' => $dead,
+			'stale' => $stale,
 			'yield_reason' => $yield_reason,
 		);
 	}
@@ -778,7 +780,12 @@ final class Stockland_Server_Automation {
 			'updated_at_gmt' => gmdate( 'Y-m-d H:i:s', $now ),
 			'completed_at_gmt' => 'COMPLETE' === $status || 'DEAD' === $status ? gmdate( 'Y-m-d H:i:s', $now ) : null,
 		);
-		$wpdb->update( $table, $update, array( 'job_id' => $job['job_id'], 'lease_token' => $job['lease_token'], 'status' => 'RUNNING' ) );
+		$persisted = $wpdb->update( $table, $update, array( 'job_id' => $job['job_id'], 'lease_token' => $job['lease_token'], 'status' => 'RUNNING' ) );
+		if ( 1 !== (int) $persisted ) {
+			// A worker that lost its lease must never report a completion it did not persist.
+			// Leave recovery to the current lease owner or the normal expired-lease reclaim path.
+			return 'STALE_LEASE';
+		}
 		return $status;
 	}
 
