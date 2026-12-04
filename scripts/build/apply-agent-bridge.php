@@ -42,6 +42,7 @@ $provider_files = array(
 	'class-stockland-agent-ollama-provider.php',
 	'class-stockland-agent-memory-store.php',
 	'class-stockland-agent-observability.php',
+	'class-stockland-agent-capability-rate-limiter.php',
 	'class-stockland-agent-registry-store.php',
 );
 foreach ( $provider_files as $provider_file ) {
