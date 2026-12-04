@@ -1150,6 +1150,38 @@ document.body.appendChild(ov);const close=()=>{document.removeEventListener('key
 }
 """
     app_js_text = brand_replace_once(app_js_text, "function bind(){", sop_ui_helpers + "\\nfunction bind(){", "SOP document editor and version-history dialogs")
+    sop_library_ui = """function hrlcSopLibrary(d){
+const data=d.sops||{},items=Array.isArray(data.items)?data.items:[];
+const cards=items.map(x=>{const words=[x.id,x.title,x.owner,x.summary].join(' '),editable=!!x.editable;
+const actions='<div class="sl-action-row"><button type="button" class="sl-btn sl-btn-sm primary" data-sop-download="'+hrlcEsc(x.id)+'" '+(x.downloadable?'':'disabled')+'>'+(x.downloadable?'Download DOCX':'Document unavailable')+'</button>'+(editable?'<button type="button" class="sl-btn sl-btn-sm" data-sop-edit="'+hrlcEsc(x.id)+'">Edit / publish</button><button type="button" class="sl-btn sl-btn-sm" data-sop-history="'+hrlcEsc(x.id)+'">Version history</button>':'')+'</div>';
+return '<article class="sl-panel" data-sop-card data-sop-searchable="'+hrlcEsc(words.toLowerCase())+'"><div class="sl-eyebrow">'+hrlcEsc(x.id)+'</div><h4>'+hrlcEsc(x.title)+'</h4><p class="sl-sub">'+hrlcEsc(x.summary||'ERP operating procedure')+'</p><div class="sl-statline"><div class="sl-stat"><b>'+hrlcEsc(x.version||'v1.0')+'</b><span>Document version</span></div><div class="sl-stat"><b>'+hrlcEsc(x.status||'UNAVAILABLE').replace(/_/g,' ')+'</b><span>Approval state</span></div></div><p class="sl-sub">Owner: '+hrlcEsc(x.owner||'Process owner')+'</p>'+actions+'</article>';
+}).join('');
+const approved=String(data.status||'').toUpperCase()==='OWNER_APPROVED';
+const notice=approved?'<b>Owner-approved business procedures.</b> These 24 controlled SOPs are effective baseline procedures. Authorized HR Managers can publish a new version; the previous approved Word file remains in the version history and every change is audited.':'<b>Controlled business procedures.</b> The current procedure catalogue is not marked Owner-approved. Do not treat draft entries as effective policy.';
+const body='<div class="sl-notice sl-notice-soft">'+notice+'</div>'+(data.error?'<div class="sl-notice sl-danger-block">SOP library could not be loaded: '+hrlcEsc(data.error)+'</div>':'')+'<div class="sl-hrlc-toolbar"><label class="sl-hrlc-search"><span class="sl-hrlc-search-icon" aria-hidden="true">⌕</span><input id="hrlcSopSearch" type="search" aria-label="Search ERP procedures" placeholder="Search procedure, code or owner"></label><span class="sl-hrlc-module-count" id="hrlcSopCount">'+items.length+' documents</span></div><div class="sl-grid" id="hrlcSopGrid">'+(cards||'<div class="sl-empty">No SOP documents are available to this role.</div>')+'</div>';
+return hrlcSection('ERP Policy & SOP Library','24 controlled operating procedures for inventory, sales, finance, HR, payroll and system administration.',body);
+}
+"""
+    sop_library_pattern = r"function hrlcSopLibrary\\(d\\)\\{.*?\\nasync function downloadHRLSop"
+    app_js_text, sop_library_count = re.subn(sop_library_pattern, sop_library_ui + "\\nasync function downloadHRLSop", app_js_text, count=1, flags=re.DOTALL)
+    if sop_library_count != 1:
+        raise BuildError("The ERP SOP catalogue renderer changed; refusing to replace an unknown UI implementation.")
+    app_js_text = brand_replace_once(app_js_text, "async function downloadHRLSop(code,button){", "async function downloadHRLSop(code,button,versionId){", "version-specific SOP download signature")
+    app_js_text = brand_replace_once(
+        app_js_text,
+        "const url=resolveTrustedApiUrl('/hr/sops/'+encodeURIComponent(code)+'/download',base);",
+        "const url=resolveTrustedApiUrl('/hr/sops/'+encodeURIComponent(code)+'/download'+(versionId?'?version_id='+encodeURIComponent(versionId):''),base);",
+        "download a selected SOP history version"
+    )
+    sop_handlers = """document.querySelectorAll('[data-sop-edit]').forEach(button=>{if(button.__sopEditBound)return;button.__sopEditBound=true;button.addEventListener('click',async()=>{button.disabled=true;try{await openHRLSopEditor(button.dataset.sopEdit,button)}catch(e){toast(e.message||'SOP editor could not be opened.',true)}finally{button.disabled=false}})});
+document.querySelectorAll('[data-sop-history]').forEach(button=>{if(button.__sopHistoryBound)return;button.__sopHistoryBound=true;button.addEventListener('click',async()=>{button.disabled=true;try{await openHRLSopHistory(button.dataset.sopHistory,button)}catch(e){toast(e.message||'SOP history could not be loaded.',true)}finally{button.disabled=false}})});
+"""
+    app_js_text = brand_replace_once(
+        app_js_text,
+        "document.querySelectorAll('[data-sop-download]')",
+        sop_handlers + "document.querySelectorAll('[data-sop-download]')",
+        "SOP edit/history event bindings"
+    )
     form_bind_anchor = "['receiveForm','transferForm','whForm','retForm','closeForm','userForm','settingsForm','reqForm'].forEach(id=>{const f=document.getElementById(id);if(f&&!f.__slBound){f.__slBound=1;f.addEventListener('submit',submit)}});"
     app_js_text = brand_replace_once(app_js_text, form_bind_anchor, form_bind_anchor + "\nbindBrandLogo();", "company logo event binding")
     sidebar_anchor = '<strong>STOCKLAND</strong><small>ETHIOPIA • OPERATIONS</small>'
@@ -1541,6 +1573,10 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         ):
             if marker not in packaged_sop_library:
                 raise BuildError("Packaged Owner-approved SOP document lifecycle is missing: " + marker)
+        packaged_app_js = built.read(archive_path("assets/app.js")).decode("utf-8", errors="replace")
+        for marker in ("async function openHRLSopEditor(", "async function openHRLSopHistory(", "data-sop-edit=", "data-sop-history=", "PUBLISH NEW VERSION", "version_id="):
+            if marker not in packaged_app_js:
+                raise BuildError("Packaged ERP HR SOP editor/history UI is missing: " + marker)
         packaged_sop_manifest = json.loads(built.read(archive_path("resources/erp-sops/manifest.json")).decode("utf-8"))
         if (
             packaged_sop_manifest.get("status") != "APPROVED"
