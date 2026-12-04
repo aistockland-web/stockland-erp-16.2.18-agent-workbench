@@ -108,8 +108,11 @@ class DeveloperAgentRunnerBoundaryTests(unittest.TestCase):
             RUNNER.safe_path("scripts/qa/new-test.py", writing=True)
         with self.assertRaises(ValueError):
             RUNNER.safe_path("scripts/qa/test-developer-agent-runner.py", writing=True)
-        with self.assertRaises(ValueError):
-            RUNNER.safe_path("tests/test-existing.py", writing=True)
+        with tempfile.TemporaryDirectory(dir=ROOT / "tests") as existing_dir:
+            existing_test = Path(existing_dir) / "test-existing.py"
+            existing_test.write_text("# existing acceptance test\\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                RUNNER.safe_path(existing_test.relative_to(ROOT).as_posix(), writing=True)
         self.assertEqual(
             RUNNER.safe_path("tests/test-new-feature.py", writing=True),
             ROOT / "tests" / "test-new-feature.py",
