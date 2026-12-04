@@ -115,6 +115,17 @@ def main() -> int:
     configured_source_path = (ROOT / configured_path).resolve()
     if source_installer_path != configured_source_path or not source_installer_path.is_file():
         raise VerificationError(f"Build did not use the exact configured immutable source installer: {source_installer_path}")
+    if args.expected_source_branch != INPUT_BRANCH:
+        raise VerificationError("Immutable ERP installer must be owned by the main branch.")
+    try:
+        source_revision = subprocess.run(
+            ["git", "log", "-1", "--format=%H", "--", INPUT_PATH],
+            cwd=ROOT, check=True, text=True, capture_output=True, timeout=10,
+        )
+    except (OSError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        raise VerificationError(f"Could not identify the Git commit containing the immutable installer: {exc}") from exc
+    if source_revision.stdout.strip().lower() != args.expected_source_commit.lower():
+        raise VerificationError("Recorded source commit does not contain the exact immutable installer.")
     generated_source_installer_hash = sha256_file(source_installer_path)
     if generated_source_installer_hash != args.expected_source_installer_sha256.lower():
         raise VerificationError("Immutable in-repository source installer does not match its configured SHA-256")
