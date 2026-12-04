@@ -488,36 +488,37 @@ def main() -> int:
 
     entry_file = plugin_out / "stockland-inventory.php"
     entry_text = entry_file.read_text(encoding="utf-8")
-    boot_anchor = """        if ( ! empty( $application_missing ) ) {
-            update_option( 'stockland_application_schema_ready', 0, false );
-            return;
-        }
+    boot_anchor = """		if ( ! empty( $application_missing ) ) {
+			update_option( 'stockland_application_schema_ready', 0, false );
+			return;
+		}
 
-        update_option( 'stockland_application_schema_ready', 1, false );"""
-    boot_gate = """        if ( ! empty( $application_missing ) ) {
-            update_option( 'stockland_application_schema_ready', 0, false );
-            return;
-        }
+		update_option( 'stockland_application_schema_ready', 1, false );"""
+    boot_gate = """		if ( ! empty( $application_missing ) ) {
+			update_option( 'stockland_application_schema_ready', 0, false );
+			return;
+		}
 
-        // Preserve setup/admin availability, but fail closed before operational REST routes.
-        try {
-            Stockland_Activator::upgrade_wholesale_sales_variant_identity();
-        } catch ( Throwable $migration_error ) {
-            $application_missing[] = 'wholesale_variant_identity_upgrade_failed';
-            update_option( 'stockland_application_schema_ready', 0, false );
-            update_option(
-                'stockland_boot_error',
-                array(
-                    'message' => 'Wholesale schema migration failed: ' . $migration_error->getMessage(),
-                    'time'    => current_time( 'mysql' ),
-                ),
-                false
-            );
-            Stockland_Runtime_Diagnostics::log_error( 'Stockland wholesale schema migration failed: ' . $migration_error->getMessage() );
-            return;
-        }
+		// Preserve setup/admin availability, but fail closed before operational REST routes.
+		try {
+			Stockland_Activator::upgrade_wholesale_sales_variant_identity();
+		 } catch ( Throwable $migration_error ) {
+			$application_missing[] = 'wholesale_variant_identity_upgrade_failed';
+			update_option( 'stockland_application_schema_ready', 0, false );
+			update_option(
+				'stockland_boot_error',
+				array(
+				    'message' => 'Wholesale schema migration failed: ' . $migration_error->getMessage(),
+				    'time'    => current_time( 'mysql' ),
+				),
+				false
+			);
+			Stockland_Runtime_Diagnostics::log_error( 'Stockland wholesale schema migration failed: ' . $migration_error->getMessage() );
+			return;
+		}
 
-        update_option( 'stockland_application_schema_ready', 1, false );"""
+		update_option( 'stockland_application_schema_ready', 1, false );"""
+
     if entry_text.count(boot_anchor) != 1:
         if "Stockland_Activator::upgrade_wholesale_sales_variant_identity();" not in entry_text or "wholesale schema migration failed" not in entry_text:
             raise BuildError("Could not verify the unique fail-closed operational route gate for wholesale variant migration.")
