@@ -2,42 +2,37 @@
 
 **Audit date:** 2026-12-04  
 **Audited repository:** `aistockland-web/stockland-erp-16.2.18-agent-workbench`  
-**Audited branch and head:** `main` / `d8cf948cf6f1a827e0d0c9fe479a8175569afd80`  
+**Main base:** `main` / `b7e3c07e93b2a4cc81de9d2a2cf999f3fb201556`  
+**Remediation branch head:** `fix/developer-agent-callback-and-qa-boundary-2026-12-04` / `dd18138a5771f158201c3118a100aa0a7dd217d0`  
 **Remediation branch:** `fix/developer-agent-callback-and-qa-boundary-2026-12-04`  
 **Product boundary:** one Stockland Ethiopia ERP 16.2.18 product. No replacement ERP or new product version is introduced.
 
 ## Executive result
 
-The current main head has a substantial integrated build and disposable-database regression pipeline. The latest integrated-installer run is green on both PHP 8.3 and PHP 8.4 and performs a fresh install/upgrade test against MariaDB 10.11 and MySQL 8.0. It also invokes the Agent role, registry, queue, conversation, memory, MCP, observability, document-library and canonical business regression suites.
+The current main head (`b7e3c07e...`) has a working integrated build and disposable database regression path, but its latest exact-head installer run did **not** pass the final distribution provenance gate. The build, packaged PHP lint, MariaDB 10.11 upgrade and MySQL 8.0 upgrade steps passed on PHP 8.3 and PHP 8.4; the committed `dist/` ZIP was stale and failed source/provenance matching on both matrix jobs.
 
-This does **not** certify every live operation, every user role, visual browser behavior or production installation. The latest receipt explicitly records browser visual smoke, interactive Codespaces verification and production deployment as **NOT RUN**. The repository's own capability contracts also identify open runtime timeout, rate-limit and negative-scope test work.
+The open remediation PR adds the current callback/queue/voice/UI hardening, additive company identity and live camera frame input. Its provider-neutral runtime contract workflow is green. Its Codespaces environment is validating the disposable ERP bootstrap. The integrated-installer workflow for the latest PR head was cancelled before any job started, so a fresh exact-head package build and distribution receipt remain outstanding.
+
+This audit does **not** certify every live operation, every user role, visual browser behavior, real camera/microphone hardware or production installation. These require their own evidence.
 
 ## CI and installer evidence
 
-Latest observed run: [47339547513](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47339547513), on main at the audited head.
+Latest exact-main run checked: [47417661046](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47417661046), on `main` at `b7e3c07e93b2a4cc81de9d2a2cf999f3fb201556`.
 
 | Gate | Observed result |
 |---|---|
-| PHP 8.3 job | PASS |
-| PHP 8.4 job | PASS |
-| Disposable WordPress install/upgrade on MariaDB 10.11 | PASS |
-| Disposable WordPress install/upgrade on MySQL 8.0 | PASS |
-| Integrated archive/checksum/manifest/provenance checks | PASS |
-| Packaged plugin PHP lint | PASS |
-| Agent role, registry, durable queue/worker, conversation/memory/MCP/observability and document-library E2E | PASS in workflow receipt |
-| Canonical ERP business E2E suite | PASS in workflow receipt |
-| Browser visual smoke | NOT RUN |
-| Interactive Codespaces verification | NOT RUN |
-| Production install/deployment and rollback | NOT RUN |
+| Source/security contract tests | PASS on PHP 8.3 and 8.4 |
+| Integrated candidate build | PASS on PHP 8.3 and 8.4 |
+| Built-plugin PHP lint | PASS on PHP 8.3 and 8.4 |
+| Disposable ERP upgrade on MariaDB 10.11 | PASS on PHP 8.3 and 8.4 |
+| Disposable ERP upgrade on MySQL 8.0 | PASS on PHP 8.3 and 8.4 |
+| Strict committed `dist/` checksum/manifest/source provenance | **FAIL** on both PHP versions; committed package is stale |
+| Final exact tested distribution receipt | NOT PRODUCED |
+| Production deployment / rollback | NOT RUN |
 
-Artifacts from run 47339547513:
+Earlier main run [47339547513](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47339547513) completed a green build and its archived candidate artifacts remain historical evidence. They are **not** evidence that the current `dist/` ZIP matches current main source. The failed provenance run [47417661046](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47417661046) is retained as an open release blocker; it must be corrected by rebuilding and reconciling `dist/`, not by disabling the gate.
 
-- Tested distribution, artifact **15842967407**, SHA-256 `2f625113001d34c8ed0fd399f51b28e127351d687585160bfc1de3e17a88f728`.
-- Rebuilt candidate, artifact **15844007708**, SHA-256 `f183aa0e342b7a2bf1857b31a344766d4d5c69e5134bbef63999e97c174474f6`.
-
-A preceding run, **47338413931**, failed both PHP matrix jobs at archive verification. The job logs show that the checksum sidecar in that run referenced `STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip`, but that file was absent from the checked-out `dist/` directory. The business and agent assertions before that step were passing. The subsequent main run 47339547513 passes archive verification, so the failure is historical and was corrected on the current main head; retain the failed run in release evidence rather than erasing it.
-
-The latest repository instructions require the exact in-repository installer `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip` (SHA-256 `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6`) as the immutable build input. The build workflow must verify its committed sidecar, byte count and ZIP CRC, record the Git commit that stores that file, and preserve its embedded release manifest/source lineage unchanged. The historical `aistockland-web/Erp-version-16.1.89` branch is not an active build source; it may be consulted read-only for explicitly approved compatible feature lineage only.
+The active build input is the exact in-repository installer `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip` (SHA-256 `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6`). The build verifies the committed sidecar, byte count and ZIP CRC, records the commit containing that input, and preserves its embedded ERP release lineage unchanged. The Agent Workbench upgrade is built as an additive layer over this installer; it does not mutate the base archive.
 
 ## Code and functional coverage reviewed
 
@@ -88,47 +83,49 @@ The GitHub branch metadata returned `protected: false` for `main`. Required pull
 
 ## Current branch package and CI disposition
 
-**Current remediation branch head:** `8d5127e9d223f5b55d4fb32dc48b95e1af32b65e`  
-**Pull request:** [#19 — Audit and harden the Stockland ERP 16.2.18 Agent Workbench](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/pull/19)  
-**Status:** open; not merged; not a production release.
+**PR:** [#19 — Audit and harden the Stockland ERP 16.2.18 Agent Workbench](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/pull/19)  
+**Current PR head:** `dd18138a5771f158201c3118a100aa0a7dd217d0`  
+**Base:** `main` at `b7e3c07e93b2a4cc81de9d2a2cf999f3fb201556`  
+**Status:** open and mergeable; not merged; not a production release.
 
-The prior workflow run [47417574019](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47417574019) tested an earlier branch head (`23d1bede9cb5746b86fcc534bdf00ec8e52dff51`). It passed the immutable in-repository installer checksum/CRC gate and source/security contract suite, but failed both PHP matrix builds before package lint or database E2E. The build failure was explicit: the builder incorrectly required the immutable base installer to already contain the editable company-brand class.
+The latest PR head fixes callback egress and Developer Agent workspace boundaries, lease-owned queue completion, specialist context and rate limiting for live voice tools, inbox keyboard/reduced-motion behavior, editable company identity, and live camera frame input. The five specialist role cases now invoke their own read-only capabilities through the real gateway dispatcher and deny a separate unassigned capability. These are synthetic role/gateway tests; they do not call an external model and do not post business transactions.
 
-That build assumption has since been corrected in the branch source:
-- The new `integration/stockland-agent-bridge/class-stockland-brand.php` is supplied by the Agent Workbench overlay.
-- `scripts/build/build-integrated-agent-upgrade.py` copies that class into the built plugin, adds its bootstrap include before the existing ERP frontend, and adds the Settings REST/logo operations additively.
-- The immutable base installer is not edited or rewritten.
-
-**The latest branch head has not yet completed its own integrated build workflow.** No fresh package verification, PHP lint, MariaDB/MySQL install-upgrade matrix or distribution receipt is claimed for `8d5127e...`.
-
-### Installer provenance and package state
+### Installer input and distribution
 
 | Item | Exact value / status |
 |---|---|
-| Product | Stockland Ethiopia ERP 16.2.18 — existing integrated product |
-| Immutable input | `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip` in this repository |
+| Product | Existing Stockland Ethiopia ERP 16.2.18 |
+| Immutable input | `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip` |
 | Immutable input SHA-256 | `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6` |
 | Immutable input size | 2,334,839 bytes |
-| Commit recorded by the failed-run checkout | `d895285921900a25b4999da78c1d27ef80f4bd3b` |
-| Sidecar / CRC | Passed on run 47417574019 |
-| Integrated distribution under `dist/` | **Pending rebuild** from the current branch source |
-| Current package checksum / release receipt | **Not yet verified** |
+| Commit containing immutable input in the tested checkout | `d895285921900a25b4999da78c1d27ef80f4bd3b` |
+| Sidecar / ZIP CRC | PASS in the PR checks already observed |
+| Additive overlay source | Current PR branch head above |
+| Current `dist/` distribution | **Pending exact-head rebuild and reconciliation** |
+| Current package SHA-256 / tested receipt | **Not yet available** |
 
-The branch workflow contains a source-matched PR reconciliation step. Once the additive build succeeds, it copies the newly built archive and checksum into `dist/`, writes the source and workbench commit identifiers into `dist/README.md`, and starts fresh installer, Codespaces and provider-neutral verification runs. The existing strict provenance check remains enabled. Until that flow completes successfully, the current ZIP must not be described as the final tested installer.
+The workflow keeps the strict provenance gate enabled. It only reconciles the new candidate ZIP, sidecar and README into `dist/` after a successful additive build. The final package must then pass the exact committed distribution checksum, manifest, source provenance and database-install matrix.
+
+### Latest PR workflow evidence
+
+- Provider-neutral runtime contracts [47421219658](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47421219658): **PASS** on the latest head.
+- Dev Container/Codespaces [47421219889](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47421219889): disposable WordPress/ERP baseline step was running at last observation; no final receipt yet.
+- Integrated installer [47421219714](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47421219714): **CANCELLED before job start** after subsequent branch updates; it is not a passing build.
+- Earlier attempts exposed Python syntax/escaping defects in the newly added brand overlay. Those source defects were fixed; the latest exact-head integrated build must still prove the corrected builder and package.
 
 ### Current acceptance boundaries
 
-- The five operational specialists and the 15 currently registered capabilities are a working, permission-filtered baseline, not complete coverage of every ERP transaction. The missing HR/payroll, full accounting, wholesale/returns, transfer/adjustment and other module capabilities require typed implementations and role/location/approval/idempotency/audit tests.
-- The floating inbox source now supports file attachments, photos, selectable snapshots, recorded audio/video and provider-configured live voice. It also implements a live camera frame feed over the same authenticated Realtime voice data channel: low-detail JPEG frames are sent at approximately one per second, with backpressure handling, a 180-frame/three-minute segment cap, and shutdown on camera/voice/provider errors. This is image-frame streaming rather than a native video track. The new source-contract tests are added; exact-head CI and real camera/microphone hardware checks are still pending.
-- Browser-rendered visual/responsive and assistive-technology acceptance, real camera/microphone hardware validation, actual production installation and backup/restore rollback remain **NOT RUN**.
-- The immutable Owner-protected reference remains separate and unchanged.
+- Five operational specialists and 15 registered capabilities are a permission-filtered baseline, not full coverage of every ERP transaction. HR/payroll, full accounting, wholesale/returns, transfer/adjustment and remaining module capabilities still need typed implementations and role/location/approval/idempotency/audit tests.
+- Floating inbox source supports files, photos/snapshots, recorded audio/video, video-file analysis and provider-configured live voice. It now implements a Realtime live camera image-frame feed at approximately one JPEG frame per second, with channel backpressure handling and a 180-frame/three-minute segment limit. It stops on explicit camera/voice/provider shutdown. This is live image-frame streaming, not a native raw video track. Source-contract tests are added; exact-head CI and real hardware tests remain pending.
+- Browser-rendered visual/responsive and assistive-technology acceptance, real camera/microphone hardware validation, production install, migration and backup/restore rollback remain **NOT RUN**.
+- The immutable Owner-protected reference remains independent and unchanged.
 
 ## Source-of-truth correction
 
-The latest main-branch `AGENTS.md` requires the committed in-repository installer to be the active build input. Earlier versions of this audit and PR notes incorrectly described `Erp-version-16.1.89` as the active build source and labeled the local ZIP a historical snapshot. Those statements are superseded. The source config, builder, verifier, main CI workflow, Developer Agent workflow and setup documentation are aligned to the local immutable ZIP. The original release lineage embedded within that ZIP remains a separate provenance fact and is preserved without rewriting.
+The committed in-repository 16.2.18 installer is the only active build input for this upgrade. The source config, builder, verifier, CI workflow, Developer Agent workflow and setup documentation must all resolve that exact archive and verify its checksum and embedded lineage. The archive remains unchanged; Agent Workbench enhancements are added by the integrated overlay.
 ## Remediation branch scope
 
-The remediation branch addresses callback URL egress validation, redirect handling, the Developer Agent QA-write boundary, queue lease-owned completion, voice-tool context/rate limiting, deterministic dependency locking, exact installer provenance, normal CI discovery of Python tests, stale setup instructions, and keyboard focus/reduced-motion behavior in the two Agent UI layers. Its committed ZIP and sidecar are rebuilt from the canonical ERP source and the exact Agent Workbench code commit. The PR's own PHP/Node/QA/package checks must pass before merge.
+The remediation branch addresses callback URL egress validation, redirect handling, the Developer Agent QA-write boundary, queue lease-owned completion, voice-tool context/rate limiting, deterministic dependency locking, exact installer provenance, normal CI discovery of Python tests, stale setup instructions, and keyboard focus/reduced-motion behavior in the two Agent UI layers. The distribution ZIP and sidecar are generated from the immutable installer in this repository plus the exact Agent Workbench source commit. The strict provenance gate is retained. The PR's own PHP/Node/QA/package checks must pass before merge.
 
 ## Remaining acceptance work
 
@@ -146,8 +143,10 @@ The remediation branch addresses callback URL egress validation, redirect handli
 
 ## Certification statement
 
-**Current main head CI:** PASS for the exact gates listed above.  
-**Audit remediation branch:** pending its own CI run.  
+**Main current-head CI:** candidate build, lint, MariaDB and MySQL upgrade steps PASS; committed distribution provenance FAILS because `dist/` is stale.  
+**PR #19 provider-neutral workflow:** PASS.  
+**PR #19 Codespaces/Dev Container:** in progress at last observation.  
+**PR #19 latest integrated installer:** cancelled before job start; exact-head package build NOT YET VERIFIED.  
 **Complete live operational acceptance:** NOT CERTIFIED.  
-**Production install/deployment:** NOT RUN.  
-**No defect is declared fixed until the remediation branch CI passes and the relevant acceptance evidence is recorded.**
+**Production install/deployment and rollback:** NOT RUN.  
+**No release is certified until the exact current PR head builds, reconciles the committed distribution, and all required installer/provenance/database gates pass.**
