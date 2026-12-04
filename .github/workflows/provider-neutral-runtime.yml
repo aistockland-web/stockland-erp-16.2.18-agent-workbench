@@ -6,6 +6,7 @@ on:
     paths:
       - "runtime/**"
       - ".github/workflows/provider-neutral-runtime.yml"
+  workflow_dispatch:
   push:
     branches:
       - "reconcile/server-side-agent-runtime-2026-11-30"
@@ -23,8 +24,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22.16.0"
       - name: Check worker syntax

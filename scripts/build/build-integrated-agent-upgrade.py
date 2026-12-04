@@ -297,10 +297,10 @@ def zip_plugin(plugin_root: Path, destination: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installer", type=Path, required=True, help="Immutable source installer ZIP")
-    parser.add_argument("--expected-sha256", required=True, help="Exact source ZIP SHA-256 generated from this canonical checkout")
-    parser.add_argument("--source-build-id", help="Deterministic source build identity for the exact canonical ERP checkout")
-    parser.add_argument("--source-repository-commit", required=True, help="Full 40-character canonical ERP source commit")
-    parser.add_argument("--source-repository-branch", required=True, help="Canonical ERP source branch")
+    parser.add_argument("--expected-sha256", required=True, help="Exact SHA-256 of the immutable in-repository 16.2.18 installer")
+    parser.add_argument("--source-build-id", help="Deterministic identity for the exact immutable repository installer")
+    parser.add_argument("--source-repository-commit", required=True, help="Full Git commit SHA containing the immutable repository installer")
+    parser.add_argument("--source-repository-branch", required=True, help="Repository base branch that owns the immutable installer")
     parser.add_argument("--output", type=Path, default=ROOT / "build/integrated-output")
     args = parser.parse_args()
 
@@ -313,21 +313,39 @@ def main() -> int:
     if not re.fullmatch(r"[a-f0-9]{64}", expected):
         raise BuildError("A valid exact-checkout source installer SHA-256 is required.")
     if not re.fullmatch(r"[a-f0-9]{40}", source_commit):
-        raise BuildError("A full canonical ERP source commit SHA is required.")
-    if source_branch != "delivery/stockland-full-erp-completion-2026-11-11":
-        raise BuildError("Integrated package source must come from the Owner-designated canonical delivery branch.")
+        raise BuildError("A full Git commit SHA containing the immutable ERP installer is required.")
+    if source_branch != str(config.get("input_branch", "")) or source_branch != "main":
+        raise BuildError("Integrated package input must come from the configured main-branch installer source.")
+    try:
+        source_git_result = subprocess.run(
+            ["git", "log", "-1", "--format=%H", "--", str(source_zip.relative_to(ROOT))],
+            cwd=ROOT, check=True, text=True, capture_output=True, timeout=10,
+        )
+    except (OSError, ValueError, subprocess.CalledProcessError, subprocess.TimeoutExpired) as exc:
+        raise BuildError(f"Could not identify the Git commit containing the immutable installer: {exc}") from exc
+    if not hmac.compare_digest(source_git_result.stdout.strip().lower(), source_commit):
+        raise BuildError("Requested source commit does not contain the exact immutable repository installer.")
+    configured_source_path = (ROOT / str(config.get("repository_path", ""))).resolve()
+    if source_zip != configured_source_path:
+        raise BuildError("Integrated package must use the exact configured in-repository installer path; alternate ZIP copies are forbidden.")
+    configured_repository = str(config.get("input_repository", ""))
+    if configured_repository != "aistockland-web/stockland-erp-16.2.18-agent-workbench":
+        raise BuildError("Source-package configuration does not identify the active Stockland ERP 16.2.18 workbench repository.")
     if not source_zip.is_file():
         raise BuildError(f"Source installer does not exist: {source_zip}")
     if source_zip == output_dir or output_dir in source_zip.parents:
         raise BuildError("Output directory cannot contain or replace the protected source ZIP.")
 
     source_hash_before = sha256_file(source_zip)
+    configured_hash = str(config.get("expected_sha256", "")).lower()
+    if not re.fullmatch(r"[a-f0-9]{64}", configured_hash) or not hmac.compare_digest(configured_hash, expected):
+        raise BuildError("Requested source SHA-256 differs from the immutable repository source-package configuration.")
     if not hmac.compare_digest(expected, source_hash_before):
         raise BuildError(
             f"Source SHA-256 mismatch. Expected {expected}; received {source_hash_before}. Refusing build."
         )
     recorded_size = config.get("recorded_size_bytes")
-    if args.expected_sha256 is None and isinstance(recorded_size, int) and source_zip.stat().st_size != recorded_size:
+    if isinstance(recorded_size, int) and source_zip.stat().st_size != recorded_size:
         raise BuildError(
             f"Source size mismatch. Expected {recorded_size}; received {source_zip.stat().st_size}."
         )
@@ -355,9 +373,10 @@ def main() -> int:
     manifest_source = read_json(source_manifest)
     if manifest_source.get("application", {}).get("version") != "16.2.18":
         raise BuildError("Embedded source release manifest is not for 16.2.18.")
-    manifest_source_commit = str(manifest_source.get("source_lineage", {}).get("canonical_source_commit", "")).lower()
-    if not hmac.compare_digest(manifest_source_commit, source_commit):
-        raise BuildError("The embedded ERP source manifest commit does not match the requested canonical checkout commit.")
+    original_release_lineage = manifest_source.get("source_lineage", {})
+    if not isinstance(original_release_lineage, dict):
+        raise BuildError("The immutable ERP installer has no valid original source_lineage object; refusing to rewrite or invent release provenance.")
+    source_manifest_sha256 = sha256_file(source_manifest)
     bootstrap_anchor = "require_once STOCKLAND_PLUGIN_DIR . 'includes/rest/class-rest-sop-library.php';"
     if header.count(bootstrap_anchor) != 1:
         raise BuildError("Expected 16.2.18 bootstrap include anchor must occur exactly once.")
@@ -787,6 +806,8 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     bridge = ROOT / "integration/stockland-agent-bridge"
     overlay = {
         "class-stockland-agent-gateway.php": plugin_out / "includes/class-stockland-agent-gateway.php",
+        "class-stockland-brand.php": plugin_out / "includes/class-stockland-brand.php",
+        "class-rest-sop-library.php": plugin_out / "includes/rest/class-rest-sop-library.php",
         "class-stockland-agent-provider-interface.php": plugin_out / "includes/class-stockland-agent-provider-interface.php",
         "class-stockland-agent-provider-config.php": plugin_out / "includes/class-stockland-agent-provider-config.php",
         "class-stockland-agent-attachment-intake.php": plugin_out / "includes/class-stockland-agent-attachment-intake.php",
@@ -796,6 +817,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         "class-stockland-agent-memory-store.php": plugin_out / "includes/class-stockland-agent-memory-store.php",
         "class-stockland-agent-document-library.php": plugin_out / "includes/class-stockland-agent-document-library.php",
         "class-stockland-agent-observability.php": plugin_out / "includes/class-stockland-agent-observability.php",
+        "class-stockland-agent-capability-rate-limiter.php": plugin_out / "includes/class-stockland-agent-capability-rate-limiter.php",
         "class-stockland-agent-registry-store.php": plugin_out / "includes/class-stockland-agent-registry-store.php",
         "class-stockland-server-automation.php": plugin_out / "includes/class-stockland-server-automation.php",
         "cli/stockland-erp-worker.php": plugin_out / "includes/cli/stockland-erp-worker.php",
@@ -807,6 +829,10 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     }
     for source_rel, destination in overlay.items():
         copy_required(bridge / source_rel, destination)
+    copy_required(
+        bridge / "resources/erp-sops/manifest.json",
+        plugin_out / "resources/erp-sops/manifest.json",
+    )
     copy_required(
         ROOT / "config/capabilities.json",
         plugin_out / "includes/capabilities.json",
@@ -910,13 +936,424 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         bootstrap_text = bootstrap_text.replace(developer_include, developer_include + "\n" + automation_include)
     if gateway_include not in bootstrap_text or developer_include not in bootstrap_text or automation_include not in bootstrap_text:
         raise BuildError("Could not deterministically register both ERP agent planes and native PHP automation.")
+    brand_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-brand.php';"
+    frontend_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-frontend.php';"
+    if brand_include not in bootstrap_text:
+        if bootstrap_text.count(frontend_include) != 1:
+            raise BuildError("Cannot load the additive Stockland identity class before the ERP frontend.")
+        bootstrap_text = bootstrap_text.replace(frontend_include, brand_include + "\n" + frontend_include, 1)
+    if brand_include not in bootstrap_text:
+        raise BuildError("The additive Stockland identity class is not loaded by the ERP bootstrap.")
     write_text(bootstrap, bootstrap_text)
 
-    # Company identity (name, short name, tagline, logo) is native to the ERP source and editable in Settings.
-    if not (plugin_out / "includes/class-stockland-brand.php").is_file():
-        raise BuildError("The canonical ERP source has no native editable company identity (class-stockland-brand.php); build from a delivery head that includes it.")
-    if "Stockland_Brand::logo_url()" not in (plugin_out / "includes/class-stockland-frontend.php").read_text(encoding="utf-8"):
-        raise BuildError("The canonical ERP frontend does not use the editable company identity.")
+    # Add audited company logo routes only if the immutable ERP base does not
+    # already expose them. Permission remains the native Settings capability.
+    rest_controller = plugin_out / "includes/rest/class-rest-app.php"
+    if not rest_controller.is_file():
+        raise BuildError("The 16.2.18 REST application controller is missing.")
+    rest_text = rest_controller.read_text(encoding="utf-8")
+    if "'/app/brand/logo'" not in rest_text:
+        routes_match = re.search(r"function\s+routes\s*\(\s*\)\s*\{", rest_text)
+        if not routes_match:
+            raise BuildError("The 16.2.18 REST route registrar cannot be located for editable brand routes.")
+        brand_route = (
+            "\t\tregister_rest_route(\n"
+            "\t\t\tself::NAMESPACE_V1,\n"
+            "\t\t\t'/app/brand/logo',\n"
+            "\t\t\tarray(\n"
+            "\t\t\t\tarray( 'methods' => 'POST', 'callback' => array( $this, 'brand_logo_upload' ), 'permission_callback' => function () { return current_user_can( 'stockland_manage_settings' ); } ),\n"
+            "\t\t\t\tarray( 'methods' => 'DELETE', 'callback' => array( $this, 'brand_logo_reset' ), 'permission_callback' => function () { return current_user_can( 'stockland_manage_settings' ); } ),\n"
+            "\t\t\t)\n"
+            "\t\t);\n"
+        )
+        insert_at = routes_match.end()
+        rest_text = rest_text[:insert_at] + "\n" + brand_route + rest_text[insert_at:]
+
+    if "public function brand_logo_upload(" not in rest_text:
+        methods_anchor = "public function save_settings("
+        if rest_text.count(methods_anchor) != 1:
+            raise BuildError("The Settings API handler cannot be located for safe brand logo methods.")
+        brand_methods = """public function brand_logo_upload( WP_REST_Request $request ) {
+        $files = $request->get_file_params();
+        $attachment_id = Stockland_Brand::store_logo( $files['logo'] ?? null );
+        if ( is_wp_error( $attachment_id ) ) { return $attachment_id; }
+        $old = (string) Stockland_DB::get_setting( 'brand_logo_id', '0' );
+        $started = false;
+        try {
+            if ( false === Stockland_DB::execute_query( 'START TRANSACTION' ) ) {
+                throw new RuntimeException( 'Could not start the company logo transaction.' );
+            }
+            $started = true;
+            if ( ! Stockland_Brand::save_setting( 'brand_logo_id', (string) $attachment_id ) ) {
+                throw new RuntimeException( 'Could not save the company logo setting.' );
+            }
+            if ( ! Stockland_Audit::log( get_current_user_id(), null, 'SETTING_UPDATE', null, null, $old, (string) $attachment_id, 'Company logo replaced', 'brand_logo_id' ) ) {
+                throw new RuntimeException( 'Could not audit the company logo update.' );
+            }
+            if ( false === Stockland_DB::execute_query( 'COMMIT' ) ) {
+                throw new RuntimeException( 'Could not commit the company logo update.' );
+            }
+            $started = false;
+        } catch ( Throwable $error ) {
+            if ( $started ) { Stockland_DB::execute_query( 'ROLLBACK' ); }
+            wp_delete_attachment( (int) $attachment_id, true );
+            return new WP_Error( 'logo_update_failed', 'The logo could not be saved and audited. The previous logo remains active.', array( 'status' => 500 ) );
+        }
+        return rest_ensure_response( array( 'brand' => Stockland_Brand::payload() ) );
+    }
+
+    public function brand_logo_reset() {
+        $old = (string) Stockland_DB::get_setting( 'brand_logo_id', '0' );
+        if ( false === Stockland_DB::execute_query( 'START TRANSACTION' ) ) {
+            return new WP_Error( 'transaction_failed', 'Could not start the company logo reset transaction.', array( 'status' => 500 ) );
+        }
+        try {
+            if ( ! Stockland_Brand::save_setting( 'brand_logo_id', '0' ) ) {
+                throw new RuntimeException( 'Could not save the default company logo setting.' );
+            }
+            if ( ! Stockland_Audit::log( get_current_user_id(), null, 'SETTING_UPDATE', null, null, $old, '0', 'Company logo reset to default', 'brand_logo_id' ) ) {
+                throw new RuntimeException( 'Could not audit the company logo reset.' );
+            }
+            if ( false === Stockland_DB::execute_query( 'COMMIT' ) ) {
+                throw new RuntimeException( 'Could not commit the company logo reset.' );
+            }
+        } catch ( Throwable $error ) {
+            Stockland_DB::execute_query( 'ROLLBACK' );
+            return new WP_Error( 'logo_reset_failed', 'The default logo could not be saved and audited. The existing logo remains active.', array( 'status' => 500 ) );
+        }
+        return rest_ensure_response( array( 'brand' => Stockland_Brand::payload() ) );
+    }
+
+    """
+        rest_text = rest_text.replace(methods_anchor, brand_methods + methods_anchor, 1)
+
+    allowed_match = re.search(r"(\$allowed\s*=\s*array\s*\()(.*?)(\);)", rest_text, re.DOTALL)
+    if not allowed_match:
+        raise BuildError("The Settings API has no allowlisted setting contract; refusing to add unscoped company identity writes.")
+    allowed_body = allowed_match.group(2)
+    missing_brand_keys = [key for key in ("business_name", "brand_short_name", "tagline") if "'" + key + "'" not in allowed_body]
+    if missing_brand_keys:
+        allowed_body = allowed_body.rstrip() + "".join(", '" + key + "'" for key in missing_brand_keys)
+        rest_text = rest_text[:allowed_match.start(2)] + allowed_body + rest_text[allowed_match.end(2):]
+
+    length_match = re.search(
+        r"if\s*\(\s*strlen\(\s*\$v\s*\)\s*>\s*200\s*\)\s*\{.*?\}",
+        rest_text,
+        re.DOTALL,
+    )
+    if not length_match:
+        raise BuildError("The Settings API input length guard changed; refusing to add unbounded branding fields.")
+    length_patch = """$max_length = 'business_name' === $k ? 120 : ( 'brand_short_name' === $k ? 24 : ( 'tagline' === $k ? 180 : 200 ) );
+                if ( strlen( $v ) > $max_length ) {
+                    return new WP_Error( 'invalid_setting_length', 'A setting value exceeds its allowed length.', array( 'status' => 400 ) );
+                }"""
+    rest_text = rest_text[:length_match.start()] + length_patch + rest_text[length_match.end():]
+    write_text(rest_controller, rest_text)
+
+    # Preserve actual Word tables when the HR editor round-trips a SOP.
+    document_text_file = plugin_out / "includes/class-stockland-hr-document-text.php"
+    if not document_text_file.is_file():
+        raise BuildError("The canonical HR document-text service is missing.")
+    document_text_source = document_text_file.read_text(encoding="utf-8")
+    document_text_method = r"""public static function build_docx( $text ) {
+		if ( ! self::docx_supported() ) {
+			return new WP_Error( 'hr_docx_unavailable', 'This server cannot write Word documents (the PHP zip extension is missing).', array( 'status' => 503 ) );
+		}
+		$paragraphs = '';
+		$table_rows = array();
+		$flush_table = function () use ( &$paragraphs, &$table_rows ) {
+			if ( empty( $table_rows ) ) {
+				return;
+			}
+			$columns = 1;
+			foreach ( $table_rows as $table_row ) {
+				$columns = max( $columns, (int) $table_row['columns'] );
+			}
+			$grid = '<w:tblGrid>';
+			for ( $i = 0; $i < $columns; $i++ ) {
+				$grid .= '<w:gridCol w:w="2400"/>';
+			}
+			$grid .= '</w:tblGrid>';
+			$borders = '<w:tblBorders><w:top w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/><w:left w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/><w:bottom w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/><w:right w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/><w:insideH w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/><w:insideV w:val="single" w:sz="4" w:space="0" w:color="CBD5E1"/></w:tblBorders>';
+			$paragraphs .= '<w:tbl><w:tblPr><w:tblW w:w="0" w:type="auto"/>' . $borders . '</w:tblPr>' . $grid;
+			foreach ( $table_rows as $table_row ) {
+				$paragraphs .= $table_row['xml'];
+			}
+			$paragraphs .= '</w:tbl>';
+			$table_rows = array();
+		};
+		foreach ( explode( "\n", self::normalise( $text ) ) as $line ) {
+			if ( preg_match( '/^\|\s*(.*?)\s*\|$/u', $line, $table_match ) ) {
+				$cells = array_map( 'trim', explode( '|', $table_match[1] ) );
+				$is_separator = ! empty( $cells );
+				foreach ( $cells as $cell ) {
+					if ( ! preg_match( '/^:?-{3,}:?$/', trim( $cell ) ) ) {
+						$is_separator = false;
+						break;
+					}
+				}
+				if ( $is_separator ) {
+					continue;
+				}
+				$row_xml = '<w:tr>';
+				foreach ( $cells as $cell ) {
+					$value = htmlspecialchars( $cell, ENT_XML1 | ENT_QUOTES, 'UTF-8' );
+					$row_xml .= '<w:tc><w:tcPr><w:tcW w:w="2400" w:type="dxa"/></w:tcPr><w:p><w:r><w:t xml:space="preserve">' . $value . '</w:t></w:r></w:p></w:tc>';
+				}
+				$row_xml .= '</w:tr>';
+				$table_rows[] = array( 'xml' => $row_xml, 'columns' => count( $cells ) );
+				continue;
+			}
+			$flush_table();
+			$size = 0;
+			if ( 0 === strpos( $line, '## ' ) ) {
+				$line = substr( $line, 3 );
+				$size = 28;
+			} elseif ( 0 === strpos( $line, '# ' ) ) {
+				$line = substr( $line, 2 );
+				$size = 34;
+			}
+			$props = $size ? '<w:rPr><w:b/><w:sz w:val="' . (int) $size . '"/></w:rPr>' : '';
+			$runs = '';
+			foreach ( explode( "\t", $line ) as $i => $part ) {
+				$runs .= ( $i > 0 ? '<w:r><w:tab/></w:r>' : '' ) . ( '' === $part ? '' : '<w:r>' . $props . '<w:t xml:space="preserve">' . htmlspecialchars( $part, ENT_XML1 | ENT_QUOTES, 'UTF-8' ) . '</w:t></w:r>' );
+			}
+			$paragraphs .= '<w:p>' . $runs . '</w:p>';
+		}
+		$flush_table();
+		$document = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document xmlns:w="' . self::W_NS . '"><w:body>' . $paragraphs . '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr></w:body></w:document>';
+		$types = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>';
+		$rels = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>';
+		$temp = tempnam( sys_get_temp_dir(), 'stockland-docx-' );
+		if ( false === $temp ) {
+			return new WP_Error( 'hr_docx_temp_failed', 'A temporary file for the document could not be created.', array( 'status' => 503 ) );
+		}
+		$zip = new ZipArchive();
+		if ( true !== $zip->open( $temp, ZipArchive::OVERWRITE ) ) {
+			@unlink( $temp );
+			return new WP_Error( 'hr_docx_build_failed', 'The Word document could not be built.', array( 'status' => 500 ) );
+		}
+		$zip->addFromString( '[Content_Types].xml', $types );
+		$zip->addFromString( '_rels/.rels', $rels );
+		$zip->addFromString( 'word/document.xml', $document );
+		$closed = $zip->close();
+		$bytes = $closed ? file_get_contents( $temp ) : false;
+		@unlink( $temp );
+		if ( ! is_string( $bytes ) || '' === $bytes ) {
+			return new WP_Error( 'hr_docx_build_failed', 'The Word document could not be built.', array( 'status' => 500 ) );
+		}
+		return $bytes;
+	}"""
+    document_text_pattern = r"public static function build_docx\( \$text \) \{.*?\n\t\}\n\n\t/\*\*"
+    document_text_source, document_text_count = re.subn(
+        document_text_pattern,
+        lambda _match: document_text_method + "\n\n\t/**",
+        document_text_source,
+        count=1,
+        flags=re.DOTALL,
+    )
+    if document_text_count != 1 or "<w:tbl>" not in document_text_source or "$flush_table();" not in document_text_source:
+        raise BuildError("The HR Word document writer changed; refusing an unsafe table-preservation patch.")
+    write_text(document_text_file, document_text_source)
+
+    # Company identity is supplied as an additive, audited layer over the
+    # immutable source. The original installer ZIP and release manifest stay intact.
+    brand_file = plugin_out / "includes/class-stockland-brand.php"
+    frontend = plugin_out / "includes/class-stockland-frontend.php"
+    app_js = plugin_out / "assets/app.js"
+    if not brand_file.is_file() or "class Stockland_Brand" not in brand_file.read_text(encoding="utf-8"):
+        raise BuildError("The additive Stockland_Brand class is missing.")
+
+    def brand_replace_once(source_text, old_text, new_text, label):
+        count = source_text.count(old_text)
+        if count != 1:
+            raise BuildError("Company identity overlay anchor changed (" + label + "); found " + str(count) + " occurrences.")
+        return source_text.replace(old_text, new_text, 1)
+
+    if not frontend.is_file():
+        raise BuildError("The existing ERP frontend file is missing.")
+    frontend_text = frontend.read_text(encoding="utf-8")
+    frontend_replacements = (
+        ("'post_title'     => 'Stockland Ethiopia ERP',", "'post_title'     => Stockland_Brand::product_name(),", "automatic ERP page title"),
+        ("'name'                        => 'Stockland Ethiopia ERP',", "'name'                        => Stockland_Brand::product_name(),", "PWA display name"),
+        ("'short_name'                  => 'Stockland ERP',", "'short_name'                  => Stockland_Brand::short_name(),", "PWA short name"),
+        ("'description'                 => 'Stockland Ethiopia operational ERP for sales, inventory, warehouse, finance and reporting.',", "'description'                 => Stockland_Brand::tagline(),", "PWA description"),
+        ("return $this->is_shortcode_page() ? 'Stockland Ethiopia ERP' : $title;", "return $this->is_shortcode_page() ? Stockland_Brand::product_name() : $title;", "browser document title"),
+        ("Stockland ERP • Authorized users only", "<?php echo esc_html( Stockland_Brand::product_name() ); ?> • Authorized users only", "login footer"),
+        ("Sign in to Stockland", "Sign in to <?php echo esc_html( Stockland_Brand::short_name() ); ?>", "login heading"),
+        ("<div class=\"sl-login-kicker\">STOCKLAND ETHIOPIA</div>", "<div class=\"sl-login-kicker\"><?php echo esc_html( strtoupper( Stockland_Brand::name() ) ); ?></div>", "login company kicker"),
+        ("<h1>Global Brand.<br><span>Local Access.</span></h1>", "<h1><?php echo esc_html( Stockland_Brand::name() ); ?><br><span><?php echo esc_html( Stockland_Brand::tagline() ); ?></span></h1>", "login company headline"),
+        ("<strong>Loading Stockland Ethiopia…</strong>", "<strong>Loading <?php echo esc_html( Stockland_Brand::name() ); ?>…</strong>", "login loading message"),
+        ("<title>Stockland Ethiopia ERP</title>", "<title><?php echo esc_html( Stockland_Brand::product_name() ); ?></title>", "standalone document title"),
+        ("src=\"<?php echo esc_url( STOCKLAND_PLUGIN_URL . 'assets/stockland-logo.jpg' ); ?>\" class=\"sl-login-logo\" alt=\"Stockland Ethiopia\"", "src=\"<?php echo esc_url( Stockland_Brand::logo_url() ); ?>\" class=\"sl-login-logo\" alt=\"<?php echo esc_attr( Stockland_Brand::name() . ' logo' ); ?>\"", "login logo asset and alt text"),
+        ("'logo'           => esc_url_raw( STOCKLAND_PLUGIN_URL . 'assets/stockland-logo.jpg' ),", "'logo'           => Stockland_Brand::logo_url(),\n\t\t\t'brand'          => Stockland_Brand::payload(),", "client logo configuration"),
+        ("STOCKLAND_PLUGIN_URL . 'assets/stockland-logo.jpg',", "Stockland_Brand::logo_url(),", "offline logo cache entry"),
+    )
+    for old_text, new_text, label in frontend_replacements:
+        occurrences = frontend_text.count(old_text)
+        if occurrences < 1:
+            raise BuildError("Company identity frontend source anchor missing: " + label)
+        frontend_text = frontend_text.replace(old_text, new_text)
+    write_text(frontend, frontend_text)
+
+    if not app_js.is_file():
+        raise BuildError("The ERP app.js Settings UI is missing.")
+    app_js_text = app_js.read_text(encoding="utf-8")
+    business_field = """<div class="sl-field"><label>Business name</label><input name="business_name" value="${esc(s.business_name||'')}"></div>"""
+    short_field = """<div class="sl-field"><label>Short name (app icon and sidebar)</label><input name="brand_short_name" maxlength="24" value="${esc(s.brand_short_name||'')}"></div>"""
+    app_js_text = brand_replace_once(app_js_text, business_field, business_field + "\n" + short_field, "editable short name field")
+    old_brand_panel = """<div class="sl-block"><div class="sl-block-head"><h3>Enterprise identity</h3><small>Premium operational design with live business data</small></div><div class="sl-block-body sl-brand-block"><img src="${esc(s.brand_logo||A.logo)}" alt="Stockland logo"><div><h3>Stockland Ethiopia ERP</h3><p>Global Brands. Local Access.</p><p>Variant-first inventory • transactional ledger • manual/on-demand POS imports • no Cron dependency.</p></div></div></div>"""
+    new_brand_panel = """<div class="sl-block"><div class="sl-block-head"><h3>Company identity</h3><small>Brand name, short name, tagline and logo used across the ERP</small></div><div class="sl-block-body"><div class="sl-brand-block"><img id="brandLogoPreview" src="${esc(s.brand_logo||A.logo)}" alt="${esc(s.business_name||'Company logo')}"><div><h3>${esc(s.business_name||'Company')} ERP</h3><p>${esc(s.tagline||'')}</p><p>These settings update the sign-in page, ERP header, application label and saved logo.</p></div></div><div class="sl-brand-logo-controls"><label for="brandLogoFile">Company logo (PNG, JPG or WebP, up to 2 MB)</label><input type="file" id="brandLogoFile" accept="image/png,image/jpeg,image/webp" aria-label="Choose company logo"><div class="sl-action-row"><button type="button" class="sl-btn primary" id="brandLogoUpload">UPLOAD LOGO</button>${s.brand_logo_custom?'<button type="button" class="sl-btn" id="brandLogoReset">USE DEFAULT LOGO</button>':''}</div></div></div></div>"""
+    app_js_text = brand_replace_once(app_js_text, old_brand_panel, new_brand_panel, "editable identity preview and logo controls")
+
+    brand_handler = """function bindBrandLogo(){
+const upload=document.getElementById('brandLogoUpload');
+if(upload&&!upload.__slBound){upload.__slBound=1;upload.addEventListener('click',async()=>{
+const input=document.getElementById('brandLogoFile'),file=input&&input.files?input.files[0]:null;
+if(!file){toast('Choose a logo image first.',true);return}
+if(file.size>2097152){toast('Logo must be 2 MB or smaller.',true);return}
+if(!['image/png','image/jpeg','image/webp'].includes(file.type)){toast('Choose a PNG, JPG or WebP image.',true);return}
+upload.disabled=true;upload.setAttribute('aria-busy','true');
+try{const data=new FormData();data.append('logo',file,file.name);await api('/app/brand/logo',{method:'POST',body:data});toast('Company logo updated.');await load()}
+catch(error){toast(error.message||'Logo upload failed.',true)}
+finally{upload.disabled=false;upload.removeAttribute('aria-busy')}
+})}
+const reset=document.getElementById('brandLogoReset');
+if(reset&&!reset.__slBound){reset.__slBound=1;reset.addEventListener('click',async()=>{
+if(!window.confirm('Use the original Stockland logo again?'))return;
+reset.disabled=true;reset.setAttribute('aria-busy','true');
+try{await api('/app/brand/logo',{method:'DELETE'});toast('Default company logo restored.');await load()}
+catch(error){toast(error.message||'Logo reset failed.',true)}
+finally{reset.disabled=false;reset.removeAttribute('aria-busy')}
+})}
+}"""
+
+    app_js_text = brand_replace_once(app_js_text, "function bind(){", brand_handler + "\nfunction bind(){", "logo upload/reset event handlers")
+    form_bind_anchor = "['receiveForm','transferForm','whForm','retForm','closeForm','userForm','settingsForm','reqForm'].forEach(id=>{const f=document.getElementById(id);if(f&&!f.__slBound){f.__slBound=1;f.addEventListener('submit',submit)}});"
+    app_js_text = brand_replace_once(app_js_text, form_bind_anchor, form_bind_anchor + "\nbindBrandLogo();", "company logo event binding")
+    sidebar_anchor = '<strong>STOCKLAND</strong><small>ETHIOPIA • OPERATIONS</small>'
+    sidebar_brand = """<strong>'+esc(state.boot.settings.brand_short_name||state.boot.settings.business_name||'Stockland')+'</strong><small>'+esc(state.boot.settings.tagline||'')+'</small>"""
+    if sidebar_anchor not in app_js_text:
+        raise BuildError("The ERP sidebar company label anchor is missing.")
+    app_js_text = app_js_text.replace(sidebar_anchor, sidebar_brand, 1)
+    app_js_text = app_js_text.replace('alt="Stockland Ethiopia"', "alt=\"${esc(state.boot.settings.business_name||'Company logo')}\"")
+
+    # Add the complete owner-approved SOP workspace to the existing HR lifecycle screen.
+    sop_ui_path = bridge / "assets/sop-library-ui.js"
+    if not sop_ui_path.is_file():
+        raise BuildError("The integrated SOP catalogue editor UI source is missing.")
+    sop_ui_text = sop_ui_path.read_text(encoding="utf-8").strip() + "\n"
+    # Override the base screen's legacy SOP hooks with one audited UI implementation.
+    sop_ui_anchor = "function bind(){"
+    if app_js_text.count(sop_ui_anchor) != 1:
+        raise BuildError("Could not find the existing ERP app binding point for the integrated SOP UI.")
+    app_js_text = app_js_text.replace(sop_ui_anchor, sop_ui_text + "\n" + sop_ui_anchor, 1)
+
+    lifecycle_start = app_js_text.find("function hrlcLifecycleLists(d)")
+    lifecycle_end = app_js_text.find("function loadHRLifecycle()", lifecycle_start + 1)
+    if lifecycle_start < 0 or lifecycle_end <= lifecycle_start:
+        raise BuildError("The existing ERP HR lifecycle screen cannot be located for SOP catalogue integration.")
+    lifecycle_text = app_js_text[lifecycle_start:lifecycle_end]
+    if "hrlcSopLibrary(d)" not in lifecycle_text:
+        lifecycle_anchor = "return title('HR & People Operations'"
+        if lifecycle_text.count(lifecycle_anchor) != 1:
+            raise BuildError("The HR lifecycle screen composition anchor changed; SOP library was not mounted.")
+        lifecycle_text = lifecycle_text.replace(lifecycle_anchor, "out+=hrlcSopLibrary(d);\n" + lifecycle_anchor, 1)
+        app_js_text = app_js_text[:lifecycle_start] + lifecycle_text + app_js_text[lifecycle_end:]
+
+    load_start = app_js_text.find("function loadHRLifecycle()")
+    load_end = app_js_text.find("function bindHRLCSectionState()", load_start + 1)
+    if load_start < 0 or load_end <= load_start:
+        raise BuildError("The existing HR lifecycle loader cannot be located for SOP data integration.")
+    load_text = app_js_text[load_start:load_end]
+    if "api16('/hr/sops')" not in load_text:
+        load_anchor = "state.hrLifecycle=d;state.hrLifecycleLoaded=true;render()"
+        if load_text.count(load_anchor) != 1:
+            raise BuildError("HR lifecycle bootstrap completion anchor changed; SOP catalogue data was not loaded.")
+        sop_load = "try{d.sops=await api16('/hr/sops')}catch(sopError){d.sops={items:[],error:String(sopError.message||sopError)}};"
+        load_text = load_text.replace(load_anchor, sop_load + load_anchor, 1)
+        app_js_text = app_js_text[:load_start] + load_text + app_js_text[load_end:]
+
+    bind_start = app_js_text.find("function bindHRLifecycleForms()")
+    bind_end = app_js_text.find("\nfunction ", bind_start + 1)
+    if bind_start < 0:
+        raise BuildError("HR lifecycle event binding function is missing; SOP actions cannot be connected.")
+    if bind_end < 0:
+        bind_end = len(app_js_text)
+    bind_text = app_js_text[bind_start:bind_end]
+    if "bindSopLibrary()" not in bind_text:
+        bind_anchor = "bindHRLCSectionSearch();"
+        if bind_text.count(bind_anchor) != 1:
+            raise BuildError("HR lifecycle binder anchor changed; SOP actions cannot be bound safely.")
+        bind_text = bind_text.replace(bind_anchor, bind_anchor + "bindSopLibrary();", 1)
+        app_js_text = app_js_text[:bind_start] + bind_text + app_js_text[bind_end:]
+
+    for marker in ("function hrlcSopLibrary(d)", "out+=hrlcSopLibrary(d)", "api16('/hr/sops')", "bindSopLibrary()"):
+        if marker not in app_js_text:
+            raise BuildError("The ERP SOP screen integration is incomplete: " + marker)
+    write_text(app_js, app_js_text)
+
+    app_css = plugin_out / "assets/app.css"
+    app_min_css = plugin_out / "assets/app.min.css"
+    css_root = plugin_out / "assets/css"
+    module_manifest_path = css_root / "modules.json"
+    if not all(path.is_file() for path in (app_css, app_min_css, module_manifest_path)):
+        raise BuildError("Editable company identity requires the complete ordered ERP CSS source bundle.")
+    module_manifest = read_json(module_manifest_path)
+    module_names = module_manifest.get("modules")
+    if module_manifest.get("release") != "16.2.18" or not isinstance(module_names, list):
+        raise BuildError("Editable company identity requires the 16.2.18 ordered CSS source manifest.")
+    final_css_module_name = "14-table-holders-legacy-colors.css"
+    if module_names.count(final_css_module_name) != 1:
+        raise BuildError("The expected final ordered CSS source module must be present exactly once.")
+    final_css_module = css_root / final_css_module_name
+    if not final_css_module.is_file():
+        raise BuildError("The final ordered ERP CSS source module is missing.")
+    final_module_text = final_css_module.read_text(encoding="utf-8")
+    brand_css = """
+.sl-brand-logo-controls{display:grid;gap:9px;margin-top:16px;padding:14px;border:1px solid var(--sl-border,#dbe3ee);border-radius:12px;background:var(--sl-surface-soft,#f7f9fc)}
+.sl-brand-logo-controls>label{font-weight:700;font-size:12px;color:var(--sl-ink,#1d2c43)}
+.sl-brand-logo-controls input[type=file]{max-width:100%;padding:9px;border:1px dashed var(--sl-border,#cbd5e1);border-radius:9px;background:var(--sl-surface,#fff)}
+#brandLogoPreview{max-width:112px;max-height:88px;object-fit:contain;border-radius:10px;background:#fff;padding:6px;border:1px solid var(--sl-border,#dbe3ee)}
+"""
+    sop_css_path = bridge / "assets/sop-library.css"
+    if not sop_css_path.is_file():
+        raise BuildError("The responsive SOP catalogue and editor stylesheet is missing.")
+    sop_css_text = sop_css_path.read_text(encoding="utf-8").strip()
+    if ".sl-sop-row{" not in sop_css_text or ".sl-sop-editor{" not in sop_css_text:
+        raise BuildError("The SOP catalogue stylesheet is incomplete.")
+    sop_css_marker = "#hrPage .sl-sop-library{"
+    if sop_css_marker not in final_module_text:
+        final_module_text = final_module_text.rstrip() + "\n\n" + sop_css_text + "\n"
+        write_text(final_css_module, final_module_text)
+
+    brand_css_marker = ".sl-brand-logo-controls{"
+    if brand_css_marker not in final_module_text:
+        final_module_text = final_module_text.rstrip() + "\n\n" + brand_css.strip() + "\n"
+        write_text(final_css_module, final_module_text)
+
+    ordered_css_chunks = []
+    for module_name in module_names:
+        module_path = css_root / str(module_name)
+        if not module_path.is_file():
+            raise BuildError("Ordered ERP CSS module is missing: " + str(module_name))
+        ordered_css_chunks.append(module_path.read_text(encoding="utf-8").strip())
+    rebuilt_app_css = "\n\n".join(ordered_css_chunks) + "\n"
+    write_text(app_css, rebuilt_app_css)
+    write_text(app_min_css, normalize_css(rebuilt_app_css))
+    if app_css.read_text(encoding="utf-8") != rebuilt_app_css:
+        raise BuildError("Editable company identity CSS did not rebuild from ordered source modules.")
+    if app_min_css.read_text(encoding="utf-8") != normalize_css(rebuilt_app_css):
+        raise BuildError("Editable company identity minified CSS does not match deterministic source normalization.")
+
+    for marker in ("business_name", "brand_short_name", "brandLogoUpload", "/app/brand/logo"):
+        if marker not in app_js_text:
+            raise BuildError("The ERP Settings UI is missing editable identity controls: " + marker)
+    for marker in ("'/app/brand/logo'", "brand_logo_upload", "brand_logo_reset", "stockland_manage_settings"):
+        if marker not in rest_text:
+            raise BuildError("The editable company identity REST contract is incomplete: " + marker)
+    if "Stockland_Brand::logo_url()" not in frontend_text:
+        raise BuildError("The ERP frontend does not use the editable company identity.")
 
     # Mount the Stockland Admin workbench in the existing standalone ERP shell.
     frontend = plugin_out / "includes/class-stockland-frontend.php"
@@ -933,7 +1370,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
 
     branch = os.environ.get("GITHUB_HEAD_REF") or os.environ.get("GITHUB_REF_NAME") or git_value(["branch", "--show-current"])
     commit = os.environ.get("STOCKLAND_OVERLAY_HEAD_SHA") or os.environ.get("GITHUB_SHA") or git_value(["rev-parse", "HEAD"])
-    source_build_id = args.source_build_id or ("canonical-delivery-" + source_commit)
+    source_build_id = args.source_build_id or ("repository-installer-" + source_hash_before[:16])
     payload = {
         "schema_version": "1.0.0",
         "product": "Stockland Ethiopia ERP",
@@ -941,13 +1378,17 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         "package_type": "installable_wordpress_plugin_upgrade",
         "upgrade_name": "Stockland integrated agent and technology upgrade",
         "source": {
-            "artifact_repository": "aistockland-web/Erp-version-16.1.89",
+            "input_repository": configured_repository,
+            "input_path": str(config.get("repository_path", "")),
+            "input_branch": source_branch,
+            "input_commit": source_commit,
+            "input_commit_strategy": str(config.get("input_commit_strategy", "")),
             "source_build_id": source_build_id,
             "source_artifact_id": None,
-            "canonical_source_branch": source_branch,
-            "canonical_source_commit": source_commit,
             "inner_installer_sha256": source_hash_before,
             "inner_installer_bytes": source_zip.stat().st_size,
+            "original_release_manifest_sha256": source_manifest_sha256,
+            "original_release_lineage": original_release_lineage,
             "immutable_input": True,
             "owner_protected_reference": config.get("owner_protected_reference", {}),
         },
@@ -1129,6 +1570,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/class-stockland-agent-memory-store.php"),
             archive_path("includes/class-stockland-agent-document-library.php"),
             archive_path("includes/class-stockland-agent-observability.php"),
+            archive_path("includes/class-stockland-agent-capability-rate-limiter.php"),
             archive_path("includes/class-stockland-agent-registry-store.php"),
             archive_path("includes/providers.json"),
             archive_path("includes/class-stockland-server-automation.php"),
@@ -1150,6 +1592,9 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path(OWNER_CONFIG_NAME),
             archive_path(ROLLBACK_NAME),
         }
+        required.add(archive_path("includes/class-stockland-brand.php"))
+        required.add(archive_path("includes/rest/class-rest-sop-library.php"))
+        required.add(archive_path("resources/erp-sops/manifest.json"))
         missing = sorted(required - names)
         if missing:
             raise BuildError(f"Integrated upgrade archive is missing required components: {missing}")
@@ -1164,8 +1609,42 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         for marker in ("class Stockland_Brand", "function name()", "function logo_url()", "function store_logo("):
             if marker not in packaged_brand:
                 raise BuildError("Packaged editable company identity is missing: " + marker)
+        packaged_sop_library = built.read(archive_path("includes/rest/class-rest-sop-library.php")).decode("utf-8", errors="replace")
+        for marker in (
+            "public function sop_content(",
+            "public function sop_history(",
+            "public function revise_sop(",
+            "public function download_sop(",
+            "Stockland_HR_Private_Vault::store_content(",
+            "Stockland_Audit::log(",
+        ):
+            if marker not in packaged_sop_library:
+                raise BuildError("Packaged Owner-approved SOP document lifecycle is missing: " + marker)
+        packaged_app_js = built.read(archive_path("assets/app.js")).decode("utf-8", errors="replace")
+        for marker in (
+            "function hrlcSopLibrary(d)",
+            "async function openStocklandSopEditor(",
+            "async function openStocklandSopHistory(",
+            "function bindSopLibrary()",
+            "data-sop-edit=",
+            "data-sop-history=",
+            "data-sop-download=",
+            "Publish approved revision",
+            "Document language",
+            "version_id=",
+        ):
+            if marker not in packaged_app_js:
+                raise BuildError("Packaged ERP HR SOP editor/history UI is missing: " + marker)
+        packaged_sop_manifest = json.loads(built.read(archive_path("resources/erp-sops/manifest.json")).decode("utf-8"))
+        if (
+            packaged_sop_manifest.get("status") != "APPROVED"
+            or packaged_sop_manifest.get("owner_approval", {}).get("status") != "APPROVED"
+            or len(packaged_sop_manifest.get("documents", [])) != 24
+        ):
+            raise BuildError("Packaged SOP manifest must declare the 24-document Owner-approved baseline.")
+
         packaged_rest_app = built.read(archive_path("includes/rest/class-rest-app.php")).decode("utf-8", errors="replace")
-        if "'/app/brand/logo'" not in packaged_rest_app or "Stockland_Brand::logo_url()" not in packaged_rest_app:
+        if "'/app/brand/logo'" not in packaged_rest_app or "Stockland_Brand::payload()" not in packaged_rest_app:
             raise BuildError("Packaged ERP settings API does not expose the editable company identity.")
         packaged_worker = built.read(archive_path("includes/cli/stockland-erp-worker.php")).decode("utf-8", errors="replace")
         for marker in ("PHP_SAPI", "STOCKLAND_WP_PATH", "wp-load.php", "Stockland_Server_Automation::cli_worker"):
@@ -1240,13 +1719,17 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
         packaged_memory = built.read(archive_path("includes/class-stockland-agent-memory-store.php")).decode("utf-8", errors="replace")
         packaged_observability = built.read(archive_path("includes/class-stockland-agent-observability.php")).decode("utf-8", errors="replace")
+        packaged_rate_limiter = built.read(archive_path("includes/class-stockland-agent-capability-rate-limiter.php")).decode("utf-8", errors="replace")
+        for marker in ("class Stockland_Agent_Capability_Rate_Limiter", "INSERT IGNORE INTO {$table}", "hit_count < %d", "stockland_agent_rate_limit_unavailable", "The tool was not executed"):
+            if marker not in packaged_rate_limiter:
+                raise BuildError("Packaged atomic Agent capability rate limiter is missing: " + marker)
         for marker in ("aes-256-gcm", "MAX_ITEMS", "MAX_NOTE_CHARS", "set_enabled", "delete_all_for_user", "context_for_user"):
             if marker not in packaged_memory:
                 raise BuildError("Packaged encrypted, explicit user memory contract is missing: " + marker)
         for marker in ("RETENTION_DAYS", "stored_payloads", "duration_ms", "function summary"):
             if marker not in packaged_observability:
                 raise BuildError("Packaged privacy-minimized telemetry contract is missing: " + marker)
-        for marker in ("class-stockland-agent-memory-store.php", "class-stockland-agent-document-library.php", "class-stockland-agent-observability.php", "MCP_PROTOCOL_VERSION", "mcp_endpoint", "Stockland_Agent_Memory_Store::context_for_user", "Stockland_Agent_Document_Library::context_for_user", "Stockland_Agent_Observability::record"):
+        for marker in ("class-stockland-agent-memory-store.php", "class-stockland-agent-document-library.php", "class-stockland-agent-observability.php", "class-stockland-agent-capability-rate-limiter.php", "MCP_PROTOCOL_VERSION", "mcp_endpoint", "Stockland_Agent_Memory_Store::context_for_user", "Stockland_Agent_Document_Library::context_for_user", "Stockland_Agent_Observability::record"):
             if marker not in packaged_gateway:
                 raise BuildError("Packaged Agent gateway is missing a connected memory/MCP/observability feature: " + marker)
         for marker in ("'/memory'", "'/observability'", "'/mcp'", "'/documents'"):
@@ -1306,9 +1789,11 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "source_installer_sha256": source_hash_before,
         "source_build_id": source_build_id,
         "source_artifact_id": None,
-        "source_repository": "aistockland-web/Erp-version-16.1.89",
+        "source_repository": configured_repository,
+        "source_repository_path": str(config.get("repository_path", "")),
         "source_repository_branch": source_branch,
         "source_repository_commit": source_commit,
+        "original_release_lineage": original_release_lineage,
         "owner_protected_reference": config.get("owner_protected_reference", {}),
         "workbench_commit": commit,
         "workbench_branch": branch,

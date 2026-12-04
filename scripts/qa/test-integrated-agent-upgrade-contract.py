@@ -9,11 +9,13 @@ import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-EXPECTED_LEGACY_SNAPSHOT_SHA = "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6"
+EXPECTED_SOURCE_SHA = "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6"
+EXPECTED_SOURCE_PATH = "installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
+EXPECTED_INPUT_REPOSITORY = "aistockland-web/stockland-erp-16.2.18-agent-workbench"
+EXPECTED_INPUT_BRANCH = "main"
 EXPECTED_OWNER_REFERENCE_SHA = "54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601"
 EXPECTED_OWNER_OUTER_SHA = "051535659f6ede6f829dc10eb43845fb66cf356ed3a495b2300572244c420879"
 EXPECTED_OWNER_ARTIFACT_ID = "14764621822"
-EXPECTED_CANONICAL_BRANCH = "delivery/stockland-full-erp-completion-2026-11-11"
 errors: list[str] = []
 
 
@@ -28,16 +30,19 @@ php_builder = (ROOT / "scripts/build/apply-agent-bridge.php").read_text(encoding
 workflow = (ROOT / ".github/workflows/agent-workbench.yml").read_text(encoding="utf-8")
 developer_workflow = (ROOT / ".github/workflows/developer-agent.yml").read_text(encoding="utf-8")
 developer_runner = (ROOT / "scripts/developer-agent/run_task.py").read_text(encoding="utf-8")
+distribution_verifier = (ROOT / "scripts/qa/verify-committed-distribution.py").read_text(encoding="utf-8")
 developer_admin = (ROOT / "integration/stockland-agent-bridge/class-stockland-developer-agent-admin.php").read_text(encoding="utf-8")
 
 owner_reference = config.get("owner_protected_reference", {})
-canonical_source = config.get("canonical_source", {})
-require(config.get("repository_snapshot_role") == "historical_development_snapshot_not_active_build_input", "the committed 22b installer is explicitly a historical development snapshot only")
-require(config.get("expected_sha256") == EXPECTED_LEGACY_SNAPSHOT_SHA, "historical development snapshot keeps its original checksum unchanged")
-require(hashlib.sha256((ROOT / config["repository_path"]).read_bytes()).hexdigest() == EXPECTED_LEGACY_SNAPSHOT_SHA, "historical development ZIP bytes remain unchanged")
-require(config.get("immutable_source") is True, "historical ZIP is immutable")
-require(config.get("target_plugin_version") == "16.2.18", "upgrade keeps product identity 16.2.18")
-require(canonical_source.get("repository") == "aistockland-web/Erp-version-16.1.89" and canonical_source.get("branch") == EXPECTED_CANONICAL_BRANCH, "source selection is the exact canonical ERP delivery branch")
+source_input_repository = config.get("input_repository", "")
+require(config.get("repository_path") == EXPECTED_SOURCE_PATH, "the in-repository installer is the configured ERP 16.2.18 build input")
+require(config.get("repository_sidecar_path") == EXPECTED_SOURCE_PATH + ".sha256", "the immutable installer checksum sidecar is explicitly configured")
+require(source_input_repository == EXPECTED_INPUT_REPOSITORY and config.get("input_branch") == EXPECTED_INPUT_BRANCH, "the active source is this repository on main, not a second ERP repository")
+require(config.get("input_role") == "active_immutable_build_input", "the committed 16.2.18 installer is explicitly the active immutable build input")
+require(config.get("expected_sha256") == EXPECTED_SOURCE_SHA, "the original committed 16.2.18 installer SHA-256 is preserved")
+require(hashlib.sha256((ROOT / config["repository_path"]).read_bytes()).hexdigest() == EXPECTED_SOURCE_SHA, "the in-repository installer bytes still match their immutable checksum")
+require((ROOT / config["repository_sidecar_path"]).read_text(encoding="utf-8").split()[0] == EXPECTED_SOURCE_SHA, "the committed installer sidecar matches the immutable source hash")
+require(config.get("immutable_source") is True and config.get("target_plugin_version") == "16.2.18", "the one existing ERP product installer remains immutable and version 16.2.18")
 require(owner_reference.get("artifact_id") == EXPECTED_OWNER_ARTIFACT_ID, "Owner reference artifact ID is retained separately")
 require(owner_reference.get("inner_installer_sha256") == EXPECTED_OWNER_REFERENCE_SHA, "Owner reference inner SHA-256 is preserved")
 require(owner_reference.get("outer_artifact_sha256") == EXPECTED_OWNER_OUTER_SHA, "Owner reference outer artifact SHA-256 is preserved")
@@ -47,20 +52,20 @@ TARGET_BRANCH = "main"
 require(f"const BASE_REF = '{TARGET_BRANCH}';" in developer_admin, "Admin Developer Agent task PRs target the main cumulative delivery branch")
 require(f'BASE_REF!="{TARGET_BRANCH}"' in developer_runner, "isolated Developer Agent runner rejects unapproved task bases")
 require(f'test "$BASE_REF" = "{TARGET_BRANCH}"' in developer_workflow, "Developer Agent workflow validates the exact main workbench base")
-require("repository: aistockland-web/Erp-version-16.1.89" in workflow and f"ref: {EXPECTED_CANONICAL_BRANCH}" in workflow, "integrated CI checks out the exact canonical ERP repository branch")
-require("repository: aistockland-web/Erp-version-16.1.89" in developer_workflow and f"ref: {EXPECTED_CANONICAL_BRANCH}" in developer_workflow, "in-product Developer Agent checks out the same canonical ERP branch")
-require("scripts/release/build_master_installer.py --update-manifest" in workflow, "integrated CI builds the master ZIP from exact source checkout and regenerates its manifest")
-require("scripts/release/build_master_installer.py --update-manifest" in developer_workflow, "Developer Agent builds the master ZIP from the exact source checkout")
-require("--source-repository-commit" in workflow and "--source-repository-branch" in workflow and "$BASE_INSTALLER_SHA" in workflow, "integrated builder receives exact source commit, branch and generated installer SHA")
-require("--source-repository-commit" in developer_runner and "--source-repository-branch" in developer_runner and "BASE_INSTALLER_SHA" in developer_runner, "Developer Agent records exact canonical source identity and digest")
-require("source_repository_commit" in builder_text and "source_repository_branch" in builder_text, "overlay manifest and receipt bind output to canonical source commit and branch")
-require('parser.add_argument("--expected-sha256", required=True' in builder_text, "every overlay build requires an explicit generated source ZIP SHA-256")
-require("manifest_source_commit" in builder_text and "does not match the requested canonical checkout commit" in builder_text, "builder cross-checks the ZIP embedded release manifest against the exact checkout SHA")
-require("--source-build-id" in workflow and "--source-build-id" in developer_runner, "build provenance uses an explicit source build identity, not a fabricated artifact ID")
-require(EXPECTED_CANONICAL_BRANCH in builder_text, "overlay builder rejects source branches outside canonical policy")
-require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" not in workflow, "integrated CI never selects the historical development snapshot")
-require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" not in developer_workflow, "Developer Agent never selects the historical development snapshot")
-require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" not in developer_runner, "Developer Agent runner does not pin the historical development snapshot")
+require("installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" in workflow and "sha256sum -c" in workflow, "integrated CI verifies the immutable installer and sidecar from this repository")
+require("installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" in developer_workflow and "sha256sum -c" in developer_workflow, "Developer Agent verifies the same immutable in-repository installer")
+require("aistockland-web/Erp-version-16.1.89" in workflow and "86be7c124e891bde4110b1644c8cff571a2fe012" in workflow and "path: product-source" in workflow and "persist-credentials: false" in workflow and "test-only" in workflow, "business regression fixtures are pinned, credential-free test-only input and are not the ERP build source")
+require("BASE_INSTALLER_SHA" in workflow and '"installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"' in workflow and "product-source" not in builder_text, "integrated ERP build continues to use only the immutable in-repository installer, never the test fixture checkout")
+require("aistockland-web/Erp-version-16.1.89" not in developer_workflow and "product-source" not in developer_workflow, "Developer Agent does not check out or substitute the historical external ERP repository")
+require("git log -1 --format=%H -- \"$INSTALLER\"" in workflow and "git log -1 --format=%H -- \"$INSTALLER\"" in developer_workflow, "both workflows record the exact commit that stores the immutable installer")
+require("--source-repository-commit" in workflow and "--source-repository-branch" in workflow and "$BASE_INSTALLER_SHA" in workflow, "integrated builder receives the in-repository input commit, branch and exact installer SHA")
+require("--source-repository-commit" in developer_runner and "--source-repository-branch" in developer_runner and 'config.get("expected_sha256",' in developer_runner, "Developer Agent records and verifies the same in-repository source identity")
+require("input_repository" in builder_text and "input_path" in builder_text and "input_commit" in builder_text and "original_release_lineage" in builder_text, "overlay manifest binds input identity and preserves original embedded release lineage separately")
+require('parser.add_argument("--expected-sha256", required=True' in builder_text, "every overlay build requires the exact immutable source installer SHA-256")
+require("source_git_result" in builder_text and "does not contain the exact immutable repository installer" in builder_text, "builder verifies the source commit actually contains the immutable installer")
+require("--expected-source-branch" in workflow and 'INPUT_BRANCH = "main"' in distribution_verifier and "source_input_branch" in distribution_verifier, "distribution verifier enforces the configured main-branch input")
+require("--source-build-id" in workflow and "--source-build-id" in developer_runner, "build provenance uses an explicit in-repository installer identity")
+require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" not in developer_runner, "Developer Agent reads the configured immutable checksum instead of embedding a second copy")
 require("build-integrated-agent-upgrade.py" in developer_runner, "Developer Agent invokes the integrated 16.2.18 builder")
 require("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip" in developer_runner, "Developer Agent emits the distinct additive 16.2.18 upgrade")
 require('git","add","--","integration","config","docs","tests","scripts/qa' in developer_runner, "Developer Agent stages only approved source/config/docs/tests, not generated artifacts")
@@ -91,10 +96,55 @@ require('"secrets_included": False' in builder_text, "no secrets are bundled")
 require('"business_posting_by_agent": False' in builder_text, "operational agents cannot post business transactions")
 require('"class-stockland-agent-provider-interface.php"' in builder_text, "integrated builder overlays the provider-neutral contract")
 require('"class-stockland-agent-attachment-intake.php"' in builder_text, "integrated builder overlays multimodal request intake")
+require('"class-stockland-agent-capability-rate-limiter.php": plugin_out / "includes/class-stockland-agent-capability-rate-limiter.php"' in builder_text, "integrated installer copies the atomic per-capability rate limiter into the existing ERP plugin")
+require('archive_path("includes/class-stockland-agent-capability-rate-limiter.php")' in builder_text, "integrated ZIP requires the per-capability rate limiter file")
+rate_limiter = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-capability-rate-limiter.php").read_text(encoding="utf-8")
+require("INSERT IGNORE INTO {$table}" in rate_limiter and "hit_count < %d" in rate_limiter and "The tool was not executed" in rate_limiter, "packaged rate limits use an atomic MySQL counter and fail closed")
 require('ROOT / "config/providers.json"' in builder_text and 'includes/providers.json' in builder_text, "integrated installer packages the replaceable provider manifest")
 require('"voice_session" in gateway and "voice_tool" in gateway', "live voice session and server-side tool callback routes are integrated")
 require('"Stockland_Agent_Attachment_Intake::receive" in gateway', "chat requests integrate authenticated file intake")
 require('"generic_sql_or_crud": False' in builder_text, "no generic SQL/CRUD capability is bundled")
+
+sop_source = (ROOT / "integration/stockland-agent-bridge/class-rest-sop-library.php").read_text(encoding="utf-8")
+sop_manifest_source = json.loads((ROOT / "integration/stockland-agent-bridge/resources/erp-sops/manifest.json").read_text(encoding="utf-8"))
+sop_ui_source = (ROOT / "integration/stockland-agent-bridge/assets/sop-library-ui.js").read_text(encoding="utf-8")
+sop_css_source = (ROOT / "integration/stockland-agent-bridge/assets/sop-library.css").read_text(encoding="utf-8")
+require('sop_ui_path = bridge / "assets/sop-library-ui.js"' in builder_text and 'sop_css_path = bridge / "assets/sop-library.css"' in builder_text, "integrated builder consumes the dedicated SOP UI and responsive stylesheet overlays")
+for marker in ("function hrlcSopLibrary(d)", "async function openStocklandSopEditor", "async function openStocklandSopHistory", "function bindSopLibrary", "Publish approved revision", "Version history", "Document language"):
+    require(marker in sop_ui_source, "SOP screen provides searchable, editable, multilingual and versioned actions: " + marker)
+for marker in ("#hrPage .sl-sop-row{", ".sl-sop-editor{", ".sl-sop-history{", "@media(max-width:760px)", "@media(max-width:480px)"):
+    require(marker in sop_css_source, "SOP screen has responsive UI styling: " + marker)
+require('out+=hrlcSopLibrary(d);' in builder_text and "api16('/hr/sops')" in builder_text and "bindSopLibrary()" in builder_text, "integrated builder mounts, loads and binds the SOP catalogue in the existing HR screen")
+require('sop_ui_anchor = "function bind(){"' in builder_text and "app_js_text = app_js_text.replace(sop_ui_anchor, sop_ui_text" in builder_text, "SOP UI overlay is mounted once into the existing ERP app shell")
+require("sop_ui_helpers" not in builder_text and "sop_library_ui =" not in builder_text and "sop_handlers =" not in builder_text, "one SOP UI implementation owns the catalogue, editor and history handlers")
+
+require('"class-rest-sop-library.php": plugin_out / "includes/rest/class-rest-sop-library.php"' in builder_text, "integrated builder overlays the complete HR SOP document lifecycle API")
+css_source_read = builder_text.index('final_module_text = final_css_module.read_text(encoding="utf-8")')
+sop_css_append = builder_text.index('if sop_css_marker not in final_module_text:')
+brand_css_append = builder_text.index('if brand_css_marker not in final_module_text:')
+require(css_source_read < sop_css_append < brand_css_append, "ordered CSS source is initialized before SOP and branding style overlays")
+require('alt=\"\\${esc(state.boot.settings.business_name||\'Company logo\')}' not in builder_text, "editable logo alt text is evaluated as a JavaScript template expression")
+require('"resources/erp-sops/manifest.json"' in builder_text and 'plugin_out / "resources/erp-sops/manifest.json"' in builder_text, "integrated builder carries the explicit approved SOP manifest")
+for marker in ("public function sop_content(", "public function sop_history(", "public function revise_sop(", "public function download_sop(", "Stockland_HR_Private_Vault::store_content(", "Stockland_Audit::log("):
+    require(marker in sop_source, "SOP service implements the authorized, encrypted and audited lifecycle: " + marker)
+require(sop_manifest_source.get("status") == "APPROVED" and sop_manifest_source.get("owner_approval", {}).get("status") == "APPROVED" and len(sop_manifest_source.get("documents", [])) == 24, "SOP overlay manifest declares 24 Owner-approved baseline procedures")
+require("v1.0-DRAFT/not effective" not in sop_manifest_source.get("approval_note", ""), "SOP manifest does not contradict its Owner-approved status")
+require("'stockland_sop_version_exists'" in sop_source and "next version number.', 400 );" in sop_source, "duplicate SOP version labels are rejected by the documented validation contract")
+require('packaged_sop_library = built.read(archive_path("includes/rest/class-rest-sop-library.php"))' in builder_text and 'packaged_sop_manifest = json.loads' in builder_text, "installer build verifies the SOP API and approved manifest inside the final ZIP")
+
+brand_source = (ROOT / "integration/stockland-agent-bridge/class-stockland-brand.php").read_text(encoding="utf-8")
+require('"class-stockland-brand.php": plugin_out / "includes/class-stockland-brand.php"' in builder_text, "integrated builder copies the editable company identity class")
+require('archive_path("includes/class-stockland-brand.php")' in builder_text and 'required.add(archive_path("includes/class-stockland-brand.php"))' in builder_text, "integrated installer requires the company identity class in its final archive")
+require('brand_include = "require_once STOCKLAND_PLUGIN_DIR . \'includes/class-stockland-brand.php\';"' in builder_text, "company identity class is loaded before the ERP frontend")
+require("function filter_bootstrap_response" in brand_source and "rest_post_dispatch" in brand_source, "company identity is added to the authenticated ERP bootstrap")
+require("function store_logo" in brand_source and "MAX_LOGO_BYTES" in brand_source and "wp_check_filetype_and_ext" in brand_source, "logo upload verifies actual image type and enforces a strict size bound")
+require("function save_setting" in brand_source and "'business_name' => 120" in brand_source and "'brand_short_name' => 24" in brand_source and "'tagline' => 180" in brand_source, "brand persistence allowlists keys and bounds lengths")
+require("brand_logo_upload" in builder_text and "brand_logo_reset" in builder_text and "current_user_can( 'stockland_manage_settings' )" in builder_text, "logo upload/reset routes require the native ERP settings permission")
+require("'brand_short_name' === $k ? 24" in builder_text and "'tagline' === $k ? 180" in builder_text, "ERP settings API enforces company identity field-specific length limits")
+require("brandLogoUpload" in builder_text and "brandLogoReset" in builder_text and "bindBrandLogo" in builder_text, "ERP Settings UI provides working logo upload and reset actions")
+require("Stockland_Brand::product_name()" in builder_text and "Stockland_Brand::logo_url()" in builder_text and "Stockland_Brand::payload()" in builder_text, "branding flows through the login, ERP frontend, PWA and bootstrap")
+require('"14-table-holders-legacy-colors.css"' in builder_text and "ordered_css_chunks" in builder_text, "branding styles are stored in an ordered CSS source module")
+require("write_text(app_css, rebuilt_app_css)" in builder_text and "write_text(app_min_css, normalize_css(rebuilt_app_css))" in builder_text, "compiled and minified CSS are rebuilt deterministically from ordered source modules")
 
 
 # Exercise the ZIP path guard directly without needing an installed WordPress site.

@@ -156,9 +156,16 @@ final class Stockland_Automation_QA_Fake_DB {
 	public $prefix = 'wp_';
 	public $lock_value = '';
 	public $queries = array();
+	public $update_result = 1;
+	public $updates = array();
 
 	public function get_charset_collate() {
 		return 'DEFAULT CHARACTER SET utf8mb4';
+	}
+
+	public function update( $table, $data, $where, $format = null, $where_format = null ) {
+		$this->updates[] = array( 'table' => $table, 'data' => $data, 'where' => $where );
+		return $this->update_result;
 	}
 
 	public function get_var( $statement ) {
@@ -237,6 +244,20 @@ require dirname( __DIR__, 2 ) . '/integration/stockland-agent-bridge/class-stock
 
 Stockland_Server_Automation::ensure_queue_schema();
 qa_assert( ! empty( $GLOBALS['qa_dbdelta'] ), 'durable MySQL queue and replay-protection tables are created' );
+$finish_method = new ReflectionMethod( 'Stockland_Server_Automation', 'finish_job' );
+$finish_method->setAccessible( true );
+$synthetic_job = array( 'job_id' => 'qa-finish-lease-16218', 'lease_token' => 'qa-lease-token-16218', 'attempts' => 1, 'max_attempts' => 3 );
+$wpdb->update_result = 1;
+$completed_finish = $finish_method->invoke( null, $synthetic_job, true, array( 'processed' => true ), '' );
+qa_assert( 'COMPLETE' === $completed_finish, 'job is reported complete only after its lease-owned conditional update persists' );
+$wpdb->update_result = 0;
+$stale_finish = $finish_method->invoke( null, $synthetic_job, true, array( 'processed' => true ), '' );
+qa_assert( 'STALE_LEASE' === $stale_finish, 'expired or replaced worker lease cannot falsely report a completed job' );
+$wpdb->update_result = false;
+$failed_persist_finish = $finish_method->invoke( null, $synthetic_job, true, array( 'processed' => true ), '' );
+qa_assert( 'STALE_LEASE' === $failed_persist_finish, 'queue persistence failure is not reported as a successful job completion' );
+$wpdb->update_result = 1;
+
 $schema_option = Stockland_Server_Automation::QUEUE_SCHEMA_OPTION;
 $GLOBALS['qa_options'][ $schema_option ] = '1.0.0';
 $delta_before_upgrade = count( $GLOBALS['qa_dbdelta'] );

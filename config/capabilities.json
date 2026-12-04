@@ -129,10 +129,12 @@
         "chat_requests_per_user": 30,
         "chat_window_seconds": 300,
         "provider_tool_rounds_per_turn": 3,
-        "per_capability_limit": "not separately configured"
+        "per_capability_limit": "60 calls per user per 300-second fixed window; enforced atomically in MySQL.",
+        "limit_per_user": 60,
+        "window_seconds": 300
       },
       "audit_contract": {
-        "persisted": "existing ERP route logging; no separate agent call audit row guaranteed",
+        "persisted": "A privacy-minimized tool_call start event is persisted before dispatch and finalized with status, capability, user, agent and duration; prompts, replies, attachments and tool payloads are excluded. The capability is denied when the audit start event cannot be persisted. 90-day retention.",
         "event": "CAPABILITY_READ"
       },
       "test_vectors": {
@@ -285,10 +287,12 @@
         "chat_requests_per_user": 30,
         "chat_window_seconds": 300,
         "provider_tool_rounds_per_turn": 3,
-        "per_capability_limit": "not separately configured"
+        "per_capability_limit": "60 calls per user per 300-second fixed window; enforced atomically in MySQL.",
+        "limit_per_user": 60,
+        "window_seconds": 300
       },
       "audit_contract": {
-        "persisted": "existing ERP route logging; no separate agent call audit row guaranteed",
+        "persisted": "A privacy-minimized tool_call start event is persisted before dispatch and finalized with status, capability, user, agent and duration; prompts, replies, attachments and tool payloads are excluded. The capability is denied when the audit start event cannot be persisted. 90-day retention.",
         "event": "CAPABILITY_READ"
       },
       "test_vectors": {
@@ -418,10 +422,12 @@
         "chat_requests_per_user": 30,
         "chat_window_seconds": 300,
         "provider_tool_rounds_per_turn": 3,
-        "per_capability_limit": "not separately configured"
+        "per_capability_limit": "40 calls per user per 300-second fixed window; enforced atomically in MySQL.",
+        "limit_per_user": 40,
+        "window_seconds": 300
       },
       "audit_contract": {
-        "persisted": "existing import job audit; no separate agent call audit row guaranteed",
+        "persisted": "A privacy-minimized tool_call start event is persisted before dispatch and finalized with status, capability, user, agent and duration; prompts, replies, attachments and tool payloads are excluded. The capability is denied when the audit start event cannot be persisted. 90-day retention.",
         "event": "CAPABILITY_READ"
       },
       "test_vectors": {
@@ -570,10 +576,12 @@
         "chat_requests_per_user": 30,
         "chat_window_seconds": 300,
         "provider_tool_rounds_per_turn": 3,
-        "per_capability_limit": "not separately configured"
+        "per_capability_limit": "60 calls per user per 300-second fixed window; enforced atomically in MySQL.",
+        "limit_per_user": 60,
+        "window_seconds": 300
       },
       "audit_contract": {
-        "persisted": "existing import job audit; no separate agent call audit row guaranteed",
+        "persisted": "A privacy-minimized tool_call start event is persisted before dispatch and finalized with status, capability, user, agent and duration; prompts, replies, attachments and tool payloads are excluded. The capability is denied when the audit start event cannot be persisted. 90-day retention.",
         "event": "CAPABILITY_READ"
       },
       "test_vectors": {
@@ -695,10 +703,12 @@
         "chat_requests_per_user": 30,
         "chat_window_seconds": 300,
         "provider_tool_rounds_per_turn": 3,
-        "per_capability_limit": "not separately configured"
+        "per_capability_limit": "15 calls per user per 300-second fixed window; enforced atomically in MySQL.",
+        "limit_per_user": 15,
+        "window_seconds": 300
       },
       "audit_contract": {
-        "persisted": "existing reporting diagnostics; no separate agent call audit row guaranteed",
+        "persisted": "A privacy-minimized tool_call start event is persisted before dispatch and finalized with status, capability, user, agent and duration; prompts, replies, attachments and tool payloads are excluded. The capability is denied when the audit start event cannot be persisted. 90-day retention.",
         "event": "CAPABILITY_READ"
       },
       "test_vectors": {
@@ -892,10 +902,12 @@
         "chat_requests_per_user": 30,
         "chat_window_seconds": 300,
         "provider_tool_rounds_per_turn": 3,
-        "per_capability_limit": "not separately configured"
+        "per_capability_limit": "20 calls per user per 300-second fixed window; enforced atomically in MySQL.",
+        "limit_per_user": 20,
+        "window_seconds": 300
       },
       "audit_contract": {
-        "persisted": "stored in current user's user meta; no separate business audit record",
+        "persisted": "A privacy-minimized tool_call start event is persisted before dispatch and finalized with status, capability, user, agent and duration; prompts, replies, attachments and tool payloads are excluded. The capability is denied when the audit start event cannot be persisted. 90-day retention.",
         "event": "USER_WORKFLOW_BRIEF_CREATED"
       },
       "test_vectors": {
@@ -1047,10 +1059,12 @@
         "chat_requests_per_user": 30,
         "chat_window_seconds": 300,
         "provider_tool_rounds_per_turn": 3,
-        "per_capability_limit": "not separately configured"
+        "per_capability_limit": "10 calls per user per 300-second fixed window; enforced atomically in MySQL.",
+        "limit_per_user": 10,
+        "window_seconds": 300
       },
       "audit_contract": {
-        "persisted": "existing importer job and audit records; no agent posting event",
+        "persisted": "A privacy-minimized tool_call start event is persisted before dispatch and finalized with status, capability, user, agent and duration; prompts, replies, attachments and tool payloads are excluded. The capability is denied when the audit start event cannot be persisted. 90-day retention.",
         "event": "daily_pos_staged"
       },
       "test_vectors": {
@@ -1171,10 +1185,12 @@
         "chat_requests_per_user": 30,
         "chat_window_seconds": 300,
         "provider_tool_rounds_per_turn": 5,
-        "per_capability_limit": "bounded by authenticated chat rate limit and native ERP service"
+        "per_capability_limit": "30 calls per user per 300-second fixed window; enforced atomically in MySQL.",
+        "limit_per_user": 30,
+        "window_seconds": 300
       },
       "audit_contract": {
-        "persisted": "Existing native ERP supplier/PO REST read route; no model-side SQL.",
+        "persisted": "A privacy-minimized tool_call start event is persisted before dispatch and finalized with status, capability, user, agent and duration; prompts, replies, attachments and tool payloads are excluded. The capability is denied when the audit start event cannot be persisted. 90-day retention.",
         "event": "SUPPLIER_SEARCH_READ"
       },
       "error_contract": {
@@ -1316,10 +1332,12 @@
         "chat_requests_per_user": 30,
         "chat_window_seconds": 300,
         "provider_tool_rounds_per_turn": 5,
-        "per_capability_limit": "bounded by authenticated chat rate limit and native ERP service"
+        "per_capability_limit": "30 calls per user per 300-second fixed window; enforced atomically in MySQL.",
+        "limit_per_user": 30,
+        "window_seconds": 300
       },
       "audit_contract": {
-        "persisted": "Existing native ERP supplier/PO REST read route; no model-side SQL.",
+        "persisted": "A privacy-minimized tool_call start event is persisted before dispatch and finalized with status, capability, user, agent and duration; prompts, replies, attachments and tool payloads are excluded. The capability is denied when the audit start event cannot be persisted. 90-day retention.",
         "event": "PURCHASE_ORDER_LIST_READ"
       },
       "error_contract": {
@@ -1455,10 +1473,12 @@
         "chat_requests_per_user": 30,
         "chat_window_seconds": 300,
         "provider_tool_rounds_per_turn": 5,
-        "per_capability_limit": "bounded by authenticated chat rate limit and native ERP service"
+        "per_capability_limit": "40 calls per user per 300-second fixed window; enforced atomically in MySQL.",
+        "limit_per_user": 40,
+        "window_seconds": 300
       },
       "audit_contract": {
-        "persisted": "Existing native ERP supplier/PO REST read route; no model-side SQL.",
+        "persisted": "A privacy-minimized tool_call start event is persisted before dispatch and finalized with status, capability, user, agent and duration; prompts, replies, attachments and tool payloads are excluded. The capability is denied when the audit start event cannot be persisted. 90-day retention.",
         "event": "PURCHASE_ORDER_DETAIL_READ"
       },
       "error_contract": {
@@ -1694,10 +1714,12 @@
         "chat_requests_per_user": 30,
         "chat_window_seconds": 300,
         "provider_tool_rounds_per_turn": 5,
-        "per_capability_limit": "bounded by authenticated chat rate limit and native ERP service"
+        "per_capability_limit": "10 calls per user per 300-second fixed window; enforced atomically in MySQL.",
+        "limit_per_user": 10,
+        "window_seconds": 300
       },
       "audit_contract": {
-        "persisted": "Pending proposal is stored in private user metadata; completed business transition is recorded by the native PO/GRN/audit service."
+        "persisted": "A privacy-minimized tool_call start event is persisted before dispatch and finalized with status, capability, user, agent and duration; prompts, replies, attachments and tool payloads are excluded. The capability is denied when the audit start event cannot be persisted. 90-day retention."
       },
       "error_contract": {
         "type": "StocklandCapabilityError",
@@ -1881,10 +1903,12 @@
         "chat_requests_per_user": 30,
         "chat_window_seconds": 300,
         "provider_tool_rounds_per_turn": 5,
-        "per_capability_limit": "bounded by authenticated chat rate limit and native ERP service"
+        "per_capability_limit": "10 calls per user per 300-second fixed window; enforced atomically in MySQL.",
+        "limit_per_user": 10,
+        "window_seconds": 300
       },
       "audit_contract": {
-        "persisted": "Pending proposal is stored in private user metadata; completed business transition is recorded by the native PO/GRN/audit service."
+        "persisted": "A privacy-minimized tool_call start event is persisted before dispatch and finalized with status, capability, user, agent and duration; prompts, replies, attachments and tool payloads are excluded. The capability is denied when the audit start event cannot be persisted. 90-day retention."
       },
       "error_contract": {
         "type": "StocklandCapabilityError",
@@ -2068,10 +2092,12 @@
         "chat_requests_per_user": 30,
         "chat_window_seconds": 300,
         "provider_tool_rounds_per_turn": 5,
-        "per_capability_limit": "bounded by authenticated chat rate limit and native ERP service"
+        "per_capability_limit": "5 calls per user per 300-second fixed window; enforced atomically in MySQL.",
+        "limit_per_user": 5,
+        "window_seconds": 300
       },
       "audit_contract": {
-        "persisted": "Pending proposal is stored in private user metadata; completed business transition is recorded by the native PO/GRN/audit service."
+        "persisted": "A privacy-minimized tool_call start event is persisted before dispatch and finalized with status, capability, user, agent and duration; prompts, replies, attachments and tool payloads are excluded. The capability is denied when the audit start event cannot be persisted. 90-day retention."
       },
       "error_contract": {
         "type": "StocklandCapabilityError",
@@ -2285,10 +2311,12 @@
         "chat_requests_per_user": 30,
         "chat_window_seconds": 300,
         "provider_tool_rounds_per_turn": 5,
-        "per_capability_limit": "bounded by authenticated chat rate limit and native ERP service"
+        "per_capability_limit": "10 calls per user per 300-second fixed window; enforced atomically in MySQL.",
+        "limit_per_user": 10,
+        "window_seconds": 300
       },
       "audit_contract": {
-        "persisted": "Pending proposal is stored in private user metadata; completed business transition is recorded by the native PO/GRN/audit service."
+        "persisted": "A privacy-minimized tool_call start event is persisted before dispatch and finalized with status, capability, user, agent and duration; prompts, replies, attachments and tool payloads are excluded. The capability is denied when the audit start event cannot be persisted. 90-day retention."
       },
       "error_contract": {
         "type": "StocklandCapabilityError",
@@ -2484,10 +2512,12 @@
         "chat_requests_per_user": 30,
         "chat_window_seconds": 300,
         "provider_tool_rounds_per_turn": 3,
-        "per_capability_limit": "Uses the existing bounded per-user Agent chat request limit."
+        "per_capability_limit": "20 calls per user per 300-second fixed window; enforced atomically in MySQL.",
+        "limit_per_user": 20,
+        "window_seconds": 300
       },
       "audit_contract": {
-        "persisted": "Agent tool-call telemetry stores capability name, user ID, duration and status, not query text or excerpts.",
+        "persisted": "A privacy-minimized tool_call start event is persisted before dispatch and finalized with status, capability, user, agent and duration; prompts, replies, attachments and tool payloads are excluded. The capability is denied when the audit start event cannot be persisted. 90-day retention.",
         "event": "CAPABILITY_READ"
       },
       "test_vectors": {

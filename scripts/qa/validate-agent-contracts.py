@@ -32,6 +32,7 @@ capability_schema = load_json("config/capability-contract.schema.json")
 devices = load_json("config/devices.json")
 
 gateway_path = ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php"
+rate_limiter_path = ROOT / "integration/stockland-agent-bridge/class-stockland-agent-capability-rate-limiter.php"
 builder_path = ROOT / "scripts/build/build-integrated-agent-upgrade.py"
 provider_path = ROOT / "integration/stockland-agent-bridge/class-stockland-agent-openai-provider.php"
 provider_config_path = ROOT / "integration/stockland-agent-bridge/class-stockland-agent-provider-config.php"
@@ -40,6 +41,7 @@ attachment_path = ROOT / "integration/stockland-agent-bridge/class-stockland-age
 automation_path = ROOT / "integration/stockland-agent-bridge/class-stockland-server-automation.php"
 panel_path = ROOT / "integration/stockland-agent-bridge/assets/agent-panel.js"
 gateway = gateway_path.read_text(encoding="utf-8")
+rate_limiter = rate_limiter_path.read_text(encoding="utf-8")
 builder = builder_path.read_text(encoding="utf-8")
 provider = provider_path.read_text(encoding="utf-8")
 provider_config = provider_config_path.read_text(encoding="utf-8")
@@ -85,6 +87,10 @@ for capability in capabilities:
     require(capability.get("test_vectors", {}).get("acceptance_status", "").startswith("SOURCE_CONTRACT_ONLY"), f"source tests are not misrepresented as live E2E: {name}")
     require(capability.get("rollback", {}).get("disable_by_registry_flag") is True, f"capability disable behavior is declared: {name}")
     require(bool(name_pattern.fullmatch(name)), f"capability name is API-safe: {name}")
+    rate = capability.get("rate_limit_contract", {})
+    require(isinstance(rate.get("limit_per_user"), int) and 1 <= rate["limit_per_user"] <= 1000, f"per-user capability limit is explicit: {name}")
+    require(isinstance(rate.get("window_seconds"), int) and 60 <= rate["window_seconds"] <= 3600, f"capability window is bounded: {name}")
+    require("enforced atomically in MySQL" in rate.get("per_capability_limit", ""), f"capability quota is declared runtime-enforced: {name}")
     require(capability.get("risk") in {"A0", "A1", "A2", "A3", "A4"}, f"risk tier is explicit: {name}")
     require(bool(capability.get("domain_owner")), f"domain owner is explicit: {name}")
 
@@ -107,6 +113,8 @@ expected_provider_tools = {
 for name in expected_provider_tools:
     require(f"'name'        => '{name}'" in gateway or f"'name' => '{name}'" in gateway, f"runtime tool registered: {name}")
 require("$this->gateway->invoke_capability( $name" in provider, "provider delegates tool dispatch to the fixed gateway allow-list")
+require("Stockland_Agent_Capability_Rate_Limiter::consume" in gateway and "Stockland_Agent_Observability::begin_tool_call" in gateway, "gateway enforces a capability-specific atomic quota and persists a start event before dispatch")
+require("INSERT IGNORE INTO {$table}" in rate_limiter and "hit_count < %d" in rate_limiter and "The tool was not executed" in rate_limiter, "rate limit counters are atomic and fail closed on storage errors")
 
 require("preg_match( '/^stockland_[a-z0-9_]{1,55}$/'" in provider, "provider validates exact API-safe tool-name syntax")
 require("sanitize_key( $name )" not in provider, "provider does not strip namespace characters from tool names")

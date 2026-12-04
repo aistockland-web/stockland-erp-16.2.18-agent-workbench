@@ -1,39 +1,75 @@
 # Admin Developer Agent — Connection Setup
 
 ## Purpose
-The Developer Agent is accessed from **Stockland Admin → Stockland Agents → Developer Agent**. The Admin page accepts a plain-language feature request and optional API/OpenAPI/JSON specification. The execution engine is an isolated GitHub Actions runner in this repository; it does not run inside the production WordPress process.
 
-## Required server environment
-Set these values in the WordPress server environment or wp-config.php. Never put them in the database, browser JavaScript, repository files or a task specification.
+The Developer Agent is opened from **Stockland Admin → Stockland Agents → Developer Agent**. The Owner submits a natural-language task and, optionally, an API/OpenAPI/JSON specification. The task runs in an isolated GitHub Actions job and a dedicated branch in this repository:
+
+- Workbench: `aistockland-web/stockland-erp-16.2.18-agent-workbench`
+- Workflow: `.github/workflows/developer-agent.yml`
+- Base branch: `main`
+- Task branch: `agent/<task-uuid>`
+- Pull request target: `main`
+
+This is development of the existing Stockland Ethiopia ERP 16.2.18 product. The source checkout below supplies the current ERP installer input; it is not the destination for Developer Agent changes.
+
+## WordPress server configuration
+
+Set these as server environment variables or constants in `wp-config.php`. Never put credentials in the database, browser JavaScript, repository files or a task specification.
 
 ```php
 define( 'STOCKLAND_DEVELOPER_GITHUB_TOKEN', getenv( 'STOCKLAND_DEVELOPER_GITHUB_TOKEN' ) );
 define( 'STOCKLAND_DEVELOPER_CALLBACK_SECRET', getenv( 'STOCKLAND_DEVELOPER_CALLBACK_SECRET' ) );
 ```
 
-The GitHub token must be a fine-grained token limited to this repository, with **Actions: read and write** and repository metadata read. The token is used only by the WordPress server to dispatch the fixed developer workflow. It is not passed to the language model or browser.
+The fine-grained GitHub token is limited to this repository and needs **Actions: read and write** plus repository metadata read so the WordPress server can dispatch the workflow. It is used by the server-side dispatch call, not supplied to the model or browser.
 
-## Required repository configuration
-Under repository Settings → Secrets and variables → Actions, add:
+The callback secret must be a high-entropy value and must match the GitHub Actions secret described below.
+
+## GitHub Actions secrets and variables
+
+In this repository, open **Settings → Secrets and variables → Actions**.
 
 **Secrets**
-- `STOCKLAND_DEVELOPER_OPENAI_API_KEY`: API key for the selected model provider.
-- `STOCKLAND_DEVELOPER_CALLBACK_SECRET`: random high-entropy value identical to the server-side callback secret.
-- `STOCKLAND_ERP_SOURCE_ARTIFACT_READ_TOKEN`: read-only token that can download artifact `14764621822` from `aistockland-web/Erp-version-16.1.89`. The workflow uses it only to retrieve and hash-check the immutable Owner installer; it is never supplied to the model or browser.
 
-**Variable**
-- `STOCKLAND_DEVELOPER_MODEL`: an API model ID enabled for the configured API account.
+- `STOCKLAND_DEVELOPER_PROVIDER_API_KEY`: credential for the configured model provider.
+- `STOCKLAND_DEVELOPER_CALLBACK_SECRET`: the same high-entropy value configured on the WordPress server.
 
-Set the repository Actions workflow permission to allow the workflow's declared `contents: write` and `pull-requests: write` permissions. The workflow creates a task branch from `upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30` and opens a PR back into that same upgrade branch. It does not write to the production ERP or access its database.
+**Variables**
 
-## Activation checks
-1. The dispatch workflow must exist on the repository default branch for GitHub workflow_dispatch. This feature branch does not make it available on the default branch; until the workflow is included there, the Admin Developer Agent must remain reported as not connected.
-2. Confirm the workbench branch contains the same workflow, runner source, Admin component and build overlay.
-3. Configure the WordPress environment variables and Actions secrets/variable.
-4. Open the Admin Developer Agent page and confirm its status reports the runner connected.
-5. Confirm the read-only source-artifact token can retrieve artifact `14764621822`; the workflow must verify both the outer and inner SHA-256 values and refuse the old `de7b` and `7164` package copies.
-6. Submit a harmless documentation-only task and verify callback authentication, branch creation, integrated 16.2.18 build, artifact checksum and PR creation.
-7. Only after an actual task has passed the complete workflow should the Developer Agent be considered connected. The first Admin release integration still requires an explicit package installation/release action and post-upgrade health verification.
+- `STOCKLAND_DEVELOPER_PROVIDER_MODEL`: model identifier available to the configured API account.
+- `STOCKLAND_DEVELOPER_PROVIDER_RESPONSES_URL`: the provider's HTTPS Responses-compatible endpoint.
+- `STOCKLAND_DEVELOPER_PROVIDER_ALLOWED_HOSTS`: comma-separated exact provider hostnames, for example `api.example-provider.com`. The runner requires HTTPS and port 443 (or the default port), and rejects credentials, query strings and fragments.
+- `STOCKLAND_DEVELOPER_CALLBACK_ALLOWED_HOSTS`: comma-separated exact hostname(s) used by the WordPress site's `rest_url()`, for example `erp.example.com`. Do not use wildcards, URL schemes, paths or ports. The callback validator accepts only HTTPS on port 443/default, the Stockland Developer Agent callback route, and (for non-pretty WordPress permalinks) the single `rest_route` query parameter. Redirects are not followed.
 
-## Current boundary
-The runner performs source inspection and bounded editing in an isolated task branch, fixed QA commands and an integrated build from the exact Owner artifact. It publishes STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip with a new manifest, SBOM, receipt and checksum, then opens a PR for review. It does not install a package into a live ERP automatically. Production data, production shell access and production secrets are not exposed to the runner. The OpenAI model API key is a separately billed provider service; GitHub Actions runner usage does not make model inference free. A verified package must go through the existing Stockland upgrade/backup/rollback process.
+The callback host variable must match the hostname in the callback URL generated by the WordPress server. A custom HTTPS port is not supported by this runner's callback policy.
+
+## Current build and source relationship
+
+Every integrated build and Developer Agent task starts from the immutable installer committed in this repository:
+
+- Repository: `aistockland-web/stockland-erp-16.2.18-agent-workbench`
+- Base branch: `main`
+- Installer: `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip`
+- SHA-256: `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6`
+- Sidecar: `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip.sha256`
+
+The workflow verifies the configured hash, committed sidecar, exact file size and ZIP CRC, then records the Git commit that stores this installer. The builder does not regenerate, overwrite or replace it. Its embedded `RELEASE_MANIFEST.json` and original `source_lineage` are preserved byte-for-byte and recorded separately from the repository input commit.
+
+The old `aistockland-web/Erp-version-16.1.89` repository is not checked out as an active build source. It can be consulted read-only for specifically approved feature lineage, but it cannot replace the in-repository 16.2.18 installer. The Owner-protected rollback reference (artifact `14764621822`, inner SHA-256 `54d510b2...`) remains independent and immutable.
+
+## Activation and verification
+
+1. Confirm `.github/workflows/developer-agent.yml` is present on the repository default branch (`main`) and Actions are enabled.
+2. Add the two WordPress server values and the listed Actions secrets/variables.
+3. Ensure the workflow has the repository Actions permissions declared in its YAML (`contents: write` and `pull-requests: write`). The dispatch token itself needs Actions write, not source write.
+4. Open the Owner Developer Agent page. Its status endpoint checks the WordPress-side dispatch token and callback secret; it does **not** prove that all GitHub-side provider secrets/variables are present or that a task can complete.
+5. Submit a harmless documentation-only task. Verify callback authentication, the isolated `agent/<uuid>` branch, a passing full test/build run, package checksum and a reviewable pull request.
+6. Review and merge the pull request under the repository's required review/release process. No workflow in this setup deploys to a live ERP installation.
+
+## Security and operational boundary
+
+The runner receives no production database, production ERP credentials or unrestricted shell. It has a fixed tool set, bounded reads/writes, a strict repository/base-branch check, a provider HTTPS hostname allow-list and a separate callback HTTPS hostname allow-list. Existing QA gate files and existing automated tests are read-only to the Developer Agent; it may add new tests under `tests/`.
+
+The runner prepares an integrated Stockland ERP 16.2.18 upgrade artifact, manifest, SBOM, checksum and receipt, then opens a PR. It does not automatically install or deploy the package. Disposable CI installation/upgrade tests are not a substitute for a live-site backup, controlled installation, post-upgrade health check and rollback verification.
+
+The model-provider API key is billed by that provider. GitHub Actions runner minutes do not make model inference free.

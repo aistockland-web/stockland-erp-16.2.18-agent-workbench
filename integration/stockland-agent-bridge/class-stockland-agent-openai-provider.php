@@ -27,7 +27,7 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 
 	/**
 	 * Capabilities for this concrete Responses/Realtime adapter configuration.
-	 * Video is an upload/frame-plus-audio pipeline; native live video is not advertised.
+	 * Video uploads use sampled frames; live camera images are sent as time-ordered Realtime image frames. Native video tracks are not advertised.
 	 *
 	 * @return array<string,bool>
 	 */
@@ -47,7 +47,7 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 			'audio_interruption' => Stockland_Agent_Provider_Config::realtime_ready(),
 			'video_file_pipeline' => '' !== Stockland_Agent_Provider_Config::transcription_endpoint(),
 			'native_video_input' => false,
-			'live_camera_frames' => false,
+			'live_camera_frames' => Stockland_Agent_Provider_Config::realtime_image_input_supported(),
 		);
 	}
 

@@ -1,9 +1,16 @@
 # Stockland ERP 16.2.18 final integrated installer
 
-`STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip` — SHA-256 `ba732945f72061085b9ef9a18669f098800ec7471303edd2a5338a885bd174ca`.
+Archive file: STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+Archive SHA-256: 984a7279552e72b95d5bc49bb27de1569b84f7783bb560ab711abe7687dc7867
+ERP base installer repository: aistockland-web/stockland-erp-16.2.18-agent-workbench
+ERP base installer path: installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+ERP base installer branch: main
+ERP base installer commit: d895285921900a25b4999da78c1d27ef80f4bd3b
+ERP base installer SHA-256: 22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6
+Workbench code source repository: aistockland-web/stockland-erp-16.2.18-agent-workbench
+Workbench code source branch: fix/developer-agent-callback-and-qa-boundary-2026-12-04
+Workbench code source commit: 0abd27fb0709b1099a365d0aa20e1d9501eda031
 
-Built from ERP delivery branch head `86be7c124e891bde4110b1644c8cff571a2fe012` (Erp-version-16.1.89, includes the editable company identity) and workbench main `044005bd0f4bf0acc0dd58baf712a399f9cf19a0`.
+The immutable 16.2.18 installer and its original embedded RELEASE_MANIFEST.json/source_lineage are preserved byte-for-byte inside the additive upgrade. This archive adds the Agent Workbench layer to the existing Stockland Ethiopia ERP 16.2.18 product. Company name, short name, tagline and logo remain editable in ERP Settings. The independent Owner-protected rollback reference remains untouched.
 
-Contains the complete ERP, the Developer Agent, operational specialist agents, the Agent Configuration Room, the first-party worker and durable queue, document library, memory, MCP and observability. Company name, short name, tagline and logo are editable in Settings. No external host, scheduler or service is required.
-
-Install: upload the ZIP over the existing plugin in WordPress (Plugins → Add New → Upload → replace current), activate, then open ERP Settings.
+Install: back up the existing WordPress site and database, upload this ZIP over the existing Stockland ERP plugin, activate, then complete the guided health checks. Do not skip the existing backup and rollback procedure.

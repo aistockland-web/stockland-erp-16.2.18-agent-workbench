@@ -150,8 +150,11 @@ require("slAgentMemoryEnabled" in chat_panel and "slAgentMemoryClear" in chat_pa
 require("Runtime observability" in admin_page and "slAgentObservabilityRefresh" in admin_page, "Owner panel contains a dedicated observability view.")
 require("loadObservability" in admin_panel and "observabilityUrl" in admin_panel, "Owner panel fetches privacy-minimized metrics from the restricted endpoint.")
 require('"class-stockland-agent-memory-store.php"' in builder and '"class-stockland-agent-observability.php"' in builder, "Python integrated installer copies both runtime service classes.")
+require('"class-stockland-agent-capability-rate-limiter.php"' in builder and 'archive_path("includes/class-stockland-agent-capability-rate-limiter.php")' in builder, "Python integrated installer copies and requires the atomic Agent rate limiter.")
 require('archive_path("includes/class-stockland-agent-memory-store.php")' in builder and 'archive_path("includes/class-stockland-agent-observability.php")' in builder, "Integrated archive verifier requires both runtime service classes.")
+require('archive_path("includes/class-stockland-agent-capability-rate-limiter.php")' in builder, "Integrated archive verifier requires the atomic Agent rate limiter.")
 require("'class-stockland-agent-memory-store.php'" in php_overlay and "'class-stockland-agent-observability.php'" in php_overlay, "PHP bridge overlay copies both runtime service classes.")
+require("'class-stockland-agent-capability-rate-limiter.php'" in php_overlay, "PHP bridge overlay copies the atomic Agent rate limiter.")
 
 if errors:
     print(f"OPERATIONAL AGENT CONTRACTS FAILED: {len(errors)}")

@@ -60,6 +60,64 @@ class DeveloperAgentRunnerBoundaryTests(unittest.TestCase):
         self.assertIn("STOCKLAND_DEVELOPER_PROVIDER_ALLOWED_HOSTS", source)
         self.assertNotIn("https://api.openai.com/v1/responses", source)
 
+    def test_callback_requires_exact_https_host_and_stockland_route(self):
+        valid = "https://erp.stockland.example/wp-json/stockland-agent/v1/developer/callback"
+        with patch.object(RUNNER, "CALLBACK_URL", valid), patch.object(
+            RUNNER, "CALLBACK_ALLOWED_HOSTS", {"erp.stockland.example"}
+        ):
+            self.assertEqual(RUNNER.validate_callback_configuration(), valid)
+
+        query_route = "https://erp.stockland.example/?rest_route=%2Fstockland-agent%2Fv1%2Fdeveloper%2Fcallback"
+        with patch.object(RUNNER, "CALLBACK_URL", query_route), patch.object(
+            RUNNER, "CALLBACK_ALLOWED_HOSTS", {"erp.stockland.example"}
+        ):
+            self.assertEqual(RUNNER.validate_callback_configuration(), query_route)
+
+    def test_callback_rejects_untrusted_urls(self):
+        urls = (
+            "http://erp.stockland.example/wp-json/stockland-agent/v1/developer/callback",
+            "https://attacker.example/wp-json/stockland-agent/v1/developer/callback",
+            "https://erp.stockland.example:8443/wp-json/stockland-agent/v1/developer/callback",
+            "https://user:password@erp.stockland.example/wp-json/stockland-agent/v1/developer/callback",
+            "https://erp.stockland.example/wp-json/stockland-agent/v1/other",
+            "https://erp.stockland.example/wp-json/stockland-agent/v1/developer/callback?next=https://attacker.example",
+            "https://erp.stockland.example/wp-json/stockland-agent/v1/developer/callback#fragment",
+        )
+        for url in urls:
+            with self.subTest(url=url), patch.object(RUNNER, "CALLBACK_URL", url), patch.object(
+                RUNNER, "CALLBACK_ALLOWED_HOSTS", {"erp.stockland.example"}
+            ):
+                with self.assertRaises(RuntimeError):
+                    RUNNER.validate_callback_configuration()
+
+        private_ip = "https://127.0.0.1/wp-json/stockland-agent/v1/developer/callback"
+        with patch.object(RUNNER, "CALLBACK_URL", private_ip), patch.object(
+            RUNNER, "CALLBACK_ALLOWED_HOSTS", {"127.0.0.1"}
+        ):
+            with self.assertRaises(RuntimeError):
+                RUNNER.validate_callback_configuration()
+
+    def test_signed_callback_redirects_are_never_followed(self):
+        handler = RUNNER.RejectRedirectHandler()
+        self.assertIsNone(
+            handler.redirect_request(None, None, 302, "Found", {}, "https://attacker.example/")
+        )
+
+    def test_developer_agent_cannot_rewrite_qa_gates_or_existing_tests(self):
+        with self.assertRaises(ValueError):
+            RUNNER.safe_path("scripts/qa/new-test.py", writing=True)
+        with self.assertRaises(ValueError):
+            RUNNER.safe_path("scripts/qa/test-developer-agent-runner.py", writing=True)
+        with tempfile.TemporaryDirectory(dir=ROOT / "tests") as existing_dir:
+            existing_test = Path(existing_dir) / "test-existing.py"
+            existing_test.write_text("# existing acceptance test\\n", encoding="utf-8")
+            with self.assertRaises(ValueError):
+                RUNNER.safe_path(existing_test.relative_to(ROOT).as_posix(), writing=True)
+        self.assertEqual(
+            RUNNER.safe_path("tests/test-new-feature.py", writing=True),
+            ROOT / "tests" / "test-new-feature.py",
+        )
+
     def test_build_and_qa_checks_use_sanitized_environment(self):
         source = RUNNER_PATH.read_text(encoding="utf-8")
         self.assertGreaterEqual(source.count("env=sanitized_environment()"), 3)

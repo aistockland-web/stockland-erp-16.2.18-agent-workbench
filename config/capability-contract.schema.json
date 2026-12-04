@@ -348,7 +348,9 @@
         "chat_requests_per_user",
         "chat_window_seconds",
         "provider_tool_rounds_per_turn",
-        "per_capability_limit"
+        "per_capability_limit",
+        "limit_per_user",
+        "window_seconds"
       ],
       "properties": {
         "chat_requests_per_user": {
@@ -365,6 +367,16 @@
         },
         "per_capability_limit": {
           "type": "string"
+        },
+        "limit_per_user": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000
+        },
+        "window_seconds": {
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 3600
         }
       },
       "additionalProperties": false

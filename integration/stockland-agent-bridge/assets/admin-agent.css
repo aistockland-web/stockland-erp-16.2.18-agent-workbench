@@ -53,3 +53,12 @@ body.sl-admin-agent-open{overflow:hidden}
 @media(max-width:650px){.sl-agent-registry-card .sl-agent-registry-toolbar>*{flex:1 1 45%}.sl-agent-registry-card textarea#slAgentRegistryJson{min-height:230px}.sl-agent-registry-diff{max-height:220px}}
 
 .sl-agent-memory{margin:12px 0;padding:12px;border:1px solid #d7dfeb;border-radius:10px;background:#fff}.sl-agent-memory>summary{font-weight:700;cursor:pointer}.sl-agent-memory p{font-size:12px;line-height:1.5}.sl-agent-memory label{display:block;margin:8px 0}.sl-agent-memory input[type=text],.sl-agent-memory textarea{display:block;box-sizing:border-box;width:100%;max-width:100%;margin:6px 0;padding:9px;border:1px solid #ced8e6;border-radius:8px}.sl-agent-memory-item{margin:10px 0;padding:10px;border:1px solid #e0e7f0;border-radius:8px;overflow-wrap:anywhere}.sl-agent-memory-item p{white-space:pre-wrap}.sl-agent-memory button{margin:6px 6px 6px 0;padding:7px 10px;border:1px solid #cdd7e4;border-radius:7px;background:#f8fafc;color:#34465f;cursor:pointer}.sl-agent-memory button:disabled{opacity:.55}.sl-agent-memory #slAgentMemoryStatus{font-size:12px;color:#52647d}
+
+
+/* Accessible keyboard focus and reduced-motion behavior. */
+.sl-admin-agent-overlay :focus-visible,
+.sl-agent-panel :focus-visible{outline:3px solid #1d65b5;outline-offset:2px}
+@media(prefers-reduced-motion:reduce){
+ .sl-admin-agent-overlay *,
+ .sl-agent-panel *{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
+}

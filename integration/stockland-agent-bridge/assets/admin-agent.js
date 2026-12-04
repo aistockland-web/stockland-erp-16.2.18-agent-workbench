@@ -15,6 +15,8 @@
     baseRef: workbench.dataset.baseRef || ''
   };
   if (!cfg.statusUrl || !cfg.tasksUrl || !cfg.configurationUrl || !cfg.nonce) return;
+  const FOCUSABLE_SELECTOR = 'a[href],area[href],input:not([type="hidden"]):not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled]),[contenteditable="true"],[tabindex]:not([tabindex="-1"])';
+  let lastFocusedElement = null;
   async function api(url, method, body) {
     const options = { method: method || 'GET', credentials: 'same-origin', headers: { 'X-WP-Nonce': cfg.nonce, 'Accept': 'application/json' } };
     if (body !== undefined) { options.headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(body); }
@@ -406,7 +408,8 @@
     else loadTasks();
   }
 
-  function openWorkbench(view) {
+  function openWorkbench(view, returnFocus) {
+    if (workbench.hidden) lastFocusedElement = returnFocus || document.activeElement;
     workbench.hidden = false;
     workbench.setAttribute('aria-hidden', 'false');
     document.body.classList.add('sl-admin-agent-open');
@@ -419,6 +422,9 @@
     workbench.hidden = true;
     workbench.setAttribute('aria-hidden', 'true');
     document.body.classList.remove('sl-admin-agent-open');
+    const restore = lastFocusedElement;
+    lastFocusedElement = null;
+    if (restore && typeof restore.focus === 'function' && document.contains(restore)) restore.focus();
   }
 
   function addProfileLaunchers() {
@@ -435,10 +441,10 @@
       button.type = 'button';
       button.setAttribute('role', 'menuitem');
       button.addEventListener('click', function () {
-        const trigger = document.getElementById('slProfileBtn');
-        if (trigger) trigger.setAttribute('aria-expanded', 'false');
+        const trigger = document.getElementById('slProfileBtn') || document.activeElement;
+        if (trigger && trigger.setAttribute) trigger.setAttribute('aria-expanded', 'false');
         menu.hidden = true;
-        openWorkbench(item.view);
+        openWorkbench(item.view, trigger);
       });
       const commandButton = menu.querySelector('#slCommandBtn');
       if (commandButton) menu.insertBefore(button, commandButton);
@@ -458,7 +464,30 @@
       if (event.target === workbench) closeWorkbench();
     });
     document.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && !workbench.hidden) closeWorkbench();
+      if (workbench.hidden) return;
+      if (event.key === 'Escape') {
+        closeWorkbench();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+      const focusable = Array.from(workbench.querySelectorAll(FOCUSABLE_SELECTOR)).filter(element =>
+        !element.hidden && element.getAttribute('aria-hidden') !== 'true' && element.getClientRects().length > 0
+      );
+      const dialog = workbench.querySelector('.sl-admin-agent-dialog');
+      if (!focusable.length) {
+        event.preventDefault();
+        if (dialog) dialog.focus();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && (document.activeElement === first || !workbench.contains(document.activeElement))) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && (document.activeElement === last || !workbench.contains(document.activeElement))) {
+        event.preventDefault();
+        first.focus();
+      }
     });
     addProfileLaunchers();
     const observer = new MutationObserver(addProfileLaunchers);

@@ -1,0 +1,106 @@
+"""Source-level contracts for attachment tray and live snapshot UI behavior."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+JS = (ROOT / "integration/stockland-agent-bridge/assets/agent-panel.js").read_text(encoding="utf-8")
+CSS = (ROOT / "integration/stockland-agent-bridge/assets/agent-panel.css").read_text(encoding="utf-8")
+PROVIDER = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-openai-provider.php").read_text(encoding="utf-8")
+PROVIDER_CONFIG = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-provider-config.php").read_text(encoding="utf-8")
+
+
+GATEWAY = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php").read_text(encoding="utf-8")
+
+
+class AgentInboxMultimodalContracts(unittest.TestCase):
+    def test_attachment_picker_and_drag_drop_are_both_available(self):
+        self.assertIn('id="slAgentFiles"', JS)
+        self.assertIn("dragenter", JS)
+        self.assertIn("dragover", JS)
+        self.assertIn("dataTransfer.files", JS)
+        self.assertIn("sl-agent-drop-active", JS)
+        self.assertIn(".sl-agent-form.sl-agent-drop-active", CSS)
+
+    def test_previews_use_dom_nodes_and_revoke_object_urls(self):
+        self.assertIn("document.createElement('img')", JS)
+        self.assertIn("createObjectURL(file)", JS)
+        self.assertIn("revokeObjectURL(url)", JS)
+        self.assertIn("preview.controls = true", JS)
+        self.assertNotIn("label.innerHTML", JS)
+        self.assertNotIn("preview.innerHTML", JS)
+        self.assertIn("label.textContent", JS)
+        self.assertIn("attachmentTray.replaceChildren()", JS)
+
+    def test_live_camera_is_local_and_snapshots_are_individually_selectable(self):
+        self.assertIn('id="slAgentLiveCamera"', JS)
+        self.assertIn("startCapture('live')", JS)
+        self.assertIn("keepLiveCamera", JS)
+        self.assertIn("addAttachment(file)", JS)
+        self.assertIn("sl-agent-attachment-card-actions", JS)
+        self.assertIn("sl-agent-attachment-card-head", JS)
+
+    def test_camera_stream_and_recording_media_resources_are_released(self):
+        self.assertIn("track.stop()", JS)
+        self.assertIn("URL.revokeObjectURL", JS)
+        self.assertIn("pagehide", JS)
+        self.assertIn("attachments.splice(0, attachments.length)", JS)
+        self.assertIn("if (result)", JS)
+        self.assertIn("stopCamera()", JS)
+
+    def test_live_camera_control_is_provider_capability_gated(self):
+        status_start = GATEWAY.index("public function status()")
+        status_end = GATEWAY.index("public function capabilities()", status_start)
+        status_method = GATEWAY[status_start:status_end]
+        self.assertIn("'live_camera_frames' => ! empty( $declared['live_camera_frames'] )", status_method)
+        self.assertIn("! empty( $declared['realtime_audio_input'] )", status_method)
+        self.assertIn("! empty( $declared['speech_output'] )", status_method)
+        self.assertIn("liveCameraButton.disabled = !state.available || !state.modalities || !state.modalities.live_camera_frames", JS)
+        self.assertIn("Live camera streaming requires a configured Realtime image-capable provider", JS)
+
+    def test_live_camera_frames_are_streamed_over_realtime_voice(self):
+        self.assertIn("function startLiveCameraFrameStream()", JS)
+        self.assertIn("type: 'input_image'", JS)
+        self.assertIn("image_url: imageUrl", JS)
+        self.assertIn("toBlob(resolve, 'image/jpeg', 0.55)", JS)
+        self.assertIn("image/jpeg", JS)
+        self.assertIn("LIVE_CAMERA_FRAME_INTERVAL_MS = 1000", JS)
+        self.assertIn("LIVE_CAMERA_FRAME_MAX_FRAMES = 180", JS)
+        self.assertIn("The live camera segment reached its three-minute safety limit", JS)
+        self.assertIn("voiceChannel.bufferedAmount > 512 * 1024", JS)
+        self.assertIn("stopLiveCameraFrameStream();", JS)
+        self.assertIn("voiceChannel.addEventListener('open'", JS)
+        self.assertIn("'live_camera_frames' => Stockland_Agent_Provider_Config::realtime_image_input_supported()", PROVIDER)
+        self.assertIn("public static function realtime_image_input_supported()", PROVIDER_CONFIG)
+        self.assertIn("'gpt-realtime-2.1'", PROVIDER_CONFIG)
+        self.assertIn("'gpt-realtime-2.1-mini'", PROVIDER_CONFIG)
+        self.assertIn("in_array( $model, $supported_models, true )", PROVIDER_CONFIG)
+        self.assertIn("'native_video_input' => false", PROVIDER)
+
+    def test_live_camera_stream_stops_with_voice_camera_or_page(self):
+        self.assertIn("stopLiveCameraFrameStream();", JS)
+        self.assertIn("if (voiceActive) stopLiveVoice();", JS)
+        self.assertIn("if (captureStream) releaseCaptureStream();", JS)
+        self.assertIn("window.addEventListener('pagehide'", JS)
+        self.assertIn("liveCameraFrameGeneration += 1;", JS)
+        self.assertIn("let liveCameraFrameRequested = false;", JS)
+        self.assertIn("liveCameraFrameRequested = false;", JS)
+        self.assertIn("generation !== liveCameraFrameGeneration && liveCameraFrameRequested &&", JS)
+
+    def test_voice_tools_remain_bound_to_the_authorized_session_agent(self):
+        self.assertIn("let voiceAgentId = '';", JS)
+        self.assertIn("const requestedAgentId = agentSelect.value || 'stockland_general_runtime';", JS)
+        self.assertIn("agentSelect.disabled = true;", JS)
+        self.assertIn("body: JSON.stringify({ agent_id: requestedAgentId })", JS)
+        self.assertIn("voiceAgentId = String(session.agent_id || requestedAgentId);", JS)
+        self.assertIn("agent_id: voiceAgentId || 'stockland_general_runtime'", JS)
+        self.assertIn("voiceAgentId = '';", JS)
+        self.assertIn("agentSelect.disabled = agentSelect.options.length < 2;", JS)
+
+    def test_mobile_attachment_tray_and_preview_constraints_exist(self):
+        self.assertIn("@media(max-width:560px)", CSS)
+        self.assertIn("max-height:180px", CSS)
+        self.assertIn("max-height:130px", CSS)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
