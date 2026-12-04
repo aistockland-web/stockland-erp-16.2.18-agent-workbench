@@ -29,7 +29,7 @@
     '<div id="slAgentMediaCapture" class="sl-agent-media-capture" hidden><video id="slAgentMediaPreview" playsinline muted hidden></video><canvas id="slAgentMediaCanvas" hidden></canvas><div id="slAgentMediaStatus" role="status"></div><div class="sl-agent-media-actions"><button id="slAgentTakePhoto" type="button" hidden>Capture photo</button><button id="slAgentRecordAudio" type="button">Record audio</button><button id="slAgentRecordVideo" type="button">Record video</button><button id="slAgentStopRecording" type="button" hidden>Stop recording</button><button id="slAgentStopMedia" type="button" hidden>Stop camera</button></div></div>',
     '<div id="slAgentMessages" class="sl-agent-messages" aria-live="polite"></div>',
     '<div id="slAgentAttachmentTray" class="sl-agent-attachment-tray" aria-live="polite"></div>',
-    '<form id="slAgentForm" class="sl-agent-form"><label class="screen-reader-text" for="slAgentInput">Message Stockland Agent</label><input id="slAgentFiles" type="file" multiple accept=".pdf,.doc,.docx,.rtf,.odt,.ppt,.pptx,.txt,.md,.json,.xml,.csv,.tsv,.xls,.xlsx,image/*,audio/*,video/mp4,video/quicktime,video/webm" hidden><div class="sl-agent-composer-tools"><button id="slAgentAttach" class="sl-agent-tool" type="button">＋ Attach files</button><button id="slAgentPhoto" class="sl-agent-tool" type="button">▧ Camera photo</button><button id="slAgentLiveCamera" class="sl-agent-tool" type="button">◎ Live camera</button><button id="slAgentAudio" class="sl-agent-tool" type="button">♫ Record audio</button><button id="slAgentVideo" class="sl-agent-tool" type="button">▣ Record video</button><button id="slAgentVoiceStart" class="sl-agent-tool" type="button" disabled>● Live voice</button><button id="slAgentVoiceStop" class="sl-agent-tool" type="button" hidden>Stop voice</button></div><textarea id="slAgentInput" rows="2" maxlength="8000" placeholder="Ask about a Stockland workflow…"></textarea><button id="slAgentSend" type="submit">Send</button></form>',
+    '<form id="slAgentForm" class="sl-agent-form"><label class="screen-reader-text" for="slAgentInput">Message Stockland Agent</label><input id="slAgentFiles" type="file" multiple accept=".pdf,.doc,.docx,.rtf,.odt,.ppt,.pptx,.txt,.md,.json,.xml,.csv,.tsv,.xls,.xlsx,image/*,audio/*,video/mp4,video/quicktime,video/webm" hidden><div class="sl-agent-composer-tools"><button id="slAgentAttach" class="sl-agent-tool" type="button">＋ Attach files</button><button id="slAgentPhoto" class="sl-agent-tool" type="button">▧ Camera photo</button><button id="slAgentLiveCamera" class="sl-agent-tool" type="button">◎ Live camera stream</button><button id="slAgentAudio" class="sl-agent-tool" type="button">♫ Record audio</button><button id="slAgentVideo" class="sl-agent-tool" type="button">▣ Record video</button><button id="slAgentVoiceStart" class="sl-agent-tool" type="button" disabled>● Live voice</button><button id="slAgentVoiceStop" class="sl-agent-tool" type="button" hidden>Stop voice</button></div><textarea id="slAgentInput" rows="2" maxlength="8000" placeholder="Ask about a Stockland workflow…"></textarea><button id="slAgentSend" type="submit">Send</button></form>',
     '<details id="slAgentMemoryDetails" class="sl-agent-memory"><summary>My saved context · optional personal memory</summary><p>Memory is off until you enable it. Only notes you explicitly save are stored for your ERP account. Saved notes are encrypted at rest and are not shared with other user accounts. Do not save passwords, API keys, tokens, payroll, customer or employee confidential information.</p><label class="sl-agent-memory-toggle"><input id="slAgentMemoryEnabled" type="checkbox"> Let Stockland Agent use my saved notes</label><form id="slAgentMemoryForm"><label for="slAgentMemoryTitle">Note title</label><input id="slAgentMemoryTitle" type="text" maxlength="120" required><label for="slAgentMemoryContent">Note text</label><textarea id="slAgentMemoryContent" rows="3" maxlength="2000" required></textarea><button id="slAgentMemorySave" type="submit">Save this note</button></form><div id="slAgentMemoryList" aria-live="polite"></div><button id="slAgentMemoryClear" type="button">Delete all notes and turn memory off</button><p id="slAgentMemoryStatus" role="status" aria-live="polite"></p></details>',    '<details id="slAgentDocumentsDetails" class="sl-agent-documents"><summary>Private document library</summary><p>Original files are encrypted outside the web root. Only your ERP account and users explicitly granted access by Stockland Owner can search them. Retrieved document text is treated as untrusted source material.</p><form id="slAgentDocumentsForm"><label for="slAgentDocumentFile">Upload a searchable document</label><input id="slAgentDocumentFile" name="document" type="file" accept=".pdf,.docx,.xlsx,.pptx,.odt,.txt,.md,.csv,.tsv,.png,.jpg,.jpeg,.webp" required><button id="slAgentDocumentUpload" type="submit">Upload and index</button></form><form id="slAgentDocumentSearchForm"><label for="slAgentDocumentSearch">Search my documents</label><input id="slAgentDocumentSearch" type="search" maxlength="200" placeholder="Enter a phrase or topic"><button type="submit">Search</button></form><button id="slAgentDocumentRefresh" type="button">Refresh library</button><div id="slAgentDocumentResults" aria-live="polite"></div><div id="slAgentDocumentList" aria-live="polite"></div><p id="slAgentDocumentStatus" role="status" aria-live="polite"></p></details>',
     '<p class="sl-agent-notice">Agent answers and drafts are assistance, not approvals or ERP postings.</p>',
     '</section>'
@@ -122,6 +122,12 @@
   let voiceAudio = null;
   let voiceToolBusy = false;
   let voiceActive = false;
+  let liveCameraFrameTimer = null;
+  let liveCameraFrameGeneration = 0;
+  let liveCameraFrameSending = false;
+  let liveCameraFrameCount = 0;
+  let liveCameraFrameCanvas = null;
+  const LIVE_CAMERA_FRAME_INTERVAL_MS = 1000;
 
   function addMessage(role, value) {
     const item = document.createElement('div');
@@ -142,6 +148,8 @@
   }
   function closePanel() {
     if (voiceActive) stopLiveVoice();
+    if (mediaRecorder && 'recording' === mediaRecorder.state) stopRecording();
+    else if (captureStream) releaseCaptureStream();
     panel.hidden = true;
     launcher.setAttribute('aria-expanded', 'false');
     launcher.focus();
@@ -392,7 +400,126 @@
     });
   });
 
+  function stopLiveCameraFrameStream() {
+    liveCameraFrameGeneration += 1;
+    if (liveCameraFrameTimer !== null) {
+      window.clearTimeout(liveCameraFrameTimer);
+      liveCameraFrameTimer = null;
+    }
+    if ('live' === mediaRecordingType && captureStream && captureStream.active) {
+      mediaStatus.textContent = 'Camera preview remains on this device. Start live voice to resume sending camera frames to the Agent.';
+    }
+  }
+
+  function startLiveCameraFrameStream() {
+    if (!voiceActive || !voiceChannel || 'open' !== voiceChannel.readyState || !captureStream || !captureStream.active || 'live' !== mediaRecordingType) {
+      return false;
+    }
+    if (liveFrameCameraStreamIsRunning()) return true;
+    const generation = ++liveCameraFrameGeneration;
+    liveCameraFrameCount = 0;
+    try {
+      voiceChannel.send(JSON.stringify({
+        type: 'conversation.item.create',
+        item: {
+          type: 'message',
+          role: 'user',
+          content: [{
+            type: 'input_text',
+            text: 'The user has started a live camera feed. Incoming images are time-ordered JPEG frames captured approximately once per second. Use them as current visual context when answering the user by voice. Describe only visible evidence and do not assume actions or details outside the frames. The user may stop the camera at any time.'
+          }]
+        }
+      }));
+    } catch (error) {
+      addMessage('assistant', 'The live camera feed could not connect to the voice session. Stop and restart the camera after reconnecting live voice.');
+      return false;
+    }
+
+    addMessage('assistant', 'Live camera frames are now streaming to the selected Agent during this voice session. Stop camera to end the feed.');
+    mediaStatus.textContent = 'Live camera stream connected to Agent · starting frame feed…';
+
+    const sendNextFrame = async function () {
+      liveCameraFrameTimer = null;
+      if (generation !== liveCameraFrameGeneration) return;
+      if (!voiceActive || !voiceChannel || 'open' !== voiceChannel.readyState || !captureStream || !captureStream.active || 'live' !== mediaRecordingType) {
+        stopLiveCameraFrameStream();
+        return;
+      }
+      if (liveCameraFrameSending) {
+        liveCameraFrameTimer = window.setTimeout(sendNextFrame, 250);
+        return;
+      }
+      if (voiceChannel.bufferedAmount > 512 * 1024) {
+        mediaStatus.textContent = 'Live camera is connected; briefly slowing frames while the voice channel catches up…';
+        liveCameraFrameTimer = window.setTimeout(sendNextFrame, 500);
+        return;
+      }
+      if (!mediaVideo.videoWidth || !mediaVideo.videoHeight) {
+        liveCameraFrameTimer = window.setTimeout(sendNextFrame, 500);
+        return;
+      }
+
+      liveCameraFrameSending = true;
+      try {
+        if (!liveCameraFrameCanvas) liveCameraFrameCanvas = document.createElement('canvas');
+        const scale = Math.min(1, 640 / mediaVideo.videoWidth, 360 / mediaVideo.videoHeight);
+        liveCameraFrameCanvas.width = Math.max(1, Math.round(mediaVideo.videoWidth * scale));
+        liveCameraFrameCanvas.height = Math.max(1, Math.round(mediaVideo.videoHeight * scale));
+        const context = liveCameraFrameCanvas.getContext('2d', { alpha: false });
+        if (!context) throw new Error('Camera frame canvas is unavailable.');
+        context.drawImage(mediaVideo, 0, 0, liveCameraFrameCanvas.width, liveCameraFrameCanvas.height);
+        const blob = await new Promise(function (resolve) {
+          liveCameraFrameCanvas.toBlob(resolve, 'image/jpeg', 0.55);
+        });
+        if (!blob) throw new Error('The browser could not encode a camera frame.');
+        const imageUrl = await new Promise(function (resolve, reject) {
+          const reader = new FileReader();
+          reader.onload = function () { resolve(String(reader.result || '')); };
+          reader.onerror = function () { reject(new Error('The camera frame could not be read.')); };
+          reader.readAsDataURL(blob);
+        });
+        if (generation !== liveCameraFrameGeneration || !voiceActive || !voiceChannel || 'open' !== voiceChannel.readyState || !captureStream || !captureStream.active || 'live' !== mediaRecordingType) return;
+        if (voiceChannel.bufferedAmount > 512 * 1024) return;
+        voiceChannel.send(JSON.stringify({
+          type: 'conversation.item.create',
+          item: {
+            type: 'message',
+            role: 'user',
+            content: [{
+              type: 'input_image',
+              image_url: imageUrl,
+              detail: 'low'
+            }]
+          }
+        }));
+        liveCameraFrameCount += 1;
+        if (0 === liveCameraFrameCount % 5) {
+          mediaStatus.textContent = 'Live camera stream active · ' + liveCameraFrameCount + ' frames sent. Stop camera to end the feed.';
+        }
+      } catch (error) {
+        if (generation === liveCameraFrameGeneration) {
+          stopLiveCameraFrameStream();
+          addMessage('assistant', error.message || 'Live camera frame streaming stopped. Camera preview and snapshots remain available.');
+        }
+      } finally {
+        liveCameraFrameSending = false;
+        if (generation === liveCameraFrameGeneration && voiceActive && voiceChannel && 'open' === voiceChannel.readyState && captureStream && captureStream.active && 'live' === mediaRecordingType) {
+          liveCameraFrameTimer = window.setTimeout(sendNextFrame, LIVE_CAMERA_FRAME_INTERVAL_MS);
+        } else if (generation !== liveCameraFrameGeneration && voiceActive && voiceChannel && 'open' === voiceChannel.readyState && captureStream && captureStream.active && 'live' === mediaRecordingType) {
+          startLiveCameraFrameStream();
+        }
+      }
+    };
+    sendNextFrame();
+    return true;
+  }
+
+  function liveFrameCameraStreamIsRunning() {
+    return liveCameraFrameSending || liveCameraFrameTimer !== null;
+  }
+
   function releaseCaptureStream() {
+    stopLiveCameraFrameStream();
     if (captureStream) {
       captureStream.getTracks().forEach(track => track.stop());
       captureStream = null;
@@ -420,7 +547,7 @@
     }
     if (captureStream) releaseCaptureStream();
     if (cameraStream) await stopCamera();
-    if (voiceActive) await stopLiveVoice();
+    if (voiceActive && 'live' !== mode) await stopLiveVoice();
     const needsVideo = 'photo' === mode || 'live' === mode || 'video' === mode;
     const constraints = needsVideo
       ? { audio: 'video' === mode, video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 }, height: { ideal: 720 } } }
@@ -441,7 +568,8 @@
         takePhotoButton.textContent = 'Capture snapshot';
         recordAudioButton.hidden = true;
         recordVideoButton.hidden = true;
-        mediaStatus.textContent = 'Live camera preview is local to this device. Capture one or more snapshots to send selected images to the Agent.';
+        mediaStatus.textContent = voiceActive ? 'Live camera preview ready. Connecting visual frames to the selected Agent…' : 'Live camera preview is local to this device. Start live voice to stream frames to the selected Agent, or capture snapshots for a normal chat.';
+        if ('live' === mode && voiceActive) startLiveCameraFrameStream();
         return true;
       }
       if (!window.MediaRecorder) {
@@ -549,6 +677,7 @@
   stopMediaButton.addEventListener('click', stopRecording);
 
   async function stopLiveVoice() {
+    stopLiveCameraFrameStream();
     voiceActive = false;
     voiceToolBusy = false;
     if (voiceChannel) {
@@ -682,6 +811,7 @@
       voiceStream.getAudioTracks().forEach(track => voicePeer.addTrack(track, voiceStream));
       voiceChannel = voicePeer.createDataChannel('oai-events');
       voiceChannel.addEventListener('message', event => handleVoiceEvent(event.data));
+      voiceChannel.addEventListener('open', function () { if (voiceActive && 'live' === mediaRecordingType && captureStream) startLiveCameraFrameStream(); });
       const offer = await voicePeer.createOffer();
       await voicePeer.setLocalDescription(offer);
       const answerResponse = await fetch(session.calls_endpoint, {
@@ -692,6 +822,7 @@
       if (!answerResponse.ok) throw new Error('Realtime voice handshake failed with status ' + answerResponse.status + '.');
       await voicePeer.setRemoteDescription({ type: 'answer', sdp: await answerResponse.text() });
       voiceActive = true;
+      if ('live' === mediaRecordingType && captureStream && voiceChannel && 'open' === voiceChannel.readyState) startLiveCameraFrameStream();
       voiceStartButton.hidden = true;
       voiceStopButton.hidden = false;
       status.textContent = 'Live voice connected. Speak naturally; you can interrupt the assistant.';
