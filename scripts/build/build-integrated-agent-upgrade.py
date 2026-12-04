@@ -806,6 +806,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     bridge = ROOT / "integration/stockland-agent-bridge"
     overlay = {
         "class-stockland-agent-gateway.php": plugin_out / "includes/class-stockland-agent-gateway.php",
+        "class-stockland-brand.php": plugin_out / "includes/class-stockland-brand.php",
         "class-stockland-agent-provider-interface.php": plugin_out / "includes/class-stockland-agent-provider-interface.php",
         "class-stockland-agent-provider-config.php": plugin_out / "includes/class-stockland-agent-provider-config.php",
         "class-stockland-agent-attachment-intake.php": plugin_out / "includes/class-stockland-agent-attachment-intake.php",
@@ -930,13 +931,124 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         bootstrap_text = bootstrap_text.replace(developer_include, developer_include + "\n" + automation_include)
     if gateway_include not in bootstrap_text or developer_include not in bootstrap_text or automation_include not in bootstrap_text:
         raise BuildError("Could not deterministically register both ERP agent planes and native PHP automation.")
+    brand_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-brand.php';"
+    frontend_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-frontend.php';"
+    if brand_include not in bootstrap_text:
+        if bootstrap_text.count(frontend_include) != 1:
+            raise BuildError("Cannot load the additive Stockland identity class before the ERP frontend.")
+        bootstrap_text = bootstrap_text.replace(frontend_include, brand_include + "\\n" + frontend_include, 1)
+    if brand_include not in bootstrap_text:
+        raise BuildError("The additive Stockland identity class is not loaded by the ERP bootstrap.")
     write_text(bootstrap, bootstrap_text)
 
-    # Company identity (name, short name, tagline, logo) is native to the ERP source and editable in Settings.
-    if not (plugin_out / "includes/class-stockland-brand.php").is_file():
-        raise BuildError("The canonical ERP source has no native editable company identity (class-stockland-brand.php); build from a delivery head that includes it.")
-    if "Stockland_Brand::logo_url()" not in (plugin_out / "includes/class-stockland-frontend.php").read_text(encoding="utf-8"):
-        raise BuildError("The canonical ERP frontend does not use the editable company identity.")
+    # Add audited company logo routes only if the immutable ERP base does not
+    # already expose them. Permission remains the native Settings capability.
+    rest_controller = plugin_out / "includes/rest/class-rest-app.php"
+    if not rest_controller.is_file():
+        raise BuildError("The 16.2.18 REST application controller is missing.")
+    rest_text = rest_controller.read_text(encoding="utf-8")
+    if "'/app/brand/logo'" not in rest_text:
+        routes_match = re.search(r"function\\s+routes\\s*\\(\\s*\\)\\s*\\{", rest_text)
+        if not routes_match:
+            raise BuildError("The 16.2.18 REST route registrar cannot be located for editable brand routes.")
+        brand_route = (
+            "\\t\\tregister_rest_route(\\n"
+            "\\t\\t\\tself::NAMESPACE_V1,\\n"
+            "\\t\\t\\t'/app/brand/logo',\\n"
+            "\\t\\t\\tarray(\\n"
+            "\\t\\t\\t\\tarray( 'methods' => 'POST', 'callback' => array( $this, 'brand_logo_upload' ), 'permission_callback' => function () { return current_user_can( 'stockland_manage_settings' ); } ),\\n"
+            "\\t\\t\\t\\tarray( 'methods' => 'DELETE', 'callback' => array( $this, 'brand_logo_reset' ), 'permission_callback' => function () { return current_user_can( 'stockland_manage_settings' ); } ),\\n"
+            "\\t\\t\\t)\\n"
+            "\\t\\t);\\n"
+        )
+        insert_at = routes_match.end()
+        rest_text = rest_text[:insert_at] + "\\n" + brand_route + rest_text[insert_at:]
+
+    if "public function brand_logo_upload(" not in rest_text:
+        methods_anchor = "public function save_settings("
+        if rest_text.count(methods_anchor) != 1:
+            raise BuildError("The Settings API handler cannot be located for safe brand logo methods.")
+        brand_methods = \"\"\"public function brand_logo_upload( WP_REST_Request $request ) {
+        $files = $request->get_file_params();
+        $attachment_id = Stockland_Brand::store_logo( $files['logo'] ?? null );
+        if ( is_wp_error( $attachment_id ) ) { return $attachment_id; }
+        $old = (string) Stockland_DB::get_setting( 'brand_logo_id', '0' );
+        $started = false;
+        try {
+            if ( false === Stockland_DB::execute_query( 'START TRANSACTION' ) ) {
+                throw new RuntimeException( 'Could not start the company logo transaction.' );
+            }
+            $started = true;
+            if ( ! Stockland_Brand::save_setting( 'brand_logo_id', (string) $attachment_id ) ) {
+                throw new RuntimeException( 'Could not save the company logo setting.' );
+            }
+            if ( ! Stockland_Audit::log( get_current_user_id(), null, 'SETTING_UPDATE', null, null, $old, (string) $attachment_id, 'Company logo replaced', 'brand_logo_id' ) ) {
+                throw new RuntimeException( 'Could not audit the company logo update.' );
+            }
+            if ( false === Stockland_DB::execute_query( 'COMMIT' ) ) {
+                throw new RuntimeException( 'Could not commit the company logo update.' );
+            }
+            $started = false;
+        } catch ( Throwable $error ) {
+            if ( $started ) { Stockland_DB::execute_query( 'ROLLBACK' ); }
+            wp_delete_attachment( (int) $attachment_id, true );
+            return new WP_Error( 'logo_update_failed', 'The logo could not be saved and audited. The previous logo remains active.', array( 'status' => 500 ) );
+        }
+        return rest_ensure_response( array( 'brand' => Stockland_Brand::payload() ) );
+    }
+
+    public function brand_logo_reset() {
+        $old = (string) Stockland_DB::get_setting( 'brand_logo_id', '0' );
+        if ( false === Stockland_DB::execute_query( 'START TRANSACTION' ) ) {
+            return new WP_Error( 'transaction_failed', 'Could not start the company logo reset transaction.', array( 'status' => 500 ) );
+        }
+        try {
+            if ( ! Stockland_Brand::save_setting( 'brand_logo_id', '0' ) ) {
+                throw new RuntimeException( 'Could not save the default company logo setting.' );
+            }
+            if ( ! Stockland_Audit::log( get_current_user_id(), null, 'SETTING_UPDATE', null, null, $old, '0', 'Company logo reset to default', 'brand_logo_id' ) ) {
+                throw new RuntimeException( 'Could not audit the company logo reset.' );
+            }
+            if ( false === Stockland_DB::execute_query( 'COMMIT' ) ) {
+                throw new RuntimeException( 'Could not commit the company logo reset.' );
+            }
+        } catch ( Throwable $error ) {
+            Stockland_DB::execute_query( 'ROLLBACK' );
+            return new WP_Error( 'logo_reset_failed', 'The default logo could not be saved and audited. The existing logo remains active.', array( 'status' => 500 ) );
+        }
+        return rest_ensure_response( array( 'brand' => Stockland_Brand::payload() ) );
+    }
+
+    \"\"\"
+        rest_text = rest_text.replace(methods_anchor, brand_methods + methods_anchor, 1)
+
+    allowed_match = re.search(r"(\\$allowed\\s*=\\s*array\\s*\\()(.*?)(\\);)", rest_text, re.DOTALL)
+    if not allowed_match:
+        raise BuildError("The Settings API has no allowlisted setting contract; refusing to add unscoped company identity writes.")
+    allowed_body = allowed_match.group(2)
+    missing_brand_keys = [key for key in ("business_name", "brand_short_name", "tagline") if "'" + key + "'" not in allowed_body]
+    if missing_brand_keys:
+        allowed_body = allowed_body.rstrip() + "".join(", '" + key + "'" for key in missing_brand_keys)
+        rest_text = rest_text[:allowed_match.start(2)] + allowed_body + rest_text[allowed_match.end(2):]
+    write_text(rest_controller, rest_text)
+
+    # Company identity is supplied as an additive, audited layer over the
+    # immutable source. The original installer ZIP and release manifest stay intact.
+    brand_file = plugin_out / "includes/class-stockland-brand.php"
+    frontend = plugin_out / "includes/class-stockland-frontend.php"
+    if not brand_file.is_file() or "class Stockland_Brand" not in brand_file.read_text(encoding="utf-8"):
+        raise BuildError("The additive Stockland_Brand class is missing.")
+    if not frontend.is_file() or "Stockland_Brand::logo_url()" not in frontend.read_text(encoding="utf-8"):
+        raise BuildError("The ERP frontend does not use the editable company identity.")
+    if not app_js.is_file():
+        raise BuildError("The ERP app.js Settings UI is missing.")
+    app_js_text = app_js.read_text(encoding="utf-8")
+    for marker in ("business_name", "brand_short_name", "brandLogoUpload", "/app/brand/logo"):
+        if marker not in app_js_text:
+            raise BuildError("The ERP Settings UI is missing editable identity controls: " + marker)
+    for marker in ("'/app/brand/logo'", "brand_logo_upload", "brand_logo_reset", "stockland_manage_settings"):
+        if marker not in rest_text:
+            raise BuildError("The editable company identity REST contract is incomplete: " + marker)
 
     # Mount the Stockland Admin workbench in the existing standalone ERP shell.
     frontend = plugin_out / "includes/class-stockland-frontend.php"
