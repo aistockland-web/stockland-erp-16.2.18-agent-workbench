@@ -1129,19 +1129,46 @@ finally{reset.disabled=false;reset.removeAttribute('aria-busy')}
     write_text(app_js, app_js_text)
 
     app_css = plugin_out / "assets/app.css"
-    if not app_css.is_file():
-        raise BuildError("The ERP application stylesheet is missing.")
-    app_css_text = app_css.read_text(encoding="utf-8")
-    brand_css_marker = ".sl-brand-logo-controls{"
-    if brand_css_marker not in app_css_text:
-        app_css_text += """
+    app_min_css = plugin_out / "assets/app.min.css"
+    css_root = plugin_out / "assets/css"
+    module_manifest_path = css_root / "modules.json"
+    if not all(path.is_file() for path in (app_css, app_min_css, module_manifest_path)):
+        raise BuildError("Editable company identity requires the complete ordered ERP CSS source bundle.")
+    module_manifest = read_json(module_manifest_path)
+    module_names = module_manifest.get("modules")
+    if module_manifest.get("release") != "16.2.18" or not isinstance(module_names, list):
+        raise BuildError("Editable company identity requires the 16.2.18 ordered CSS source manifest.")
+    final_css_module_name = "14-table-holders-legacy-colors.css"
+    if module_names.count(final_css_module_name) != 1:
+        raise BuildError("The expected final ordered CSS source module must be present exactly once.")
+    final_css_module = css_root / final_css_module_name
+    if not final_css_module.is_file():
+        raise BuildError("The final ordered ERP CSS source module is missing.")
+    brand_css = """
 .sl-brand-logo-controls{display:grid;gap:9px;margin-top:16px;padding:14px;border:1px solid var(--sl-border,#dbe3ee);border-radius:12px;background:var(--sl-surface-soft,#f7f9fc)}
 .sl-brand-logo-controls>label{font-weight:700;font-size:12px;color:var(--sl-ink,#1d2c43)}
 .sl-brand-logo-controls input[type=file]{max-width:100%;padding:9px;border:1px dashed var(--sl-border,#cbd5e1);border-radius:9px;background:var(--sl-surface,#fff)}
 #brandLogoPreview{max-width:112px;max-height:88px;object-fit:contain;border-radius:10px;background:#fff;padding:6px;border:1px solid var(--sl-border,#dbe3ee)}
 """
-        write_text(app_css, app_css_text)
-        write_text(plugin_out / "assets/app.min.css", normalize_css(app_css_text))
+    brand_css_marker = ".sl-brand-logo-controls{"
+    final_module_text = final_css_module.read_text(encoding="utf-8")
+    if brand_css_marker not in final_module_text:
+        final_module_text = final_module_text.rstrip() + "\n\n" + brand_css.strip() + "\n"
+        write_text(final_css_module, final_module_text)
+
+    ordered_css_chunks = []
+    for module_name in module_names:
+        module_path = css_root / str(module_name)
+        if not module_path.is_file():
+            raise BuildError("Ordered ERP CSS module is missing: " + str(module_name))
+        ordered_css_chunks.append(module_path.read_text(encoding="utf-8").strip())
+    rebuilt_app_css = "\n\n".join(ordered_css_chunks) + "\n"
+    write_text(app_css, rebuilt_app_css)
+    write_text(app_min_css, normalize_css(rebuilt_app_css))
+    if app_css.read_text(encoding="utf-8") != rebuilt_app_css:
+        raise BuildError("Editable company identity CSS did not rebuild from ordered source modules.")
+    if app_min_css.read_text(encoding="utf-8") != normalize_css(rebuilt_app_css):
+        raise BuildError("Editable company identity minified CSS does not match deterministic source normalization.")
 
     for marker in ("business_name", "brand_short_name", "brandLogoUpload", "/app/brand/logo"):
         if marker not in app_js_text:
