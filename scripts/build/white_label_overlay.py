@@ -16,6 +16,68 @@ def apply_white_label_overlay(plugin_root: Path) -> None:
     if not frontend.is_file():
         raise WhiteLabelBuildError("The canonical standalone ERP frontend file is missing.")
     php = frontend.read_text(encoding="utf-8")
+    plugin_root = frontend.parent.parent
+    native_brand_file = plugin_root / "includes/class-stockland-brand.php"
+    if native_brand_file.is_file():
+        brand = native_brand_file.read_text(encoding="utf-8")
+        rest_path = plugin_root / "includes/rest/class-rest-app.php"
+        app_path = plugin_root / "assets/app.js"
+        if not rest_path.is_file() or not app_path.is_file():
+            raise WhiteLabelBuildError("The canonical native branding controller or application asset is missing.")
+        rest = rest_path.read_text(encoding="utf-8")
+        app = app_path.read_text(encoding="utf-8")
+        brand_contract = (
+            "class Stockland_Brand",
+            "DEFAULT_NAME",
+            "DEFAULT_SHORT",
+            "DEFAULT_TAGLINE",
+            "public static function name()",
+            "public static function short_name()",
+            "public static function tagline()",
+            "public static function logo_url()",
+            "public static function payload()",
+            "public static function store_logo(",
+        )
+        rest_contract = (
+            "'/app/brand/logo'",
+            "current_user_can( 'stockland_manage_settings' )",
+            "Stockland_Brand::store_logo(",
+            "Stockland_Brand::save_setting(",
+            "Stockland_Brand::logo_url()",
+            "Stockland_Audit::log(",
+            "function brand_logo_reset(",
+        )
+        app_contract = (
+            "function bindBrandLogo()",
+            "api('/app/brand/logo',{method:'POST',body:fd})",
+            "api('/app/brand/logo',{method:'DELETE'})",
+            "name=\"business_name\"",
+            "name=\"brand_short_name\"",
+            "name=\"tagline\"",
+            "brand_logo_custom",
+        )
+        for label, source, contract in (
+            ("native Stockland_Brand class", brand, brand_contract),
+            ("native permission/audit-protected logo REST route", rest, rest_contract),
+            ("native installation branding Settings UI", app, app_contract),
+            ("dynamic ERP frontend identity", php, ("Stockland_Brand::logo_url()", "Stockland_Brand::payload()", "Stockland_Brand::product_name()")),
+        ):
+            for marker in contract:
+                if marker not in source:
+                    raise WhiteLabelBuildError(label + " is missing required marker: " + marker)
+        if "Stockland_Branding::" in rest or "'/app/branding/logo'" in rest:
+            raise WhiteLabelBuildError("The duplicate legacy branding REST API must not overlay the native Stockland_Brand API.")
+        php_bin = shutil.which("php")
+        node_bin = shutil.which("node")
+        if php_bin:
+            result = subprocess.run([php_bin, "-l", str(frontend)], text=True, capture_output=True)
+            if result.returncode:
+                raise WhiteLabelBuildError("Native ERP frontend PHP lint failed:\n" + result.stdout + result.stderr)
+        if node_bin:
+            result = subprocess.run([node_bin, "--check", str(app_path)], text=True, capture_output=True)
+            if result.returncode:
+                raise WhiteLabelBuildError("Native ERP branding JavaScript syntax failed:\n" + result.stdout + result.stderr)
+        return
     php_replacements = (
         ("'logo'           => esc_url_raw( STOCKLAND_PLUGIN_URL . 'assets/stockland-logo.jpg' ),",
          "'logo'           => Stockland_Branding::logo_url(),\n\t\t\t'branding'       => Stockland_Branding::client_config(),", 1, "client configuration logo"),

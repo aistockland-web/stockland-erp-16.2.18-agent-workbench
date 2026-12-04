@@ -57,6 +57,38 @@ with tempfile.TemporaryDirectory(prefix="stockland-branding-") as temp:
     frontend = (plugin_root / "includes/class-stockland-frontend.php").read_text(encoding="utf-8")
     app = (plugin_root / "assets/app.js").read_text(encoding="utf-8")
     activator = (plugin_root / "includes/class-stockland-activator.php").read_text(encoding="utf-8")
+    native_brand_path = plugin_root / "includes/class-stockland-brand.php"
+    if native_brand_path.is_file() and "class Stockland_Brand" in native_brand_path.read_text(encoding="utf-8"):
+        brand = native_brand_path.read_text(encoding="utf-8")
+        rest = (plugin_root / "includes/rest/class-rest-app.php").read_text(encoding="utf-8")
+        for label, source, markers in (
+            ("native company name/tagline", brand, ("public static function name()", "public static function short_name()", "public static function tagline()")),
+            ("native company logo upload/storage", brand, ("public static function logo_url()", "public static function store_logo(", "MAX_LOGO_BYTES")),
+            ("permission-checked, audited native logo endpoints", rest, ("'/app/brand/logo'", "current_user_can( 'stockland_manage_settings' )", "Stockland_Brand::store_logo(", "Stockland_Audit::log(", "function brand_logo_reset(")),
+            ("frontend/PWA uses native editable branding", frontend, ("Stockland_Brand::logo_url()", "Stockland_Brand::payload()", "Stockland_Brand::product_name()")),
+            ("settings UI exposes editable name/tagline/logo", app, ('name="business_name"', 'name="brand_short_name"', 'name="tagline"', "function bindBrandLogo()", "api('/app/brand/logo',{method:'POST',body:fd})", "api('/app/brand/logo',{method:'DELETE'})")),
+        ):
+            for marker in markers:
+                if marker not in source:
+                    raise SystemExit("Missing " + label + " marker: " + marker)
+        if "Stockland_Branding::" in rest or "'/app/branding/logo'" in rest:
+            raise SystemExit("Duplicate legacy branding API found over the canonical Stockland_Brand service.")
+        php = shutil.which("php")
+        node = shutil.which("node")
+        if php:
+            result = subprocess.run([php, "-l", str(plugin_root / "includes/class-stockland-frontend.php")], text=True, capture_output=True)
+            if result.returncode:
+                raise SystemExit("Native ERP frontend PHP lint failed:\n" + result.stdout + result.stderr)
+        if node:
+            result = subprocess.run([node, "--check", str(plugin_root / "assets/app.js")], text=True, capture_output=True)
+            if result.returncode:
+                raise SystemExit("Native ERP branding JavaScript syntax failed:\n" + result.stdout + result.stderr)
+        print("WHITE-LABEL NATIVE BRANDING CONTRACT PASS")
+        print("PASS editable company name, short name and tagline")
+        print("PASS management-authorized, audited installation-local logo upload/reset")
+        print("PASS native frontend and PWA brand payload")
+        print("PASS no duplicate legacy branding REST API")
+        raise SystemExit(0)
     if "'tagline'                        => 'Global Brands. Local Access.'," not in activator:
         raise SystemExit("Fresh-install Stockland reference tagline is not aligned with the initial branding.")
 
