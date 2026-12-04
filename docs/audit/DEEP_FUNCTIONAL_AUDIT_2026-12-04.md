@@ -59,17 +59,22 @@ The capability catalogue currently records `capability_timeout_ms: null` and `GA
 
 The first-party MySQL durable queue, bounded PHP worker, request-driven fallback, retries/leases/idempotency, explicit user-controlled encrypted memory, persistent user-scoped conversations, encrypted private documents and bounded keyword search are implemented and exercised by disposable integration tests. The product correctly documents that a queue does not execute autonomously while the site is idle unless a worker or trigger is actually running.
 
+A queue correctness defect was found and fixed on the audit branch: the worker previously incremented its completed count even if the lease-owned conditional completion update affected zero rows or returned a database error. Completion is now counted only when exactly one row is persisted by the active lease; lost leases and persistence failures return `STALE_LEASE` and are surfaced separately. The PHP runtime test covers complete, stale and failed-update outcomes.
+
 Provider support remains opt-in and limited to the built-in OpenAI Responses and local Ollama Responses adapters. The current manifest describes keyword retrieval, not vector-semantic document retrieval, and indicates that alternative provider adapters are not yet enabled. Provider activation requires Owner configuration and external API billing where applicable.
 
 ### Developer Agent security and runtime
 
 The main-branch runner already confines filesystem paths, rejects symlink/path traversal, removes credentials from subprocess environments, limits tool calls/writes and validates its model-provider endpoint against an Owner-configured HTTPS host allow-list.
 
+A separate runtime API defect was found in `/voice/tool`: the handler validated the selected specialist and permission but did not bind that specialist to the gateway's active-agent context before calling the shared dispatcher. The shared dispatcher therefore rejected otherwise-authorized voice tool requests as unassigned. The audit branch now binds the resolved specialist and request ID for the duration of dispatch, clears both in a `finally` block, and applies the existing per-user request-rate guard. A source regression test protects this flow.
+
 The audit found three defects in this boundary and remediates them on the audit branch:
 
 1. The signed callback URL was not separately host-allowlisted and the HTTP client could follow redirects. HMAC signing authenticates a message to a destination; it does not establish that the destination is trusted. Remediation adds a strict HTTPS callback hostname allow-list, route validation, private-IP rejection and a no-redirect handler.
 2. The Developer Agent could write under `scripts/qa/`, which contains the tests and checks that certify its own changes. Remediation makes that tree read-only and permits only creation (not rewriting/deletion) of new test files under `tests/`.
 3. The connection setup guide described obsolete secret/variable names, artifact-token steps and a non-current PR target. Remediation rewrites it to match the actual `main` → `agent/<uuid>` → PR-to-`main` workflow and current environment contract.
+4. The `voice_tool` endpoint omitted the active specialist context and its own rate-limit check. Remediation binds and clears the specialist context around the shared capability dispatcher and adds per-user rate limiting.
 
 ### UI and CSS
 
@@ -83,7 +88,7 @@ The GitHub branch metadata returned `protected: false` for `main`. Required pull
 
 ## Remediation branch scope
 
-The remediation branch addresses callback URL egress validation, redirect handling, the Developer Agent QA-write boundary, normal CI discovery of Python tests, stale setup instructions, and keyboard focus/reduced-motion behavior in the two Agent UI layers. The PR's own PHP/Node/QA/package checks must pass before merge.
+The remediation branch addresses callback URL egress validation, redirect handling, the Developer Agent QA-write boundary, queue lease-owned completion, voice-tool context/rate limiting, deterministic dependency locking, exact installer provenance, normal CI discovery of Python tests, stale setup instructions, and keyboard focus/reduced-motion behavior in the two Agent UI layers. Its committed ZIP and sidecar are rebuilt from the canonical ERP source and the exact Agent Workbench code commit. The PR's own PHP/Node/QA/package checks must pass before merge.
 
 ## Remaining acceptance work
 
