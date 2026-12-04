@@ -145,6 +145,18 @@
 @media(max-width:560px){.sl-agent-documents form{grid-template-columns:1fr}.sl-agent-documents form label{grid-column:1}.sl-agent-document-card,.sl-agent-document-result{padding:8px}}
 
 
+/* Agent inbox attachment previews, drag-and-drop and live snapshot capture. */
+.sl-agent-form.sl-agent-drop-active{outline:3px dashed #2b6ca8;outline-offset:-5px;background:#f1f7ff;border-radius:12px}
+.sl-agent-attachment-tray{align-items:stretch;max-height:210px;overflow:auto}
+.sl-agent-attachment-card{display:grid;gap:6px;min-width:0;max-width:100%;padding:7px;border:1px solid #d7e1ec;border-radius:9px;background:#fff;color:#334e68;font-size:10px}
+.sl-agent-attachment-card-head{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0}
+.sl-agent-attachment-card-head>span{min-width:0;overflow-wrap:anywhere}
+.sl-agent-attachment-card-actions button{border:0;background:transparent;color:#9b3434;font-size:11px;font-weight:700;cursor:pointer}
+.sl-agent-attachment-preview{display:block;max-width:min(220px,100%);max-height:150px;object-fit:contain;border-radius:6px;background:#111827}
+.sl-agent-attachment-preview audio{width:min(250px,100%)}
+.sl-agent-attachment-preview video{width:min(250px,100%)}
+@media(max-width:560px){.sl-agent-attachment-preview{max-width:100%;max-height:130px}.sl-agent-attachment-tray{max-height:180px}.sl-agent-attachment-card{width:100%}}
+
 /* Accessible keyboard focus and reduced-motion behavior. */
 .sl-admin-agent-overlay :focus-visible,
 .sl-agent-panel :focus-visible{outline:3px solid #1d65b5;outline-offset:2px}
