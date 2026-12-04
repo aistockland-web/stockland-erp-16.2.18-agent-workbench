@@ -178,12 +178,13 @@ def main() -> int:
         )
 
     readme = args.readme.read_text(encoding="utf-8")
-    if expected_archive_hash not in readme:
+    archive_readme_match = re.search(r"^Archive SHA-256: ([a-f0-9]{64})$", readme, re.MULTILINE)
+    if not archive_readme_match or archive_readme_match.group(1) != expected_archive_hash:
         raise VerificationError("Distribution README does not publish the exact archive SHA-256")
     if args.expected_source_commit not in readme:
         raise VerificationError("Distribution README does not identify the exact canonical ERP source commit")
-    code_match = re.search(r"workbench code source commit `([a-f0-9]{40})`", readme)
-    branch_match = re.search(r"workbench code source branch `([^`]+)`", readme)
+    code_match = re.search(r"^Workbench code source commit: ([a-f0-9]{40})$", readme, re.MULTILINE)
+    branch_match = re.search(r"^Workbench code source branch: ([^\\r\\n]+)$", readme, re.MULTILINE)
     if not code_match or not branch_match:
         raise VerificationError("Distribution README does not identify the exact workbench code source branch and commit")
     workbench_code_commit = code_match.group(1)
