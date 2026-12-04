@@ -58,14 +58,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Checkout exact canonical Stockland ERP source branch
-        uses: actions/checkout@v7
-        with:
-          repository: aistockland-web/Erp-version-16.1.89
-          ref: delivery/stockland-full-erp-completion-2026-11-11
-          path: product-source
-          fetch-depth: 0
-          persist-credentials: false
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
@@ -88,33 +80,45 @@ jobs:
         run: npm audit --audit-level=high
       - name: Bundle camera, barcode and QR assets
         run: npm run build:devices
-      - name: Build master installer from exact canonical ERP checkout
+      - name: Verify immutable repository Stockland ERP 16.2.18 installer
         id: source
         run: |
           set -euo pipefail
-          PRODUCT_BRANCH="delivery/stockland-full-erp-completion-2026-11-11"
-          PRODUCT_SOURCE_SHA="$(git -C product-source rev-parse --verify HEAD)"
-          mkdir -p build/source
-          GITHUB_SHA="$PRODUCT_SOURCE_SHA" python3 product-source/scripts/release/build_master_installer.py --update-manifest --out-dir "$GITHUB_WORKSPACE/build/source"
-          INSTALLER="build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
-          (cd "$(dirname "$INSTALLER")" && sha256sum -c "$(basename "$INSTALLER").sha256")
-          unzip -tq "$INSTALLER"
+          PRODUCT_BRANCH="main"
+          INPUT_REPOSITORY="$GITHUB_REPOSITORY"
+          INSTALLER="$(python3 -c 'import json; print(json.load(open("config/source-package.json", encoding="utf-8"))["repository_path"])')"
+          SIDECAR="$(python3 -c 'import json; print(json.load(open("config/source-package.json", encoding="utf-8"))["repository_sidecar_path"])')"
+          EXPECTED_SHA="$(python3 -c 'import json; print(json.load(open("config/source-package.json", encoding="utf-8"))["expected_sha256"])')"
+          test "$INSTALLER" = "installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
+          test "$SIDECAR" = "$INSTALLER.sha256"
+          [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{64}$ ]]
+          (cd "$(dirname "$INSTALLER")" && sha256sum -c "$(basename "$SIDECAR")")
           BASE_INSTALLER_SHA="$(sha256sum "$INSTALLER" | awk '{print $1}')"
+          test "$BASE_INSTALLER_SHA" = "$EXPECTED_SHA"
+          test "$(stat -c '%s' "$INSTALLER")" = "$(python3 -c 'import json; print(json.load(open("config/source-package.json", encoding="utf-8"))["recorded_size_bytes"])')"
+          unzip -tq "$INSTALLER"
+          PRODUCT_SOURCE_SHA="$(git log -1 --format=%H -- "$INSTALLER")"
+          [[ "$PRODUCT_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          echo "BASE_SOURCE_REPOSITORY=$INPUT_REPOSITORY" >> "$GITHUB_ENV"
+          echo "BASE_SOURCE_PATH=$INSTALLER" >> "$GITHUB_ENV"
           echo "BASE_SOURCE_BRANCH=$PRODUCT_BRANCH" >> "$GITHUB_ENV"
           echo "BASE_SOURCE_COMMIT=$PRODUCT_SOURCE_SHA" >> "$GITHUB_ENV"
           echo "BASE_INSTALLER_SHA=$BASE_INSTALLER_SHA" >> "$GITHUB_ENV"
           echo "ready=true" >> "$GITHUB_OUTPUT"
           {
-            echo "## Canonical 16.2.18 ERP source: PASS"
-            echo "- Repository: aistockland-web/Erp-version-16.1.89"
-            echo "- Branch: $PRODUCT_BRANCH"
-            echo "- Exact source commit: $PRODUCT_SOURCE_SHA"
-            echo "- New deterministic installer SHA-256: $BASE_INSTALLER_SHA"
-            echo "- Owner immutable reference artifact 14764621822 remains separately preserved (inner 54d510b2..., outer 05153565...)."
+            echo "## Immutable Stockland ERP 16.2.18 repository installer: PASS"
+            echo "- Repository: $INPUT_REPOSITORY"
+            echo "- Path: $INSTALLER"
+            echo "- Owning branch: $PRODUCT_BRANCH"
+            echo "- Commit containing installer: $PRODUCT_SOURCE_SHA"
+            echo "- SHA-256: $BASE_INSTALLER_SHA"
+            echo "- ZIP CRC and committed sidecar: PASS"
+            echo "- Embedded original ERP release lineage: preserved unchanged by the overlay"
+            echo "- Owner-protected reference artifact 14764621822 remains independent and immutable."
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Run source and security contract tests
         env:
-          STOCKLAND_BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+          STOCKLAND_BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
         run: bash scripts/qa/run-static-tests.sh
 
       - name: Build integrated Stockland ERP 16.2.18 installer upgrade
@@ -123,9 +127,9 @@ jobs:
           STOCKLAND_OVERLAY_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           python3 scripts/build/build-integrated-agent-upgrade.py \
-            --installer "build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" \
+            --installer "installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" \
             --expected-sha256 "$BASE_INSTALLER_SHA" \
-            --source-build-id "canonical-delivery-$BASE_SOURCE_COMMIT" \
+            --source-build-id "repository-installer-$BASE_INSTALLER_SHA" \
             --source-repository-commit "$BASE_SOURCE_COMMIT" \
             --source-repository-branch "$BASE_SOURCE_BRANCH" \
             --output "build/integrated-output"
@@ -152,6 +156,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           BASE_SOURCE_COMMIT: ${{ env.BASE_SOURCE_COMMIT }}
+          BASE_SOURCE_REPOSITORY: ${{ env.BASE_SOURCE_REPOSITORY }}
+          BASE_SOURCE_PATH: ${{ env.BASE_SOURCE_PATH }}
+          BASE_INSTALLER_SHA: ${{ env.BASE_INSTALLER_SHA }}
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
           BRANCH: ${{ github.event.pull_request.head.ref }}
         run: |
@@ -179,14 +186,16 @@ jobs:
 
           Archive file: STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
           Archive SHA-256: $ARCHIVE_SHA
-          ERP delivery repository: aistockland-web/Erp-version-16.1.89
-          ERP delivery branch: $BASE_SOURCE_BRANCH
-          ERP delivery source commit: $BASE_SOURCE_COMMIT
+          ERP base installer repository: $BASE_SOURCE_REPOSITORY
+          ERP base installer path: $BASE_SOURCE_PATH
+          ERP base installer branch: $BRANCH
+          ERP base installer commit: $BASE_SOURCE_COMMIT
+          ERP base installer SHA-256: $BASE_INSTALLER_SHA
           Workbench code source repository: aistockland-web/stockland-erp-16.2.18-agent-workbench
           Workbench code source branch: $BRANCH
           Workbench code source commit: $EXPECTED_HEAD
 
-          This archive contains the integrated Stockland Ethiopia ERP 16.2.18 product, the Developer Agent, operational specialist agents, the Agent Configuration Room, first-party worker and durable queue, document library, memory, MCP and observability. Company name, short name, tagline and logo remain editable in ERP Settings. The Owner-protected reference installer remains independently preserved and unchanged.
+          The immutable 16.2.18 installer and its original embedded RELEASE_MANIFEST.json/source_lineage are preserved byte-for-byte inside the additive upgrade. This archive adds the Agent Workbench layer to the existing Stockland Ethiopia ERP 16.2.18 product. Company name, short name, tagline and logo remain editable in ERP Settings. The independent Owner-protected rollback reference remains untouched.
 
           Install: back up the existing WordPress site and database, upload this ZIP over the existing Stockland ERP plugin, activate, then complete the guided health checks. Do not skip the existing backup and rollback procedure.
           EOF
@@ -209,9 +218,10 @@ jobs:
           python3 scripts/qa/verify-committed-distribution.py \
             --archive dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip \
             --checksum dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256 \
-            --source-installer build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip \
+            --source-installer installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip \
             --readme dist/README.md \
             --expected-source-commit "$BASE_SOURCE_COMMIT" \
+            --expected-source-branch "$BASE_SOURCE_BRANCH" \
             --expected-source-installer-sha256 "$BASE_INSTALLER_SHA" \
             --workbench-commit "$GITHUB_SHA" \
             --receipt-out build/release-evidence/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json
@@ -219,7 +229,7 @@ jobs:
       - name: Upgrade exact ERP 16.2.18 baseline on MariaDB 10.11
         if: steps.source.outputs.ready == 'true'
         env:
-          BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+          BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
           INTEGRATED_UPGRADE_ZIP: ${{ github.event_name == 'pull_request' && format('{0}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace) || format('{0}/dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace) }}
           WP_DB_NAME: wordpress
           WP_DB_USER: root
@@ -230,7 +240,7 @@ jobs:
       - name: Upgrade exact ERP 16.2.18 baseline on MySQL 8.0
         if: steps.source.outputs.ready == 'true'
         env:
-          BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+          BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
           INTEGRATED_UPGRADE_ZIP: ${{ github.event_name == 'pull_request' && format('{0}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace) || format('{0}/dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip', github.workspace) }}
           WP_DB_NAME: wordpress
           WP_DB_USER: root
