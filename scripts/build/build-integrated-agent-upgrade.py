@@ -1199,8 +1199,6 @@ document.querySelectorAll('[data-sop-history]').forEach(button=>{if(button.__sop
     sop_ui_functions = (
         "function hrlcSopLibrary(d)",
         "async function downloadHRLSop",
-        "function documentEditorToolbarHtml",
-        "function bindDocumentToolbar",
         "async function openStocklandSopEditor",
         "async function openStocklandSopHistory",
         "function openStocklandSopShare",
@@ -1224,7 +1222,7 @@ document.querySelectorAll('[data-sop-history]').forEach(button=>{if(button.__sop
         lifecycle_anchor = "return title('HR & People Operations'"
         if lifecycle_text.count(lifecycle_anchor) != 1:
             raise BuildError("The HR lifecycle screen composition anchor changed; SOP library was not mounted.")
-        lifecycle_text = lifecycle_text.replace(lifecycle_anchor, "out+=hrlcSopLibrary(d);\\n" + lifecycle_anchor, 1)
+        lifecycle_text = lifecycle_text.replace(lifecycle_anchor, "out+=hrlcSopLibrary(d);\n" + lifecycle_anchor, 1)
         app_js_text = app_js_text[:lifecycle_start] + lifecycle_text + app_js_text[lifecycle_end:]
 
     load_start = app_js_text.find("function loadHRLifecycle()")
@@ -1241,7 +1239,7 @@ document.querySelectorAll('[data-sop-history]').forEach(button=>{if(button.__sop
         app_js_text = app_js_text[:load_start] + load_text + app_js_text[load_end:]
 
     bind_start = app_js_text.find("function bindHRLifecycleForms()")
-    bind_end = app_js_text.find("\\nfunction ", bind_start + 1)
+    bind_end = app_js_text.find("\nfunction ", bind_start + 1)
     if bind_start < 0:
         raise BuildError("HR lifecycle event binding function is missing; SOP actions cannot be connected.")
     if bind_end < 0:
@@ -1281,6 +1279,17 @@ document.querySelectorAll('[data-sop-history]').forEach(button=>{if(button.__sop
 .sl-brand-logo-controls input[type=file]{max-width:100%;padding:9px;border:1px dashed var(--sl-border,#cbd5e1);border-radius:9px;background:var(--sl-surface,#fff)}
 #brandLogoPreview{max-width:112px;max-height:88px;object-fit:contain;border-radius:10px;background:#fff;padding:6px;border:1px solid var(--sl-border,#dbe3ee)}
 """
+    sop_css_path = bridge / "assets/sop-library.css"
+    if not sop_css_path.is_file():
+        raise BuildError("The responsive SOP catalogue and editor stylesheet is missing.")
+    sop_css_text = sop_css_path.read_text(encoding="utf-8").strip()
+    if ".sl-sop-row{" not in sop_css_text or ".sl-sop-editor{" not in sop_css_text:
+        raise BuildError("The SOP catalogue stylesheet is incomplete.")
+    sop_css_marker = "#hrPage .sl-sop-library{"
+    if sop_css_marker not in final_module_text:
+        final_module_text = final_module_text.rstrip() + "\n\n" + sop_css_text + "\n"
+        write_text(final_css_module, final_module_text)
+
     brand_css_marker = ".sl-brand-logo-controls{"
     final_module_text = final_css_module.read_text(encoding="utf-8")
     if brand_css_marker not in final_module_text:
