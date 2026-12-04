@@ -63,30 +63,28 @@ jobs:
       - name: Audit installed npm dependencies
         run: npm audit --audit-level=high
 
-      - name: Checkout exact canonical Stockland ERP source branch
-        uses: actions/checkout@v7
-        with:
-          repository: aistockland-web/Erp-version-16.1.89
-          ref: delivery/stockland-full-erp-completion-2026-11-11
-          path: product-source
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Build master installer from exact canonical ERP checkout
-        id: source
+      - name: Verify immutable repository Stockland ERP 16.2.18 installer
         run: |
           set -euo pipefail
-          PRODUCT_BRANCH="delivery/stockland-full-erp-completion-2026-11-11"
-          PRODUCT_SOURCE_SHA="$(git -C product-source rev-parse --verify HEAD)"
-          mkdir -p build/source
-          GITHUB_SHA="$PRODUCT_SOURCE_SHA" python3 product-source/scripts/release/build_master_installer.py --update-manifest --out-dir "$GITHUB_WORKSPACE/build/source"
-          INSTALLER="build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
-          (cd "$(dirname "$INSTALLER")" && sha256sum -c "$(basename "$INSTALLER").sha256")
-          unzip -tq "$INSTALLER"
+          PRODUCT_BRANCH="main"
+          INPUT_REPOSITORY="$GITHUB_REPOSITORY"
+          INSTALLER="$(python3 -c 'import json; print(json.load(open("config/source-package.json", encoding="utf-8"))["repository_path"])')"
+          SIDECAR="$(python3 -c 'import json; print(json.load(open("config/source-package.json", encoding="utf-8"))["repository_sidecar_path"])')"
+          EXPECTED_SHA="$(python3 -c 'import json; print(json.load(open("config/source-package.json", encoding="utf-8"))["expected_sha256"])')"
+          test "$INSTALLER" = "installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
+          test "$SIDECAR" = "$INSTALLER.sha256"
+          [[ "$EXPECTED_SHA" =~ ^[a-f0-9]{64}$ ]]
+          (cd "$(dirname "$INSTALLER")" && sha256sum -c "$(basename "$SIDECAR")")
           BASE_INSTALLER_SHA="$(sha256sum "$INSTALLER" | awk '{print $1}')"
+          test "$BASE_INSTALLER_SHA" = "$EXPECTED_SHA"
+          test "$(stat -c '%s' "$INSTALLER")" = "$(python3 -c 'import json; print(json.load(open("config/source-package.json", encoding="utf-8"))["recorded_size_bytes"])')"
+          unzip -tq "$INSTALLER"
+          PRODUCT_SOURCE_SHA="$(git log -1 --format=%H -- "$INSTALLER")"
+          [[ "$PRODUCT_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
           echo "BASE_SOURCE_BRANCH=$PRODUCT_BRANCH" >> "$GITHUB_ENV"
           echo "BASE_SOURCE_COMMIT=$PRODUCT_SOURCE_SHA" >> "$GITHUB_ENV"
           echo "BASE_INSTALLER_SHA=$BASE_INSTALLER_SHA" >> "$GITHUB_ENV"
-          echo "## Canonical source build: PASS ($PRODUCT_SOURCE_SHA / $BASE_INSTALLER_SHA)" >> "$GITHUB_STEP_SUMMARY"
+          echo "## Immutable repository installer verified ($PRODUCT_SOURCE_SHA / $BASE_INSTALLER_SHA)" >> "$GITHUB_STEP_SUMMARY"
       - name: Create isolated task branch
         env:
           TASK_ID: ${{ inputs.task_id }}
