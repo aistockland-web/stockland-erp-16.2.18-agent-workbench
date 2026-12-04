@@ -51,11 +51,11 @@ jobs:
           --health-timeout=5s
           --health-retries=12
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - name: Checkout exact canonical Stockland ERP source branch
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: aistockland-web/Erp-version-16.1.89
           ref: delivery/stockland-full-erp-completion-2026-11-11
@@ -67,7 +67,7 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: mysqli, pdo_mysql, zip, xmlreader, intl, curl
           coverage: none
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Resolve and install root device bundle dependencies
@@ -124,6 +124,17 @@ jobs:
       - name: Lint every PHP file in the built plugin
         if: steps.source.outputs.ready == 'true'
         run: find build/integrated-output/stockland-erp-agent -name '*.php' -print0 | xargs -0 -n1 php -l
+
+      - name: Upload PR-built package for source reconciliation (not a release artifact)
+        if: steps.source.outputs.ready == 'true' && github.event_name == 'pull_request' && matrix.php == '8.3'
+        uses: actions/upload-artifact@v7
+        with:
+          name: STOCKLAND_ERP_16.2.18_PR_RECONCILIATION_CANDIDATE
+          path: |
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json
+          retention-days: 7
 
       - name: Verify exact committed final distribution and source provenance
         if: steps.source.outputs.ready == 'true'
@@ -209,7 +220,7 @@ jobs:
 
       - name: Upload exact tested Stockland ERP 16.2.18 distribution
         if: steps.source.outputs.ready == 'true' && matrix.php == '8.3'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: STOCKLAND_ERP_16.2.18_TESTED_DISTRIBUTION
           path: |
@@ -221,7 +232,7 @@ jobs:
 
       - name: Upload deterministic integrated candidate for final source-hash reconciliation
         if: steps.source.outputs.ready == 'true' && matrix.php == '8.3'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: STOCKLAND_ERP_16.2.18_REBUILT_CANDIDATE
           path: |
