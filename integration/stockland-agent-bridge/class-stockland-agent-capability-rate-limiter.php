@@ -102,34 +102,54 @@ final class Stockland_Agent_Capability_Rate_Limiter {
 		$now_gmt = gmdate( 'Y-m-d H:i:s', $now );
 		$table = self::table_name();
 
-		// One InnoDB upsert increments the unique user/capability/window row;
-		// concurrent PHP workers cannot lose increments through read-then-write.
-		$upsert = $wpdb->prepare(
-			"INSERT INTO {$table} (user_id,capability,window_start,hit_count,expires_at_gmt,created_at_gmt,updated_at_gmt)
-			VALUES (%d,%s,%d,1,%s,%s,%s)
-			ON DUPLICATE KEY UPDATE hit_count=hit_count+1,updated_at_gmt=%s",
+		// INSERT IGNORE elects exactly one first caller for an empty bucket.
+		// Every concurrent duplicate then uses a conditional UPDATE whose WHERE
+		// clause enforces the threshold under the InnoDB row lock. This avoids
+		// read/increment races and does not over-count calls after the limit.
+		$insert = $wpdb->prepare(
+			"INSERT IGNORE INTO {$table} (user_id,capability,window_start,hit_count,expires_at_gmt,created_at_gmt,updated_at_gmt)
+			VALUES (%d,%s,%d,1,%s,%s,%s)",
 			$user_id,
 			$capability,
 			$window_start,
 			$expires_at,
 			$now_gmt,
-			$now_gmt,
 			$now_gmt
 		);
-		if ( false === $wpdb->query( $upsert ) ) {
+		$inserted = $wpdb->query( $insert );
+		if ( false === $inserted ) {
 			return new WP_Error( 'stockland_agent_rate_limit_unavailable', 'The Agent capability rate limit could not be recorded. The tool was not executed.', array( 'status' => 503 ) );
 		}
 
-		$count = $wpdb->get_var(
-			$wpdb->prepare(
-				"SELECT hit_count FROM {$table} WHERE user_id=%d AND capability=%s AND window_start=%d",
+		if ( 0 === (int) $inserted ) {
+			$increment = $wpdb->prepare(
+				"UPDATE {$table}
+				SET hit_count=hit_count+1,updated_at_gmt=%s
+				WHERE user_id=%d AND capability=%s AND window_start=%d AND hit_count < %d",
+				$now_gmt,
 				$user_id,
 				$capability,
-				$window_start
-			)
-		);
-		if ( null === $count || false === $count ) {
-			return new WP_Error( 'stockland_agent_rate_limit_unavailable', 'The Agent capability rate limit could not be verified. The tool was not executed.', array( 'status' => 503 ) );
+				$window_start,
+				$limit
+			);
+			$updated = $wpdb->query( $increment );
+			if ( false === $updated ) {
+				return new WP_Error( 'stockland_agent_rate_limit_unavailable', 'The Agent capability rate limit could not be verified. The tool was not executed.', array( 'status' => 503 ) );
+			}
+			if ( 0 === (int) $updated ) {
+				return new WP_Error(
+					'stockland_agent_capability_rate_limited',
+					'This Stockland Agent capability has reached its per-user request limit. Please wait for the current window to reset.',
+					array(
+						'status' => 429,
+						'limit' => $limit,
+						'window_seconds' => $window_seconds,
+						'retry_after_seconds' => max( 1, ( $window_start + $window_seconds ) - $now ),
+					)
+				);
+			}
+		} elseif ( 1 !== (int) $inserted ) {
+			return new WP_Error( 'stockland_agent_rate_limit_unavailable', 'The Agent capability rate limit returned an unexpected database result. The tool was not executed.', array( 'status' => 503 ) );
 		}
 
 		// Best-effort bounded cleanup; it never affects the current bucket.
