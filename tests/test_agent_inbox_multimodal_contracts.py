@@ -49,6 +49,8 @@ class AgentInboxMultimodalContracts(unittest.TestCase):
         self.assertIn("image_url: imageUrl", JS)
         self.assertIn("detail: 'low'", JS)
         self.assertIn("LIVE_CAMERA_FRAME_INTERVAL_MS = 1000", JS)
+        self.assertIn("LIVE_CAMERA_FRAME_MAX_FRAMES = 180", JS)
+        self.assertIn("The live camera segment reached its three-minute safety limit", JS)
         self.assertIn("voiceChannel.bufferedAmount > 512 * 1024", JS)
         self.assertIn("stopLiveCameraFrameStream();", JS)
         self.assertIn("voiceChannel.addEventListener('open'", JS)
