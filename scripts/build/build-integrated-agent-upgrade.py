@@ -1593,6 +1593,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path(ROLLBACK_NAME),
         }
         required.add(archive_path("includes/class-stockland-brand.php"))
+        required.add(archive_path("includes/rest/class-rest-sop-library.php"))
+        required.add(archive_path("resources/erp-sops/manifest.json"))
         missing = sorted(required - names)
         if missing:
             raise BuildError(f"Integrated upgrade archive is missing required components: {missing}")
@@ -1619,7 +1621,18 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             if marker not in packaged_sop_library:
                 raise BuildError("Packaged Owner-approved SOP document lifecycle is missing: " + marker)
         packaged_app_js = built.read(archive_path("assets/app.js")).decode("utf-8", errors="replace")
-        for marker in ("async function openHRLSopEditor(", "async function openHRLSopHistory(", "data-sop-edit=", "data-sop-history=", "PUBLISH NEW VERSION", "version_id="):
+        for marker in (
+            "function hrlcSopLibrary(d)",
+            "async function openStocklandSopEditor(",
+            "async function openStocklandSopHistory(",
+            "function bindSopLibrary()",
+            "data-sop-edit=",
+            "data-sop-history=",
+            "data-sop-download=",
+            "Publish approved revision",
+            "Document language",
+            "version_id=",
+        ):
             if marker not in packaged_app_js:
                 raise BuildError("Packaged ERP HR SOP editor/history UI is missing: " + marker)
         packaged_sop_manifest = json.loads(built.read(archive_path("resources/erp-sops/manifest.json")).decode("utf-8"))
