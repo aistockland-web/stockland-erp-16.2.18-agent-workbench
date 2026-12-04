@@ -37,7 +37,7 @@ Artifacts from run 47339547513:
 
 A preceding run, **47338413931**, failed both PHP matrix jobs at archive verification. The job logs show that the checksum sidecar in that run referenced `STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip`, but that file was absent from the checked-out `dist/` directory. The business and agent assertions before that step were passing. The subsequent main run 47339547513 passes archive verification, so the failure is historical and was corrected on the current main head; retain the failed run in release evidence rather than erasing it.
 
-The workflow reconstructs the 16.2.18 base installer from the exact canonical source checkout at `aistockland-web/Erp-version-16.1.89:delivery/stockland-full-erp-completion-2026-11-11`, records the resolved source commit and hash, and builds the integrated workbench overlay. The older ZIP committed in this workbench is explicitly marked a historical development snapshot, not the active build input.
+The latest repository instructions require the exact in-repository installer `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip` (SHA-256 `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6`) as the immutable build input. The build workflow must verify its committed sidecar, byte count and ZIP CRC, record the Git commit that stores that file, and preserve its embedded release manifest/source lineage unchanged. The historical `aistockland-web/Erp-version-16.1.89` branch is not an active build source; it may be consulted read-only for explicitly approved compatible feature lineage only.
 
 ## Code and functional coverage reviewed
 
@@ -95,8 +95,10 @@ The audit branch has a rebuilt distribution committed at its current branch head
 | Installer path | `dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip` |
 | Committed installer SHA-256 | `5c3a77ed1415b2c839e3216a41df318131d30f932a8ef2b7555594ea39bd12b6` |
 | SHA-256 sidecar | Matches the committed installer ZIP |
-| Canonical ERP source | `aistockland-web/Erp-version-16.1.89` / `delivery/stockland-full-erp-completion-2026-11-11` |
-| Canonical ERP source commit | `86be7c124e891bde4110b1644c8cff571a2fe012` |
+| Active ERP base input | `aistockland-web/stockland-erp-16.2.18-agent-workbench` / `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip` |
+| Immutable ERP base input SHA-256 | `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6` |
+| ERP input commit | Exact Git commit returned by `git log -1 --format=%H -- installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip`; CI verifies it against repository history |
+| Original embedded release lineage | Preserved verbatim from the immutable ZIP's `RELEASE_MANIFEST.json`; not used as the active input repository commit |
 | Workbench code source branch | `fix/developer-agent-callback-and-qa-boundary-2026-12-04` |
 | Workbench code source / embedded overlay commit | `ff49d44f9c0ebe617e9d348e719170ad79b2c477` |
 | Current PR branch head | `5971f578913980851f8987cf0e01a58cafead404` (distribution/README/sidecar reconciliation commit only after the code source commit) |
@@ -113,6 +115,10 @@ After that successful run, the audit report itself was updated on branch head `e
 
 The source archive is internally reconciled and passed the complete PHP 8.3/8.4 × MariaDB/MySQL installer matrix. The Dev Container's functional/bootstrap checks also passed. Browser visual smoke and a real production install/rollback rehearsal remain unperformed.
 
+
+## Source-of-truth correction
+
+The latest main-branch `AGENTS.md` requires the committed in-repository installer to be the active build input. Earlier versions of this audit and PR notes incorrectly described `Erp-version-16.1.89` as the active build source and labeled the local ZIP a historical snapshot. Those statements are superseded. The source config, builder, verifier, main CI workflow, Developer Agent workflow and setup documentation are aligned to the local immutable ZIP. The original release lineage embedded within that ZIP remains a separate provenance fact and is preserved without rewriting.
 ## Remediation branch scope
 
 The remediation branch addresses callback URL egress validation, redirect handling, the Developer Agent QA-write boundary, queue lease-owned completion, voice-tool context/rate limiting, deterministic dependency locking, exact installer provenance, normal CI discovery of Python tests, stale setup instructions, and keyboard focus/reduced-motion behavior in the two Agent UI layers. Its committed ZIP and sidecar are rebuilt from the canonical ERP source and the exact Agent Workbench code commit. The PR's own PHP/Node/QA/package checks must pass before merge.
