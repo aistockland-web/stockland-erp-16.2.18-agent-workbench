@@ -796,6 +796,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         "class-stockland-agent-memory-store.php": plugin_out / "includes/class-stockland-agent-memory-store.php",
         "class-stockland-agent-document-library.php": plugin_out / "includes/class-stockland-agent-document-library.php",
         "class-stockland-agent-observability.php": plugin_out / "includes/class-stockland-agent-observability.php",
+        "class-stockland-agent-capability-rate-limiter.php": plugin_out / "includes/class-stockland-agent-capability-rate-limiter.php",
         "class-stockland-agent-registry-store.php": plugin_out / "includes/class-stockland-agent-registry-store.php",
         "class-stockland-server-automation.php": plugin_out / "includes/class-stockland-server-automation.php",
         "cli/stockland-erp-worker.php": plugin_out / "includes/cli/stockland-erp-worker.php",
@@ -1129,6 +1130,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/class-stockland-agent-memory-store.php"),
             archive_path("includes/class-stockland-agent-document-library.php"),
             archive_path("includes/class-stockland-agent-observability.php"),
+            archive_path("includes/class-stockland-agent-capability-rate-limiter.php"),
             archive_path("includes/class-stockland-agent-registry-store.php"),
             archive_path("includes/providers.json"),
             archive_path("includes/class-stockland-server-automation.php"),
@@ -1240,13 +1242,17 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
         packaged_memory = built.read(archive_path("includes/class-stockland-agent-memory-store.php")).decode("utf-8", errors="replace")
         packaged_observability = built.read(archive_path("includes/class-stockland-agent-observability.php")).decode("utf-8", errors="replace")
+        packaged_rate_limiter = built.read(archive_path("includes/class-stockland-agent-capability-rate-limiter.php")).decode("utf-8", errors="replace")
+        for marker in ("class Stockland_Agent_Capability_Rate_Limiter", "ON DUPLICATE KEY UPDATE hit_count=hit_count+1", "stockland_agent_rate_limit_unavailable", "The tool was not executed"):
+            if marker not in packaged_rate_limiter:
+                raise BuildError("Packaged atomic Agent capability rate limiter is missing: " + marker)
         for marker in ("aes-256-gcm", "MAX_ITEMS", "MAX_NOTE_CHARS", "set_enabled", "delete_all_for_user", "context_for_user"):
             if marker not in packaged_memory:
                 raise BuildError("Packaged encrypted, explicit user memory contract is missing: " + marker)
         for marker in ("RETENTION_DAYS", "stored_payloads", "duration_ms", "function summary"):
             if marker not in packaged_observability:
                 raise BuildError("Packaged privacy-minimized telemetry contract is missing: " + marker)
-        for marker in ("class-stockland-agent-memory-store.php", "class-stockland-agent-document-library.php", "class-stockland-agent-observability.php", "MCP_PROTOCOL_VERSION", "mcp_endpoint", "Stockland_Agent_Memory_Store::context_for_user", "Stockland_Agent_Document_Library::context_for_user", "Stockland_Agent_Observability::record"):
+        for marker in ("class-stockland-agent-memory-store.php", "class-stockland-agent-document-library.php", "class-stockland-agent-observability.php", "class-stockland-agent-capability-rate-limiter.php", "MCP_PROTOCOL_VERSION", "mcp_endpoint", "Stockland_Agent_Memory_Store::context_for_user", "Stockland_Agent_Document_Library::context_for_user", "Stockland_Agent_Observability::record"):
             if marker not in packaged_gateway:
                 raise BuildError("Packaged Agent gateway is missing a connected memory/MCP/observability feature: " + marker)
         for marker in ("'/memory'", "'/observability'", "'/mcp'", "'/documents'"):
