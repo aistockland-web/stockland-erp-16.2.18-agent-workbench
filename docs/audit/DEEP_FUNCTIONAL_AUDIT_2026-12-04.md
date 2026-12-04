@@ -101,15 +101,17 @@ The audit branch has a rebuilt distribution committed at its current branch head
 | Workbench code source / embedded overlay commit | `ff49d44f9c0ebe617e9d348e719170ad79b2c477` |
 | Current PR branch head | `5971f578913980851f8987cf0e01a58cafead404` (distribution/README/sidecar reconciliation commit only after the code source commit) |
 
-Latest clean manual CI run on the current PR head: [47394442912](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47394442912). At the time of this audit snapshot:
+Latest clean manual CI run on the current PR head: [47394442912](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47394442912). It completed with **success** on branch head `5971f578913980851f8987cf0e01a58cafead404`.
 
-- PHP 8.3 and PHP 8.4 both passed dependency installation from the committed lockfile, source/security contracts, installer build, PHP lint, exact committed ZIP/checksum/CRC/manifest/README/provenance verification, and the disposable MariaDB 10.11 install/upgrade step.
-- The run had not yet completed its MySQL 8.0 steps or final receipt/artifact publication; the overall matrix was still `in_progress`. Do not count this as a completed all-green installer matrix yet.
-- Provider-neutral runtime contract workflow [47394453665](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47394453665) passed on the current branch head.
-- Dev Container/Compose/Codespaces configuration run [47394447784](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47394447784) had passed Compose validation, locked Node dependency installation, canonical 16.2.18 installer verification and disposable container image pulls; WordPress bootstrap and the rest of the container acceptance job had not completed at the snapshot.
-- The earlier pull-request run [47394251960](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47394251960) failed PHP 8.4's packaged-source-input comparison on the pre-reconciliation commit. The subsequent current-head manual run passes the strict provenance check on both PHP versions; the gate was retained and not bypassed.
+- PHP 8.3 and PHP 8.4 both passed dependency installation from the committed lockfile, source/security contracts, installer build, PHP lint, exact committed ZIP/checksum/CRC/manifest/README/provenance verification, and fresh install/upgrade tests against both MariaDB 10.11 and MySQL 8.0.
+- The run recorded the exact tested distribution receipt, verified the build and committed archives, and uploaded the tested Stockland ERP 16.2.18 distribution artifact.
+- Provider-neutral runtime contract workflow [47394453665](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47394453665) passed on the same branch head.
+- Dev Container/Compose/Codespaces configuration run [47394447784](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47394447784) passed Dev Container and Compose validation, locked Node dependency installation, canonical 16.2.18 installer verification, container image pulls and the complete disposable WordPress bootstrap/ERP baseline. Its functional/bootstrap steps and QA receipt upload passed; only runner teardown was still finishing at the last status read.
+- The earlier pull-request run [47394251960](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47394251960) failed PHP 8.4's packaged-source-input comparison on the pre-reconciliation code head. The subsequent clean manual run passes the strict provenance check on both PHP versions; the gate was retained and not bypassed.
 
-The source archive is therefore internally reconciled and has passed the exact distribution verification stage on both PHP versions, but full installer-matrix completion and full Codespaces bootstrap are still outstanding.
+After that successful run, the audit report itself was updated on branch head `ed10298d1b17cd6482ff4277e5c905b70d30f951`; that follow-up commit changes documentation only. The code source commit and committed installer ZIP remain `ff49d44f9c0ebe617e9d348e719170ad79b2c477` and SHA-256 `5c3a77ed1415b2c839e3216a41df318131d30f932a8ef2b7555594ea39bd12b6`.
+
+The source archive is internally reconciled and passed the complete PHP 8.3/8.4 × MariaDB/MySQL installer matrix. The Dev Container's functional/bootstrap checks also passed. Browser visual smoke and a real production install/rollback rehearsal remain unperformed.
 
 ## Remediation branch scope
 
