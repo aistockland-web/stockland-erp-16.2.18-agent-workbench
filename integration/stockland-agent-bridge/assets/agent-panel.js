@@ -128,6 +128,7 @@
   let liveCameraFrameCount = 0;
   let liveCameraFrameCanvas = null;
   const LIVE_CAMERA_FRAME_INTERVAL_MS = 1000;
+  const LIVE_CAMERA_FRAME_MAX_FRAMES = 180;
 
   function addMessage(role, value) {
     const item = document.createElement('div');
@@ -480,6 +481,12 @@
         });
         if (generation !== liveCameraFrameGeneration || !voiceActive || !voiceChannel || 'open' !== voiceChannel.readyState || !captureStream || !captureStream.active || 'live' !== mediaRecordingType) return;
         if (voiceChannel.bufferedAmount > 512 * 1024) return;
+        if (liveCameraFrameCount >= LIVE_CAMERA_FRAME_MAX_FRAMES) {
+          stopLiveCameraFrameStream();
+          mediaStatus.textContent = 'The 3-minute live frame budget is complete. Start the camera stream again to begin a fresh visual segment.';
+          addMessage('assistant', 'The live camera segment reached its three-minute safety limit. The camera preview remains local; start a new stream segment to continue.');
+          return;
+        }
         voiceChannel.send(JSON.stringify({
           type: 'conversation.item.create',
           item: {
@@ -749,6 +756,7 @@
     try { event = JSON.parse(raw); } catch (error) { return; }
     if (event.type === 'error') {
       const message = event.error && event.error.message ? event.error.message : 'Realtime session error.';
+      stopLiveCameraFrameStream();
       addMessage('assistant', message);
       status.textContent = 'Voice error';
       return;
