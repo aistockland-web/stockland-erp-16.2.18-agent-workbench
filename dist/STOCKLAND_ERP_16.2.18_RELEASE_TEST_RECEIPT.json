@@ -1,0 +1,66 @@
+{
+  "schema_version": "1.0.0",
+  "product": "Stockland Ethiopia ERP",
+  "product_version": "16.2.18",
+  "distribution_artifact": "STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip",
+  "distribution_sha256": "bffcbf2fb37b011771b9abf007efbcf46c2a8db34ce7e0f23d08e49f27a1b0f6",
+  "distribution_bytes": 2538157,
+  "zip_crc": "PASS",
+  "embedded_erp_manifest": "PASS",
+  "embedded_agent_manifest": "PASS",
+  "canonical_source_file_hashes_verified": 128,
+  "integrated_distribution_file_hashes_verified": 164,
+  "source_installer_sha256_recorded_in_distribution": "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6",
+  "source_installer_sha256_regenerated_during_verification": "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6",
+  "source_archive_container_hash_match": true,
+  "source_payload_manifest_identity": "PASS",
+  "source_input_repository": "aistockland-web/stockland-erp-16.2.18-agent-workbench",
+  "source_input_path": "installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip",
+  "source_input_branch": "main",
+  "source_input_commit": "d895285921900a25b4999da78c1d27ef80f4bd3b",
+  "source_input_installer_sha256": "22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6",
+  "original_embedded_release_lineage": {
+    "working_base_archive": "STOCKLAND_ERP_16.2.13_WORDPRESS_INSTALLER.zip",
+    "working_base_sha256": "74e3205d0b42151997dc356c29b09204688accee817c17a013a70cf90be04c13",
+    "protected_comparison_rollback_reference": {
+      "version": "16.1.95",
+      "sha256": "494e777247508d009dfdb216c9607bb1bc96717197e94a0e8ad3459b7cc81625"
+    },
+    "selected_hr_payroll_comparison": {
+      "version": "16.2.9",
+      "sha256": "c9f6459c71087575d8554e599a1ed5025a9e21655f24886c933232ac194d9c01",
+      "treatment": "selective comparison; no whole-package overlay"
+    },
+    "source_patch_sha256": "8c13190bb838a39b2d74f69a372d44c73d1f560616642ce1a36ecf27d7edcdde",
+    "fresh_install_ddl_patch_sha256": "104b9b28bb20105dc282b11c17982633c5ff5b8e1d34a299f1adc29bec608fbc",
+    "canonical_source_commit": "471bfc55a4100b2b3fe330de305c50e3f3941515",
+    "github_release_id": null,
+    "provenance_note": "The canonical editable source is maintained in the repository. canonical_source_commit records the exact Git checkout used for this build (the pull-request merge commit in PR verification). The one-pack installer is deterministically generated from that checkout; CI records the workflow run, artifact ID and independently verifiable SHA-256. A GitHub Release/tag is not claimed unless a release ID is separately recorded."
+  },
+  "workbench_repository": "aistockland-web/stockland-erp-16.2.18-agent-workbench",
+  "workbench_code_source_commit": "e527270b3fd080707dc0603c172512a589ad8372",
+  "workbench_build_commit": "e527270b3fd080707dc0603c172512a589ad8372",
+  "workbench_tested_commit": "e527270b3fd080707dc0603c172512a589ad8372",
+  "workbench_build_commit_is_ancestor": true,
+  "production_installation_or_deployment": "NOT RUN",
+  "ci_run_id": "47430992682",
+  "ci_run_url": "https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/actions/runs/47430992682",
+  "ci_event": "push",
+  "php_version": "8.3",
+  "static_and_security_contract_tests": "PASS",
+  "packaged_php_lint": "PASS",
+  "disposable_database_tests": {
+    "MariaDB 10.11 fresh install and integrated upgrade": "PASS",
+    "MySQL 8.0 fresh install and integrated upgrade": "PASS"
+  },
+  "agent_and_business_e2e": {
+    "role_and_capability_authorization": "PASS",
+    "registry_v2": "PASS",
+    "durable_queue_and_first_party_worker": "PASS",
+    "conversation_memory_mcp_observability": "PASS",
+    "document_library": "PASS",
+    "canonical_stockland_business_workflows": "PASS"
+  },
+  "browser_visual_smoke": "NOT RUN",
+  "interactive_codespaces_verification": "NOT RUN"
+}
