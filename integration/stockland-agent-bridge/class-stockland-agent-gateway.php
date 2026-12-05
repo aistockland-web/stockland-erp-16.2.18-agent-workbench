@@ -14,10 +14,12 @@ if ( defined( 'STOCKLAND_AGENT_GATEWAY_LOADED' ) ) {
 }
 define( 'STOCKLAND_AGENT_GATEWAY_LOADED', true );
 require_once __DIR__ . '/class-stockland-agent-provider-interface.php';
+require_once __DIR__ . '/class-stockland-agent-provider-store.php';
 require_once __DIR__ . '/class-stockland-agent-provider-config.php';
 require_once __DIR__ . '/class-stockland-agent-attachment-intake.php';
 require_once __DIR__ . '/class-stockland-agent-openai-provider.php';
 require_once __DIR__ . '/class-stockland-agent-ollama-provider.php';
+require_once __DIR__ . '/class-stockland-agent-openrouter-provider.php';
 require_once __DIR__ . '/class-stockland-agent-conversation-store.php';
 require_once __DIR__ . '/class-stockland-agent-memory-store.php';
 require_once __DIR__ . '/class-stockland-agent-document-library.php';
@@ -1161,7 +1163,7 @@ class Stockland_Agent_Gateway {
 		}
 
 		$tools = $this->tools_for_agent( $agent );
-		$provider = Stockland_Agent_Provider_Config::make_adapter( $this );
+		$provider = Stockland_Agent_Provider_Config::make_adapter( $this, $agent );
 		if ( is_wp_error( $provider ) ) {
 			return $provider;
 		}

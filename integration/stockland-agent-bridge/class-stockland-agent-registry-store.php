@@ -64,7 +64,7 @@ final class Stockland_Agent_Registry_Store {
 				'name' => 'Retail and POS Specialist',
 				'purpose' => 'Review authorized daily POS import job status and prepare non-posting operational briefs. It cannot release or post a POS import.',
 				'domain' => 'retail_pos',
-				'roles' => array( 'owner', 'management', 'branch_manager', 'auditor' ),
+				'roles' => array( 'owner', 'management', 'branch_manager', 'sales_employee', 'auditor' ),
 				'capabilities' => array( 'stockland_pos_list_import_jobs', 'stockland_pos_get_import_job', 'stockland_agent_prepare_workflow_brief' , 'stockland_document_search' ),
 				'action_tier' => 'A1',
 				'enabled' => true,
@@ -356,6 +356,43 @@ final class Stockland_Agent_Registry_Store {
 			foreach ( array( 'updated_at_gmt', 'updated_by', 'rollback_from_revision' ) as $metadata ) {
 				if ( isset( $registry[ $metadata ] ) ) {
 					$validated[ $metadata ] = $registry[ $metadata ];
+				}
+			}
+
+			// Upgrade only the untouched, automatically seeded default registry.
+			// An Owner-saved registry has revision > 0 and is never rewritten here.
+			if ( 0 === (int) $validated['revision'] && empty( $registry['updated_by'] ) ) {
+				$default_profiles = self::default_profiles( $known_capabilities );
+				$default_pos = false;
+				foreach ( $default_profiles as $default_profile ) {
+					if ( 'retail-pos' === (string) ( $default_profile['id'] ?? '' ) ) {
+						$default_pos = $default_profile;
+						break;
+					}
+				}
+				if ( is_array( $default_pos ) ) {
+					foreach ( $validated['profiles'] as $profile_index => $profile ) {
+						if ( 'retail-pos' !== (string) ( $profile['id'] ?? '' ) ) {
+							continue;
+						}
+						$expected_old_roles = array_values( array_diff( $default_pos['roles'], array( 'sales_employee' ) ) );
+						$profile_keys = array_keys( $profile );
+						$default_keys = array_keys( $default_pos );
+						sort( $profile_keys );
+						sort( $default_keys );
+						$matches_default = $profile_keys === $default_keys && $expected_old_roles === (array) ( $profile['roles'] ?? array() );
+						foreach ( array( 'version', 'name', 'purpose', 'domain', 'capabilities', 'action_tier', 'enabled', 'instructions' ) as $field ) {
+							if ( ( $profile[ $field ] ?? null ) !== ( $default_pos[ $field ] ?? null ) ) {
+								$matches_default = false;
+								break;
+							}
+						}
+						if ( $matches_default ) {
+							$validated['profiles'][ $profile_index ]['roles'] = $default_pos['roles'];
+							update_option( self::REGISTRY_OPTION, $validated, false );
+						}
+						break;
+					}
 				}
 			}
 			return $validated;

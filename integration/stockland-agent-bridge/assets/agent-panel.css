@@ -164,3 +164,18 @@
  .sl-admin-agent-overlay *,
  .sl-agent-panel *{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+/* Responsive polish: reserve phone safe areas and keep the floating inbox in the visible viewport. */
+.sl-agent-panel,.sl-agent-panel *{box-sizing:border-box}
+.sl-agent-message-meta{display:block;margin-top:5px;color:#66758a;font-size:11px;overflow-wrap:anywhere}
+.sl-agent-launcher{bottom:calc(18px + env(safe-area-inset-bottom,0px));right:calc(18px + env(safe-area-inset-right,0px))}
+.sl-agent-panel{max-height:calc(100vh - 105px);max-height:calc(100dvh - 105px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+@media(max-width:560px){
+ .sl-agent-launcher{right:calc(10px + env(safe-area-inset-right,0px));bottom:calc(10px + env(safe-area-inset-bottom,0px))}
+ .sl-agent-panel{right:calc(8px + env(safe-area-inset-right,0px));bottom:calc(66px + env(safe-area-inset-bottom,0px));width:calc(100vw - 16px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));height:calc(100vh - 82px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));height:calc(100dvh - 82px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 82px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));min-height:260px}
+ .sl-agent-panel .sl-agent-header,.sl-agent-panel .sl-agent-status,.sl-agent-panel .sl-agent-form{flex-shrink:0}
+ .sl-agent-messages{min-height:60px}
+}
+@media(max-height:520px) and (max-width:560px){
+ .sl-agent-panel{bottom:calc(54px + env(safe-area-inset-bottom,0px));height:calc(100dvh - 64px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 64px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
+}

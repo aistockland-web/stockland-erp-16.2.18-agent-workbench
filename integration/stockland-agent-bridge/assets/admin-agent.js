@@ -6,10 +6,11 @@
     statusUrl: workbench.dataset.statusUrl || '',
     tasksUrl: workbench.dataset.tasksUrl || '',
     configurationUrl: workbench.dataset.configurationUrl || '',
+    providerConfigUrl: workbench.dataset.providersUrl || '',
+    providerTestUrl: workbench.dataset.providerTestUrl || '',
     registryUrl: workbench.dataset.registryUrl || '',
     registryPreviewUrl: workbench.dataset.registryPreviewUrl || '',
     registryRollbackUrl: workbench.dataset.registryRollbackUrl || '',
-    providerUrl: workbench.dataset.providerUrl || '',
     observabilityUrl: workbench.dataset.observabilityUrl || '',
     nonce: workbench.dataset.nonce || '',
     repository: workbench.dataset.repository || '',
@@ -21,12 +22,20 @@
   async function api(url, method, body) {
     const options = { method: method || 'GET', credentials: 'same-origin', headers: { 'X-WP-Nonce': cfg.nonce, 'Accept': 'application/json' } };
     if (body !== undefined) { options.headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(body); }
-    let response;
-    try { response = await fetch(url, options); } catch (networkError) { throw new Error('The server could not be reached. Check the connection and try again.'); }
-    let payload = null;
-    try { payload = await response.json(); } catch (parseError) { payload = null; }
-    if (!response.ok) throw new Error((payload && payload.message) || ('Request failed (' + response.status + ')'));
-    if (payload === null) throw new Error('The server returned an unreadable response.');
+    const response = await fetch(url, options);
+    const raw = await response.text();
+    let payload = {};
+    if (raw) {
+      try { payload = JSON.parse(raw); }
+      catch (_error) {
+        throw new Error('The ERP returned an unreadable response (HTTP ' + response.status + '). Check the endpoint, sign-in session and server response.');
+      }
+    }
+    if (!response.ok) {
+      const message = payload && typeof payload.message === 'string' ? payload.message : 'Request failed (HTTP ' + response.status + ').';
+      throw new Error(message);
+    }
+    if (!payload || typeof payload !== 'object') throw new Error('The ERP returned an invalid response payload.');
     return payload;
   }
   function node(tag, className, value) {
@@ -117,6 +126,7 @@
 
   let liveAgentRegistry = null;
   let registryPreview = null;
+  let activeWorkbenchView = 'developer';
 
   function registryElements() {
     return {
@@ -307,6 +317,133 @@
     loadAgentRegistry();
   }
 
+  let liveProviderConfiguration = null;
+
+  function providerElements() {
+    return {
+      status: document.getElementById('slAgentProviderStatus'),
+      key: document.getElementById('slAgentProviderApiKey'),
+      acknowledge: document.getElementById('slAgentProviderDataAck'),
+      save: document.getElementById('slAgentProviderSave'),
+      test: document.getElementById('slAgentProviderTest'),
+      message: document.getElementById('slAgentProviderMessage')
+    };
+  }
+
+  async function loadProviderConfiguration() {
+    const ui = providerElements();
+    if (!ui.status || !cfg.providerConfigUrl) return;
+    ui.status.textContent = 'Reading encrypted provider status from the ERP server…';
+    try {
+      const result = await api(cfg.providerConfigUrl);
+      liveProviderConfiguration = result;
+      const models = result.models || {};
+      document.querySelectorAll('[data-agent-model]').forEach(input => {
+        const id = input.getAttribute('data-agent-model');
+        if (Object.prototype.hasOwnProperty.call(models, id)) input.value = String(models[id]);
+      });
+      if (ui.acknowledge) ui.acknowledge.checked = !!result.data_handling_acknowledged;
+      if (ui.status) {
+        ui.status.className = 'sl-agent-provider-status ' + (result.configured ? 'is-ready' : 'is-blocked');
+        ui.status.textContent = result.configured
+          ? 'Credential saved · OpenRouter free-model settings are stored encrypted on this ERP server. Run “Test all 5 model assignments” to verify external connectivity; the key itself is never returned.'
+          : 'Not configured · An authorized Owner must save the provider key over HTTPS and confirm the external data-handling notice before live model calls can run.';
+      }
+      if (ui.test) ui.test.disabled = !result.configured;
+      if (ui.message) ui.message.textContent = result.configured ? 'Five independent specialist model assignments are loaded.' : 'The five model fields are ready; the runtime remains safely disabled until a key is saved.';
+    } catch (error) {
+      if (ui.status) {
+        ui.status.className = 'sl-agent-provider-status is-blocked';
+        ui.status.textContent = error.message || 'Provider configuration could not be loaded.';
+      }
+      if (ui.test) ui.test.disabled = true;
+    }
+  }
+
+  function readSpecialistModels() {
+    const models = {};
+    document.querySelectorAll('[data-agent-model]').forEach(input => {
+      models[input.getAttribute('data-agent-model')] = String(input.value || '').trim();
+    });
+    return models;
+  }
+
+  async function saveProviderConfiguration() {
+    const ui = providerElements();
+    if (!ui.save || !ui.message) return;
+    if (!ui.acknowledge || !ui.acknowledge.checked) {
+      ui.message.textContent = 'Confirm the external provider data-handling notice before enabling this connection.';
+      return;
+    }
+    const apiKey = ui.key ? ui.key.value.trim() : '';
+    if (!apiKey && !(liveProviderConfiguration && liveProviderConfiguration.api_key_present)) {
+      ui.message.textContent = 'Enter the OpenRouter API key first.';
+      return;
+    }
+    ui.save.disabled = true;
+    if (ui.test) ui.test.disabled = true;
+    ui.message.textContent = 'Encrypting and saving the provider key and five model assignments on the ERP server…';
+    try {
+      const result = await api(cfg.providerConfigUrl, 'POST', {
+        provider: 'openrouter',
+        api_key: apiKey,
+        models: readSpecialistModels(),
+        data_handling_acknowledged: true
+      });
+      liveProviderConfiguration = result.configuration || null;
+      if (ui.key) ui.key.value = '';
+      await loadProviderConfiguration();
+      if (ui.message) ui.message.textContent = result.message || 'Provider settings saved.';
+    } catch (error) {
+      if (ui.message) ui.message.textContent = error.message || 'Provider settings could not be saved.';
+    } finally {
+      ui.save.disabled = false;
+    }
+  }
+
+  async function testProviderConnection() {
+    const ui = providerElements();
+    if (!ui.test || !ui.message || !cfg.providerTestUrl) return;
+    ui.test.disabled = true;
+    ui.message.textContent = 'Testing all five specialist model assignments with harmless prompts from the ERP server. No Stockland ERP records or tool definitions are sent…';
+    const specialists = [
+      ['product-master', 'Product Master'],
+      ['warehouse-inventory', 'Warehouse & Inventory'],
+      ['retail-pos', 'Retail & POS'],
+      ['procurement-receiving', 'Procurement & Receiving'],
+      ['management-intelligence', 'Management Intelligence']
+    ];
+    const results = [];
+    try {
+      for (const [agentId, label] of specialists) {
+        try {
+          const result = await api(cfg.providerTestUrl, 'POST', { agent_id: agentId });
+          results.push({
+            label,
+            passed: !!result.passed,
+            model: String(result.model || ''),
+            detail: String(result.message || '')
+          });
+        } catch (error) {
+          results.push({ label, passed: false, model: '', detail: error.message || 'Connection test failed.' });
+        }
+      }
+      const passed = results.filter(item => item.passed).length;
+      ui.message.textContent = 'LIVE MODEL ASSIGNMENT TESTS · ' + passed + '/5 passed\n' +
+        results.map(item => (item.passed ? 'PASS' : 'NOT PASSED') + ' · ' + item.label + (item.model ? ' · ' + item.model : '') + (item.detail ? ' · ' + item.detail : '')).join('\n');
+    } finally {
+      ui.test.disabled = !(liveProviderConfiguration && liveProviderConfiguration.configured);
+    }
+  }
+
+  function setupProviderConfiguration() {
+    const ui = providerElements();
+    if (!ui.status) return;
+    if (ui.save) ui.save.addEventListener('click', saveProviderConfiguration);
+    if (ui.test) ui.test.addEventListener('click', testProviderConnection);
+    loadProviderConfiguration();
+  }
+
   async function loadAgents() {
     const host = document.getElementById('slAgentList');
     if (!host) return;
@@ -328,6 +465,7 @@
     } catch (error) { host.textContent = error.message; }
   }
   function setupConfiguration() {
+    setupProviderConfiguration();
     bindRegistryControls();
     const editor = document.getElementById('slAgentDefinition');
     if (!editor) return;
@@ -397,6 +535,7 @@
   }
 
   function setWorkbenchView(view) {
+    activeWorkbenchView = String(view || 'developer');
     workbench.querySelectorAll('[data-agent-view]').forEach(section => {
       section.hidden = section.getAttribute('data-agent-view') !== view;
     });
@@ -407,7 +546,10 @@
     });
     const heading = document.getElementById('slAdminAgentTitle');
     if (heading) heading.textContent = view === 'configuration' ? 'Agent Configuration Room' : (view === 'observability' ? 'Runtime Observability' : 'ERP Developer Agent');
-    if (view === 'configuration') loadAgents();
+    if (view === 'configuration') {
+      loadAgents();
+      loadProviderConfiguration();
+    }
     else if (view === 'observability') loadObservability();
     else loadTasks();
   }
@@ -432,6 +574,15 @@
   }
 
   function addProfileLaunchers() {
+    const headerHost = document.querySelector('#stockland-app .sl-top-center') || document.querySelector('#stockland-app .sl-user');
+    if (headerHost && !document.getElementById('slOpenAgentConfigurationMain')) {
+      const headerButton = node('button', 'sl-agent-room-header-button', 'AI Agents & Configuration');
+      headerButton.id = 'slOpenAgentConfigurationMain';
+      headerButton.type = 'button';
+      headerButton.setAttribute('aria-label', 'Open the Stockland AI Agent Configuration Room');
+      headerButton.addEventListener('click', () => openWorkbench('configuration', headerButton));
+      headerHost.append(headerButton);
+    }
     const menu = document.getElementById('slProfileMenu');
     if (!menu) return;
     const launchers = [
@@ -498,46 +649,14 @@
     observer.observe(document.body, { childList: true, subtree: true });
   }
 
-
-  function setupProvider() {
-    const ids = { adapter: 'slProvAdapter', endpoint: 'slProvEndpoint', model: 'slProvModel', transcription_model: 'slProvTranscription', realtime_model: 'slProvRealtime', enabled: 'slProvEnabled' };
-    const el = {}; Object.keys(ids).forEach(function (k) { el[k] = document.getElementById(ids[k]); });
-    const key = document.getElementById('slProvKey'), save = document.getElementById('slProvSave'), clear = document.getElementById('slProvClearKey'), status = document.getElementById('slProvStatus');
-    if (!cfg.providerUrl || !el.adapter || !save) return;
-    function say(text, bad) { status.textContent = text; status.style.color = bad ? '#b3261e' : ''; }
-    function paint(view) {
-      el.adapter.textContent = '';
-      (view.adapters || []).forEach(function (id) { const o = document.createElement('option'); o.value = id; o.textContent = id; el.adapter.appendChild(o); });
-      Object.keys(ids).forEach(function (k) {
-        const f = view[k] || {}; const locked = f.source === 'server';
-        if (k === 'enabled') { el.enabled.checked = f.value === '1'; } else if (k === 'adapter') { if (f.value) el.adapter.value = f.value; } else { el[k].value = f.value || ''; }
-        el[k].disabled = locked; el[k].title = locked ? 'Fixed by server configuration' : '';
-      });
-      const k = view.api_key || {};
-      key.value = ''; key.disabled = k.source === 'server';
-      key.placeholder = k.source === 'server' ? 'Fixed by server configuration' : (k.set ? 'Saved key ' + k.hint + ' — leave empty to keep' : 'Paste the provider API key');
-      clear.disabled = k.source !== 'settings';
-      say(view.ready ? 'Provider is ready.' : 'Provider is not ready yet: add the endpoint, model and key, then enable it.', false);
-    }
-    async function load() { try { paint((await api(cfg.providerUrl)).provider); } catch (e) { say(e.message, true); } }
-    async function send(extra) {
-      const body = { adapter: el.adapter.value, endpoint: el.endpoint.value, model: el.model.value, transcription_model: el.transcription_model.value, realtime_model: el.realtime_model.value, enabled: el.enabled.checked };
-      Object.keys(body).forEach(function (k) { if (el[k] && el[k].disabled) delete body[k]; });
-      if (key.value && !key.disabled) body.api_key = key.value;
-      Object.assign(body, extra || {});
-      save.disabled = true; clear.disabled = true; say('Saving…', false);
-      try { paint((await api(cfg.providerUrl, 'POST', body)).provider); say('Saved. ' + status.textContent, false); } catch (e) { say(e.message, true); clear.disabled = false; } finally { save.disabled = false; }
-    }
-    save.addEventListener('click', function () { send(); });
-    clear.addEventListener('click', function () { if (window.confirm('Remove the saved API key? The assistant stops working until a new key is saved.')) send({ clear_api_key: true }); });
-    load();
-  }
-
   document.addEventListener('DOMContentLoaded', function () {
-    setupProvider();
     setupDeveloper();
     setupConfiguration();
     setupWorkbenchShell();
-    window.setInterval(function () { if (!workbench.hidden && !document.hidden) loadTasks(); }, 8000);
+    window.setInterval(function () {
+      if (!workbench.hidden && activeWorkbenchView === 'developer' && !document.hidden) {
+        loadTasks();
+      }
+    }, 8000);
   });
 })();

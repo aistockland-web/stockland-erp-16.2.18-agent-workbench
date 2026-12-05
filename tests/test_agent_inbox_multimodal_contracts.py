@@ -101,6 +101,16 @@ class AgentInboxMultimodalContracts(unittest.TestCase):
         self.assertIn("max-height:180px", CSS)
         self.assertIn("max-height:130px", CSS)
 
+    def test_floating_panel_has_escape_semantics_and_releases_capture(self):
+        self.assertIn("'Escape' === event.key", JS)
+        self.assertIn("if (cameraStream) stopCamera();", JS)
+        self.assertIn('role="dialog"', JS)
+
+    def test_floating_panel_respects_mobile_safe_areas_and_viewport(self):
+        self.assertIn("env(safe-area-inset-bottom", CSS)
+        self.assertIn("100dvh", CSS)
+        self.assertIn("sl-agent-message-meta", CSS)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

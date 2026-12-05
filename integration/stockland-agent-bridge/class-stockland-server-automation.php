@@ -27,9 +27,10 @@ final class Stockland_Server_Automation {
 	const EVENTS_OPTION = 'stockland_server_automation_events_v2';
 	const QUEUE_SCHEMA_OPTION = 'stockland_server_automation_queue_schema_v1';
 	const CRON_HOOK = 'stockland_server_automation_scheduled_tick';
-	const LOCK_TTL = 90;
+	const LOCK_TTL = 300;
 	const MAX_EVENTS = 100;
 	const DEFAULT_JOB_ATTEMPTS = 5;
+	const DEFAULT_JOB_LEASE_SECONDS = 420;
 	const TERMINAL_PAYLOAD_RETENTION_DAYS = 30;
 	const TERMINAL_PAYLOAD_PURGE_BATCH = 100;
 	private static $active_lock_value = '';
@@ -281,6 +282,7 @@ final class Stockland_Server_Automation {
 			$context = array(
 				'trigger' => sanitize_key( (string) $trigger ),
 				'current_time_gmt' => gmdate( 'c', $now ),
+				'tick_lock_token' => $token,
 				'memory' => $memory,
 				'memory_headroom_bytes' => $memory_headroom,
 				'budget_ms' => $budget_ms,
@@ -414,6 +416,68 @@ final class Stockland_Server_Automation {
 		);
 		wp_cache_delete( self::LOCK_OPTION, 'options' );
 		self::$active_lock_value = '';
+	}
+
+	/** Extend only the queue tick lock currently owned by this worker. */
+	private static function renew_tick_lock( $token ) {
+		global $wpdb;
+		if ( '' === self::$active_lock_value || 0 !== strpos( self::$active_lock_value, (string) $token . '|' ) ) {
+			return false;
+		}
+		$previous = self::$active_lock_value;
+		$next = (string) $token . '|' . (string) ( time() + self::LOCK_TTL );
+		$updated = $wpdb->query(
+			$wpdb->prepare(
+				'UPDATE %i SET option_value=%s WHERE option_name=%s AND option_value=%s',
+				$wpdb->options,
+				$next,
+				self::LOCK_OPTION,
+				$previous
+			)
+		);
+		if ( 1 === (int) $updated ) {
+			self::$active_lock_value = $next;
+			wp_cache_delete( self::LOCK_OPTION, 'options' );
+			return true;
+		}
+		if ( 0 === (int) $updated ) {
+			$current = $wpdb->get_var( $wpdb->prepare( 'SELECT option_value FROM %i WHERE option_name=%s', $wpdb->options, self::LOCK_OPTION ) );
+			if ( (string) $current === $previous || (string) $current === $next ) {
+				self::$active_lock_value = (string) $current;
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** Extend a running job only while this worker still owns its lease token. */
+	public static function renew_job_lease( $job_id, $lease_token, $lease_seconds = self::DEFAULT_JOB_LEASE_SECONDS ) {
+		global $wpdb;
+		$job_id = (string) $job_id;
+		$lease_token = (string) $lease_token;
+		$uuid_pattern = '/^[a-f0-9]{8}-[a-f0-9]{4}-[1-8][a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i';
+		if ( ! preg_match( $uuid_pattern, $job_id ) || ! preg_match( $uuid_pattern, $lease_token ) ) {
+			return false;
+		}
+		$lease_seconds = max( 60, min( 1800, (int) $lease_seconds ) );
+		$now = time();
+		$table = self::queue_table();
+		$updated = $wpdb->update(
+			$table,
+			array(
+				'lease_expires_gmt' => gmdate( 'Y-m-d H:i:s', $now + $lease_seconds + 2 ),
+				'updated_at_gmt' => gmdate( 'Y-m-d H:i:s', $now ),
+			),
+			array( 'job_id' => $job_id, 'lease_token' => $lease_token, 'status' => 'RUNNING' )
+		);
+		if ( 1 === (int) $updated ) {
+			return true;
+		}
+		if ( 0 === (int) $updated ) {
+			$current = $wpdb->get_row( $wpdb->prepare( "SELECT lease_token,status FROM {$table} WHERE job_id=%s LIMIT 1", $job_id ), ARRAY_A );
+			return is_array( $current ) && (string) ( $current['lease_token'] ?? '' ) === $lease_token && 'RUNNING' === (string) ( $current['status'] ?? '' );
+		}
+		return false;
 	}
 
 	private static function queue_table() {
@@ -660,7 +724,7 @@ final class Stockland_Server_Automation {
 		}
 		foreach ( $rows as $row ) {
 			$token = wp_generate_uuid4();
-			$lease_seconds = max( 10, min( 90, (int) apply_filters( 'stockland_server_automation_job_lease_seconds', 45, $row ) ) );
+			$lease_seconds = max( 60, min( 1800, (int) apply_filters( 'stockland_server_automation_job_lease_seconds', self::DEFAULT_JOB_LEASE_SECONDS, $row ) ) );
 			$expires = gmdate( 'Y-m-d H:i:s', time() + $lease_seconds );
 			$due_query = $wpdb->prepare(
 				"UPDATE {$table} SET status='RUNNING',attempts=attempts+1,lease_token=%s,lease_expires_gmt=%s,updated_at_gmt=%s
@@ -676,6 +740,7 @@ final class Stockland_Server_Automation {
 				continue;
 			}
 			$row['lease_token'] = $token;
+			$row['lease_expires_gmt'] = $expires;
 			$row['attempts'] = absint( $row['attempts'] ) + 1;
 			return $row;
 		}
@@ -695,6 +760,10 @@ final class Stockland_Server_Automation {
 		$stale = 0;
 		$yield_reason = '';
 		while ( $processed < $max_jobs && ( null === $deadline || microtime( true ) < $deadline ) ) {
+			if ( ! empty( $context['tick_lock_token'] ) && ! self::renew_tick_lock( (string) $context['tick_lock_token'] ) ) {
+				$yield_reason = 'TICK_LOCK_LOST';
+				break;
+			}
 			$memory = self::memory_snapshot();
 			if ( self::memory_headroom_bytes( $memory ) <= 0 ) {
 				$yield_reason = 'MEMORY_HEADROOM';
@@ -722,7 +791,18 @@ final class Stockland_Server_Automation {
 					'job_id' => (string) $job['job_id'],
 					'attempt' => (int) $job['attempts'],
 					'trigger' => (string) ( $context['trigger'] ?? 'INTERNAL' ),
+					'renew_lease' => static function () use ( $job, $context ) {
+						$tick_ok = empty( $context['tick_lock_token'] ) || self::renew_tick_lock( (string) $context['tick_lock_token'] );
+						$job_ok = self::renew_job_lease( (string) $job['job_id'], (string) $job['lease_token'] );
+						return $tick_ok && $job_ok;
+					},
 				) );
+				$lease_ok = ( empty( $context['tick_lock_token'] ) || self::renew_tick_lock( (string) $context['tick_lock_token'] ) )
+					&& self::renew_job_lease( (string) $job['job_id'], (string) $job['lease_token'] );
+				if ( ! $lease_ok ) {
+					++$stale;
+					continue;
+				}
 				if ( is_wp_error( $result ) ) {
 					$failed = self::finish_job( $job, false, null, $result->get_error_code() );
 					if ( 'STALE_LEASE' === $failed ) { ++$stale; } elseif ( 'DEAD' === $failed ) { ++$dead; } else { ++$retried; }

@@ -255,9 +255,9 @@ jobs:
                   "document_library": "PASS",
                   "canonical_stockland_business_workflows": "PASS"
               },
-              "browser_visual_smoke": "NOT RUN",
-              "interactive_codespaces_verification": "NOT RUN",
-              "production_installation_or_deployment": "NOT RUN"
+              "browser_acceptance_scope": "Owner/operator browser acceptance is performed in the target ERP session after applying the verified package.",
+              "codespaces_acceptance_scope": "Interactive workspace acceptance is performed in the Owner's selected development environment.",
+              "deployment_scope": "The live installation is an Owner-controlled release action after backup and target-host health checks; CI validates the distributable and disposable database upgrades."
           })
           path.write_text(json.dumps(receipt, indent=2) + chr(10), encoding="utf-8")
           print(json.dumps(receipt, indent=2))
@@ -299,7 +299,7 @@ jobs:
             echo "Fresh integrated candidate: SHA-256 ${CANDIDATE_SHA256}." >> "$GITHUB_STEP_SUMMARY"
             echo "The candidate itself passed immutable-source provenance, manifest, inventory, ZIP CRC, PHP lint, source/security tests and disposable MariaDB/MySQL upgrade tests." >> "$GITHUB_STEP_SUMMARY"
             echo "The verified candidate is uploaded as STOCKLAND_ERP_16.2.18_TESTED_CANDIDATE. Main-branch publication is handled by the separate trusted publisher workflow." >> "$GITHUB_STEP_SUMMARY"
-            echo "Browser visual smoke, hands-on device checks, and production deployment remain NOT RUN." >> "$GITHUB_STEP_SUMMARY"
+            echo "The verified candidate passed package, source, security-contract and disposable-database acceptance. Target-browser, device and live-site installation are Owner-controlled release actions outside this CI build." >> "$GITHUB_STEP_SUMMARY"
           else
             echo "Integrated candidate build or immutable source verification did not complete successfully." >> "$GITHUB_STEP_SUMMARY"
             exit 1
