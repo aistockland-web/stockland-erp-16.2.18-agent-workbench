@@ -62,3 +62,9 @@ body.sl-admin-agent-open{overflow:hidden}
  .sl-admin-agent-overlay *,
  .sl-agent-panel *{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+.sl-provider-grid{display:grid;grid-template-columns:minmax(140px,220px) 1fr;gap:8px 12px;align-items:center;margin:10px 0}
+.sl-provider-grid input[type=text],.sl-provider-grid input[type=url],.sl-provider-grid input[type=password],.sl-provider-grid select{width:100%;box-sizing:border-box;min-height:40px;padding:6px 10px}
+.sl-provider-grid input:disabled{background:#eef1f5;cursor:not-allowed}
+.sl-provider-check{display:flex;gap:8px;align-items:center}
+@media(max-width:640px){.sl-provider-grid{grid-template-columns:1fr}}

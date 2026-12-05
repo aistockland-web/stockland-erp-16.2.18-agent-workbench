@@ -48,6 +48,7 @@ class Stockland_Developer_Agent_Admin {
 			'data-registry-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry' ) ),
 			'data-registry-preview-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry/preview' ) ),
 			'data-registry-rollback-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry/rollback' ) ),
+			'data-provider-url' => esc_url( rest_url( self::NS . '/configuration/provider' ) ),
 			'data-observability-url' => esc_url( rest_url( 'stockland-agent/v1/observability' ) ),
 			'data-nonce' => wp_create_nonce( 'wp_rest' ),
 			'data-repository' => self::REPOSITORY,
@@ -86,6 +87,22 @@ class Stockland_Developer_Agent_Admin {
 				<section class="sl-admin-agent-view" data-agent-view="configuration" hidden>
 					<h3>Configure operational specialists</h3>
 					<p class="description">The generic Stockland assistant does not depend on named profiles. Import a complete v2 JSON registry to replace all optional specialists. Profiles may select implemented capabilities but cannot create permissions, routes, SQL or provider credentials.</p>
+					<section class="sl-admin-agent-card" id="slProviderCard">
+						<h4>AI provider and API connection</h4>
+						<p class="description">Connect the assistant to your AI provider. The API key is stored encrypted on this server, is never shown again and never reaches the browser. Values fixed by server configuration are shown as locked.</p>
+						<div class="sl-provider-grid">
+							<label for="slProvAdapter"><strong>Provider adapter</strong></label><select id="slProvAdapter"></select>
+							<label for="slProvEndpoint"><strong>Endpoint (https)</strong></label><input type="url" id="slProvEndpoint" autocomplete="off" placeholder="https://api.example.com/v1/responses" />
+							<label for="slProvModel"><strong>Model</strong></label><input type="text" id="slProvModel" autocomplete="off" maxlength="120" />
+							<label for="slProvTranscription"><strong>Transcription model (optional)</strong></label><input type="text" id="slProvTranscription" autocomplete="off" maxlength="120" />
+							<label for="slProvRealtime"><strong>Realtime voice model (optional)</strong></label><input type="text" id="slProvRealtime" autocomplete="off" maxlength="120" />
+							<label for="slProvKey"><strong>API key</strong></label><input type="password" id="slProvKey" autocomplete="new-password" spellcheck="false" placeholder="Leave empty to keep the saved key" />
+							<label for="slProvEnabled"><strong>Assistant enabled</strong></label><label class="sl-provider-check"><input type="checkbox" id="slProvEnabled" /> Allow staff to use the assistant</label>
+						</div>
+						<p><button type="button" class="sl-admin-agent-primary" id="slProvSave">Save provider settings</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slProvClearKey">Remove saved key</button>
+							<span id="slProvStatus" role="status" aria-live="polite"></span></p>
+					</section>
 					<section class="sl-admin-agent-card sl-agent-registry-card">
 						<h4>Complete replaceable agent registry · v2</h4>
 						<p class="description">Export the current configuration, let Codex prepare a replacement JSON, import it here, preview the exact changes, then replace the complete set or restore an earlier revision.</p>
@@ -178,7 +195,26 @@ class Stockland_Developer_Agent_Admin {
 			'callback' => array( $this, 'rollback_agent_registry' ),
 			'permission_callback' => array( $this, 'admin_permission' ),
 		) );
+		register_rest_route( self::NS, '/configuration/provider', array(
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'get_provider_settings' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'save_provider_settings' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+		) );
 		register_rest_route( self::NS, '/developer/callback', array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'runner_callback' ), 'permission_callback' => '__return_true' ) );
+	}
+
+	public function get_provider_settings() {
+		return rest_ensure_response( array( 'provider' => Stockland_Agent_Provider_Config::settings_view() ) );
+	}
+
+	public function save_provider_settings( WP_REST_Request $request ) {
+		$result = Stockland_Agent_Provider_Config::save_settings( $request->get_json_params() );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		if ( class_exists( 'Stockland_Audit' ) ) {
+			Stockland_Audit::log( get_current_user_id(), null, 'SETTING_UPDATE', null, null, '', '', 'AI provider settings changed (API key never logged)', 'agent_provider' );
+		}
+		return rest_ensure_response( array( 'provider' => $result ) );
 	}
 
 	public function admin_permission() {
