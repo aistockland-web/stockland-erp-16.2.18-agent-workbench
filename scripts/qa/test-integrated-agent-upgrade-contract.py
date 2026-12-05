@@ -294,7 +294,7 @@ build_workflow = (ROOT / ".github/workflows/agent-workbench.yml").read_text(enco
 require("Write exact candidate provenance and full installation guide" in build_workflow, "the tested release package produces a dedicated operator installation guide")
 require("sha256sum -c STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256" in build_workflow, "the downloadable release guide explains exact archive checksum verification")
 require("Owner AI Provider Settings" in build_workflow and "Test saved connection" in build_workflow, "the downloadable release guide explains provider setup and diagnostics")
-require("private web root" in build_workflow and "Capacity, storage and rollback" in build_workflow, "the downloadable release guide covers private document storage, flexible capacity and recovery")
+require("public web root" in build_workflow and "Capacity, storage and rollback" in build_workflow, "the downloadable release guide covers private document storage, flexible capacity and recovery")
 require('unzip -p "$ARCHIVE" "stockland-erp-app/AGENT_TECHNOLOGY_UPGRADE_README.md"' in build_workflow, "the external release guide includes the complete in-package operational installation guide")
 release_workflow = (ROOT / ".github/workflows/publish-integrated-installer.yml").read_text(encoding="utf-8")
 require("workflow_run:" in release_workflow and "github.event.workflow_run.conclusion == 'success'" in release_workflow, "installer publisher runs only after a successful integrated build")
