@@ -120,6 +120,8 @@ $claim_method = new ReflectionMethod( 'Stockland_Server_Automation', 'claim_job'
 $claim_method->setAccessible( true );
 $new_owner = $claim_method->invoke( null );
 stockland_queue_assert( is_array( $new_owner ) && $new_owner['job_id'] === $stale_fixture['job_id'] && $new_owner['lease_token'] !== $old_token, 'expired lease is atomically reclaimed under a new worker token' );
+$second_claim = $claim_method->invoke( null );
+stockland_queue_assert( false === $second_claim, 'a currently leased job cannot be claimed a second time before its new lease expires' );
 $finish_method = new ReflectionMethod( 'Stockland_Server_Automation', 'finish_job' );
 $finish_method->setAccessible( true );
 $old_worker = array(
