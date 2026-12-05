@@ -8,10 +8,9 @@ compose() {
   docker compose --project-directory "$ROOT/.devcontainer" -f "$ROOT/.devcontainer/docker-compose.yml" "$@"
 }
 SOURCE_CONFIG="$ROOT/config/codespaces-source.json"
-SOURCE_NAME="$(python3 -c "import json; print(json.load(open('$SOURCE_CONFIG', encoding='utf-8'))['installer_file'])")"
-SOURCE_URL="$(python3 -c "import json; print(json.load(open('$SOURCE_CONFIG', encoding='utf-8'))['download_url'])")"
-SOURCE_ZIP="$ROOT/build/source/$SOURCE_NAME"
-WPCLI_ZIP="/workbench/build/source/$SOURCE_NAME"
+SOURCE_PATH="$(python3 -c "import json; print(json.load(open('$SOURCE_CONFIG', encoding='utf-8'))['installer_path'])")"
+SOURCE_ZIP="$ROOT/$SOURCE_PATH"
+WPCLI_ZIP="/workbench/$SOURCE_PATH"
 
 echo "=== Stockland ERP 16.2.18 Agent Workbench Codespaces setup ==="
 test -f "$ROOT/.devcontainer/.env" || {
@@ -29,14 +28,13 @@ else
   compose ps
 fi
 
-mkdir -p "$ROOT/build/source" "$ROOT/build/verification"
-if [[ ! -s "$SOURCE_ZIP" ]]; then
-  echo "Downloading the exact canonical Stockland ERP 16.2.18 release installer."
-  curl --fail --silent --show-error --location --retry 3 "$SOURCE_URL" --output "$SOURCE_ZIP.tmp"
-  mv "$SOURCE_ZIP.tmp" "$SOURCE_ZIP"
-fi
+mkdir -p "$ROOT/build/verification"
+test -s "$SOURCE_ZIP" || {
+  echo "The active repository's immutable ERP installer is missing: $SOURCE_PATH" >&2
+  exit 3
+}
 
-echo "=== Verify canonical master installer hash, ZIP integrity and per-file manifest ==="
+echo "=== Verify the in-repository immutable master installer, committed sidecar, ZIP integrity and per-file manifest ==="
 python3 scripts/qa/verify-codespaces-installer.py "$SOURCE_ZIP"
 
 echo "=== Prepare the Node 22 device asset build ==="
@@ -107,10 +105,48 @@ else
   wpq option update siteurl "$SITE_URL"
 fi
 
-echo "=== Install the exact canonical 16.2.18 master installer into the disposable site ==="
+echo "=== Install the active repository immutable 16.2.18 master installer into the disposable site ==="
 wpq plugin install "$WPCLI_ZIP" --force --activate
 wpq eval-file /workbench/scripts/qa/complete-baseline-disposable.php
 wpq eval-file /workbench/scripts/qa/verify-baseline-disposable.php
+
+echo "=== Build the integrated Agent Workbench overlay from the same immutable 16.2.18 source ==="
+BASE_INSTALLER_SHA="$(python3 -c "import json; print(json.load(open('$ROOT/config/source-package.json', encoding='utf-8'))['expected_sha256'])")"
+BASE_SOURCE_COMMIT="$(git log -1 --format=%H -- "$SOURCE_PATH")"
+python3 scripts/build/build-integrated-agent-upgrade.py \
+  --installer "$SOURCE_ZIP" \
+  --expected-sha256 "$BASE_INSTALLER_SHA" \
+  --source-repository-commit "$BASE_SOURCE_COMMIT" \
+  --source-repository-branch main \
+  --output "$ROOT/build/integrated-output"
+
+INTEGRATED_NAME="STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip"
+INTEGRATED_ZIP="$ROOT/build/integrated-output/$INTEGRATED_NAME"
+WPCLI_INTEGRATED_ZIP="/workbench/build/integrated-output/$INTEGRATED_NAME"
+test -s "$INTEGRATED_ZIP" || {
+  echo "Integrated Agent Workbench installer output was not created." >&2
+  exit 6
+}
+INTEGRATED_SHA="$(sha256sum "$INTEGRATED_ZIP" | awk '{print $1}')"
+EXPECTED_INTEGRATED_SHA="$(awk '{print $1}' "$INTEGRATED_ZIP.sha256")"
+test "$INTEGRATED_SHA" = "$EXPECTED_INTEGRATED_SHA" || {
+  echo "Integrated Agent Workbench installer SHA-256 sidecar does not match the built ZIP." >&2
+  exit 7
+}
+unzip -tq "$INTEGRATED_ZIP" >/dev/null
+
+echo "=== Apply the integrated Agent Workbench upgrade over the same stockland-erp-app plugin ==="
+wpq plugin install "$WPCLI_INTEGRATED_ZIP" --force --activate
+wpq eval-file /workbench/scripts/qa/verify-agent-plugin-install.php
+wpq eval-file /workbench/scripts/qa/test-agent-role-e2e.php
+wpq eval-file /workbench/scripts/qa/test-agent-registry-v2-integration.php
+wpq eval-file /workbench/scripts/qa/test-server-automation-queue-integration.php
+wpq eval-file /workbench/scripts/qa/test-agent-conversation-store-integration.php
+wpq eval-file /workbench/scripts/qa/test-agent-memory-mcp-observability-integration.php
+wpq eval-file /workbench/scripts/qa/test-agent-document-library-integration.php
+wpq eval-file /workbench/scripts/qa/test-agent-provider-settings-integration.php
+
+echo "=== Integrated Agent Workbench upgrade and agent integration suite completed ==="
 wpq option update permalink_structure '/%postname%/'
 wpq rewrite flush
 
@@ -148,15 +184,21 @@ receipt = {
     "purpose": "disposable_codespaces_preview_only",
     "application_version": source["application_version"],
     "source_repository": source["source_repository"],
+    "source_branch": source["source_branch"],
     "source_commit": source["source_commit"],
-    "release_tag": source["release_tag"],
+    "installer_path": source["installer_path"],
     "installer_file": source["installer_file"],
     "installer_sha256": source["sha256"],
     "database": "MariaDB 10.11 disposable Docker volume",
     "wordpress_preview_port": 8080,
     "production_data_accessed": False,
     "production_credentials_used": False,
-    "integrated_agent_upgrade_built": False,
+    "integrated_agent_upgrade_built": True,
+    "integrated_upgrade_artifact": "build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip",
+    "integrated_upgrade_sha256": __import__("hashlib").sha256((root / "build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip").read_bytes()).hexdigest(),
+    "integrated_upgrade_bytes": (root / "build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip").stat().st_size,
+    "integrated_upgrade_build_receipt": json.loads((root / "build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json").read_text(encoding="utf-8")),
+    "integrated_upgrade_installed_and_agent_tests_passed": True,
 }
 out = root / "build/verification/codespaces-setup.json"
 out.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
