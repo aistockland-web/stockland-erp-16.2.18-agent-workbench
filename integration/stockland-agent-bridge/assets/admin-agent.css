@@ -68,3 +68,10 @@ body.sl-admin-agent-open{overflow:hidden}
 .sl-provider-grid input:disabled{background:#eef1f5;cursor:not-allowed}
 .sl-provider-check{display:flex;gap:8px;align-items:center}
 @media(max-width:640px){.sl-provider-grid{grid-template-columns:1fr}}
+
+
+/* Provider connection test controls. */
+.sl-provider-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:14px 0 0}
+.sl-provider-actions #slProvStatus{flex:1 1 100%;min-width:0;line-height:1.5;color:#52647d;font-size:12px}
+.sl-provider-actions button:focus-visible{outline:3px solid #1d65b5;outline-offset:2px}
+@media(max-width:640px){.sl-provider-actions>*{flex:1 1 100%}.sl-provider-actions button{min-height:42px}}
