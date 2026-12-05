@@ -68,6 +68,28 @@ stockland_provider_assert( is_wp_error( $auth_failure ) && 'stockland_provider_a
 stockland_provider_assert( false === strpos( $auth_failure->get_error_message(), $secret ), 'connection-test errors never include the stored API key' );
 remove_all_filters( 'pre_http_request' );
 
+$ollama_http_calls = 0;
+$ollama_http_args = array();
+add_filter( 'pre_http_request', static function ( $preempt, $args, $url ) use ( &$ollama_http_calls, &$ollama_http_args ) {
+	++$ollama_http_calls;
+	$ollama_http_args = array( 'url' => (string) $url, 'args' => $args );
+	return array( 'headers' => array( 'content-type' => 'application/json' ), 'body' => wp_json_encode( array( 'id' => 'resp_ollama_qa_16218', 'output' => array() ) ), 'response' => array( 'code' => 200, 'message' => 'OK' ), 'cookies' => array(), 'filename' => null );
+}, 10, 3 );
+$ollama_view = Stockland_Agent_Provider_Config::save_settings( array(
+	'adapter' => 'ollama_local',
+	'endpoint' => 'http://127.0.0.1:11434/v1/responses',
+	'model' => 'qa-local-model',
+	'enabled' => true,
+) );
+stockland_provider_assert( ! is_wp_error( $ollama_view ), 'exact local Ollama loopback endpoint is accepted for its selected adapter' );
+$ollama_adapter = Stockland_Agent_Provider_Config::make_adapter( null );
+stockland_provider_assert( ! is_wp_error( $ollama_adapter ) && method_exists( $ollama_adapter, 'test_connection' ), 'local Ollama exposes the server-side connection-test contract' );
+$ollama_connection = $ollama_adapter->test_connection();
+stockland_provider_assert( is_array( $ollama_connection ) && true === ( $ollama_connection['ok'] ?? false ), 'local Ollama connection test succeeds against a mocked response' );
+stockland_provider_assert( 1 === $ollama_http_calls && 'http://127.0.0.1:11434/v1/responses' === $ollama_http_args['url'], 'local connection test calls only the exact loopback endpoint' );
+stockland_provider_assert( ! isset( $ollama_http_args['args']['headers']['Authorization'] ), 'local Ollama test does not attach a cloud bearer credential' );
+remove_all_filters( 'pre_http_request' );
+
 $view = Stockland_Agent_Provider_Config::save_settings( array( 'model' => 'qa-model-2' ) );
 stockland_provider_assert( Stockland_Agent_Provider_Config::api_key() === $secret, 'saving without a key keeps the stored key' );
 $view = Stockland_Agent_Provider_Config::save_settings( array( 'clear_api_key' => true ) );
