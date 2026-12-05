@@ -440,10 +440,11 @@ def apply_business_integrity_hardening(plugin_root: Path) -> dict:
 			if ( ! $product || empty( $product['variant_id'] ) ) {
 				return new WP_Error( 'invalid_sku', 'SKU ' . $sku . ' does not exist or has no immutable variant identity.', array( 'status' => 400 ) );
 			}
+			$quantity = intdiv( $minor, 100 ) . '.' . str_pad( (string) ( $minor % 100 ), 2, '0', STR_PAD_LEFT );
 			$clean[] = array(
 				'sku' => $sku,
 				'variant_id' => (int) $product['variant_id'],
-				'quantity' => number_format( $minor / 100, 2, '.', '' ),
+				'quantity' => $quantity,
 			);
 		}
 		$request_key = sanitize_text_field( (string) ( $payload['request_key'] ?? '' ) );
