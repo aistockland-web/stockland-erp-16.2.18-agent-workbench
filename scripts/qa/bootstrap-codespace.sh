@@ -8,10 +8,10 @@ compose() {
   docker compose --project-directory "$ROOT/.devcontainer" -f "$ROOT/.devcontainer/docker-compose.yml" "$@"
 }
 SOURCE_CONFIG="$ROOT/config/codespaces-source.json"
+SOURCE_PATH="$(python3 -c "import json; print(json.load(open('$SOURCE_CONFIG', encoding='utf-8'))['installer_path'])")"
 SOURCE_NAME="$(python3 -c "import json; print(json.load(open('$SOURCE_CONFIG', encoding='utf-8'))['installer_file'])")"
-SOURCE_URL="$(python3 -c "import json; print(json.load(open('$SOURCE_CONFIG', encoding='utf-8'))['download_url'])")"
-SOURCE_ZIP="$ROOT/build/source/$SOURCE_NAME"
-WPCLI_ZIP="/workbench/build/source/$SOURCE_NAME"
+SOURCE_ZIP="$ROOT/$SOURCE_PATH"
+WPCLI_ZIP="/workbench/$SOURCE_PATH"
 
 echo "=== Stockland ERP 16.2.18 Agent Workbench Codespaces setup ==="
 test -f "$ROOT/.devcontainer/.env" || {
@@ -29,14 +29,13 @@ else
   compose ps
 fi
 
-mkdir -p "$ROOT/build/source" "$ROOT/build/verification"
-if [[ ! -s "$SOURCE_ZIP" ]]; then
-  echo "Downloading the exact canonical Stockland ERP 16.2.18 release installer."
-  curl --fail --silent --show-error --location --retry 3 "$SOURCE_URL" --output "$SOURCE_ZIP.tmp"
-  mv "$SOURCE_ZIP.tmp" "$SOURCE_ZIP"
-fi
+mkdir -p "$ROOT/build/verification"
+test -s "$SOURCE_ZIP" || {
+  echo "The active repository's immutable ERP installer is missing: $SOURCE_PATH" >&2
+  exit 3
+}
 
-echo "=== Verify canonical master installer hash, ZIP integrity and per-file manifest ==="
+echo "=== Verify the in-repository immutable master installer, committed sidecar, ZIP integrity and per-file manifest ==="
 python3 scripts/qa/verify-codespaces-installer.py "$SOURCE_ZIP"
 
 echo "=== Prepare the Node 22 device asset build ==="
@@ -107,7 +106,7 @@ else
   wpq option update siteurl "$SITE_URL"
 fi
 
-echo "=== Install the exact canonical 16.2.18 master installer into the disposable site ==="
+echo "=== Install the active repository immutable 16.2.18 master installer into the disposable site ==="
 wpq plugin install "$WPCLI_ZIP" --force --activate
 wpq eval-file /workbench/scripts/qa/complete-baseline-disposable.php
 wpq eval-file /workbench/scripts/qa/verify-baseline-disposable.php
@@ -148,8 +147,9 @@ receipt = {
     "purpose": "disposable_codespaces_preview_only",
     "application_version": source["application_version"],
     "source_repository": source["source_repository"],
+    "source_branch": source["source_branch"],
     "source_commit": source["source_commit"],
-    "release_tag": source["release_tag"],
+    "installer_path": source["installer_path"],
     "installer_file": source["installer_file"],
     "installer_sha256": source["sha256"],
     "database": "MariaDB 10.11 disposable Docker volume",
