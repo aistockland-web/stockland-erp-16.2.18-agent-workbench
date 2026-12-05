@@ -70,7 +70,7 @@ require("build-integrated-agent-upgrade.py" in developer_runner, "Developer Agen
 require("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip" in developer_runner, "Developer Agent emits the distinct additive 16.2.18 upgrade")
 require('git","add","--","integration","config","docs","tests","scripts/qa' in developer_runner, "Developer Agent stages only approved source/config/docs/tests, not generated artifacts")
 require('pull_request:' in workflow and '- "main"' in workflow and "work/agent-native-integration" not in workflow and "upgrade/stockland-erp-16.2.18-integrated-agent-installer-2026-11-30" not in workflow, "integrated installer CI validates PRs against main and publishes on main pushes")
-require("https://api.openai.com/v1/responses" not in developer_runner and "validate_provider_configuration" in developer_runner and "urllib.request.Request(endpoint" in developer_runner, "Developer Agent runner uses an Owner-selected HTTPS endpoint and hostname allowlist")
+require("https://api.openai.com/v1/responses" not in developer_runner and "validate_provider_configuration" in developer_runner and "STOCKLAND_DEVELOPER_PROVIDER_RESPONSES_URL" in developer_runner and "PROVIDER_ALLOWED_HOSTS" in developer_runner and "def safe_https_post(" in developer_runner and "safe_https_post(\n            callback_url" in developer_runner and "CALLBACK_ALLOWED_HOSTS" in developer_runner and "socket.getaddrinfo(host, port" in developer_runner and "if not address.is_global" in developer_runner and "raw_socket.connect(sockaddr)" in developer_runner and "wrap_socket(raw_socket, server_hostname=host)" in developer_runner and '{"api.github.com"}' in developer_runner and "max_response_bytes" in developer_runner and "urllib.request" not in developer_runner, "Developer Agent pins provider, signed callback and GitHub HTTPS requests to exact allow-listed hosts and validated public DNS addresses")
 require("draft" in developer_runner, "Developer Agent-created PRs are created in Draft")
 
 for token, message in [
@@ -289,6 +289,15 @@ require((ROOT / "deploy/systemd/stockland-erp-worker.service.example").is_file()
 require((ROOT / "docs/operations/first-party-worker-operations.md").is_file(), "first-party worker operations runbook is present")
 require((ROOT / "intake/STOCKLAND_ERP_INTELLIGENT_TECHNOLOGY_LAYER_2026-11-29.md").is_file(), "source technology-layer specification is preserved verbatim")
 require((ROOT / "intake/16.2.18_CANONICAL_BASELINE_AND_BUILD_ORDER_2026-11-28.md").is_file(), "16.2.18 baseline/build-order reference is preserved")
+
+release_workflow = (ROOT / ".github/workflows/publish-integrated-installer.yml").read_text(encoding="utf-8")
+require("workflow_run:" in release_workflow and "github.event.workflow_run.conclusion == 'success'" in release_workflow, "installer publisher runs only after a successful integrated build")
+require("github.event.workflow_run.event == 'push'" in release_workflow and "github.event.workflow_run.head_branch == 'main'" in release_workflow, "installer release publication is restricted to a successful main-branch push")
+require("STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT_VERIFIED.json" in release_workflow and "cp build/tested-candidate/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT_VERIFIED.json dist/" in release_workflow, "the distribution includes the verifier-produced release receipt")
+require("gh release create" in release_workflow and "stockland-erp-16.2.18-agent-workbench-" in release_workflow and '--target "$TESTED_HEAD_SHA"' in release_workflow, "the formal GitHub Release tag is pinned to the exact tested workbench commit")
+require('"$ARCHIVE"' in release_workflow and '"$CHECKSUM"' in release_workflow and '"$INSTALL_GUIDE"' in release_workflow and '"$VERIFIED_RECEIPT"' in release_workflow, "GitHub Release uploads the installer, checksum, installation guide and verified receipt")
+require("cmp -s" in release_workflow and "gh release download" in release_workflow and "gh release view" in release_workflow, "release retries verify existing checksum/assets instead of silently replacing an existing release")
+require('(cd dist && sha256sum -c "$(basename "$CHECKSUM")")' in release_workflow and "unzip -tq" in release_workflow, "release publisher re-verifies the exact ZIP checksum and archive integrity")
 
 if errors:
     print(f"INTEGRATED AGENT UPGRADE CONTRACT FAILED: {len(errors)}")
