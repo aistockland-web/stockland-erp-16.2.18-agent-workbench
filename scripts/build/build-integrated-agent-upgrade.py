@@ -398,6 +398,7 @@ def apply_business_integrity_hardening(plugin_root: Path) -> dict:
     if req_start < 0 or req_end < 0:
         raise BuildError("Could not isolate the canonical requisition create service.")
     requisition_create = r'''public static function create( $payload, $user_id ) {
+		global $wpdb;
 		$user_id = (int) $user_id;
 		$profile = Stockland_Roles::get_profile( $user_id );
 		if ( ! $profile ) {
