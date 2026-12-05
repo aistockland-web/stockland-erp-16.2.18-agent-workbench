@@ -6,12 +6,22 @@ on:
     paths:
       - ".devcontainer/**"
       - "config/codespaces-source.json"
+      - "config/source-package.json"
+      - "installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
+      - "installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip.sha256"
       - "scripts/qa/bootstrap-codespace.sh"
       - "scripts/qa/verify-codespaces-installer.py"
       - "scripts/qa/test-codespaces-contract.py"
       - "scripts/qa/complete-baseline-disposable.php"
       - "scripts/qa/verify-baseline-disposable.php"
       - "scripts/qa/run-static-tests.sh"
+      - "scripts/build/build-integrated-agent-upgrade.py"
+      - "integration/stockland-agent-bridge/**"
+      - "config/capabilities.json"
+      - "config/providers.json"
+      - "config/operational-agent*.json"
+      - "scripts/qa/test-agent-*.php"
+      - "scripts/qa/test-server-automation-queue-integration.php"
       - "package.json"
       - "runtime/core/**"
       - ".github/workflows/codespaces-config.yml"
@@ -26,12 +36,14 @@ concurrency:
 
 jobs:
   validate-codespaces:
-    name: Dev Container · Compose · canonical installer · source contracts
+    name: Dev Container · integrated Agent Workbench · MariaDB · source contracts
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - name: Check out workbench
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
 
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
@@ -70,18 +82,15 @@ jobs:
           npm run build:devices
           npm test --prefix runtime/core
 
-      - name: Download and verify the canonical 16.2.18 release installer
+      - name: Verify the active repository's immutable 16.2.18 installer
         run: |
           set -euo pipefail
-          mkdir -p build/source
-          SOURCE_URL="$(python3 -c "import json; print(json.load(open('config/codespaces-source.json', encoding='utf-8'))['download_url'])")"
-          SOURCE_NAME="$(python3 -c "import json; print(json.load(open('config/codespaces-source.json', encoding='utf-8'))['installer_file'])")"
-          curl --fail --silent --show-error --location --retry 3 "$SOURCE_URL" --output "build/source/$SOURCE_NAME"
-          python3 scripts/qa/verify-codespaces-installer.py "build/source/$SOURCE_NAME"
+          SOURCE_PATH="$(python3 -c "import json; print(json.load(open('config/codespaces-source.json', encoding='utf-8'))['installer_path'])")"
+          python3 scripts/qa/verify-codespaces-installer.py "$SOURCE_PATH"
 
       - name: Pull the disposable WordPress and MariaDB images
         run: |
-          docker compose --project-directory .devcontainer -f .devcontainer/docker-compose.yml pull db wordpress wpcli
+          docker compose --project-directory .devcontainer -f .devcontainer/docker-compose.yml pull db wordpress wpcli private-document-storage-init
 
       - name: Run the complete disposable WordPress bootstrap and ERP baseline
         env:

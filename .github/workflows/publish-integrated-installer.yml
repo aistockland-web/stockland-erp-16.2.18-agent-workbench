@@ -74,10 +74,12 @@ jobs:
           cp build/tested-candidate/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256 dist/
           cp build/tested-candidate/README.md dist/README.md
           cp build/tested-candidate/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json dist/
+          cp build/tested-candidate/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT_VERIFIED.json dist/
           git add dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip \
                   dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256 \
                   dist/README.md \
-                  dist/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json
+                  dist/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json \
+                  dist/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT_VERIFIED.json
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
@@ -85,4 +87,43 @@ jobs:
             git push origin HEAD:main
           else
             echo "The exact tested installer kit is already current on main."
+          fi
+
+      - name: Publish immutable GitHub Release for the exact tested commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$TESTED_HEAD_SHA" =~ ^[a-f0-9]{40}$ ]]
+          RELEASE_TAG="stockland-erp-16.2.18-agent-workbench-${TESTED_HEAD_SHA:0:12}"
+          ARCHIVE="dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip"
+          CHECKSUM="dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256"
+          INSTALL_GUIDE="dist/README.md"
+          VERIFIED_RECEIPT="dist/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT_VERIFIED.json"
+          test -s "$ARCHIVE"
+          test -s "$CHECKSUM"
+          test -s "$INSTALL_GUIDE"
+          test -s "$VERIFIED_RECEIPT"
+          (cd dist && sha256sum -c "$(basename "$CHECKSUM")")
+          unzip -tq "$ARCHIVE"
+          if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
+            EXISTING_DIR="$(mktemp -d)"
+            gh release download "$RELEASE_TAG" --pattern "$(basename "$CHECKSUM")" --dir "$EXISTING_DIR"
+            cmp -s "$EXISTING_DIR/$(basename "$CHECKSUM")" "$CHECKSUM"
+            RELEASE_ASSETS="$(gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name')"
+            for REQUIRED_ASSET in "$(basename "$ARCHIVE")" "$(basename "$CHECKSUM")" "$(basename "$INSTALL_GUIDE")" "$(basename "$VERIFIED_RECEIPT")"; do
+              printf '%s\n' "$RELEASE_ASSETS" | grep -Fxq "$REQUIRED_ASSET"
+            done
+            echo "The commit-specific GitHub Release already exists with the identical checksum and complete asset set."
+          else
+            gh release create "$RELEASE_TAG" \
+              "$ARCHIVE" \
+              "$CHECKSUM" \
+              "$INSTALL_GUIDE" \
+              "$VERIFIED_RECEIPT" \
+              --target "$TESTED_HEAD_SHA" \
+              --title "Stockland Ethiopia ERP 16.2.18 — Integrated Agent Workbench (${TESTED_HEAD_SHA:0:12})" \
+              --notes-file "$INSTALL_GUIDE" \
+              --latest
           fi

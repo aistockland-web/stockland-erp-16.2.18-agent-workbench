@@ -1,0 +1,143 @@
+name: Stockland ERP 16.2.18 Security Scanning
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  schedule:
+    - cron: "17 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: stockland-security-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  codeql:
+    name: CodeQL · ${{ matrix.language }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      actions: read
+      contents: read
+      security-events: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - language: actions
+          - language: javascript-typescript
+          - language: python
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          queries: security-extended
+
+      - name: Analyze and upload CodeQL results
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: /language:${{ matrix.language }}
+
+  semgrep:
+    name: Semgrep · PHP/WordPress and Agent source
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+
+      - name: Install Semgrep Community Edition
+        run: python3 -m pip install --disable-pip-version-check semgrep
+
+      - name: Scan tracked PHP, JavaScript, Python and workflow sources
+        env:
+          SEMGREP_SEND_METRICS: "off"
+        run: |
+          semgrep scan \
+            --config p/security-audit \
+            --config p/secrets \
+            --sarif \
+            --output semgrep-workbench.sarif \
+            integration/stockland-agent-bridge \
+            scripts/developer-agent \
+            .github/workflows
+
+      - name: Upload source findings to GitHub code scanning
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: semgrep-workbench.sarif
+          category: semgrep-stockland-workbench
+
+      - name: Produce a machine-readable source finding report
+        env:
+          SEMGREP_SEND_METRICS: "off"
+        run: |
+          semgrep scan \
+            --config p/security-audit \
+            --config p/secrets \
+            --json \
+            --output semgrep-workbench.json \
+            integration/stockland-agent-bridge \
+            scripts/developer-agent \
+            .github/workflows
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("semgrep-workbench.json").read_text(encoding="utf-8"))
+          for item in report.get("results", []):
+              extra = item.get("extra", {})
+              start = item.get("start", {})
+              print(
+                  f"SEMGREP {extra.get('severity','')} {item.get('check_id','')} "
+                  f"{item.get('path','')}:{start.get('line','?')} "
+                  f"{extra.get('message','')}"
+              )
+          print("Tracked source findings:", len(report.get("results", [])))
+          PY
+
+      - name: Upload tracked source Semgrep JSON report
+        uses: actions/upload-artifact@v7
+        with:
+          name: stockland-workbench-semgrep-source-report
+          path: semgrep-workbench.json
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Extract the immutable ERP source for an additional package scan
+        run: |
+          mkdir -p "$RUNNER_TEMP/stockland-immutable-source"
+          unzip -q installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip -d "$RUNNER_TEMP/stockland-immutable-source"
+
+      - name: Scan the immutable ERP PHP package (report only)
+        env:
+          SEMGREP_SEND_METRICS: "off"
+        run: |
+          semgrep scan \
+            --config p/security-audit \
+            --config p/secrets \
+            --json \
+            --output "$RUNNER_TEMP/stockland-immutable-erp-semgrep.json" \
+            "$RUNNER_TEMP/stockland-immutable-source"
+
+      - name: Upload immutable-package scan report
+        uses: actions/upload-artifact@v7
+        with:
+          name: stockland-erp-16.2.18-immutable-package-semgrep
+          path: ${{ runner.temp }}/stockland-immutable-erp-semgrep.json
+          if-no-files-found: error
+          retention-days: 14

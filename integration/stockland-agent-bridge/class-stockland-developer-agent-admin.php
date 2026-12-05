@@ -49,6 +49,7 @@ class Stockland_Developer_Agent_Admin {
 			'data-registry-preview-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry/preview' ) ),
 			'data-registry-rollback-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry/rollback' ) ),
 			'data-provider-url' => esc_url( rest_url( self::NS . '/configuration/provider' ) ),
+			'data-provider-test-url' => esc_url( rest_url( self::NS . '/configuration/provider/test' ) ),
 			'data-observability-url' => esc_url( rest_url( 'stockland-agent/v1/observability' ) ),
 			'data-nonce' => wp_create_nonce( 'wp_rest' ),
 			'data-repository' => self::REPOSITORY,
@@ -99,9 +100,10 @@ class Stockland_Developer_Agent_Admin {
 							<label for="slProvKey"><strong>API key</strong></label><input type="password" id="slProvKey" autocomplete="new-password" spellcheck="false" placeholder="Leave empty to keep the saved key" />
 							<label for="slProvEnabled"><strong>Assistant enabled</strong></label><label class="sl-provider-check"><input type="checkbox" id="slProvEnabled" /> Allow staff to use the assistant</label>
 						</div>
-						<p><button type="button" class="sl-admin-agent-primary" id="slProvSave">Save provider settings</button>
+						<p class="sl-provider-actions"><button type="button" class="sl-admin-agent-primary" id="slProvSave">Save provider settings</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slProvTest">Test saved connection</button>
 							<button type="button" class="sl-admin-agent-secondary" id="slProvClearKey">Remove saved key</button>
-							<span id="slProvStatus" role="status" aria-live="polite"></span></p>
+							<span id="slProvStatus" role="status" aria-live="polite">Save settings before testing. The test uses the saved server-side endpoint, model and key.</span></p>
 					</section>
 					<section class="sl-admin-agent-card sl-agent-registry-card">
 						<h4>Complete replaceable agent registry · v2</h4>
@@ -199,11 +201,34 @@ class Stockland_Developer_Agent_Admin {
 			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'get_provider_settings' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
 			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'save_provider_settings' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
 		) );
+		register_rest_route( self::NS, '/configuration/provider/test', array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'test_provider_connection' ), 'permission_callback' => array( $this, 'admin_permission' ) ) );
 		register_rest_route( self::NS, '/developer/callback', array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'runner_callback' ), 'permission_callback' => '__return_true' ) );
 	}
 
 	public function get_provider_settings() {
 		return rest_ensure_response( array( 'provider' => Stockland_Agent_Provider_Config::settings_view() ) );
+	}
+
+	/** Test only the saved server-side provider configuration; never accept a key from the browser. */
+	public function test_provider_connection( WP_REST_Request $request ) {
+		$adapter = Stockland_Agent_Provider_Config::make_adapter( null );
+		if ( is_wp_error( $adapter ) ) { return $adapter; }
+		if ( ! method_exists( $adapter, 'test_connection' ) ) {
+			return new WP_Error( 'stockland_provider_test_unsupported', 'The installed provider adapter does not expose a connection test.', array( 'status' => 501 ) );
+		}
+		$result = $adapter->test_connection();
+		if ( is_wp_error( $result ) ) { return $result; }
+		if ( class_exists( 'Stockland_Audit' ) ) {
+			Stockland_Audit::log( get_current_user_id(), null, 'PROVIDER_CONNECTION_TEST', null, null, '', 'SUCCESS', 'AI provider connection test succeeded; credential and payload were not logged', 'agent_provider' );
+		}
+		return rest_ensure_response( array(
+			'ok' => true,
+			'provider' => Stockland_Agent_Provider_Config::adapter_id(),
+			'model' => Stockland_Agent_Provider_Config::model(),
+			'request_id' => sanitize_text_field( (string) ( $result['request_id'] ?? '' ) ),
+			'tested_at' => current_time( 'mysql' ),
+			'message' => 'Provider connection and selected model test completed successfully.',
+		) );
 	}
 
 	public function save_provider_settings( WP_REST_Request $request ) {

@@ -31,7 +31,7 @@ $secret = 'sk-test-QA-0123456789abcdef';
 $view   = Stockland_Agent_Provider_Config::save_settings(
 	array(
 		'adapter'  => 'openai_responses',
-		'endpoint' => 'https://api.example.com/v1/responses',
+		'endpoint' => 'https://example.com/v1/responses',
 		'model'    => 'qa-model-1',
 		'api_key'  => $secret,
 		'enabled'  => true,
@@ -44,8 +44,53 @@ $raw = (string) wp_json_encode( get_option( Stockland_Agent_Provider_Config::OPT
 stockland_provider_assert( false === strpos( $raw, $secret ), 'the API key is not stored in plain text' );
 stockland_provider_assert( Stockland_Agent_Provider_Config::api_key() === $secret, 'the adapter receives the decrypted key' );
 stockland_provider_assert( 'qa-model-1' === Stockland_Agent_Provider_Config::model(), 'the saved model drives the adapter' );
-stockland_provider_assert( 'https://api.example.com/v1/responses' === Stockland_Agent_Provider_Config::endpoint(), 'the saved endpoint passes the host allow-list' );
+stockland_provider_assert( 'https://example.com/v1/responses' === Stockland_Agent_Provider_Config::endpoint(), 'the saved endpoint passes the host allow-list' );
 stockland_provider_assert( Stockland_Agent_Provider_Config::ready(), 'provider is ready after the Owner saves endpoint, model, key and enable' );
+
+$provider_http_calls = 0;
+$provider_http_args = array();
+add_filter( 'pre_http_request', static function ( $preempt, $args, $url ) use ( &$provider_http_calls, &$provider_http_args ) {
+	++$provider_http_calls;
+	$provider_http_args = array( 'url' => (string) $url, 'args' => $args );
+	return array( 'headers' => array( 'content-type' => 'application/json' ), 'body' => wp_json_encode( array( 'id' => 'resp_qa_16218', 'output' => array() ) ), 'response' => array( 'code' => 200, 'message' => 'OK' ), 'cookies' => array(), 'filename' => null );
+}, 10, 3 );
+$adapter = Stockland_Agent_Provider_Config::make_adapter( null );
+stockland_provider_assert( ! is_wp_error( $adapter ) && method_exists( $adapter, 'test_connection' ), 'selected provider adapter exposes the Owner connection-test contract' );
+$connection = $adapter->test_connection();
+stockland_provider_assert( is_array( $connection ) && true === ( $connection['ok'] ?? false ), 'minimal saved-credential connection test succeeds using a mocked provider response' );
+stockland_provider_assert( 1 === $provider_http_calls && 'https://example.com/v1/responses' === $provider_http_args['url'], 'connection test calls only the saved allow-listed provider endpoint' );
+stockland_provider_assert( 0 === (int) ( $provider_http_args['args']['redirection'] ?? -1 ), 'provider HTTP requests disable redirects' );
+stockland_provider_assert( false === strpos( (string) ( $provider_http_args['args']['body'] ?? '' ), $secret ), 'connection test sends no API key in the request body' );
+remove_all_filters( 'pre_http_request' );
+add_filter( 'pre_http_request', static function ( $preempt ) { return array( 'headers' => array( 'content-type' => 'application/json' ), 'body' => wp_json_encode( array( 'error' => array( 'message' => 'invalid key' ) ) ), 'response' => array( 'code' => 401, 'message' => 'Unauthorized' ), 'cookies' => array(), 'filename' => null ); }, 10, 3 );
+$auth_failure = $adapter->test_connection();
+stockland_provider_assert( is_wp_error( $auth_failure ) && 'stockland_provider_authentication_failed' === $auth_failure->get_error_code(), 'invalid saved provider credentials produce a clear authentication error' );
+stockland_provider_assert( false === strpos( $auth_failure->get_error_message(), $secret ), 'connection-test errors never include the stored API key' );
+remove_all_filters( 'pre_http_request' );
+
+$ollama_http_calls = 0;
+$ollama_http_args = array();
+add_filter( 'pre_http_request', static function ( $preempt, $args, $url ) use ( &$ollama_http_calls, &$ollama_http_args ) {
+	++$ollama_http_calls;
+	$ollama_http_args = array( 'url' => (string) $url, 'args' => $args );
+	return array( 'headers' => array( 'content-type' => 'application/json' ), 'body' => wp_json_encode( array( 'id' => 'resp_ollama_qa_16218', 'output' => array() ) ), 'response' => array( 'code' => 200, 'message' => 'OK' ), 'cookies' => array(), 'filename' => null );
+}, 10, 3 );
+$ollama_view = Stockland_Agent_Provider_Config::save_settings( array(
+	'adapter' => 'ollama_local',
+	'endpoint' => 'http://127.0.0.1:11434/v1/responses',
+	'model' => 'qa-local-model',
+	'enabled' => true,
+) );
+stockland_provider_assert( ! is_wp_error( $ollama_view ), 'exact local Ollama loopback endpoint is accepted for its selected adapter' );
+$ollama_adapter = Stockland_Agent_Provider_Config::make_adapter( null );
+stockland_provider_assert( ! is_wp_error( $ollama_adapter ) && method_exists( $ollama_adapter, 'test_connection' ), 'local Ollama exposes the server-side connection-test contract' );
+$ollama_connection = $ollama_adapter->test_connection();
+stockland_provider_assert( is_array( $ollama_connection ) && true === ( $ollama_connection['ok'] ?? false ), 'local Ollama connection test succeeds against a mocked response' );
+stockland_provider_assert( 1 === $ollama_http_calls && 'http://127.0.0.1:11434/v1/responses' === $ollama_http_args['url'], 'local connection test calls only the exact loopback endpoint' );
+stockland_provider_assert( ! isset( $ollama_http_args['args']['headers']['Authorization'] ), 'local Ollama test does not attach a cloud bearer credential' );
+remove_all_filters( 'pre_http_request' );
+$openai_restored = Stockland_Agent_Provider_Config::save_settings( array( 'adapter' => 'openai_responses', 'endpoint' => 'https://example.com/v1/responses', 'model' => 'qa-model-1', 'enabled' => true ) );
+stockland_provider_assert( ! is_wp_error( $openai_restored ) && 'openai_responses' === Stockland_Agent_Provider_Config::adapter_id(), 'the provider selector can return to the saved cloud provider after local connection diagnostics' );
 
 $view = Stockland_Agent_Provider_Config::save_settings( array( 'model' => 'qa-model-2' ) );
 stockland_provider_assert( Stockland_Agent_Provider_Config::api_key() === $secret, 'saving without a key keeps the stored key' );

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Isolated Stockland ERP Developer Agent runner for GitHub Actions."""
 from __future__ import annotations
-import hashlib, hmac, ipaddress, json, os, subprocess, sys, time, urllib.request, uuid
+import hashlib, hmac, http.client, ipaddress, json, os, socket, ssl, subprocess, sys, time, uuid
 from urllib.parse import parse_qs, unquote, urlsplit
 from pathlib import Path
 
@@ -62,12 +62,6 @@ def command(args,timeout=900,env=None):
     p=subprocess.run(args,cwd=ROOT,text=True,capture_output=True,timeout=timeout,env=safe_env)
     return {"exit_code":p.returncode,"stdout":p.stdout[-10000:],"stderr":p.stderr[-10000:]}
 
-class RejectRedirectHandler(urllib.request.HTTPRedirectHandler):
-    """Do not forward signed callback bodies or headers to a redirect target."""
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
 def validate_callback_configuration():
     """Allow only the configured Stockland HTTPS callback route and host."""
     if not CALLBACK_URL or not CALLBACK_ALLOWED_HOSTS:
@@ -117,10 +111,15 @@ def notify(status,message,extra=None):
         raw=json.dumps(payload,separators=(",",":"),ensure_ascii=False).encode()
         ts,nonce=str(int(time.time())),str(uuid.uuid4())
         sig=hmac.new(CALLBACK_SECRET.encode(),ts.encode()+b"."+nonce.encode()+b"."+raw,hashlib.sha256).hexdigest()
-        req=urllib.request.Request(callback_url,data=raw,method="POST",headers={"Content-Type":"application/json","X-Stockland-Timestamp":ts,"X-Stockland-Nonce":nonce,"X-Stockland-Signature":sig})
-        opener=urllib.request.build_opener(RejectRedirectHandler())
-        with opener.open(req,timeout=15) as response:
-            response.read(2048)
+        safe_https_post(
+            callback_url,
+            raw,
+            {"Content-Type":"application/json","X-Stockland-Timestamp":ts,"X-Stockland-Nonce":nonce,"X-Stockland-Signature":sig},
+            CALLBACK_ALLOWED_HOSTS,
+            timeout=15,
+            max_response_bytes=2048,
+            allow_query=True,
+        )
     except Exception as exc:
         print("Callback warning:",str(exc)[:300],file=sys.stderr)
 
@@ -263,11 +262,121 @@ def validate_provider_configuration():
         raise RuntimeError("The developer provider endpoint must not contain credentials, a query, a fragment or a non-HTTPS port.")
     return PROVIDER_RESPONSES_URL
 
+MAX_PROVIDER_RESPONSE_BYTES = 4 * 1024 * 1024
+
+
+def safe_https_post(endpoint, body, headers, allowed_hosts, timeout=90, max_response_bytes=MAX_PROVIDER_RESPONSE_BYTES, allow_query=False):
+    """POST over HTTPS to an exact allow-listed hostname using a pinned public IP.
+
+    DNS is resolved once and every returned address must be globally routable.
+    The TCP connection uses the validated numeric address directly, while TLS
+    verifies the server certificate and SNI against the original hostname.
+    HTTP redirects are rejected as non-2xx responses and never followed.
+    """
+    parsed = urlsplit(endpoint)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if parsed.scheme != "https" or not host or parsed.username or parsed.password or parsed.fragment:
+        raise RuntimeError("The outbound destination is not a valid HTTPS endpoint.")
+    if parsed.query and not allow_query:
+        raise RuntimeError("Query parameters are not allowed on this outbound HTTPS request.")
+    try:
+        port = parsed.port or 443
+    except ValueError as exc:
+        raise RuntimeError("The outbound HTTPS endpoint has an invalid port.") from exc
+    normalized_hosts = {str(item).strip().lower().rstrip(".") for item in allowed_hosts if str(item).strip()}
+    if port != 443 or host not in normalized_hosts:
+        raise RuntimeError("The outbound HTTPS destination is outside its exact-host allow-list.")
+    if not isinstance(body, (bytes, bytearray)) or not isinstance(headers, dict):
+        raise RuntimeError("The outbound HTTPS request payload or headers are invalid.")
+    if not isinstance(max_response_bytes, int) or max_response_bytes < 1 or max_response_bytes > MAX_PROVIDER_RESPONSE_BYTES:
+        raise RuntimeError("The outbound HTTPS response size limit is invalid.")
+
+    try:
+        resolved = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise RuntimeError("The allow-listed HTTPS hostname could not be resolved.") from exc
+    addresses = []
+    for family, socktype, proto, _canonname, sockaddr in resolved:
+        if family not in (socket.AF_INET, socket.AF_INET6):
+            continue
+        address_text = str(sockaddr[0])
+        if "%" in address_text:
+            raise RuntimeError("Scoped IPv6 outbound addresses are not permitted.")
+        try:
+            address = ipaddress.ip_address(address_text)
+        except ValueError as exc:
+            raise RuntimeError("The HTTPS hostname resolved to an invalid IP address.") from exc
+        if not address.is_global:
+            raise RuntimeError("The allow-listed HTTPS hostname resolved to a non-public IP address.")
+        candidate = (family, socktype, proto, sockaddr)
+        if candidate not in addresses:
+            addresses.append(candidate)
+    if not addresses:
+        raise RuntimeError("The allow-listed HTTPS hostname has no public address.")
+
+    request_target = parsed.path or "/"
+    if parsed.query:
+        request_target += "?" + parsed.query
+    last_error = None
+    for family, socktype, proto, sockaddr in addresses:
+        raw_socket = None
+        connection = None
+        try:
+            raw_socket = socket.socket(family, socktype, proto)
+            raw_socket.settimeout(timeout)
+            # Connect to the already-validated numeric DNS result. No second
+            # hostname lookup occurs between validation and socket connection.
+            raw_socket.connect(sockaddr)
+            tls_context = ssl.create_default_context()
+            # Require modern transport security; never negotiate legacy TLS 1.0/1.1.
+            tls_context.minimum_version = ssl.TLSVersion.TLSv1_2
+            tls_socket = tls_context.wrap_socket(raw_socket, server_hostname=host)
+            raw_socket = None
+            connection = http.client.HTTPConnection(host, port=port, timeout=timeout)
+            connection.sock = tls_socket
+            request_headers = dict(headers)
+            request_headers["Connection"] = "close"
+            connection.request("POST", request_target, body=bytes(body), headers=request_headers)
+            response = connection.getresponse()
+            response_body = response.read(max_response_bytes + 1)
+            if len(response_body) > max_response_bytes:
+                raise RuntimeError("The outbound HTTPS response exceeded its configured size limit.")
+            if response.status < 200 or response.status >= 300:
+                raise RuntimeError("The outbound HTTPS endpoint returned HTTP status " + str(response.status) + ".")
+            decoded = json.loads(response_body.decode("utf-8"))
+            if not isinstance(decoded, dict):
+                raise RuntimeError("The outbound HTTPS response was not a JSON object.")
+            return decoded
+        except (OSError, ssl.SSLError) as exc:
+            last_error = exc
+        finally:
+            if connection is not None:
+                connection.close()
+            elif raw_socket is not None:
+                raw_socket.close()
+    raise RuntimeError("The allow-listed HTTPS endpoint could not be reached using its validated public addresses.") from last_error
+
+
+def safe_provider_post(endpoint, body, headers, timeout=90):
+    return safe_https_post(
+        endpoint,
+        body,
+        headers,
+        PROVIDER_ALLOWED_HOSTS,
+        timeout=timeout,
+        max_response_bytes=MAX_PROVIDER_RESPONSE_BYTES,
+    )
+
+
 def call_model(items):
     data=json.dumps({"model":MODEL,"instructions":SYSTEM,"input":items,"tools":TOOLS,"parallel_tool_calls":False,"store":False,"max_output_tokens":4200}).encode()
     endpoint=validate_provider_configuration()
-    req=urllib.request.Request(endpoint,data=data,method="POST",headers={"Authorization":"Bearer "+API_KEY,"Content-Type":"application/json"})
-    with urllib.request.urlopen(req,timeout=90) as response: return json.loads(response.read())
+    return safe_provider_post(
+        endpoint,
+        data,
+        {"Authorization":"Bearer "+API_KEY,"Content-Type":"application/json","Accept":"application/json"},
+        timeout=90,
+    )
 
 def invoke(name,args):
     funcs={"list_files":lambda:list_files(args["path"]),"search_files":lambda:search_files(args["query"]),"read_file":lambda:read_file(args["path"]),"write_file":lambda:write_file(args["path"],args["content"]),"delete_file":lambda:delete_file(args["path"]),"run_check":lambda:run_check(args["check"]),"git_diff":lambda:command(["git","status","--short"])}
@@ -322,8 +431,14 @@ def main():
     push=command(["git","push","origin",branch],300)
     if push["exit_code"]: raise RuntimeError("Git push failed: "+push["stderr"][-2000:])
     body={"title":"Stockland Developer Agent implementation","head":branch,"base":BASE_REF,"draft":True,"body":"## Implementation\n\n"+final[:4500]+"\n\n## Verification\n- Integrated 16.2.18 build/static/package/PHP lint: PASS against Owner artifact 14764621822\n- Integrated upgrade SHA-256: "+digest+"\n- Source installer hash rechecked by the overlay build.\n\nSource artifact 14764621822 was hash-verified; the original source ZIP was read-only. Isolated task branch; no production database was accessed. Review the distinct additive upgrade artifact before installation."}
-    req=urllib.request.Request("https://api.github.com/repos/"+REPOSITORY+"/pulls",data=json.dumps(body).encode(),method="POST",headers={"Authorization":"Bearer "+GITHUB_TOKEN,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"})
-    with urllib.request.urlopen(req,timeout=30) as response: pr=json.loads(response.read())
+    pr=safe_https_post(
+        "https://api.github.com/repos/aistockland-web/stockland-erp-16.2.18-agent-workbench/pulls",
+        json.dumps(body).encode(),
+        {"Authorization":"Bearer "+GITHUB_TOKEN,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"},
+        {"api.github.com"},
+        timeout=30,
+        max_response_bytes=2 * 1024 * 1024,
+    )
     result={"branch":branch,"commit":sha,"pull_request":pr.get("html_url",""),"artifact_sha256":digest,"workflow_run_url":os.environ.get("GITHUB_SERVER_URL","https://github.com")+"/"+REPOSITORY+"/actions/runs/"+os.environ.get("GITHUB_RUN_ID","")}
     notify("awaiting_review","Implementation and full workbench checks completed. The integrated upgrade artifact is ready for review.",result)
     print(json.dumps({"status":"awaiting_review","summary":final,"checks":checks,"result":result},indent=2))

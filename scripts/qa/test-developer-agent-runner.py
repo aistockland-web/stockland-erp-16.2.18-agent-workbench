@@ -59,6 +59,41 @@ class DeveloperAgentRunnerBoundaryTests(unittest.TestCase):
         self.assertIn("parsed_provider.hostname.lower() not in PROVIDER_ALLOWED_HOSTS", source)
         self.assertIn("STOCKLAND_DEVELOPER_PROVIDER_ALLOWED_HOSTS", source)
         self.assertNotIn("https://api.openai.com/v1/responses", source)
+        self.assertIn("def safe_https_post(", source)
+        self.assertIn("safe_https_post(\n            callback_url", source)
+        self.assertIn("CALLBACK_ALLOWED_HOSTS", source)
+        self.assertIn("PROVIDER_ALLOWED_HOSTS", source)
+        self.assertIn('{"api.github.com"}', source)
+        self.assertIn("socket.getaddrinfo(host, port", source)
+        self.assertIn("raw_socket.connect(sockaddr)", source)
+        self.assertIn("wrap_socket(raw_socket, server_hostname=host)", source)
+        self.assertNotIn("urllib.request", source)
+
+    def test_provider_transport_rejects_private_dns_resolutions_before_connect(self):
+        private_result = [
+            (RUNNER.socket.AF_INET, RUNNER.socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443))
+        ]
+        with patch.object(RUNNER, "PROVIDER_ALLOWED_HOSTS", {"provider.stockland.example"}), patch.object(
+            RUNNER.socket, "getaddrinfo", return_value=private_result
+        ), patch.object(RUNNER.socket, "socket") as socket_factory:
+            with self.assertRaisesRegex(RuntimeError, "non-public IP"):
+                RUNNER.safe_provider_post(
+                    "https://provider.stockland.example/v1/responses",
+                    b"{}",
+                    {"Content-Type": "application/json"},
+                    timeout=1,
+                )
+        socket_factory.assert_not_called()
+
+    def test_provider_transport_connects_to_pinned_address_and_verifies_tls_hostname(self):
+        source = RUNNER_PATH.read_text(encoding="utf-8")
+        self.assertIn("socket.getaddrinfo(host, port", source)
+        self.assertIn("if not address.is_global", source)
+        self.assertIn("raw_socket.connect(sockaddr)", source)
+        self.assertIn("wrap_socket(raw_socket, server_hostname=host)", source)
+        self.assertIn("response.read(max_response_bytes + 1)", source)
+        self.assertIn("response.status < 200 or response.status >= 300", source)
+        self.assertNotIn("urllib.request.build_opener(RejectRedirectHandler()).open(req,timeout=90)", source)
 
     def test_callback_requires_exact_https_host_and_stockland_route(self):
         valid = "https://erp.stockland.example/wp-json/stockland-agent/v1/developer/callback"
@@ -97,11 +132,32 @@ class DeveloperAgentRunnerBoundaryTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 RUNNER.validate_callback_configuration()
 
-    def test_signed_callback_redirects_are_never_followed(self):
-        handler = RUNNER.RejectRedirectHandler()
-        self.assertIsNone(
-            handler.redirect_request(None, None, 302, "Found", {}, "https://attacker.example/")
-        )
+    def test_callback_transport_rejects_private_dns_before_connect(self):
+        private_result = [
+            (RUNNER.socket.AF_INET, RUNNER.socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443))
+        ]
+        callback_url = "https://erp.stockland.example/?rest_route=%2Fstockland-agent%2Fv1%2Fdeveloper%2Fcallback"
+        with patch.object(RUNNER, "CALLBACK_ALLOWED_HOSTS", {"erp.stockland.example"}), patch.object(
+            RUNNER.socket, "getaddrinfo", return_value=private_result
+        ), patch.object(RUNNER.socket, "socket") as socket_factory:
+            with self.assertRaisesRegex(RuntimeError, "non-public IP"):
+                RUNNER.safe_https_post(
+                    callback_url,
+                    b'{"status":"running"}',
+                    {"Content-Type": "application/json"},
+                    RUNNER.CALLBACK_ALLOWED_HOSTS,
+                    timeout=1,
+                    max_response_bytes=2048,
+                    allow_query=True,
+                )
+        socket_factory.assert_not_called()
+
+    def test_signed_callback_uses_pinned_shared_transport(self):
+        source = RUNNER_PATH.read_text(encoding="utf-8")
+        self.assertIn("safe_https_post(\n            callback_url", source)
+        self.assertIn("CALLBACK_ALLOWED_HOSTS", source)
+        self.assertIn("allow_query=True", source)
+        self.assertNotIn("urllib.request", source)
 
     def test_developer_agent_cannot_rewrite_qa_gates_or_existing_tests(self):
         with self.assertRaises(ValueError):

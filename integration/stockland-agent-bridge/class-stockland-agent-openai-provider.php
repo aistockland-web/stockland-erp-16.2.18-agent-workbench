@@ -233,7 +233,7 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 		$body .= 'Content-Type: ' . $mime . "\r\n\r\n" . $bytes . "\r\n";
 		$body .= '--' . $boundary . "--\r\n";
 
-		$response = wp_remote_post(
+		$response = Stockland_Agent_Provider_Config::remote_post(
 			$endpoint,
 			array(
 				'timeout'     => self::TRANSCRIPTION_TIMEOUT,
@@ -274,7 +274,7 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 				'strict'      => true,
 			);
 		}
-		$response = wp_remote_post(
+		$response = Stockland_Agent_Provider_Config::remote_post(
 			$endpoint,
 			array(
 				'timeout'     => self::RESPONSE_TIMEOUT,
@@ -308,6 +308,58 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 	}
 
 	/** Mint an ephemeral Realtime session key and attach only allowed ERP tools. */
+	/**
+	 * Verify the saved endpoint, API key and model with one bounded Responses call.
+	 *
+	 * @return array|WP_Error
+	 */
+	public function test_connection() {
+		$endpoint = Stockland_Agent_Provider_Config::endpoint();
+		$model = Stockland_Agent_Provider_Config::model();
+		$key = Stockland_Agent_Provider_Config::api_key();
+		$is_local = 'ollama_local' === Stockland_Agent_Provider_Config::adapter_id();
+		if ( ! Stockland_Agent_Provider_Config::enabled() || '' === $endpoint || '' === $model || ( ! $is_local && '' === $key ) ) {
+			return new WP_Error( 'stockland_provider_not_configured', 'Save and enable the provider endpoint, model and credential before testing the connection.', array( 'status' => 400 ) );
+		}
+		$body = wp_json_encode( array(
+			'model' => $model,
+			'input' => 'Reply with exactly the word OK.',
+			'max_output_tokens' => 8,
+			'store' => false,
+		) );
+		if ( ! is_string( $body ) ) {
+			return new WP_Error( 'stockland_provider_test_payload', 'The provider test request could not be prepared.', array( 'status' => 500 ) );
+		}
+		$response = Stockland_Agent_Provider_Config::remote_post( $endpoint, array(
+			'timeout' => 20,
+			'redirection' => 0,
+			'headers' => $is_local ? array(
+				'Content-Type' => 'application/json',
+				'Accept' => 'application/json',
+			) : array(
+				'Authorization' => 'Bearer ' . $key,
+				'Content-Type' => 'application/json',
+				'Accept' => 'application/json',
+			),
+			'body' => $body,
+		) );
+		if ( is_wp_error( $response ) ) {
+			return new WP_Error( 'stockland_provider_connection_failed', 'The approved provider connection test could not reach the endpoint (' . sanitize_key( $response->get_error_code() ) . ').', array( 'status' => 503 ) );
+		}
+		$status = (int) wp_remote_retrieve_response_code( $response );
+		$data = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+		if ( $status < 200 || $status >= 300 || ! is_array( $data ) ) {
+			$code = 401 === $status || 403 === $status ? 'stockland_provider_authentication_failed' : ( 429 === $status ? 'stockland_provider_rate_limited' : 'stockland_provider_request_rejected' );
+			$message = 401 === $status ? 'The provider rejected the saved API credential.' : ( 403 === $status ? 'The provider denied access to this account or model.' : ( 429 === $status ? 'The provider is rate-limiting connection tests. Retry later.' : ( $status >= 500 ? 'The provider returned a server error during the connection test.' : 'The provider did not accept the selected endpoint or model.' ) ) );
+			return new WP_Error( $code, $message, array( 'status' => $status >= 400 && $status <= 599 ? $status : 502 ) );
+		}
+		return array(
+			'ok' => true,
+			'model' => $model,
+			'request_id' => isset( $data['id'] ) ? sanitize_text_field( (string) $data['id'] ) : '',
+		);
+	}
+
 	public function create_realtime_session( $tools, $instructions ) {
 		if ( ! Stockland_Agent_Provider_Config::realtime_ready() ) {
 			return new WP_Error( 'stockland_agent_realtime_unconfigured', 'Live voice is not enabled for the selected provider/model.', array( 'status' => 503 ) );
@@ -336,7 +388,7 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 			),
 		);
 		$safety_identifier = substr( hash_hmac( 'sha256', 'stockland-user:' . get_current_user_id(), wp_salt( 'auth' ) ), 0, 64 );
-		$response = wp_remote_post(
+		$response = Stockland_Agent_Provider_Config::remote_post(
 			Stockland_Agent_Provider_Config::realtime_secret_endpoint(),
 			array(
 				'timeout' => 15,

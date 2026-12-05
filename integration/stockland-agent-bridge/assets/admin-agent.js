@@ -10,6 +10,7 @@
     registryPreviewUrl: workbench.dataset.registryPreviewUrl || '',
     registryRollbackUrl: workbench.dataset.registryRollbackUrl || '',
     providerUrl: workbench.dataset.providerUrl || '',
+    providerTestUrl: workbench.dataset.providerTestUrl || '',
     observabilityUrl: workbench.dataset.observabilityUrl || '',
     nonce: workbench.dataset.nonce || '',
     repository: workbench.dataset.repository || '',
@@ -502,7 +503,7 @@
   function setupProvider() {
     const ids = { adapter: 'slProvAdapter', endpoint: 'slProvEndpoint', model: 'slProvModel', transcription_model: 'slProvTranscription', realtime_model: 'slProvRealtime', enabled: 'slProvEnabled' };
     const el = {}; Object.keys(ids).forEach(function (k) { el[k] = document.getElementById(ids[k]); });
-    const key = document.getElementById('slProvKey'), save = document.getElementById('slProvSave'), clear = document.getElementById('slProvClearKey'), status = document.getElementById('slProvStatus');
+    const key = document.getElementById('slProvKey'), save = document.getElementById('slProvSave'), test = document.getElementById('slProvTest'), clear = document.getElementById('slProvClearKey'), status = document.getElementById('slProvStatus');
     if (!cfg.providerUrl || !el.adapter || !save) return;
     function say(text, bad) { status.textContent = text; status.style.color = bad ? '#b3261e' : ''; }
     function paint(view) {
@@ -517,7 +518,7 @@
       key.value = ''; key.disabled = k.source === 'server';
       key.placeholder = k.source === 'server' ? 'Fixed by server configuration' : (k.set ? 'Saved key ' + k.hint + ' — leave empty to keep' : 'Paste the provider API key');
       clear.disabled = k.source !== 'settings';
-      say(view.ready ? 'Provider is ready.' : 'Provider is not ready yet: add the endpoint, model and key, then enable it.', false);
+      say(view.ready ? 'Provider settings are configured. Test the saved connection before first use.' : 'Provider is not configured yet: add the endpoint, model and key, then enable it.', false);
     }
     async function load() { try { paint((await api(cfg.providerUrl)).provider); } catch (e) { say(e.message, true); } }
     async function send(extra) {
@@ -528,6 +529,18 @@
       save.disabled = true; clear.disabled = true; say('Saving…', false);
       try { paint((await api(cfg.providerUrl, 'POST', body)).provider); say('Saved. ' + status.textContent, false); } catch (e) { say(e.message, true); clear.disabled = false; } finally { save.disabled = false; }
     }
+    async function testConnection() {
+      if (!cfg.providerTestUrl || !test) { say('The provider connection test is not available in this installation.', true); return; }
+      test.disabled = true;
+      say('Testing the saved endpoint, credential and selected model…', false);
+      try {
+        const result = await api(cfg.providerTestUrl, 'POST', {});
+        say(result.message || 'Provider connection test completed successfully.', false);
+      } catch (error) {
+        say(error.message || 'The connection test could not be completed. Review the saved endpoint, model and credential.', true);
+      } finally { test.disabled = false; }
+    }
+    if (test) test.addEventListener('click', testConnection);
     save.addEventListener('click', function () { send(); });
     clear.addEventListener('click', function () { if (window.confirm('Remove the saved API key? The assistant stops working until a new key is saved.')) send({ clear_api_key: true }); });
     load();
