@@ -50,7 +50,7 @@ The integrated Agent Workbench upgrade is a separate additive artifact produced 
 
 [Create the Stockland Agent Workbench Codespace](https://github.com/codespaces/new?repo=aistockland-web%2Fstockland-erp-16.2.18-agent-workbench&ref=hardening%2F16.2.18-production-readiness-2026-12-06)
 
-Select the configured **2-core / 8-GB** machine when offered. Use one Codespace for this branch; the repository Dev Container builds the PHP 8.3, Node 22 and Python 3.12 engineering toolchain and starts the isolated MariaDB/WordPress QA services.
+Choose a Codespaces machine with sufficient capacity for the expected concurrent engineering and QA workload. This development container does not impose a product-wide CPU, memory, storage or worker-capacity profile. Production sizing is established from measured ERP workload, peak concurrency, database contention, imports, automation and restore tests. Use one Codespace for this branch; the repository Dev Container builds the PHP 8.3, Node 22 and Python 3.12 engineering toolchain and starts isolated MariaDB/WordPress QA services.
 
 The setup generates random QA-only database, WordPress-admin and agent-bridge secrets in `.devcontainer/.env`. The file is permission-restricted and gitignored. MariaDB and WordPress content live in Docker-managed named volumes, not in repository folders. Only the WordPress preview is forwarded, on **private port 8080**.
 
