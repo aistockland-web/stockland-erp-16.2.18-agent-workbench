@@ -275,7 +275,7 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 				'strict'      => true,
 			);
 		}
-		$response = wp_remote_post(
+		$response = Stockland_Agent_Provider_Config::remote_post(
 			$endpoint,
 			array(
 				'timeout'     => self::RESPONSE_TIMEOUT,
