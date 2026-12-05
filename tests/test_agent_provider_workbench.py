@@ -18,6 +18,7 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         cls.adapter = (BRIDGE / "class-stockland-agent-openrouter-provider.php").read_text(encoding="utf-8")
         cls.openai = (BRIDGE / "class-stockland-agent-openai-provider.php").read_text(encoding="utf-8")
         cls.provider_config = (BRIDGE / "class-stockland-agent-provider-config.php").read_text(encoding="utf-8")
+        cls.document_library = (BRIDGE / "class-stockland-agent-document-library.php").read_text(encoding="utf-8")
         cls.gateway = (BRIDGE / "class-stockland-agent-gateway.php").read_text(encoding="utf-8")
         cls.admin = (BRIDGE / "class-stockland-developer-agent-admin.php").read_text(encoding="utf-8")
         cls.admin_js = (BRIDGE / "assets/admin-agent.js").read_text(encoding="utf-8")
@@ -69,6 +70,21 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertIn("stockland_purchase_order_prepare_receive", by_id["procurement-receiving"])
         self.assertIn("stockland_management_dashboard", by_id["management-intelligence"])
         self.assertNotIn("stockland_purchase_order_prepare_approve", by_id["management-intelligence"])
+
+    def test_document_worker_renews_lease_around_expensive_phases(self):
+        self.assertIn("$context['renew_lease']", self.document_library)
+        self.assertIn("lost its lease after decrypting", self.document_library)
+        self.assertIn("lost its lease after extracting", self.document_library)
+        self.assertIn("lost its lease before committing", self.document_library)
+        self.assertIn("idempotent queue retry will reconcile it", self.document_library)
+        self.assertLess(
+            self.document_library.index("lost its lease before committing"),
+            self.document_library.index("$wpdb->query( 'START TRANSACTION' )"),
+        )
+        self.assertLess(
+            self.document_library.index("$wpdb->query( 'COMMIT' )"),
+            self.document_library.index("idempotent queue retry will reconcile it"),
+        )
 
     def test_original_provider_settings_api_and_new_openrouter_store_coexist(self):
         self.assertIn("public static function save_settings( $input )", self.provider_config)
