@@ -89,6 +89,8 @@ stockland_provider_assert( is_array( $ollama_connection ) && true === ( $ollama_
 stockland_provider_assert( 1 === $ollama_http_calls && 'http://127.0.0.1:11434/v1/responses' === $ollama_http_args['url'], 'local connection test calls only the exact loopback endpoint' );
 stockland_provider_assert( ! isset( $ollama_http_args['args']['headers']['Authorization'] ), 'local Ollama test does not attach a cloud bearer credential' );
 remove_all_filters( 'pre_http_request' );
+$openai_restored = Stockland_Agent_Provider_Config::save_settings( array( 'adapter' => 'openai_responses', 'endpoint' => 'https://example.com/v1/responses', 'model' => 'qa-model-1', 'enabled' => true ) );
+stockland_provider_assert( ! is_wp_error( $openai_restored ) && 'openai_responses' === Stockland_Agent_Provider_Config::adapter_id(), 'the provider selector can return to the saved cloud provider after local connection diagnostics' );
 
 $view = Stockland_Agent_Provider_Config::save_settings( array( 'model' => 'qa-model-2' ) );
 stockland_provider_assert( Stockland_Agent_Provider_Config::api_key() === $secret, 'saving without a key keeps the stored key' );
