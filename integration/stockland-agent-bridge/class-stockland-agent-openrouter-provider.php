@@ -1,0 +1,196 @@
+<?php
+/**
+ * OpenRouter Chat Completions adapter. This adapter transports text and typed
+ * tool calls only; the Stockland gateway remains the authorization boundary.
+ *
+ * @package Stockland_ERP
+ */
+if ( ! defined( 'ABSPATH' ) ) { exit; }
+
+class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_Interface {
+	const MAX_ROUNDS = 4;
+	const MAX_TOOL_CALLS = 12;
+	const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
+
+	private $gateway;
+	private $agent_id;
+
+	public function __construct( $gateway, $agent = null ) {
+		$this->gateway = $gateway;
+		$this->agent_id = is_array( $agent ) && ! empty( $agent['id'] ) ? sanitize_key( (string) $agent['id'] ) : 'product-master';
+	}
+
+	public function capabilities() {
+		return array(
+			'text_input' => true,
+			'text_output' => true,
+			'streaming' => false,
+			'function_calling' => true,
+			'structured_outputs' => false,
+			'image_input' => false,
+			'document_input' => false,
+			'spreadsheet_input' => false,
+			'audio_file_transcription' => false,
+			'realtime_audio_input' => false,
+			'speech_output' => false,
+			'audio_interruption' => false,
+			'video_file_pipeline' => false,
+			'native_video_input' => false,
+			'live_camera_frames' => false,
+		);
+	}
+
+	public function run( $history, $tools, $instructions, $attachments = array() ) {
+		if ( ! empty( $attachments ) ) {
+			throw new RuntimeException( 'The selected OpenRouter free-tier text model accepts text and ERP tool calls only. Use an image/document/audio-capable provider for attachments.' );
+		}
+		$key = Stockland_Agent_Provider_Store::api_key();
+		if ( '' === $key || ! Stockland_Agent_Provider_Store::ready() ) {
+			throw new RuntimeException( 'The Owner has not configured an OpenRouter free-tier provider key.' );
+		}
+		$model = Stockland_Agent_Provider_Store::model_for_agent( $this->agent_id );
+		$messages = array(
+			array( 'role' => 'system', 'content' => (string) $instructions ),
+		);
+		foreach ( array_values( (array) $history ) as $message ) {
+			if ( ! is_array( $message ) ) { continue; }
+			$role = (string) ( $message['role'] ?? '' );
+			if ( ! in_array( $role, array( 'user', 'assistant' ), true ) ) { continue; }
+			$content = isset( $message['content'] ) && is_string( $message['content'] ) ? $message['content'] : '';
+			if ( '' !== $content ) {
+				$messages[] = array( 'role' => $role, 'content' => substr( $content, 0, 16000 ) );
+			}
+		}
+		if ( 1 === count( $messages ) ) {
+			$messages[] = array( 'role' => 'user', 'content' => 'Help me with my authorized Stockland ERP work.' );
+		}
+		$functions = array();
+		foreach ( (array) $tools as $tool ) {
+			if ( ! is_array( $tool ) || empty( $tool['name'] ) || empty( $tool['parameters'] ) ) { continue; }
+			$functions[] = array(
+				'type' => 'function',
+				'function' => array(
+					'name' => (string) $tool['name'],
+					'description' => (string) ( $tool['description'] ?? '' ),
+					'parameters' => $tool['parameters'],
+				),
+			);
+		}
+		$events = array();
+		$total_calls = 0;
+		for ( $round = 0; $round < self::MAX_ROUNDS; $round++ ) {
+			$response = $this->request( $model, $messages, $functions );
+			$message = $response['choices'][0]['message'] ?? null;
+			if ( ! is_array( $message ) ) {
+				throw new RuntimeException( 'OpenRouter returned an invalid Chat Completions response.' );
+			}
+			$tool_calls = isset( $message['tool_calls'] ) && is_array( $message['tool_calls'] ) ? $message['tool_calls'] : array();
+			if ( empty( $tool_calls ) ) {
+				$text = $this->message_text( $message['content'] ?? '' );
+				return array(
+					'text' => '' !== $text ? $text : 'The selected model returned no readable answer.',
+					'tool_events' => $events,
+				);
+			}
+			$messages[] = $message;
+			foreach ( $tool_calls as $call ) {
+				$total_calls++;
+				if ( $total_calls > self::MAX_TOOL_CALLS ) {
+					return array(
+						'text' => 'The specialist reached the Stockland ERP tool-call safety limit. Review the completed tool results and continue with a narrower request.',
+						'tool_events' => $events,
+					);
+				}
+				$function = is_array( $call ) && is_array( $call['function'] ?? null ) ? $call['function'] : array();
+				$name = isset( $function['name'] ) ? (string) $function['name'] : '';
+				$arguments_raw = isset( $function['arguments'] ) ? $function['arguments'] : '{}';
+				$args = is_array( $arguments_raw ) ? $arguments_raw : json_decode( (string) $arguments_raw, true );
+				$call_id = sanitize_text_field( (string) ( $call['id'] ?? '' ) );
+				if ( '' === $call_id || ! preg_match( '/^[a-zA-Z0-9_-]{1,128}$/', $call_id ) ) {
+					$call_id = 'stockland-call-' . $total_calls;
+				}
+				if ( ! preg_match( '/^stockland_[a-z0-9_]{1,55}$/', $name ) || ! is_array( $args ) ) {
+					$result = array( 'ok' => false, 'error' => 'invalid_or_unknown_capability' );
+					$event_name = 'unknown_tool';
+				} else {
+					$result = $this->gateway->invoke_capability( $name, $args );
+					if ( is_wp_error( $result ) ) {
+						$result = array( 'ok' => false, 'error' => $result->get_error_code() );
+					} elseif ( ! is_array( $result ) ) {
+						$result = array( 'ok' => false, 'error' => 'invalid_gateway_result' );
+					}
+					$event_name = $name;
+				}
+				$events[] = array(
+					'name' => $event_name,
+					'status' => ! empty( $result['requires_confirmation'] ) ? 'awaiting_confirmation' : ( ! empty( $result['ok'] ) ? 'success' : 'rejected' ),
+				);
+				$messages[] = array(
+					'role' => 'tool',
+					'tool_call_id' => $call_id,
+					'content' => wp_json_encode( $result ),
+				);
+			}
+		}
+		return array(
+			'text' => 'The specialist reached the maximum model round-trip limit. Review the completed ERP tool results and continue with a narrower request.',
+			'tool_events' => $events,
+		);
+	}
+
+	private function request( $model, $messages, $tools ) {
+		$key = Stockland_Agent_Provider_Store::api_key();
+		if ( '' === $key ) {
+			throw new RuntimeException( 'The OpenRouter provider key is not available on the ERP server.' );
+		}
+		$payload = array(
+			'model' => $model,
+			'messages' => $messages,
+			'temperature' => 0.1,
+			'max_tokens' => 2048,
+			'parallel_tool_calls' => false,
+			'provider' => array( 'allow_fallbacks' => false ),
+		);
+		if ( ! empty( $tools ) ) {
+			$payload['tools'] = $tools;
+			$payload['tool_choice'] = 'auto';
+		}
+		$response = wp_remote_post( self::ENDPOINT, array(
+			'timeout' => 45,
+			'redirection' => 0,
+			'sslverify' => true,
+			'headers' => array(
+				'Authorization' => 'Bearer ' . $key,
+				'Content-Type' => 'application/json',
+				'Accept' => 'application/json',
+				'X-Title' => 'Stockland Ethiopia ERP Agent Workbench',
+			),
+			'body' => wp_json_encode( $payload ),
+		) );
+		if ( is_wp_error( $response ) ) {
+			throw new RuntimeException( 'The configured OpenRouter provider could not be reached from the ERP server.' );
+		}
+		$status = (int) wp_remote_retrieve_response_code( $response );
+		$data = json_decode( wp_remote_retrieve_body( $response ), true );
+		if ( $status < 200 || $status >= 300 || ! is_array( $data ) ) {
+			throw new RuntimeException( 'OpenRouter rejected the model request. Check the selected free model, account quota and provider response status (' . $status . ').' );
+		}
+		return $data;
+	}
+
+	private function message_text( $content ) {
+		if ( is_string( $content ) ) { return trim( $content ); }
+		if ( ! is_array( $content ) ) { return ''; }
+		$parts = array();
+		foreach ( $content as $part ) {
+			if ( is_array( $part ) && isset( $part['text'] ) && is_string( $part['text'] ) ) {
+				$parts[] = $part['text'];
+			}
+		}
+		return trim( implode( "\n", $parts ) );
+	}
+
+	public function create_realtime_session( $tools, $instructions ) {
+		return new WP_Error( 'stockland_openrouter_realtime_unsupported', 'The selected OpenRouter free-tier model adapter currently supports text and ERP function calling, not live voice or camera streaming.', array( 'status' => 503 ) );
+	}
+}

@@ -227,6 +227,88 @@ def apply_management_intelligence_presentation(plugin_root: Path) -> dict:
 
 
 
+def apply_stockland_workspace_themes(plugin_root: Path) -> dict:
+    """Fix the real ERP theme selector and load palette tokens over every ERP module."""
+    app_path = plugin_root / "assets/app.js"
+    frontend_path = plugin_root / "includes/class-stockland-frontend.php"
+    theme_css = plugin_root / "assets/stockland-theme-overrides.css"
+    for required in (app_path, frontend_path, theme_css):
+        if not required.is_file():
+            raise BuildError(f"Stockland workspace theme dependency is missing: {required}")
+
+    app_text = app_path.read_text(encoding="utf-8")
+    start_marker = "const slThemeOptions=[{id:'sapphire',name:'Stockland Sapphire'"
+    picker_marker = "function openThemePicker()"
+    if app_text.count(start_marker) != 1 or app_text.count(picker_marker) != 1:
+        raise BuildError("The exact 16.2.18 theme picker source anchors changed; refusing a partial palette patch.")
+    start = app_text.index(start_marker)
+    end = app_text.index(picker_marker, start)
+    theme_block = r"""const slThemeOptions=[
+{id:'sapphire',name:'Stockland Sapphire',desc:'Classic navy and cobalt',color:'#295ff3',navy:'#0b1730'},
+{id:'orange',name:'Stockland Orange',desc:'Warm orange and deep espresso',color:'#df741b',navy:'#2b190e'},
+{id:'purple',name:'Stockland Purple',desc:'Royal purple and plum',color:'#8053d7',navy:'#211532'},
+{id:'leaf',name:'Stockland Leaf',desc:'Leaf green and forest',color:'#25834d',navy:'#102b1c'}
+];
+function applySlTheme(theme,notify=false){
+const requested=String(theme||'sapphire').toLowerCase();
+const palette=slThemeOptions.find(item=>item.id===requested)||slThemeOptions[0];
+const allowed=palette.id;
+document.documentElement.setAttribute('data-sl-theme',allowed);
+if(document.body)document.body.setAttribute('data-sl-theme',allowed);
+document.querySelectorAll('meta[name="theme-color"]').forEach(m=>m.setAttribute('content',palette.color));
+try{localStorage.setItem('stockland_erp_theme',allowed)}catch(_e){}
+if(notify)toast('Appearance updated: '+palette.name);
+return allowed
+}
+try{applySlTheme(localStorage.getItem('stockland_erp_theme')||'sapphire',false)}catch(_e){applySlTheme('sapphire',false)}
+"""
+    app_text = app_text[:start] + theme_block + app_text[end:]
+    app_path.write_text(app_text, encoding="utf-8")
+
+    frontend = frontend_path.read_text(encoding="utf-8")
+    script_anchor = "wp_enqueue_script( 'stockland-app', self::asset_url( 'assets/app.js' ), array(), self::asset_version( 'assets/app.js' ), true );"
+    style_enqueue = """wp_enqueue_style(
+            'stockland-theme-overrides',
+            self::asset_url( 'assets/stockland-theme-overrides.css' ),
+            array( 'stockland-app' ),
+            self::asset_version( 'assets/stockland-theme-overrides.css' )
+        );
+        """
+    if "stockland-theme-overrides" not in frontend:
+        if frontend.count(script_anchor) != 1:
+            raise BuildError("The standalone ERP frontend asset-enqueue anchor changed; cannot load full-workspace theme tokens.")
+        frontend = frontend.replace(script_anchor, style_enqueue + script_anchor, 1)
+
+    pwa_asset_anchor = "self::asset_url( 'assets/app.min.css' ),"
+    if "assets/stockland-theme-overrides.css" not in frontend[frontend.find("$assets"):frontend.find("$cache_ver")]:
+        if frontend.count(pwa_asset_anchor) != 1:
+            raise BuildError("The ERP PWA cache asset list changed; cannot cache the full-workspace theme stylesheet.")
+        frontend = frontend.replace(
+            pwa_asset_anchor,
+            pwa_asset_anchor + "\n\t\t\tself::asset_url( 'assets/stockland-theme-overrides.css' ),",
+            1,
+        )
+    cache_anchor = "self::asset_version( 'assets/app.min.css' ) . '-' . self::asset_version( 'assets/pwa.js' )"
+    if "self::asset_version( 'assets/stockland-theme-overrides.css' )" not in frontend:
+        if frontend.count(cache_anchor) != 1:
+            raise BuildError("The ERP PWA cache version anchor changed; cannot invalidate the old single-palette cache.")
+        frontend = frontend.replace(
+            cache_anchor,
+            "self::asset_version( 'assets/app.min.css' ) . '-' . self::asset_version( 'assets/stockland-theme-overrides.css' ) . '-' . self::asset_version( 'assets/pwa.js' )",
+            1,
+        )
+    frontend_path.write_text(frontend, encoding="utf-8")
+    return {
+        "status": "PASS",
+        "scope": "standalone_erp_frontend",
+        "palette_ids": ["sapphire", "orange", "purple", "leaf"],
+        "application": "assets/app.js",
+        "tokens": "assets/stockland-theme-overrides.css",
+        "frontend_enqueue": "includes/class-stockland-frontend.php",
+        "pwa_cache": "versioned_and_precached",
+    }
+
+
 def build_sbom(root: Path) -> dict:
     packages = []
     lockfiles = [
@@ -810,6 +892,8 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         "class-rest-sop-library.php": plugin_out / "includes/rest/class-rest-sop-library.php",
         "class-stockland-agent-provider-interface.php": plugin_out / "includes/class-stockland-agent-provider-interface.php",
         "class-stockland-agent-provider-config.php": plugin_out / "includes/class-stockland-agent-provider-config.php",
+        "class-stockland-agent-provider-store.php": plugin_out / "includes/class-stockland-agent-provider-store.php",
+        "class-stockland-agent-openrouter-provider.php": plugin_out / "includes/class-stockland-agent-openrouter-provider.php",
         "class-stockland-agent-attachment-intake.php": plugin_out / "includes/class-stockland-agent-attachment-intake.php",
         "class-stockland-agent-openai-provider.php": plugin_out / "includes/class-stockland-agent-openai-provider.php",
         "class-stockland-agent-ollama-provider.php": plugin_out / "includes/class-stockland-agent-ollama-provider.php",
@@ -826,6 +910,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         "assets/agent-panel.css": plugin_out / "assets/agent-panel.css",
         "assets/admin-agent.js": plugin_out / "assets/admin-agent.js",
         "assets/admin-agent.css": plugin_out / "assets/admin-agent.css",
+        "assets/stockland-theme-overrides.css": plugin_out / "assets/stockland-theme-overrides.css",
     }
     for source_rel, destination in overlay.items():
         copy_required(bridge / source_rel, destination)
@@ -911,6 +996,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     write_text(import_controller, import_text)
 
     management_intelligence_ui = apply_management_intelligence_presentation(plugin_out)
+    workspace_theme_ui = apply_stockland_workspace_themes(plugin_out)
 
     # Preserve the exact root device-kit dependency resolution inside the upgrade.
     device_build_dependencies = plugin_out / "agent-runtime/build-dependencies/device-kit"
@@ -1407,9 +1493,13 @@ finally{reset.disabled=false;reset.removeAttribute('aria-busy')}
             "first-party-php-durable-queue-worker",
             "native-php-internal-import-event-triggers",
             "runtime-derived-bounded-execution-budgets",
-            "agent-configuration-room",
+            "agent-configuration-room-with-owner-visible-erp-header-launcher",
+            "owner-only-encrypted-openrouter-provider-settings",
+            "five-independent-openrouter-free-model-assignments",
+            "openrouter-chat-completions-adapter-with-erp-gateway-tool-calling",
+            "four-full-workspace-theme-palettes-with-versioned-pwa-cache",
             "admin-developer-agent-control-surface",
-            "openai-responses-provider-adapter-disabled-until-owner-configuration",
+            "openai-responses-provider-adapter-remains-available-for-multimodal-work",
             "camera-barcode-qr-device-kit",
             "versioned-operational-agent-defaults-and-json-schema",
             "management-intelligence-responsive-presentation-overlay",
@@ -1776,6 +1866,21 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         packaged_frontend = built.read(archive_path("includes/class-stockland-frontend.php")).decode("utf-8", errors="replace")
         if hook not in packaged_frontend:
             raise BuildError("Packaged standalone ERP frontend does not mount the Admin workbench.")
+        packaged_app_js = built.read(archive_path("assets/app.js")).decode("utf-8", errors="replace")
+        packaged_theme_css = built.read(archive_path("assets/stockland-theme-overrides.css")).decode("utf-8", errors="replace")
+        for palette in ("sapphire", "orange", "purple", "leaf"):
+            if f"id:'{palette}'" not in packaged_app_js or f'data-sl-theme="{palette}"' not in packaged_theme_css:
+                raise BuildError("The integrated ERP installer is missing a complete workspace theme palette: " + palette)
+        if "slThemeOptions.find(item=>item.id===requested)" not in packaged_app_js:
+            raise BuildError("The ERP theme picker does not apply the Owner-selected palette ID.")
+        packaged_provider_store = built.read(archive_path("includes/class-stockland-agent-provider-store.php")).decode("utf-8", errors="replace")
+        packaged_openrouter = built.read(archive_path("includes/class-stockland-agent-openrouter-provider.php")).decode("utf-8", errors="replace")
+        packaged_admin = built.read(archive_path("includes/class-stockland-developer-agent-admin.php")).decode("utf-8", errors="replace")
+        packaged_admin_js = built.read(archive_path("assets/admin-agent.js")).decode("utf-8", errors="replace")
+        if "aes-256-gcm" not in packaged_provider_store or "Stockland_Agent_Provider_Store::model_for_agent" not in packaged_openrouter:
+            raise BuildError("The integrated ERP installer is missing encrypted per-agent OpenRouter configuration.")
+        if "/configuration/providers/test" not in packaged_admin or "slAgentProviderApiKey" not in packaged_admin or "AI Agents & Configuration" not in packaged_admin_js:
+            raise BuildError("The Owner provider configuration room or standalone ERP launcher is incomplete.")
 
     output_hash = sha256_file(output_zip)
     sidecar = output_dir / (OUTPUT_NAME + ".sha256")
@@ -1803,9 +1908,12 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "zip_crc": "PASS",
         "embedded_manifest": "PASS",
         "required_agent_components": "PASS",
-        "management_intelligence_ui": "PASS",
+        "management_intelligence_ui": management_intelligence_ui.get("status", "FAIL"),
+        "workspace_theme_ui": workspace_theme_ui.get("status", "FAIL"),
+        "provider_adapter": "OPENROUTER_FREE_TEXT_AND_ERP_TOOL_CALLING",
+        "provider_api_key_included": False,
+        "five_specialist_model_assignments": "CONFIGURABLE_PER_AGENT; OWNER_KEY_REQUIRED_FOR_LIVE_CALLS",
         "capability_registry": "PASS",
-        "management_intelligence_ui": "PASS",
         "production_install_or_deployment": "NOT RUN",
     }
     write_text(output_dir / "STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json", json.dumps(receipt, indent=2, sort_keys=True) + "\n")
