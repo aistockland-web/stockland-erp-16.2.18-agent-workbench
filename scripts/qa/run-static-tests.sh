@@ -23,6 +23,7 @@ python3 -m py_compile scripts/qa/test-integrated-agent-upgrade-contract.py
 python3 -m py_compile scripts/qa/test-management-intelligence-presentation.py
 python3 -m py_compile scripts/qa/test-first-party-php-worker.py
 python3 -m py_compile scripts/qa/test-developer-agent-runner.py
+python3 -m py_compile tests/test_agent_provider_workbench.py
 
 echo "== JSON syntax =="
 python3 - <<'PY'
@@ -45,5 +46,6 @@ python3 scripts/qa/test-developer-agent-runner.py
 python3 -m unittest discover -s tests -p 'test_*.py'
 php scripts/qa/test-server-automation-runtime.php
 php tests/test_agent_capability_guard_runtime.php
+php tests/test_agent_provider_runtime.php
 
 echo "STATIC SOURCE AND INTEGRATED UPGRADE CONTRACT TESTS PASS"

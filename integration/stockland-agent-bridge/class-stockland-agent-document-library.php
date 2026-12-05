@@ -562,11 +562,15 @@ final class Stockland_Agent_Document_Library {
 
 	/** Registered queue callback. The worker reads all content from the private document service. */
 	public static function process_index_task( $payload, $context = array() ) {
+		$heartbeat = is_array( $context ) && isset( $context['renew_lease'] ) && is_callable( $context['renew_lease'] ) ? $context['renew_lease'] : null;
+		if ( is_callable( $heartbeat ) && ! call_user_func( $heartbeat ) ) {
+			return new WP_Error( 'stockland_agent_document_lease_lost', 'The document worker no longer owns its queue lease.', array( 'status' => 409 ) );
+		}
 		$document_id = isset( $payload['id'] ) ? strtolower( (string) $payload['id'] ) : '';
 		if ( ! wp_is_uuid( $document_id ) ) {
 			return new WP_Error( 'stockland_agent_document_task_invalid', 'The queued document ID is invalid.', array( 'status' => 400 ) );
 		}
-		return self::index_document( $document_id );
+		return self::index_document( $document_id, $heartbeat );
 	}
 
 	private static function find_executable( $name ) {
@@ -954,10 +958,17 @@ final class Stockland_Agent_Document_Library {
 	}
 
 	/** Index one private document. Plaintext lives only in a private temporary file. */
-	public static function index_document( $document_id ) {
+	private static function renew_index_lease( $heartbeat ) {
+		return ! is_callable( $heartbeat ) || true === call_user_func( $heartbeat );
+	}
+
+	public static function index_document( $document_id, $heartbeat = null ) {
 		global $wpdb;
 		$ready = self::ensure_schema();
 		if ( is_wp_error( $ready ) ) { return $ready; }
+		if ( ! self::renew_index_lease( $heartbeat ) ) {
+			return new WP_Error( 'stockland_agent_document_lease_lost', 'The document worker no longer owns its queue lease.', array( 'status' => 409 ) );
+		}
 		$document_id = strtolower( (string) $document_id );
 		if ( ! wp_is_uuid( $document_id ) ) {
 			return new WP_Error( 'stockland_agent_document_id_invalid', 'The document ID is invalid.', array( 'status' => 400 ) );
@@ -979,16 +990,25 @@ final class Stockland_Agent_Document_Library {
 				$wpdb->update( self::documents_table(), array( 'status' => 'FAILED', 'error_code' => $decrypted->get_error_code(), 'updated_at_gmt' => current_time( 'mysql', true ) ), array( 'document_id' => $document_id ) );
 				return $decrypted;
 			}
+			if ( ! self::renew_index_lease( $heartbeat ) ) {
+				return new WP_Error( 'stockland_agent_document_lease_lost', 'The document worker lost its lease after decrypting the source file.', array( 'status' => 409 ) );
+			}
 			$pages = self::extract_pages( $temporary, (string) $row['file_extension'] );
 			if ( is_wp_error( $pages ) ) {
 				$status = 'stockland_agent_document_ocr_unavailable' === $pages->get_error_code() ? 'NEEDS_OCR' : 'FAILED';
 				$wpdb->update( self::documents_table(), array( 'status' => $status, 'error_code' => $pages->get_error_code(), 'updated_at_gmt' => current_time( 'mysql', true ) ), array( 'document_id' => $document_id ) );
 				return array( 'document_id' => $document_id, 'status' => $status, 'error_code' => $pages->get_error_code() );
 			}
+			if ( ! self::renew_index_lease( $heartbeat ) ) {
+				return new WP_Error( 'stockland_agent_document_lease_lost', 'The document worker lost its lease after extracting the source file.', array( 'status' => 409 ) );
+			}
 			$chunks = self::split_chunks( $pages );
 			if ( empty( $chunks ) ) {
 				$wpdb->update( self::documents_table(), array( 'status' => 'EMPTY', 'error_code' => 'no_searchable_text', 'updated_at_gmt' => current_time( 'mysql', true ) ), array( 'document_id' => $document_id ) );
 				return array( 'document_id' => $document_id, 'status' => 'EMPTY', 'chunk_count' => 0 );
+			}
+			if ( ! self::renew_index_lease( $heartbeat ) ) {
+				return new WP_Error( 'stockland_agent_document_lease_lost', 'The document worker lost its lease before committing the search index.', array( 'status' => 409 ) );
 			}
 			$started = $wpdb->query( 'START TRANSACTION' );
 			if ( false === $started ) {
@@ -1037,6 +1057,9 @@ final class Stockland_Agent_Document_Library {
 			if ( ! $index_ok || false === $wpdb->query( 'COMMIT' ) ) {
 				$wpdb->query( 'ROLLBACK' );
 				return new WP_Error( 'stockland_agent_document_index_failed', 'The document search index could not be committed.', array( 'status' => 500 ) );
+			}
+			if ( ! self::renew_index_lease( $heartbeat ) ) {
+				return new WP_Error( 'stockland_agent_document_lease_lost', 'The document index committed after the worker lease changed; the idempotent queue retry will reconcile it.', array( 'status' => 409 ) );
 			}
 			return array( 'document_id' => $document_id, 'status' => 'INDEXED', 'page_count' => count( $pages ), 'chunk_count' => count( $chunks ) );
 		} finally {

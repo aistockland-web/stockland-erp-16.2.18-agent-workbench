@@ -1,0 +1,151 @@
+name: Stockland ERP 16.2.18 Security and Source Quality Scans
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  schedule:
+    - cron: "23 3 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  semgrep-sast:
+    name: Semgrep SAST · PHP · JavaScript · Python · secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - name: Checkout source without persisted credentials
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set up Python
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Install pinned Semgrep scanner
+        run: python -m pip install --disable-pip-version-check "semgrep==1.188.0"
+      - name: Scan the full first-party source tree
+        run: |
+          set -euo pipefail
+          semgrep scan \
+            --config p/security-audit \
+            --config p/secrets \
+            --metrics off \
+            --sarif-output=semgrep.sarif \
+            --json-output=semgrep.json \
+            --exclude build \
+            --exclude dist \
+            --exclude node_modules \
+            --exclude vendor \
+            --exclude "*.min.js" \
+            .
+      - name: Publish Semgrep findings to GitHub code scanning
+        uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep-security-audit
+      - name: Enforce high-severity source-security gate and summarize findings
+        run: |
+          python - <<'PY'
+          import json
+          import sys
+          from collections import Counter
+          from pathlib import Path
+
+          report = Path("semgrep.json")
+          data = json.loads(report.read_text(encoding="utf-8"))
+          results = data.get("results", [])
+          counts = Counter(
+              str((item.get("extra") or {}).get("severity", "INFO")).upper()
+              for item in results
+          )
+          print("Semgrep findings:", dict(counts))
+          print("Files scanned:", data.get("paths", {}).get("scanned", []).__len__())
+          for item in results:
+              extra = item.get("extra") or {}
+              severity = str(extra.get("severity", "INFO")).upper()
+              if severity in {"ERROR", "WARNING"}:
+                  path = (item.get("path") or {}).replace(str(Path.cwd()) + "/", "")
+                  start = item.get("start") or {}
+                  print(
+                      f"{severity}: {path}:{start.get('line', '?')} "
+                      f"{item.get('check_id', 'unknown-rule')} — "
+                      f"{extra.get('message', '')}"
+                  )
+          blocking = [
+              item for item in results
+              if str((item.get("extra") or {}).get("severity", "INFO")).upper() == "ERROR"
+          ]
+          summary = Path("semgrep-summary.md")
+          summary.write_text(
+              "# Semgrep source-security scan\n\n"
+              f"- Files scanned: {len(data.get('paths', {}).get('scanned', []))}\n"
+              f"- Findings: {len(results)}\n"
+              f"- Severity counts: {dict(counts)}\n"
+              f"- Blocking ERROR findings: {len(blocking)}\n",
+              encoding="utf-8",
+          )
+          if Path("GITHUB_STEP_SUMMARY").exists():
+              with open("GITHUB_STEP_SUMMARY", "a", encoding="utf-8") as stream:
+                  stream.write(summary.read_text(encoding="utf-8"))
+          if blocking:
+              print(f"FAIL: {len(blocking)} blocking ERROR findings require remediation.")
+              sys.exit(1)
+          print("PASS: no blocking Semgrep ERROR findings.")
+          PY
+      - name: Retain machine-readable Semgrep scan evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: stockland-semgrep-security-scan
+          path: |
+            semgrep.json
+            semgrep.sarif
+            semgrep-summary.md
+          if-no-files-found: warn
+          retention-days: 30
+
+  codeql-supported-languages:
+    name: CodeQL · JavaScript · Python · GitHub Actions
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    steps:
+      - name: Checkout source without persisted credentials
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@v4
+        with:
+          languages: javascript-typescript, python, actions
+          queries: security-extended
+      - name: Analyze supported source languages and upload results
+        uses: github/codeql-action/analyze@v4
+        with:
+          category: "/language:javascript-python-actions"
+
+  dependency-review:
+    name: Dependency review · new pull-request dependencies
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Reject newly introduced high-severity dependency vulnerabilities
+        uses: actions/dependency-review-action@v5.0.1
+        with:
+          fail-on-severity: high
