@@ -267,7 +267,7 @@ def call_model(items):
     data=json.dumps({"model":MODEL,"instructions":SYSTEM,"input":items,"tools":TOOLS,"parallel_tool_calls":False,"store":False,"max_output_tokens":4200}).encode()
     endpoint=validate_provider_configuration()
     req=urllib.request.Request(endpoint,data=data,method="POST",headers={"Authorization":"Bearer "+API_KEY,"Content-Type":"application/json"})
-    with urllib.request.urlopen(req,timeout=90) as response: return json.loads(response.read())
+    with urllib.request.build_opener(RejectRedirectHandler()).open(req,timeout=90) as response: return json.loads(response.read())
 
 def invoke(name,args):
     funcs={"list_files":lambda:list_files(args["path"]),"search_files":lambda:search_files(args["query"]),"read_file":lambda:read_file(args["path"]),"write_file":lambda:write_file(args["path"],args["content"]),"delete_file":lambda:delete_file(args["path"]),"run_check":lambda:run_check(args["check"]),"git_diff":lambda:command(["git","status","--short"])}
