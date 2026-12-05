@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Isolated Stockland ERP Developer Agent runner for GitHub Actions."""
 from __future__ import annotations
-import hashlib, hmac, ipaddress, json, os, subprocess, sys, time, urllib.request, uuid
+import hashlib, hmac, http.client, ipaddress, json, os, socket, ssl, subprocess, sys, time, urllib.request, uuid
 from urllib.parse import parse_qs, unquote, urlsplit
 from pathlib import Path
 
@@ -263,11 +263,95 @@ def validate_provider_configuration():
         raise RuntimeError("The developer provider endpoint must not contain credentials, a query, a fragment or a non-HTTPS port.")
     return PROVIDER_RESPONSES_URL
 
+MAX_PROVIDER_RESPONSE_BYTES = 4 * 1024 * 1024
+
+def safe_provider_post(endpoint, body, headers, timeout=90):
+    """POST to an allow-listed HTTPS provider through one validated public IP.
+
+    The DNS result is checked before connecting and the socket connects to the
+    selected numeric address directly, preventing a second DNS lookup/rebind.
+    TLS still verifies the certificate and SNI against the original hostname.
+    Redirects are never followed.
+    """
+    parsed = urlsplit(endpoint)
+    host = (parsed.hostname or "").lower().rstrip(".")
+    if parsed.scheme != "https" or not host or parsed.username or parsed.password or parsed.query or parsed.fragment:
+        raise RuntimeError("The model provider destination is not a valid HTTPS endpoint.")
+    try:
+        port = parsed.port or 443
+    except ValueError as exc:
+        raise RuntimeError("The model provider endpoint has an invalid port.") from exc
+    if port != 443 or host not in PROVIDER_ALLOWED_HOSTS:
+        raise RuntimeError("The model provider destination is outside the approved HTTPS allow-list.")
+    try:
+        resolved = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
+    except OSError as exc:
+        raise RuntimeError("The allow-listed model provider hostname could not be resolved.") from exc
+    addresses = []
+    for family, socktype, proto, _canonname, sockaddr in resolved:
+        if family not in (socket.AF_INET, socket.AF_INET6):
+            continue
+        address_text = str(sockaddr[0])
+        if "%" in address_text:
+            raise RuntimeError("Scoped IPv6 provider addresses are not permitted.")
+        try:
+            address = ipaddress.ip_address(address_text)
+        except ValueError as exc:
+            raise RuntimeError("The model provider resolved to an invalid IP address.") from exc
+        if not address.is_global:
+            raise RuntimeError("The allow-listed model provider hostname resolved to a non-public IP address.")
+        candidate = (family, socktype, proto, sockaddr)
+        if candidate not in addresses:
+            addresses.append(candidate)
+    if not addresses:
+        raise RuntimeError("The allow-listed model provider hostname has no public HTTPS address.")
+
+    last_error = None
+    for family, socktype, proto, sockaddr in addresses:
+        raw_socket = None
+        connection = None
+        try:
+            raw_socket = socket.socket(family, socktype, proto)
+            raw_socket.settimeout(timeout)
+            # Connect to the already-validated numeric DNS result. No second
+            # hostname lookup occurs between the public-IP check and connect.
+            raw_socket.connect(sockaddr)
+            tls_socket = ssl.create_default_context().wrap_socket(raw_socket, server_hostname=host)
+            raw_socket = None
+            connection = http.client.HTTPConnection(host, port=port, timeout=timeout)
+            connection.sock = tls_socket
+            request_headers = dict(headers)
+            request_headers["Connection"] = "close"
+            connection.request("POST", parsed.path or "/", body=body, headers=request_headers)
+            response = connection.getresponse()
+            response_body = response.read(MAX_PROVIDER_RESPONSE_BYTES + 1)
+            if len(response_body) > MAX_PROVIDER_RESPONSE_BYTES:
+                raise RuntimeError("The model provider response exceeded the bounded 4 MiB response limit.")
+            if response.status < 200 or response.status >= 300:
+                raise RuntimeError("The model provider returned HTTP status " + str(response.status) + ".")
+            decoded = json.loads(response_body.decode("utf-8"))
+            if not isinstance(decoded, dict):
+                raise RuntimeError("The model provider response was not a JSON object.")
+            return decoded
+        except (OSError, ssl.SSLError) as exc:
+            last_error = exc
+        finally:
+            if connection is not None:
+                connection.close()
+            elif raw_socket is not None:
+                raw_socket.close()
+    raise RuntimeError("The allow-listed model provider could not be reached using its validated public addresses.") from last_error
+
+
 def call_model(items):
     data=json.dumps({"model":MODEL,"instructions":SYSTEM,"input":items,"tools":TOOLS,"parallel_tool_calls":False,"store":False,"max_output_tokens":4200}).encode()
     endpoint=validate_provider_configuration()
-    req=urllib.request.Request(endpoint,data=data,method="POST",headers={"Authorization":"Bearer "+API_KEY,"Content-Type":"application/json"})
-    with urllib.request.build_opener(RejectRedirectHandler()).open(req,timeout=90) as response: return json.loads(response.read())
+    return safe_provider_post(
+        endpoint,
+        data,
+        {"Authorization":"Bearer "+API_KEY,"Content-Type":"application/json","Accept":"application/json"},
+        timeout=90,
+    )
 
 def invoke(name,args):
     funcs={"list_files":lambda:list_files(args["path"]),"search_files":lambda:search_files(args["query"]),"read_file":lambda:read_file(args["path"]),"write_file":lambda:write_file(args["path"],args["content"]),"delete_file":lambda:delete_file(args["path"]),"run_check":lambda:run_check(args["check"]),"git_diff":lambda:command(["git","status","--short"])}
