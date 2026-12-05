@@ -327,7 +327,10 @@ def safe_https_post(endpoint, body, headers, allowed_hosts, timeout=90, max_resp
             # Connect to the already-validated numeric DNS result. No second
             # hostname lookup occurs between validation and socket connection.
             raw_socket.connect(sockaddr)
-            tls_socket = ssl.create_default_context().wrap_socket(raw_socket, server_hostname=host)
+            tls_context = ssl.create_default_context()
+            # Require modern transport security; never negotiate legacy TLS 1.0/1.1.
+            tls_context.minimum_version = ssl.TLSVersion.TLSv1_2
+            tls_socket = tls_context.wrap_socket(raw_socket, server_hostname=host)
             raw_socket = None
             connection = http.client.HTTPConnection(host, port=port, timeout=timeout)
             connection.sock = tls_socket
