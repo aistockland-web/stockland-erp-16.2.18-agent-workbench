@@ -111,3 +111,8 @@ The disposable browser preview is the **integrated Agent Workbench upgrade**, no
 - Final combined setup receipt at `build/verification/codespaces-setup.json`
 
 The receipt records the immutable source ZIP SHA-256, integrated overlay SHA-256/size and successful installation/integration checks. It contains no passwords, API keys or business data. The installed plugin folder remains `stockland-erp-app` within the same disposable WordPress site.
+
+
+## Manual browser acceptance
+
+After the automated Codespaces setup receipt reports the integrated overlay installed, open private forwarded port 8080 and follow [CODESPACES_BROWSER_ACCEPTANCE_CHECKLIST_2026-12-06.md](CODESPACES_BROWSER_ACCEPTANCE_CHECKLIST_2026-12-06.md). Automated server-side integration tests do not replace real desktop/mobile browser rendering or device permission checks. Use synthetic records only.
