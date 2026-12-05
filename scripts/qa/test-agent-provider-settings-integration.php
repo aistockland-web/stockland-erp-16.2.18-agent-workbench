@@ -31,7 +31,7 @@ $secret = 'sk-test-QA-0123456789abcdef';
 $view   = Stockland_Agent_Provider_Config::save_settings(
 	array(
 		'adapter'  => 'openai_responses',
-		'endpoint' => 'https://api.example.com/v1/responses',
+		'endpoint' => 'https://example.com/v1/responses',
 		'model'    => 'qa-model-1',
 		'api_key'  => $secret,
 		'enabled'  => true,
@@ -44,7 +44,7 @@ $raw = (string) wp_json_encode( get_option( Stockland_Agent_Provider_Config::OPT
 stockland_provider_assert( false === strpos( $raw, $secret ), 'the API key is not stored in plain text' );
 stockland_provider_assert( Stockland_Agent_Provider_Config::api_key() === $secret, 'the adapter receives the decrypted key' );
 stockland_provider_assert( 'qa-model-1' === Stockland_Agent_Provider_Config::model(), 'the saved model drives the adapter' );
-stockland_provider_assert( 'https://api.example.com/v1/responses' === Stockland_Agent_Provider_Config::endpoint(), 'the saved endpoint passes the host allow-list' );
+stockland_provider_assert( 'https://example.com/v1/responses' === Stockland_Agent_Provider_Config::endpoint(), 'the saved endpoint passes the host allow-list' );
 stockland_provider_assert( Stockland_Agent_Provider_Config::ready(), 'provider is ready after the Owner saves endpoint, model, key and enable' );
 
 $provider_http_calls = 0;
@@ -58,7 +58,7 @@ $adapter = Stockland_Agent_Provider_Config::make_adapter( null );
 stockland_provider_assert( ! is_wp_error( $adapter ) && method_exists( $adapter, 'test_connection' ), 'selected provider adapter exposes the Owner connection-test contract' );
 $connection = $adapter->test_connection();
 stockland_provider_assert( is_array( $connection ) && true === ( $connection['ok'] ?? false ), 'minimal saved-credential connection test succeeds using a mocked provider response' );
-stockland_provider_assert( 1 === $provider_http_calls && 'https://api.example.com/v1/responses' === $provider_http_args['url'], 'connection test calls only the saved allow-listed provider endpoint' );
+stockland_provider_assert( 1 === $provider_http_calls && 'https://example.com/v1/responses' === $provider_http_args['url'], 'connection test calls only the saved allow-listed provider endpoint' );
 stockland_provider_assert( 0 === (int) ( $provider_http_args['args']['redirection'] ?? -1 ), 'provider HTTP requests disable redirects' );
 stockland_provider_assert( false === strpos( (string) ( $provider_http_args['args']['body'] ?? '' ), $secret ), 'connection test sends no API key in the request body' );
 remove_all_filters( 'pre_http_request' );
