@@ -47,6 +47,27 @@ stockland_provider_assert( 'qa-model-1' === Stockland_Agent_Provider_Config::mod
 stockland_provider_assert( 'https://api.example.com/v1/responses' === Stockland_Agent_Provider_Config::endpoint(), 'the saved endpoint passes the host allow-list' );
 stockland_provider_assert( Stockland_Agent_Provider_Config::ready(), 'provider is ready after the Owner saves endpoint, model, key and enable' );
 
+$provider_http_calls = 0;
+$provider_http_args = array();
+add_filter( 'pre_http_request', static function ( $preempt, $args, $url ) use ( &$provider_http_calls, &$provider_http_args ) {
+	++$provider_http_calls;
+	$provider_http_args = array( 'url' => (string) $url, 'args' => $args );
+	return array( 'headers' => array( 'content-type' => 'application/json' ), 'body' => wp_json_encode( array( 'id' => 'resp_qa_16218', 'output' => array() ) ), 'response' => array( 'code' => 200, 'message' => 'OK' ), 'cookies' => array(), 'filename' => null );
+}, 10, 3 );
+$adapter = Stockland_Agent_Provider_Config::make_adapter( null );
+stockland_provider_assert( ! is_wp_error( $adapter ) && method_exists( $adapter, 'test_connection' ), 'selected provider adapter exposes the Owner connection-test contract' );
+$connection = $adapter->test_connection();
+stockland_provider_assert( is_array( $connection ) && true === ( $connection['ok'] ?? false ), 'minimal saved-credential connection test succeeds using a mocked provider response' );
+stockland_provider_assert( 1 === $provider_http_calls && 'https://api.example.com/v1/responses' === $provider_http_args['url'], 'connection test calls only the saved allow-listed provider endpoint' );
+stockland_provider_assert( 0 === (int) ( $provider_http_args['args']['redirection'] ?? -1 ), 'provider HTTP requests disable redirects' );
+stockland_provider_assert( false === strpos( (string) ( $provider_http_args['args']['body'] ?? '' ), $secret ), 'connection test sends no API key in the request body' );
+remove_all_filters( 'pre_http_request' );
+add_filter( 'pre_http_request', static function ( $preempt ) { return array( 'headers' => array( 'content-type' => 'application/json' ), 'body' => wp_json_encode( array( 'error' => array( 'message' => 'invalid key' ) ) ), 'response' => array( 'code' => 401, 'message' => 'Unauthorized' ), 'cookies' => array(), 'filename' => null ); }, 10, 3 );
+$auth_failure = $adapter->test_connection();
+stockland_provider_assert( is_wp_error( $auth_failure ) && 'stockland_provider_authentication_failed' === $auth_failure->get_error_code(), 'invalid saved provider credentials produce a clear authentication error' );
+stockland_provider_assert( false === strpos( $auth_failure->get_error_message(), $secret ), 'connection-test errors never include the stored API key' );
+remove_all_filters( 'pre_http_request' );
+
 $view = Stockland_Agent_Provider_Config::save_settings( array( 'model' => 'qa-model-2' ) );
 stockland_provider_assert( Stockland_Agent_Provider_Config::api_key() === $secret, 'saving without a key keeps the stored key' );
 $view = Stockland_Agent_Provider_Config::save_settings( array( 'clear_api_key' => true ) );
