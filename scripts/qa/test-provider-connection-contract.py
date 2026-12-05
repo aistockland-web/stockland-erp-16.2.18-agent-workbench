@@ -49,6 +49,9 @@ require("at most two decimal places" in builder and "seen_minor" in builder, "in
 
 require("inventory_variant_" in builder and "acquire_named_lock" in builder and "rebuild_balance_for_variant" in builder, "ledger append and rebuild share a per-variant serialization lock")
 
+runner = read("scripts/developer-agent/run_task.py")
+require("https://api.github.com/repos/aistockland-web/stockland-erp-16.2.18-agent-workbench/pulls" in runner and "urllib.request.urlopen(req,timeout=30)" not in runner, "Developer Agent GitHub API transport has a fixed origin and rejects redirects")
+
 if errors:
     print(f"PROVIDER/BUSINESS HARDENING CONTRACTS FAILED: {len(errors)}")
     for error in errors:
