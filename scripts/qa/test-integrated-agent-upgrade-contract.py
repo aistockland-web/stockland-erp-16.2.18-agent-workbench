@@ -293,7 +293,7 @@ require((ROOT / "intake/16.2.18_CANONICAL_BASELINE_AND_BUILD_ORDER_2026-11-28.md
 build_workflow = (ROOT / ".github/workflows/agent-workbench.yml").read_text(encoding="utf-8")
 require("Write exact candidate provenance and full installation guide" in build_workflow, "the tested release package produces a dedicated operator installation guide")
 require("sha256sum -c STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256" in build_workflow, "the downloadable release guide explains exact archive checksum verification")
-require("Owner AI Provider Settings" in build_workflow and "Test saved connection" in build_workflow, "the downloadable release guide explains provider setup and diagnostics")
+require("**AI Provider Settings**" in build_workflow and "Test saved connection" in build_workflow, "the downloadable release guide explains Owner provider setup and diagnostics")
 require("public web root" in build_workflow and "Capacity, storage and rollback" in build_workflow, "the downloadable release guide covers private document storage, flexible capacity and recovery")
 require('unzip -p "$ARCHIVE" "stockland-erp-app/AGENT_TECHNOLOGY_UPGRADE_README.md"' in build_workflow, "the external release guide includes the complete in-package operational installation guide")
 release_workflow = (ROOT / ".github/workflows/publish-integrated-installer.yml").read_text(encoding="utf-8")
@@ -302,14 +302,15 @@ require("github.event.workflow_run.event == 'push'" in release_workflow and "git
 require("STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT_VERIFIED.json" in release_workflow and "cp build/tested-candidate/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT_VERIFIED.json dist/" in release_workflow, "the distribution includes the verifier-produced release receipt")
 require("gh release create" in release_workflow and "stockland-erp-16.2.18-agent-workbench-" in release_workflow and '--target "$TESTED_HEAD_SHA"' in release_workflow, "the formal GitHub Release tag is pinned to the exact tested workbench commit")
 packaged_owner_provider = (
-    "function test_saved_provider_connection()" in builder_text
-    and "id=\\\"slGlobalProviderSettings\\\"" in builder_text
-    and "id=\\\"slGlobalProviderKey\\\"" in builder_text
+    "function test_saved_provider_connection(" in builder_text
+    and 'id="slAgentGlobalProviderSettings"' in builder_text
+    and 'id="slGlobalProviderKey"' in builder_text
+    and 'id="slGlobalProviderTest"' in builder_text
     and "public function test_connection()" in builder_text
     and "Stockland_Agent_Provider_Config::remote_post(" in builder_text
 )
 require(packaged_owner_provider, "the immutable installer builder requires encrypted Owner multimodal settings, a saved connection test and safe provider transport")
-require("Owner AI Provider Settings" in builder_text and "authorized adult Stockland account holder/company administrator" in builder_text, "the embedded installation guide explains Owner provider setup and controlled credential handling")
+require("Owner-only **AI Provider Settings**" in builder_text and "authorized adult Stockland account holder/company administrator" in builder_text, "the embedded installation guide explains Owner provider setup and controlled credential handling")
 require("sha256sum -c STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256" in builder_text and "Rollback" in builder_text, "the embedded installation guide covers checksum verification and rollback")
 require("22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6" in builder_text and "d895285921900a25b4999da78c1d27ef80f4bd3b" in builder_text, "the embedded installation guide pins the correct immutable ERP installer and repository commit")
 require('"owner_provider_settings": "ENCRYPTED_WRITE_ONLY_SETTINGS_WITH_SAVED_CONNECTION_TEST"' in builder_text, "the build receipt records the in-product provider configuration contract")
