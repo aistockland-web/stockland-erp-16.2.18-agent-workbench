@@ -15,6 +15,13 @@ on:
       - "scripts/qa/complete-baseline-disposable.php"
       - "scripts/qa/verify-baseline-disposable.php"
       - "scripts/qa/run-static-tests.sh"
+      - "scripts/build/build-integrated-agent-upgrade.py"
+      - "integration/stockland-agent-bridge/**"
+      - "config/capabilities.json"
+      - "config/providers.json"
+      - "config/operational-agent*.json"
+      - "scripts/qa/test-agent-*.php"
+      - "scripts/qa/test-server-automation-queue-integration.php"
       - "package.json"
       - "runtime/core/**"
       - ".github/workflows/codespaces-config.yml"
@@ -29,9 +36,9 @@ concurrency:
 
 jobs:
   validate-codespaces:
-    name: Dev Container · Compose · immutable ERP installer · source contracts
+    name: Dev Container · integrated Agent Workbench · MariaDB · source contracts
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - name: Check out workbench
         uses: actions/checkout@v7
