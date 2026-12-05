@@ -286,6 +286,15 @@ require((ROOT / "docs/operations/first-party-worker-operations.md").is_file(), "
 require((ROOT / "intake/STOCKLAND_ERP_INTELLIGENT_TECHNOLOGY_LAYER_2026-11-29.md").is_file(), "source technology-layer specification is preserved verbatim")
 require((ROOT / "intake/16.2.18_CANONICAL_BASELINE_AND_BUILD_ORDER_2026-11-28.md").is_file(), "16.2.18 baseline/build-order reference is preserved")
 
+release_workflow = (ROOT / ".github/workflows/publish-integrated-installer.yml").read_text(encoding="utf-8")
+require("workflow_run:" in release_workflow and "github.event.workflow_run.conclusion == 'success'" in release_workflow, "installer publisher runs only after a successful integrated build")
+require("github.event.workflow_run.event == 'push'" in release_workflow and "github.event.workflow_run.head_branch == 'main'" in release_workflow, "installer release publication is restricted to a successful main-branch push")
+require("STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT_VERIFIED.json" in release_workflow and "cp build/tested-candidate/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT_VERIFIED.json dist/" in release_workflow, "the distribution includes the verifier-produced release receipt")
+require("gh release create" in release_workflow and "stockland-erp-16.2.18-agent-workbench-" in release_workflow and '--target "$TESTED_HEAD_SHA"' in release_workflow, "the formal GitHub Release tag is pinned to the exact tested workbench commit")
+require('"$ARCHIVE"' in release_workflow and '"$CHECKSUM"' in release_workflow and '"$INSTALL_GUIDE"' in release_workflow and '"$VERIFIED_RECEIPT"' in release_workflow, "GitHub Release uploads the installer, checksum, installation guide and verified receipt")
+require("cmp -s" in release_workflow and "gh release download" in release_workflow and "gh release view" in release_workflow, "release retries verify existing checksum/assets instead of silently replacing an existing release")
+require('(cd dist && sha256sum -c "$(basename "$CHECKSUM")")' in release_workflow and "unzip -tq" in release_workflow, "release publisher re-verifies the exact ZIP checksum and archive integrity")
+
 if errors:
     print(f"INTEGRATED AGENT UPGRADE CONTRACT FAILED: {len(errors)}")
     for error in errors:
