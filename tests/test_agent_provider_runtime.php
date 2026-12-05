@@ -15,6 +15,14 @@ function is_wp_error( $value ) { return $value instanceof WP_Error; }
 function sanitize_text_field( $value ) { return trim( strip_tags( (string) $value ) ); }
 function sanitize_key( $value ) { return strtolower( preg_replace( '/[^a-z0-9_\\-]/', '', (string) $value ) ); }
 function wp_json_encode( $value ) { return json_encode( $value ); }
+function wp_salt( $scheme = 'auth' ) { return 'stockland-provider-unit-test-salt-' . $scheme; }
+function current_time( $type = 'mysql', $gmt = false ) { return '2026-12-05 19:00:00'; }
+function absint( $value ) { return abs( (int) $value ); }
+function get_current_user_id() { return 77; }
+function get_option( $name, $default = false ) { return $GLOBALS['stockland_test_options'][ $name ] ?? $default; }
+function update_option( $name, $value, $autoload = null ) { $GLOBALS['stockland_test_options'][ $name ] = $value; return true; }
+function get_transient( $name ) { return $GLOBALS['stockland_test_transients'][ $name ] ?? false; }
+function set_transient( $name, $value, $expiration = 0 ) { $GLOBALS['stockland_test_transients'][ $name ] = $value; return true; }
 function wp_remote_post( $url, $args ) {
 	$GLOBALS['stockland_openrouter_requests'][] = array( 'url' => $url, 'args' => $args );
 	if ( empty( $GLOBALS['stockland_openrouter_responses'] ) ) {
@@ -30,12 +38,7 @@ interface Stockland_Agent_Provider_Interface {
 	public function run( $history, $tools, $instructions, $attachments = array() );
 	public function create_realtime_session( $tools, $instructions );
 }
-class Stockland_Agent_Provider_Store {
-	public static $models = array();
-	public static function ready() { return true; }
-	public static function api_key() { return 'sk-or-test-never-a-real-key'; }
-	public static function model_for_agent( $id ) { return self::$models[ $id ] ?? 'openrouter/free'; }
-}
+require_once __DIR__ . '/../integration/stockland-agent-bridge/class-stockland-agent-provider-store.php';
 require_once __DIR__ . '/../integration/stockland-agent-bridge/class-stockland-agent-openrouter-provider.php';
 
 class Stockland_Test_Gateway {
@@ -71,11 +74,66 @@ $test_models = array(
 	'procurement-receiving' => 'stockland-test/procurement-receiving:free',
 	'management-intelligence' => 'stockland-test/management-intelligence:free',
 );
+$test_api_key = 'sk-or-v1-stockland-integration-test-key-1234567890';
+$save = Stockland_Agent_Provider_Store::save(
+	array(
+		'provider' => 'openrouter',
+		'api_key' => $test_api_key,
+		'models' => $test_models,
+		'data_handling_acknowledged' => true,
+	),
+	77
+);
+stockland_assert( ! is_wp_error( $save ) && ! empty( $save['configured'] ), 'The real provider store must persist and verify an encrypted Owner key.' );
+$option = get_option( Stockland_Agent_Provider_Store::OPTION, array() );
+$encrypted = (string) ( $option['api_key_encrypted'] ?? '' );
+stockland_assert( 0 === strpos( $encrypted, 'v1:' ), 'The stored provider key must use the versioned authenticated-encryption envelope.' );
+stockland_assert( false === strpos( $encrypted, $test_api_key ), 'The plaintext provider key must never be written to the options store.' );
+stockland_assert( hash_equals( $test_api_key, Stockland_Agent_Provider_Store::api_key() ), 'The stored provider key must decrypt using the installation secret.' );
+$public_config = Stockland_Agent_Provider_Store::public_config();
+stockland_assert( ! array_key_exists( 'api_key', $public_config ) && ! array_key_exists( 'api_key_encrypted', $public_config ), 'Provider status must not return the plaintext key or ciphertext.' );
+$paid_model = Stockland_Agent_Provider_Store::save(
+	array(
+		'provider' => 'openrouter',
+		'api_key' => '',
+		'models' => array( 'product-master' => 'stockland-test/paid-model' ),
+		'data_handling_acknowledged' => true,
+	),
+	77
+);
+stockland_assert( is_wp_error( $paid_model ) && 'stockland_provider_model_not_free' === $paid_model->get_error_code(), 'Paid model IDs must be rejected by the server-side model validator.' );
+$bad_type = Stockland_Agent_Provider_Store::save(
+	array(
+		'provider' => 'openrouter',
+		'api_key' => '',
+		'models' => array( 'product-master' => array( 'not', 'a', 'model' ) ),
+		'data_handling_acknowledged' => true,
+	),
+	77
+);
+stockland_assert( is_wp_error( $bad_type ) && 'stockland_provider_model_invalid' === $bad_type->get_error_code(), 'Non-string model IDs must be rejected.' );
+
+// Every specialist can be tested independently with a harmless provider probe.
+foreach ( $test_models as $agent_id => $expected_model_id ) {
+	$GLOBALS['stockland_openrouter_requests'] = array();
+	$GLOBALS['stockland_openrouter_responses'] = array(
+		array(
+			'response' => array( 'code' => 200 ),
+			'body' => json_encode( array( 'choices' => array( array( 'message' => array( 'content' => 'STOCKLAND_PROVIDER_CONNECTION_OK' ) ) ) ) ),
+		),
+	);
+	$probe = Stockland_Agent_Provider_Store::test_connection( $agent_id );
+	stockland_assert( ! is_wp_error( $probe ) && ! empty( $probe['passed'] ), $agent_id . ' harmless provider connection probe must pass.' );
+	stockland_assert( $probe['model'] === $expected_model_id, $agent_id . ' probe must use its own model assignment.' );
+}
+$invalid_agent_probe = Stockland_Agent_Provider_Store::test_connection( 'unregistered-agent' );
+stockland_assert( is_wp_error( $invalid_agent_probe ) && 'stockland_provider_test_agent_invalid' === $invalid_agent_probe->get_error_code(), 'Provider probe must reject unknown specialist IDs.' );
+echo "PASS: encrypted provider store, free-only assignment validation and five harmless model probes" . PHP_EOL;
+
 $index = 0;
 foreach ( $cases as $agent_id => $case ) {
 	$index++;
 	$expected_model = $test_models[ $agent_id ];
-	Stockland_Agent_Provider_Store::$models[ $agent_id ] = $expected_model;
 	$tool_name = $case[0];
 	$arguments = $case[1];
 	$GLOBALS['stockland_openrouter_requests'] = array();

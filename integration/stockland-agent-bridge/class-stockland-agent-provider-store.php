@@ -169,7 +169,6 @@ class Stockland_Agent_Provider_Store {
 			'endpoint' => self::ENDPOINT,
 			'free_tier_only' => true,
 			'updated_at_gmt' => (string) ( $stored['updated_at_gmt'] ?? '' ),
-			'updated_by' => absint( $stored['updated_by'] ?? 0 ),
 			'capabilities' => array(
 				'text' => true,
 				'erp_function_calling' => true,
@@ -242,6 +241,9 @@ class Stockland_Agent_Provider_Store {
 	public static function test_connection( $agent_id = 'product-master' ) {
 		$user_id = get_current_user_id();
 		$agent_id = sanitize_key( (string) $agent_id );
+		if ( ! in_array( $agent_id, self::agent_ids(), true ) ) {
+			return new WP_Error( 'stockland_provider_test_agent_invalid', 'Select one of the five installed Stockland specialists.', array( 'status' => 400 ) );
+		}
 		$lock_key = 'stockland_openrouter_test_' . absint( $user_id ) . '_' . $agent_id;
 		if ( get_transient( $lock_key ) ) {
 			return new WP_Error( 'stockland_provider_test_rate_limited', 'A provider test was run recently. Wait 30 seconds before testing again.', array( 'status' => 429 ) );
@@ -280,8 +282,9 @@ class Stockland_Agent_Provider_Store {
 		$status = (int) wp_remote_retrieve_response_code( $response );
 		$data = json_decode( wp_remote_retrieve_body( $response ), true );
 		$content = is_array( $data ) ? (string) ( $data['choices'][0]['message']['content'] ?? '' ) : '';
-		if ( $status < 200 || $status >= 300 || '' === trim( $content ) ) {
-			return new WP_Error( 'stockland_provider_connection_rejected', 'OpenRouter did not return a valid response. Check the key, selected free model availability and free-tier request limits. HTTP ' . $status . '.', array( 'status' => 502 ) );
+		$expected_marker = 'STOCKLAND_PROVIDER_CONNECTION_OK';
+		if ( $status < 200 || $status >= 300 || false === strpos( $content, $expected_marker ) ) {
+			return new WP_Error( 'stockland_provider_connection_rejected', 'The provider did not return the required connection-test marker. Check the key, selected free model, tool-free model compatibility and free-tier request limits. HTTP ' . $status . '.', array( 'status' => 502 ) );
 		}
 		return array(
 			'passed' => true,

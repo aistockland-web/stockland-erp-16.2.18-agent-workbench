@@ -33,7 +33,7 @@ The model is not the authority for business actions. The current ERP user, speci
 9. Start a new conversation in the existing floating ERP inbox and select each specialist. Commission with test/non-confidential data first.
 10. Review the specialist registry revision and Runtime Observability after test activities.
 
-The provider API key is encrypted server-side with AES-256-GCM before it is stored. The API key and encrypted ciphertext are not returned by provider-status REST responses. The UI only receives a boolean indicating whether a key is present.
+The provider API key is accepted for saving only over HTTPS and is encrypted server-side with AES-256-GCM before it is stored. The API key and encrypted ciphertext are not returned by provider-status REST responses. The UI only receives a boolean indicating whether a key is present. The status “Credential saved” means the key is stored; it does not claim network connectivity. Use **Test all 5 model assignments** for that verification.
 
 ## Five commissioning activities
 

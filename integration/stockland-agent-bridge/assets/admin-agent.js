@@ -346,8 +346,8 @@
       if (ui.status) {
         ui.status.className = 'sl-agent-provider-status ' + (result.configured ? 'is-ready' : 'is-blocked');
         ui.status.textContent = result.configured
-          ? 'Connected · OpenRouter free models · API key stored encrypted on this ERP server. The key itself is never returned.'
-          : 'Not connected · Add an OpenRouter API key and confirm the external data-handling notice to enable real model calls.';
+          ? 'Credential saved · OpenRouter free-model settings are stored encrypted on this ERP server. Run “Test all 5 model assignments” to verify external connectivity; the key itself is never returned.'
+          : 'Not configured · An authorized Owner must save the provider key over HTTPS and confirm the external data-handling notice before live model calls can run.';
       }
       if (ui.test) ui.test.disabled = !result.configured;
       if (ui.message) ui.message.textContent = result.configured ? 'Five independent specialist model assignments are loaded.' : 'The five model fields are ready; the runtime remains safely disabled until a key is saved.';

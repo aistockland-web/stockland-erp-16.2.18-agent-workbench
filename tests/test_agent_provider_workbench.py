@@ -35,6 +35,10 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertNotIn("'api_key' =>", public)
         self.assertNotIn("'api_key_encrypted' =>", public)
         self.assertIn("data_handling_acknowledged", public)
+        self.assertNotIn("'updated_by' =>", public)
+        self.assertIn("STOCKLAND_PROVIDER_CONNECTION_OK", self.store)
+        self.assertIn("strpos( $content, $expected_marker )", self.store)
+        self.assertIn("stockland_provider_test_agent_invalid", self.store)
 
     def test_free_models_are_enforced_and_paid_fallback_is_disabled(self):
         self.assertIn("openrouter/free", self.store)
@@ -75,6 +79,8 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
     def test_owner_configuration_room_is_reachable_inside_erp_frontend(self):
         self.assertIn("/configuration/providers", self.admin)
         self.assertIn("/configuration/providers/test", self.admin)
+        self.assertIn("is_ssl()", self.admin)
+        self.assertIn("stockland_provider_https_required", self.admin)
         self.assertIn("slAgentProviderApiKey", self.admin)
         self.assertIn("slAgentProviderSave", self.admin)
         self.assertIn("data-providers-url", self.admin)
@@ -84,6 +90,8 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertIn("testProviderConnection", self.admin_js)
         self.assertIn("['warehouse-inventory', 'Warehouse & Inventory']", self.admin_js)
         self.assertIn("LIVE MODEL ASSIGNMENT TESTS", self.admin_js)
+        self.assertIn("Credential saved", self.admin_js)
+        self.assertNotIn("Connected · OpenRouter free models", self.admin_js)
 
     def test_admin_ui_handles_unreadable_responses_and_skips_hidden_polling(self):
         self.assertIn("unreadable response", self.admin_js)

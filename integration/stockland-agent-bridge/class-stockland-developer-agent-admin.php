@@ -223,6 +223,9 @@ class Stockland_Developer_Agent_Admin {
 
 	/** Save the Owner's encrypted API key and per-specialist model assignments. */
 	public function save_provider_configuration( WP_REST_Request $request ) {
+		if ( ! is_ssl() ) {
+			return new WP_Error( 'stockland_provider_https_required', 'Provider credentials can only be saved over HTTPS. Open Stockland ERP using its secure HTTPS address and try again.', array( 'status' => 400 ) );
+		}
 		$body = $request->get_json_params();
 		if ( ! is_array( $body ) ) {
 			return new WP_Error( 'stockland_provider_settings_invalid', 'Submit a valid provider settings object.', array( 'status' => 400 ) );
