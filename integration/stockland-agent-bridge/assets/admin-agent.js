@@ -381,17 +381,17 @@
   async function saveGlobalProviderSettings(clearKey) {
     const ui = globalProviderElements();
     if (!ui.save || !ui.message || !cfg.providerSettingsUrl) return;
-    const body = {
-      adapter: ui.adapter ? ui.adapter.value : '',
-      enabled: ui.enabled ? ui.enabled.value === '1' : false,
-      endpoint: ui.endpoint ? ui.endpoint.value.trim() : '',
-      model: ui.model ? ui.model.value.trim() : '',
-      transcription_model: ui.transcription ? ui.transcription.value.trim() : '',
-      realtime_model: ui.realtime ? ui.realtime.value.trim() : '',
-      allowed_hosts: ui.hosts ? ui.hosts.value.trim() : '',
-      clear_api_key: !!clearKey
-    };
-    const apiKey = ui.key ? ui.key.value.trim() : '';
+    const body = { clear_api_key: !!clearKey };
+    // Server-defined values are read-only; omit them so the Owner save cannot
+    // overwrite encrypted or environment-managed settings with blank UI values.
+    if (ui.adapter && !ui.adapter.disabled) body.adapter = ui.adapter.value;
+    if (ui.enabled && !ui.enabled.disabled) body.enabled = ui.enabled.value === '1';
+    if (ui.endpoint && !ui.endpoint.disabled) body.endpoint = ui.endpoint.value.trim();
+    if (ui.model && !ui.model.disabled) body.model = ui.model.value.trim();
+    if (ui.transcription && !ui.transcription.disabled) body.transcription_model = ui.transcription.value.trim();
+    if (ui.realtime && !ui.realtime.disabled) body.realtime_model = ui.realtime.value.trim();
+    if (ui.hosts && !ui.hosts.disabled) body.allowed_hosts = ui.hosts.value.trim();
+    const apiKey = ui.key && !ui.key.disabled ? ui.key.value.trim() : '';
     if (apiKey) body.api_key = apiKey;
     ui.save.disabled = true;
     if (ui.test) ui.test.disabled = true;
