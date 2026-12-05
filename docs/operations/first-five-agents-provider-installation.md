@@ -26,7 +26,7 @@ The model is not the authority for business actions. The current ERP user, speci
 2. Install the integrated upgrade ZIP over the existing Stockland ERP 16.2.18 plugin. Do not install a second ERP plugin or create another application/database.
 3. Sign in with the Stockland Owner account and open **AI Agents & Configuration** from the ERP header.
 4. Open **Agent Configuration Room → Live AI provider and five specialist models**.
-5. Create an OpenRouter account API key using the provider's own account interface. Never paste the key into ChatGPT, GitHub, source files, JSON agent definitions, pull-request comments, a Codespace notebook or a browser console.
+5. Have an adult authorized Stockland account holder/company administrator manage the provider account and API key, following the provider's age and organization terms. Never paste the key into ChatGPT, GitHub, source files, JSON agent definitions, pull-request comments, a Codespace notebook or a browser console.
 6. Paste the key into the Owner-only **OpenRouter API key** field. Leave the five initial model values as openrouter/free, or enter a supported free model ID ending in :free for an individual specialist.
 7. Read and accept the external data-handling acknowledgement, then select **Save provider and model assignments**.
 8. Select **Test live provider connection**. The ERP sends a harmless fixed test prompt from the server. It sends no Stockland records and no ERP tool definitions for this connection check.

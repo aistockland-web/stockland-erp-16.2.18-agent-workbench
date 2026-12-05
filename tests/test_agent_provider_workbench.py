@@ -45,6 +45,12 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertTrue(provider["no_paid_fallbacks"])
 
     def test_five_roles_have_distinct_real_erp_work_scopes(self):
+        roles_by_id = {profile["id"]: set(profile["roles"]) for profile in self.profiles}
+        self.assertIn("sales_employee", roles_by_id["retail-pos"])
+        self.assertIn("branch_manager", roles_by_id["retail-pos"])
+        registry_store = (BRIDGE / "class-stockland-agent-registry-store.php").read_text(encoding="utf-8")
+        self.assertIn("0 === (int) $validated['revision']", registry_store)
+        self.assertIn("empty( $registry['updated_by'] )", registry_store)
         by_id = {profile["id"]: set(profile["capabilities"]) for profile in self.profiles}
         self.assertEqual(
             set(by_id),

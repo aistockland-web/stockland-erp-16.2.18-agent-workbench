@@ -108,14 +108,18 @@ class Stockland_Agent_Provider_Store {
 			if ( ! array_key_exists( $agent_id, $input ) ) {
 				continue;
 			}
-			$model = trim( (string) $input[ $agent_id ] );
+			if ( ! is_string( $input[ $agent_id ] ) ) {
+				return new WP_Error( 'stockland_provider_model_invalid', 'Each specialist model must be a text model ID.', array( 'status' => 400 ) );
+			}
+			$model = trim( $input[ $agent_id ] );
 			if ( self::FREE_MODEL !== $model && ! preg_match( '~^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*:free$~i', $model ) ) {
 				return new WP_Error( 'stockland_provider_model_not_free', 'For this free-tier setup, each model must be openrouter/free or a model ID ending in :free. Paid model IDs are not accepted here.', array( 'status' => 400 ) );
 			}
 			$models[ $agent_id ] = $model;
 		}
 		foreach ( self::agent_ids() as $agent_id ) {
-			$current = (string) ( $models[ $agent_id ] ?? self::FREE_MODEL );
+			$current_value = $models[ $agent_id ] ?? self::FREE_MODEL;
+			$current = is_string( $current_value ) ? trim( $current_value ) : self::FREE_MODEL;
 			if ( self::FREE_MODEL !== $current && ! preg_match( '~^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*:free$~i', $current ) ) {
 				$models[ $agent_id ] = self::FREE_MODEL;
 			}
@@ -188,10 +192,10 @@ class Stockland_Agent_Provider_Store {
 		if ( array_diff( array_keys( $input ), $allowed ) ) {
 			return new WP_Error( 'stockland_provider_settings_fields_invalid', 'Unsupported provider settings fields were supplied.', array( 'status' => 400 ) );
 		}
-		if ( 'openrouter' !== sanitize_key( (string) ( $input['provider'] ?? 'openrouter' ) ) ) {
+		if ( ! is_string( $input['provider'] ?? null ) || 'openrouter' !== sanitize_key( $input['provider'] ) ) {
 			return new WP_Error( 'stockland_provider_not_supported', 'The current in-product free-tier adapter is OpenRouter. Other installed provider adapters remain replaceable through the provider interface.', array( 'status' => 400 ) );
 		}
-		if ( empty( $input['data_handling_acknowledged'] ) ) {
+		if ( true !== ( $input['data_handling_acknowledged'] ?? false ) ) {
 			return new WP_Error( 'stockland_provider_data_ack_required', 'Confirm that the selected external free-tier provider may process the data you choose to send before enabling the connection.', array( 'status' => 400 ) );
 		}
 		$stored = self::stored();
@@ -199,7 +203,10 @@ class Stockland_Agent_Provider_Store {
 		if ( is_wp_error( $models ) ) {
 			return $models;
 		}
-		$key = isset( $input['api_key'] ) ? trim( (string) $input['api_key'] ) : '';
+		if ( isset( $input['api_key'] ) && ! is_string( $input['api_key'] ) ) {
+			return new WP_Error( 'stockland_provider_key_invalid', 'The provider key must be submitted as text.', array( 'status' => 400 ) );
+		}
+		$key = isset( $input['api_key'] ) ? trim( $input['api_key'] ) : '';
 		$encrypted = (string) ( $stored['api_key_encrypted'] ?? '' );
 		if ( '' !== $key ) {
 			if ( strlen( $key ) < 24 || strlen( $key ) > 512 || preg_match( '/\s/', $key ) ) {
