@@ -405,13 +405,32 @@
     const ui = providerElements();
     if (!ui.test || !ui.message || !cfg.providerTestUrl) return;
     ui.test.disabled = true;
-    ui.message.textContent = 'Calling OpenRouter from the ERP server using a harmless test prompt. No ERP records or tool definitions are sent…';
+    ui.message.textContent = 'Testing all five specialist model assignments with harmless prompts from the ERP server. No Stockland ERP records or tool definitions are sent…';
+    const specialists = [
+      ['product-master', 'Product Master'],
+      ['warehouse-inventory', 'Warehouse & Inventory'],
+      ['retail-pos', 'Retail & POS'],
+      ['procurement-receiving', 'Procurement & Receiving'],
+      ['management-intelligence', 'Management Intelligence']
+    ];
+    const results = [];
     try {
-      const result = await api(cfg.providerTestUrl, 'POST', { agent_id: 'product-master' });
-      ui.message.textContent = (result.passed ? 'LIVE PROVIDER TEST PASSED · ' : 'Provider test returned: ') +
-        String(result.provider || 'provider') + ' · ' + String(result.model || '') + ' · ' + String(result.message || '');
-    } catch (error) {
-      ui.message.textContent = error.message || 'The provider connectivity test failed.';
+      for (const [agentId, label] of specialists) {
+        try {
+          const result = await api(cfg.providerTestUrl, 'POST', { agent_id: agentId });
+          results.push({
+            label,
+            passed: !!result.passed,
+            model: String(result.model || ''),
+            detail: String(result.message || '')
+          });
+        } catch (error) {
+          results.push({ label, passed: false, model: '', detail: error.message || 'Connection test failed.' });
+        }
+      }
+      const passed = results.filter(item => item.passed).length;
+      ui.message.textContent = 'LIVE MODEL ASSIGNMENT TESTS · ' + passed + '/5 passed\n' +
+        results.map(item => (item.passed ? 'PASS' : 'NOT PASSED') + ' · ' + item.label + (item.model ? ' · ' + item.model : '') + (item.detail ? ' · ' + item.detail : '')).join('\n');
     } finally {
       ui.test.disabled = !(liveProviderConfiguration && liveProviderConfiguration.configured);
     }

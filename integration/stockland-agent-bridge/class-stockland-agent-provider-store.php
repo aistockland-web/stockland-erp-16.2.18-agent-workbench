@@ -241,7 +241,8 @@ class Stockland_Agent_Provider_Store {
 	/** Harmless network probe: no Stockland ERP data or tool definitions are sent. */
 	public static function test_connection( $agent_id = 'product-master' ) {
 		$user_id = get_current_user_id();
-		$lock_key = 'stockland_openrouter_test_' . absint( $user_id );
+		$agent_id = sanitize_key( (string) $agent_id );
+		$lock_key = 'stockland_openrouter_test_' . absint( $user_id ) . '_' . $agent_id;
 		if ( get_transient( $lock_key ) ) {
 			return new WP_Error( 'stockland_provider_test_rate_limited', 'A provider test was run recently. Wait 30 seconds before testing again.', array( 'status' => 429 ) );
 		}

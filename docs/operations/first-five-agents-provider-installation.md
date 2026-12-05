@@ -29,7 +29,7 @@ The model is not the authority for business actions. The current ERP user, speci
 5. Have an adult authorized Stockland account holder/company administrator manage the provider account and API key, following the provider's age and organization terms. Never paste the key into ChatGPT, GitHub, source files, JSON agent definitions, pull-request comments, a Codespace notebook or a browser console.
 6. Paste the key into the Owner-only **OpenRouter API key** field. Leave the five initial model values as openrouter/free, or enter a supported free model ID ending in :free for an individual specialist.
 7. Read and accept the external data-handling acknowledgement, then select **Save provider and model assignments**.
-8. Select **Test live provider connection**. The ERP sends a harmless fixed test prompt from the server. It sends no Stockland records and no ERP tool definitions for this connection check.
+8. Select **Test all 5 model assignments**. The ERP sends one harmless fixed test prompt for each specialist from the server. It sends no Stockland records and no ERP tool definitions for these connection checks.
 9. Start a new conversation in the existing floating ERP inbox and select each specialist. Commission with test/non-confidential data first.
 10. Review the specialist registry revision and Runtime Observability after test activities.
 

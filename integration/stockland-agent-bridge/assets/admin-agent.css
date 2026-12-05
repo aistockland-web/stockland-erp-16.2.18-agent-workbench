@@ -88,6 +88,6 @@ body.sl-admin-agent-open{overflow:hidden}
 .sl-agent-provider-models input{width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd6e5;border-radius:8px;background:#fbfcfe;color:#15263f;font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
 .sl-agent-provider-ack{display:flex!important;align-items:flex-start;gap:8px;margin:12px 0!important;padding:11px;border:1px solid #e5d8b6;border-radius:9px;background:#fffaf0;color:#5b4c2b!important;font-size:12px!important;line-height:1.5}
 .sl-agent-provider-ack input{flex:0 0 auto;margin-top:2px}
-.sl-agent-provider-card #slAgentProviderMessage{display:block;min-height:20px;margin-top:8px;color:#52647d;font-size:12px;line-height:1.5}
+.sl-agent-provider-card #slAgentProviderMessage{display:block;min-height:20px;margin-top:8px;color:#52647d;font-size:12px;line-height:1.5;white-space:pre-line}
 .sl-agent-provider-card button:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:650px){.sl-agent-provider-models{grid-template-columns:minmax(0,1fr)}}

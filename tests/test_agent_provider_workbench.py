@@ -82,6 +82,8 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertIn("AI Agents & Configuration", self.admin_js)
         self.assertIn("loadProviderConfiguration", self.admin_js)
         self.assertIn("testProviderConnection", self.admin_js)
+        self.assertIn("['warehouse-inventory', 'Warehouse & Inventory']", self.admin_js)
+        self.assertIn("LIVE MODEL ASSIGNMENT TESTS", self.admin_js)
 
     def test_admin_ui_handles_unreadable_responses_and_skips_hidden_polling(self):
         self.assertIn("unreadable response", self.admin_js)

@@ -107,7 +107,7 @@ class Stockland_Developer_Agent_Admin {
 						<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentProviderDataAck"> I understand that prompts and any ERP tool results requested by an agent are sent to the selected external model provider. I will use synthetic data for initial tests and only send confidential Stockland data when its provider data-handling terms have been approved.</label>
 						<div class="sl-agent-registry-toolbar">
 							<button type="button" class="sl-admin-agent-primary" id="slAgentProviderSave">Save provider and model assignments</button>
-							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderTest" disabled>Test live provider connection</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderTest" disabled>Test all 5 model assignments</button>
 						</div>
 						<p class="description">Free-model availability and quotas can change. This adapter is text plus guarded ERP function calling; it does not claim image, document, audio, live voice or video support. Keep the existing multimodal provider adapter available when those modalities are required.</p>
 						<span id="slAgentProviderMessage" aria-live="polite"></span>
