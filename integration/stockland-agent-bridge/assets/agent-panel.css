@@ -164,3 +164,8 @@
  .sl-admin-agent-overlay *,
  .sl-agent-panel *{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* Keep interactive inbox controls clearly visible for keyboard users. */
+.sl-agent-panel .sl-agent-media-actions button:focus-visible,
+.sl-agent-panel .sl-agent-history-card button:focus-visible{outline:3px solid #1d65b5;outline-offset:2px}
