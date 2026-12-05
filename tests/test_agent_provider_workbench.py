@@ -28,7 +28,8 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         cls.builder = BUILDER.read_text(encoding="utf-8")
 
     def test_owner_key_is_encrypted_and_never_returned(self):
-        self.assertIn("const OPTION = 'stockland_agent_provider_settings_v1';", self.provider_config)
+        self.assertIn("const OPTION = 'stockland_agent_provider_settings';", self.provider_config)
+        self.assertIn("const OPTION = 'stockland_agent_provider_settings_v1';", self.store)
         self.assertIn("openssl_encrypt", self.store)
         self.assertIn("aes-256-gcm", self.store)
         self.assertIn("api_key_encrypted", self.store)
@@ -68,6 +69,14 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertIn("stockland_purchase_order_prepare_receive", by_id["procurement-receiving"])
         self.assertIn("stockland_management_dashboard", by_id["management-intelligence"])
         self.assertNotIn("stockland_purchase_order_prepare_approve", by_id["management-intelligence"])
+
+    def test_original_provider_settings_api_and_new_openrouter_store_coexist(self):
+        self.assertIn("public static function save_settings( $input )", self.provider_config)
+        self.assertIn("public static function settings_view()", self.provider_config)
+        self.assertIn("Stockland_Agent_Provider_Store::ready()", self.provider_config)
+        self.assertIn("'openrouter' => 'Stockland_Agent_OpenRouter_Provider'", self.provider_config)
+        self.assertIn("public static function save( $input, $user_id )", self.store)
+        self.assertIn("public static function test_connection(", self.store)
 
     def test_each_chat_uses_agent_model_and_same_permissioned_erp_gateway(self):
         self.assertIn("'openrouter' => 'Stockland_Agent_OpenRouter_Provider'", self.provider_config)
