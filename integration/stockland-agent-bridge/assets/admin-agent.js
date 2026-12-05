@@ -518,7 +518,7 @@
       key.value = ''; key.disabled = k.source === 'server';
       key.placeholder = k.source === 'server' ? 'Fixed by server configuration' : (k.set ? 'Saved key ' + k.hint + ' — leave empty to keep' : 'Paste the provider API key');
       clear.disabled = k.source !== 'settings';
-      say(view.ready ? 'Provider is ready.' : 'Provider is not ready yet: add the endpoint, model and key, then enable it.', false);
+      say(view.ready ? 'Provider settings are configured. Test the saved connection before first use.' : 'Provider is not configured yet: add the endpoint, model and key, then enable it.', false);
     }
     async function load() { try { paint((await api(cfg.providerUrl)).provider); } catch (e) { say(e.message, true); } }
     async function send(extra) {
