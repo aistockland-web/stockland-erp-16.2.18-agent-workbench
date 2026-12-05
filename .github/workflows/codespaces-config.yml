@@ -90,7 +90,7 @@ jobs:
 
       - name: Pull the disposable WordPress and MariaDB images
         run: |
-          docker compose --project-directory .devcontainer -f .devcontainer/docker-compose.yml pull db wordpress wpcli
+          docker compose --project-directory .devcontainer -f .devcontainer/docker-compose.yml pull db wordpress wpcli private-document-storage-init
 
       - name: Run the complete disposable WordPress bootstrap and ERP baseline
         env:
