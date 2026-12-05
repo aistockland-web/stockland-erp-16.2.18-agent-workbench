@@ -29,7 +29,7 @@ concurrency:
 
 jobs:
   validate-codespaces:
-    name: Dev Container · Compose · canonical installer · source contracts
+    name: Dev Container · Compose · immutable ERP installer · source contracts
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
