@@ -74,3 +74,28 @@ All current Stockland business processes are in the present delivery scope. Do n
 - Ask for owner input only when a genuinely missing business decision, credential, permission, statutory source, destructive production action or production-release authorization is required.
 - Every change includes positive/negative, role/location, duplicate/concurrency, outage/recovery, privacy/security, migration, existing-install upgrade and fresh-install tests as applicable.
 - Report PASS, FAIL, NOT RUN, BLOCKED and NOT APPLICABLE accurately. Never describe a design document, mock UI, JSON stub, syntax check or unexecuted suite as an operational feature.
+
+## Owner delivery contract (4 Dec 2026) — read before changing anything
+
+Target: this repository, branch `main`, only. Never put project work on another branch, on `Erp-version-16.1.89` side branches, or on unrelated tasks. Open a PR into `main`, get CI green, merge. ERP source changes go to `aistockland-web/Erp-version-16.1.89`, branch `delivery/stockland-full-erp-completion-2026-11-11`, and the workbench builds from that exact head.
+
+The final installer must keep ALL of the following. Removing or weakening any item is a regression:
+
+1. ERP Developer Agent: own admin screen and the `developer-agent.yml` workflow.
+2. Operational specialist agents: five role-scoped agents with request-scoped tool assignment.
+3. Agent Configuration Room: Owner preview, replace, export and rollback of the agent registry (v2).
+4. Native automation: first-party PHP worker, durable MySQL queue (retries, leases), systemd example, request-driven fallback.
+5. Persistent per-user conversations.
+6. Controlled memory: off by default, encrypted, 20 notes maximum, user can save, disable and erase.
+7. Owner-only observability: 90-day retention, no prompt or reply storage.
+8. MCP endpoint (protocol 2026-07-28), bound to authenticated ERP sessions, read-only.
+9. Provider-neutral interface with optional OpenAI (including realtime voice) and local Ollama adapters, disabled until the Owner configures them.
+10. Document and multimodal intelligence: PDF, Word, Excel and image intake, access grants, chunking, OCR, per-request attachments.
+11. Device kit: camera, barcode and QR support.
+12. Editable company name, short name, tagline and uploadable logo in ERP Settings (native to the ERP; no build-time overlay).
+13. End-to-end tests for roles, registry v2, document library and memory/MCP/observability; CI builds the installer on PHP 8.3 and 8.4.
+
+Owner rules:
+- The ERP depends on no external host, server, scheduler, workflow service or AI vendor. Server needs are calculated from ERP functions, not from any hosting offer. Do not add InfinityFree, Oracle, n8n, Cloudflare or similar to the product.
+- Do not reintroduce capacity tiers or small fixed limits.
+- Open scope still to build: semantic search/RAG over documents, further cloud provider adapters with a credential manager, shared curated memory, tracing and alerting, measured load-test capacity.
