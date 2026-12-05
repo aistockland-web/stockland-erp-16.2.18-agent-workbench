@@ -35,8 +35,10 @@ The bootstrap:
 4. installs root device-kit dependencies and builds the existing camera/barcode/QR bundle;
 5. runs the workbench static/security/contract suite and provider-neutral worker tests;
 6. installs the optional local Codex CLI when available;
-7. initializes the disposable WordPress site, installs the exact master installer, and runs the guarded 49-key baseline checks;
-8. writes a local QA login file and setup receipt under the gitignored `build/verification/` directory.
+7. installs the immutable master installer into the disposable WordPress site and completes its 49-key Core/Finance/legacy-HR baseline;
+8. runs the deterministic integrated installer builder used in GitHub Actions, with the exact source ZIP SHA, source commit and `main` input branch;
+9. applies the generated `STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip` into the existing `stockland-erp-app` plugin directory and runs the installed-plugin, role, registry, queue-fencing, conversation, memory/MCP/observability, private-document and provider-settings integration suites;
+10. writes a local QA login file plus source and integrated-overlay SHA/build-receipt evidence under the gitignored `build/verification/` directory.
 
 Open the Codespaces **Ports** panel and open **8080**. Port visibility is configured as private. The local login is in `build/verification/wp-qa-login.txt`; the setup record is `build/verification/codespaces-setup.json`.
 
@@ -98,3 +100,14 @@ python3 scripts/qa/verify-codespaces-installer.py installer/STOCKLAND_ERP_16.2.1
 ```
 
 Codex sign-in is performed interactively by the Owner. Do not put an API key or Codex session files in the repository.
+
+
+## Integrated preview artifact
+
+The disposable browser preview is the **integrated Agent Workbench upgrade**, not only the immutable baseline. The builder writes:
+
+- `build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip`
+- Matching `.sha256` sidecar and `STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json`
+- Final combined setup receipt at `build/verification/codespaces-setup.json`
+
+The receipt records the immutable source ZIP SHA-256, integrated overlay SHA-256/size and successful installation/integration checks. It contains no passwords, API keys or business data. The installed plugin folder remains `stockland-erp-app` within the same disposable WordPress site.
