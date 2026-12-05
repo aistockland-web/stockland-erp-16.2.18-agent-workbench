@@ -59,7 +59,7 @@ check(source["installer_path"] == package["repository_path"], "Codespaces and in
 check(source["sha256"] == package["expected_sha256"] and source["size_bytes"] == package["recorded_size_bytes"], "Codespaces and integrated builder share the same immutable installer SHA and size")
 check("download_url" not in source and "release_url" not in source, "Codespaces requires no historical repository or external release download")
 check(re.fullmatch(r"[0-9a-f]{64}", source["sha256"]) is not None, "preview installer pin is a full SHA-256")
-check(source["size_bytes"] == 2316009 and source["manifest_file_count"] == 128, "preview installer size and manifest file count are pinned")
+check(source["size_bytes"] == 2334839 and source["manifest_file_count"] == 128, "in-repository immutable installer size and manifest file count are pinned")
 check('STOCKLAND_DISPOSABLE_SITE: "yes"' in compose and 'STOCKLAND_CODESPACES_COMPOSE: "yes"' in compose, "Codespaces WP-CLI QA is explicitly marked disposable")
 
 if errors:
