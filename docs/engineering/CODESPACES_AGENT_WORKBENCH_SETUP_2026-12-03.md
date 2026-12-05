@@ -1,7 +1,7 @@
 # Stockland ERP 16.2.18 — Agent Workbench Codespaces setup
 
 **Repository:** `aistockland-web/stockland-erp-16.2.18-agent-workbench`  
-**Workspace branch:** `codespaces/agent-workbench-2026-12-03`  
+**Workspace branch:** `hardening/16.2.18-production-readiness-2026-12-06`  
 **Application:** Stockland Ethiopia ERP 16.2.18  
 **Scope:** disposable engineering and QA only
 
@@ -9,7 +9,7 @@
 
 Open:
 
-https://github.com/codespaces/new?repo=aistockland-web%2Fstockland-erp-16.2.18-agent-workbench&ref=codespaces%2Fagent-workbench-2026-12-03
+https://github.com/codespaces/new?repo=aistockland-web%2Fstockland-erp-16.2.18-agent-workbench&ref=hardening%2F16.2.18-production-readiness-2026-12-06
 
 Select the configured 2-core / 8-GB machine when available. Codespaces reads `.devcontainer/devcontainer.json`, builds the PHP 8.3 workspace and starts the private Docker Compose services.
 
@@ -94,7 +94,7 @@ python3 --version
 composer --version
 bash scripts/qa/run-static-tests.sh
 npm test --prefix runtime/core
-python3 scripts/qa/verify-codespaces-installer.py build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+python3 scripts/qa/verify-codespaces-installer.py installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
 ```
 
 Codex sign-in is performed interactively by the Owner. Do not put an API key or Codex session files in the repository.
