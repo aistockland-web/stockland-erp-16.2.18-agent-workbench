@@ -195,24 +195,17 @@ class Stockland_Agent_Provider_Config {
 	}
 
 	public static function adapter_id() {
-		// A server-defined adapter is immutable. Otherwise use the encrypted five-agent
-		// provider store when its credential and data-handling acknowledgement are ready.
-		$server_adapter = '';
-		if ( defined( 'STOCKLAND_AGENT_PROVIDER_ADAPTER' ) && '' !== (string) STOCKLAND_AGENT_PROVIDER_ADAPTER ) {
-			$server_adapter = (string) STOCKLAND_AGENT_PROVIDER_ADAPTER;
-		} else {
-			$environment_adapter = getenv( 'STOCKLAND_AGENT_PROVIDER_ADAPTER' );
-			if ( false !== $environment_adapter && '' !== trim( (string) $environment_adapter ) ) {
-				$server_adapter = (string) $environment_adapter;
-			}
-		}
-		if ( '' !== $server_adapter ) {
-			return sanitize_key( $server_adapter );
+		// A server or Owner-saved explicit adapter selection is authoritative.
+		// The five-agent OpenRouter room is an optional fallback; it must never
+		// silently replace an Owner-selected multimodal OpenAI/Ollama adapter.
+		$selected_adapter = self::setting( 'STOCKLAND_AGENT_PROVIDER_ADAPTER', 'STOCKLAND_AGENT_PROVIDER_ADAPTER' );
+		if ( '' !== $selected_adapter ) {
+			return sanitize_key( $selected_adapter );
 		}
 		if ( class_exists( 'Stockland_Agent_Provider_Store' ) && Stockland_Agent_Provider_Store::configured() ) {
 			return 'openrouter';
 		}
-		return sanitize_key( self::setting( 'STOCKLAND_AGENT_PROVIDER_ADAPTER', 'STOCKLAND_AGENT_PROVIDER_ADAPTER', self::DEFAULT_ADAPTER ) );
+		return self::DEFAULT_ADAPTER;
 	}
 
 	public static function provider_id() {
