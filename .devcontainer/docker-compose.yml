@@ -29,6 +29,7 @@ services:
       WORDPRESS_DB_USER: stockland_qa
       WORDPRESS_DB_PASSWORD: ${STOCKLAND_QA_DB_PASSWORD:?Run .devcontainer/initialize-host.sh first}
       STOCKLAND_AGENT_BRIDGE_SECRET: ${STOCKLAND_QA_AGENT_BRIDGE_SECRET:?Run .devcontainer/initialize-host.sh first}
+      STOCKLAND_AGENT_DOCUMENT_KEY: ${STOCKLAND_QA_AGENT_DOCUMENT_KEY:?Run .devcontainer/initialize-host.sh first}
       WORDPRESS_CONFIG_EXTRA: |
         define( 'WP_ENVIRONMENT_TYPE', 'local' );
         define( 'DISALLOW_FILE_EDIT', true );
@@ -64,6 +65,7 @@ services:
       STOCKLAND_DISPOSABLE_SITE: "yes"
       STOCKLAND_CODESPACES_COMPOSE: "yes"
       STOCKLAND_AGENT_BRIDGE_SECRET: ${STOCKLAND_QA_AGENT_BRIDGE_SECRET:?Run .devcontainer/initialize-host.sh first}
+      STOCKLAND_AGENT_DOCUMENT_KEY: ${STOCKLAND_QA_AGENT_DOCUMENT_KEY:?Run .devcontainer/initialize-host.sh first}
     labels:
       - "com.stockland.agent-workbench=16.2.18-codespaces-qa"
     volumes:
