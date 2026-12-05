@@ -11,7 +11,7 @@ Open:
 
 https://github.com/codespaces/new?repo=aistockland-web%2Fstockland-erp-16.2.18-agent-workbench&ref=hardening%2F16.2.18-production-readiness-2026-12-06
 
-Select the configured 2-core / 8-GB machine when available. Codespaces reads `.devcontainer/devcontainer.json`, builds the PHP 8.3 workspace and starts the private Docker Compose services.
+Choose a Codespaces machine appropriate for the expected engineering and QA workload. The repository does not impose a fixed CPU or memory profile; production ERP capacity is measured against real business workload and peak concurrency. Codespaces reads `.devcontainer/devcontainer.json`, builds the PHP 8.3 workspace and starts the private Docker Compose services.
 
 Before Compose starts, `.devcontainer/initialize-host.sh` creates random local-only values in `.devcontainer/.env`:
 - QA database password and database-root password;
