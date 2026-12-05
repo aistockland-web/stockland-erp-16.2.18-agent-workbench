@@ -346,7 +346,7 @@
       if (ui.status) {
         ui.status.className = 'sl-agent-provider-status ' + (result.configured ? 'is-ready' : 'is-blocked');
         ui.status.textContent = result.configured
-          ? 'Credential saved · OpenRouter free-model settings are stored encrypted on this ERP server. Run “Test all 5 model assignments” to verify external connectivity; the key itself is never returned.'
+          ? 'Credential saved · OpenRouter specialist settings are stored encrypted on this ERP server. This adapter supports text and ERP tools only. For image, document, spreadsheet, recorded-audio, live-voice and live-camera workflows, select and configure the multimodal OpenAI Responses adapter in Owner AI Provider Settings. “Test all 5 model assignments” checks the OpenRouter connection only; the key is never returned.'
           : 'Not configured · An authorized Owner must save the provider key over HTTPS and confirm the external data-handling notice before live model calls can run.';
       }
       if (ui.test) ui.test.disabled = !result.configured;
