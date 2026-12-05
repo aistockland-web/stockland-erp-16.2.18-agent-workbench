@@ -64,10 +64,18 @@ $cases = array(
 	'procurement-receiving' => array( 'stockland_supplier_search', array( 'q' => 'synthetic supplier' ) ),
 	'management-intelligence' => array( 'stockland_management_dashboard', array() ),
 );
+$test_models = array(
+	'product-master' => 'stockland-test/product-master:free',
+	'warehouse-inventory' => 'stockland-test/warehouse-inventory:free',
+	'retail-pos' => 'stockland-test/retail-pos:free',
+	'procurement-receiving' => 'stockland-test/procurement-receiving:free',
+	'management-intelligence' => 'stockland-test/management-intelligence:free',
+);
 $index = 0;
 foreach ( $cases as $agent_id => $case ) {
 	$index++;
-	Stockland_Agent_Provider_Store::$models[ $agent_id ] = 'openrouter/free';
+	$expected_model = $test_models[ $agent_id ];
+	Stockland_Agent_Provider_Store::$models[ $agent_id ] = $expected_model;
 	$tool_name = $case[0];
 	$arguments = $case[1];
 	$GLOBALS['stockland_openrouter_requests'] = array();
@@ -109,7 +117,7 @@ foreach ( $cases as $agent_id => $case ) {
 	stockland_assert( false !== strpos( $result['text'], $agent_id ), $agent_id . ' must return the model response after the tool result.' );
 	$sent = $GLOBALS['stockland_openrouter_requests'][0]['args']['body'];
 	$payload = json_decode( $sent, true );
-	stockland_assert( 'openrouter/free' === $payload['model'], $agent_id . ' must use its independently assigned free-tier model.' );
+	stockland_assert( $expected_model === $payload['model'], $agent_id . ' must use its own independently assigned free-tier model.' );
 	stockland_assert( $payload['provider']['allow_fallbacks'] === false, $agent_id . ' must not fall back to a paid model.' );
 	stockland_assert( $payload['tools'][0]['function']['name'] === $tool_name, $agent_id . ' must receive its own typed ERP tool definition.' );
 	echo "PASS: " . $agent_id . " → " . $tool_name . PHP_EOL;
