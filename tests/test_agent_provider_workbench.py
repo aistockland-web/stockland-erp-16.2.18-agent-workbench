@@ -96,7 +96,7 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
             self.assertIn(f'data-sl-theme="{palette}"', self.theme_css)
         self.assertIn("slThemeOptions.find(item=>item.id===requested)", self.builder)
         self.assertNotIn("const palette=slThemeOptions[0]", self.builder)
-        for token in ("--sl-cobalt", "--sl-navy", "--sl-accent", "--sl-info-soft"):
+        for token in ("--sl-bg", "--sl-canvas", "--sl-panel-soft", "--sl-cobalt", "--sl-cobalt-2", "--sl-teal", "--sl-navy", "--sl-accent", "--sl-accent-soft", "--sl-info-soft"):
             self.assertIn(token, self.theme_css)
 
     def test_builder_enqueues_and_precaches_the_theme_css(self):

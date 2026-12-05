@@ -3,28 +3,32 @@
  * Semantic success/warning/danger colors remain unchanged.
  */
 html[data-sl-theme="sapphire"],body[data-sl-theme="sapphire"]{
- --sl-cobalt:#295ff3;--sl-cobalt-2:#214fd0;--sl-accent:#295ff3;--sl-accent-hover:#214fd0;
- --sl-accent-soft:#eaf3ff;--sl-accent-border:#bfd4fa;--sl-primary:#295ff3;
- --sl-navy:#0b1730;--sl-navy-2:#123253;--sl-info-soft:#eaf3ff;
- --sl-focus:0 0 0 3px rgba(41,95,243,.20);
+ --sl-bg:#f0f4fb;--sl-canvas:#f7f9fe;--sl-panel-soft:#f0f5ff;
+ --sl-cobalt:#295ff3;--sl-cobalt-2:#214fd0;--sl-teal:#087e8b;
+ --sl-accent:#295ff3;--sl-accent-hover:#214fd0;--sl-accent-soft:#eaf3ff;
+ --sl-accent-border:#bfd4fa;--sl-primary:#295ff3;--sl-navy:#0b1730;--sl-navy-2:#123253;
+ --sl-info-soft:#eaf3ff;--sl-focus:0 0 0 3px rgba(41,95,243,.20);
 }
 html[data-sl-theme="orange"],body[data-sl-theme="orange"]{
- --sl-cobalt:#df741b;--sl-cobalt-2:#bb5a10;--sl-accent:#df741b;--sl-accent-hover:#bb5a10;
- --sl-accent-soft:#fff1e4;--sl-accent-border:#f0c49d;--sl-primary:#df741b;
- --sl-navy:#2b190e;--sl-navy-2:#4a2c17;--sl-info-soft:#fff1e4;
- --sl-focus:0 0 0 3px rgba(223,116,27,.22);
+ --sl-bg:#fbf4ed;--sl-canvas:#fffaf5;--sl-panel-soft:#fff1e4;
+ --sl-cobalt:#df741b;--sl-cobalt-2:#bb5a10;--sl-teal:#c17a3e;
+ --sl-accent:#df741b;--sl-accent-hover:#bb5a10;--sl-accent-soft:#fff1e4;
+ --sl-accent-border:#f0c49d;--sl-primary:#df741b;--sl-navy:#2b190e;--sl-navy-2:#4a2c17;
+ --sl-info-soft:#fff1e4;--sl-focus:0 0 0 3px rgba(223,116,27,.22);
 }
 html[data-sl-theme="purple"],body[data-sl-theme="purple"]{
- --sl-cobalt:#8053d7;--sl-cobalt-2:#643bb8;--sl-accent:#8053d7;--sl-accent-hover:#643bb8;
- --sl-accent-soft:#f2edff;--sl-accent-border:#d4c5f5;--sl-primary:#8053d7;
- --sl-navy:#211532;--sl-navy-2:#38224f;--sl-info-soft:#f2edff;
- --sl-focus:0 0 0 3px rgba(128,83,215,.22);
+ --sl-bg:#f4f0fa;--sl-canvas:#fcfaff;--sl-panel-soft:#f2edff;
+ --sl-cobalt:#8053d7;--sl-cobalt-2:#643bb8;--sl-teal:#986edc;
+ --sl-accent:#8053d7;--sl-accent-hover:#643bb8;--sl-accent-soft:#f2edff;
+ --sl-accent-border:#d4c5f5;--sl-primary:#8053d7;--sl-navy:#211532;--sl-navy-2:#38224f;
+ --sl-info-soft:#f2edff;--sl-focus:0 0 0 3px rgba(128,83,215,.22);
 }
 html[data-sl-theme="leaf"],body[data-sl-theme="leaf"]{
- --sl-cobalt:#25834d;--sl-cobalt-2:#17653a;--sl-accent:#25834d;--sl-accent-hover:#17653a;
- --sl-accent-soft:#eaf7ef;--sl-accent-border:#b9dfc8;--sl-primary:#25834d;
- --sl-navy:#102b1c;--sl-navy-2:#19462e;--sl-info-soft:#eaf7ef;
- --sl-focus:0 0 0 3px rgba(37,131,77,.22);
+ --sl-bg:#eef7f1;--sl-canvas:#f8fcf9;--sl-panel-soft:#eaf7ef;
+ --sl-cobalt:#25834d;--sl-cobalt-2:#17653a;--sl-teal:#3b9b6d;
+ --sl-accent:#25834d;--sl-accent-hover:#17653a;--sl-accent-soft:#eaf7ef;
+ --sl-accent-border:#b9dfc8;--sl-primary:#25834d;--sl-navy:#102b1c;--sl-navy-2:#19462e;
+ --sl-info-soft:#eaf7ef;--sl-focus:0 0 0 3px rgba(37,131,77,.22);
 }
 #stockland-app .sl-btn.primary,#stockland-app .sl-btn-primary,
 #stockland-app button.sl-btn.primary,#stockland-app .sl-btn-primary:hover,
