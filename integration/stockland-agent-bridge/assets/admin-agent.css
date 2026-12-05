@@ -91,3 +91,14 @@ body.sl-admin-agent-open{overflow:hidden}
 .sl-agent-provider-card #slAgentProviderMessage{display:block;min-height:20px;margin-top:8px;color:#52647d;font-size:12px;line-height:1.5;white-space:pre-line}
 .sl-agent-provider-card button:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:650px){.sl-agent-provider-models{grid-template-columns:minmax(0,1fr)}}
+
+
+/* Owner multimodal provider settings card: responsive form and clear source states. */
+.sl-agent-global-provider-card .sl-agent-provider-models select,
+.sl-agent-global-provider-card .sl-agent-provider-models input{width:100%;max-width:100%;min-width:0;box-sizing:border-box}
+.sl-agent-global-provider-card .sl-agent-provider-models select{padding:9px 10px;border:1px solid #cbd6e5;border-radius:8px;background:#fbfcfe;color:#15263f;font:13px ui-sans-serif,system-ui,sans-serif}
+.sl-agent-global-provider-card .sl-agent-provider-models input:disabled,
+.sl-agent-global-provider-card .sl-agent-provider-models select:disabled{background:#eef1f5;color:#67768c;cursor:not-allowed}
+.sl-agent-global-provider-card #slGlobalProviderMessage{display:block;min-height:20px;margin-top:8px;color:#52647d;font-size:12px;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
+.sl-agent-global-provider-card button:focus-visible{outline:3px solid #1d65b5;outline-offset:2px}
+@media(max-width:650px){.sl-agent-global-provider-card .sl-agent-provider-models{grid-template-columns:minmax(0,1fr)}.sl-agent-global-provider-card .sl-agent-registry-toolbar>*{flex:1 1 100%;min-height:42px}}
