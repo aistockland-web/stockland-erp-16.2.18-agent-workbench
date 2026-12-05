@@ -4,9 +4,13 @@
 
 This is one additive upgrade to the existing Stockland Ethiopia ERP 16.2.18 product. It does not create a separate assistant application. The Owner opens **AI Agents & Configuration** from the standalone ERP application's header. The existing floating inbox, specialist registry, Stockland capability gateway, audit trail and business services remain the execution path.
 
-## First provider: OpenRouter free-model router
+## Provider selection and multimodal operation
 
-The first installed provider is a replaceable OpenRouter adapter using the free-model router. The initial model assignment for each of the five specialists is openrouter/free:
+The five operational agents share the active Owner-selected provider adapter and the same ERP capability/security gateway. The Owner can select the provider in the in-product **AI Provider Settings** card; an explicit server or Owner-saved adapter choice takes precedence over the optional five-specialist OpenRouter settings. When no explicit adapter has been selected, a saved OpenRouter configuration may be used as the fallback.
+
+For the full multimodal inbox, select **OpenAI Responses** in Owner AI Provider Settings and configure its encrypted API key, text model, transcription model and Realtime model. The OpenAI Responses adapter declares support for image, document and spreadsheet inputs, audio-file transcription, Realtime voice and image-capable live-camera frames when the configured Realtime model supports them. Native video input is not declared; uploaded video uses the implemented file-processing path, and live camera uses bounded image frames. Do not assume every model supports every modality: the capability/status response controls which controls are enabled.
+
+The optional five-agent OpenRouter room provides a text-and-tool fallback. Its initial per-specialist assignment is openrouter/free:
 
 | Specialist | Real ERP work scope |
 |---|---|
@@ -16,7 +20,7 @@ The first installed provider is a replaceable OpenRouter adapter using the free-
 | Procurement & Receiving | Search suppliers and POs; prepare purchase-order draft, submit, approval or receiving proposals through existing ERP confirmation and role checks |
 | Management Intelligence | Read the authorized management dashboard and prepare workflow briefs |
 
-Each specialist has its own model assignment field. The Owner can replace a single model with another supported :free model ID without editing Stockland business services. The provider adapter itself is also replaceable through the existing Stockland provider interface.
+Each specialist has its own OpenRouter model assignment field. The Owner can replace a single model with another supported :free model ID without editing Stockland business services. These five OpenRouter assignments are active only while OpenRouter is the selected adapter; they do not override an explicit OpenAI Responses or Ollama selection. The provider adapter itself remains replaceable through the existing Stockland provider interface.
 
 The model is not the authority for business actions. The current ERP user, specialist profile, registered capabilities, location scope, capability quotas, audit events and confirmation boundary remain authoritative. No generic SQL, unrestricted CRUD, self-approval or direct agent posting is added.
 
@@ -25,8 +29,8 @@ The model is not the authority for business actions. The current ERP user, speci
 1. Back up the existing ERP plugin directory and authoritative database.
 2. Install the integrated upgrade ZIP over the existing Stockland ERP 16.2.18 plugin. Do not install a second ERP plugin or create another application/database.
 3. Sign in with the Stockland Owner account and open **AI Agents & Configuration** from the ERP header.
-4. Open **Agent Configuration Room → Live AI provider and five specialist models**.
-5. Have an adult authorized Stockland account holder/company administrator manage the provider account and API key, following the provider's age and organization terms. Never paste the key into ChatGPT, GitHub, source files, JSON agent definitions, pull-request comments, a Codespace notebook or a browser console.
+4. Choose the active adapter in **Owner AI Provider Settings**. For full multimodal use, select **OpenAI Responses**, enter the server-side API key and text/transcription/Realtime model IDs, and save the configuration. The key is encrypted on the ERP server and is never returned to the browser.
+5. To test the optional OpenRouter route instead, open **Agent Configuration Room → Live AI provider and five specialist models**. Have an adult authorized Stockland account holder/company administrator manage the provider account and API key, following the provider's age and organization terms. Never paste the key into ChatGPT, GitHub, source files, JSON agent definitions, pull-request comments, a Codespace notebook or a browser console.
 6. Paste the key into the Owner-only **OpenRouter API key** field. Leave the five initial model values as openrouter/free, or enter a supported free model ID ending in :free for an individual specialist.
 7. Read and accept the external data-handling acknowledgement, then select **Save provider and model assignments**.
 8. Select **Test all 5 model assignments**. The ERP sends one harmless fixed test prompt for each specialist from the server. It sends no Stockland records and no ERP tool definitions for these connection checks.
@@ -51,7 +55,7 @@ CI contains a fake-HTTP, synthetic-data protocol test for all five specialist ID
 
 The openrouter/free router chooses an available free model compatible with the request features; the application does not add paid-model fallbacks. Explicit :free model IDs are also accepted. Availability, response quality and rate limits are controlled by the external provider and may change. A free provider is suitable for low-volume commissioning and experimentation, not a production service-level guarantee.
 
-The first OpenRouter adapter in this upgrade supports text and Stockland ERP function calling only. It intentionally declares image, document, spreadsheet, recorded-audio, live voice, camera and video as unsupported. It rejects attachments instead of silently claiming to analyze them. Keep the existing multimodal-capable provider adapter for those modalities; selecting this free adapter does not silently substitute a fake multimodal response.
+The OpenRouter free adapter supports text and Stockland ERP function calling only. It intentionally declares image, document, spreadsheet, recorded-audio, live voice, camera and video as unsupported. It rejects attachments instead of silently claiming to analyze them. For the full multimodal workflow, select the configured OpenAI Responses adapter; the five specialists remain available through the same inbox and role-filtered gateway. Provider/model capability flags determine which specific media controls are available at runtime.
 
 ## Security and recovery
 
