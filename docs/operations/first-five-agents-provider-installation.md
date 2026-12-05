@@ -1,0 +1,74 @@
+# Stockland ERP 16.2.18 — first five agents and provider installation
+
+## Product and access boundary
+
+This is one additive upgrade to the existing Stockland Ethiopia ERP 16.2.18 product. It does not create a separate assistant application. The Owner opens **AI Agents & Configuration** from the standalone ERP application's header. The existing floating inbox, specialist registry, Stockland capability gateway, audit trail and business services remain the execution path.
+
+## First provider: OpenRouter free-model router
+
+The first installed provider is a replaceable OpenRouter adapter using the free-model router. The initial model assignment for each of the five specialists is openrouter/free:
+
+| Specialist | Real ERP work scope |
+|---|---|
+| Product Master | Search and validate SKU/product records; prepare workflow briefs |
+| Warehouse & Inventory | Read SKU stock at locations authorized to the signed-in user; prepare workflow briefs |
+| Retail & POS | Read daily POS import jobs and reconciliation state; prepare workflow briefs |
+| Procurement & Receiving | Search suppliers and POs; prepare purchase-order draft, submit, approval or receiving proposals through existing ERP confirmation and role checks |
+| Management Intelligence | Read the authorized management dashboard and prepare workflow briefs |
+
+Each specialist has its own model assignment field. The Owner can replace a single model with another supported :free model ID without editing Stockland business services. The provider adapter itself is also replaceable through the existing Stockland provider interface.
+
+The model is not the authority for business actions. The current ERP user, specialist profile, registered capabilities, location scope, capability quotas, audit events and confirmation boundary remain authoritative. No generic SQL, unrestricted CRUD, self-approval or direct agent posting is added.
+
+## Installation and initial connection
+
+1. Back up the existing ERP plugin directory and authoritative database.
+2. Install the integrated upgrade ZIP over the existing Stockland ERP 16.2.18 plugin. Do not install a second ERP plugin or create another application/database.
+3. Sign in with the Stockland Owner account and open **AI Agents & Configuration** from the ERP header.
+4. Open **Agent Configuration Room → Live AI provider and five specialist models**.
+5. Create an OpenRouter account API key using the provider's own account interface. Never paste the key into ChatGPT, GitHub, source files, JSON agent definitions, pull-request comments, a Codespace notebook or a browser console.
+6. Paste the key into the Owner-only **OpenRouter API key** field. Leave the five initial model values as openrouter/free, or enter a supported free model ID ending in :free for an individual specialist.
+7. Read and accept the external data-handling acknowledgement, then select **Save provider and model assignments**.
+8. Select **Test live provider connection**. The ERP sends a harmless fixed test prompt from the server. It sends no Stockland records and no ERP tool definitions for this connection check.
+9. Start a new conversation in the existing floating ERP inbox and select each specialist. Commission with test/non-confidential data first.
+10. Review the specialist registry revision and Runtime Observability after test activities.
+
+The provider API key is encrypted server-side with AES-256-GCM before it is stored. The API key and encrypted ciphertext are not returned by provider-status REST responses. The UI only receives a boolean indicating whether a key is present.
+
+## Five commissioning activities
+
+Use a test SKU and test records. Each task should be performed under a Stockland user role that is permitted to see the relevant data.
+
+- **Product Master:** ask for an exact lookup of a known test SKU. Confirm the response uses the existing Product Master capability rather than invented catalog data.
+- **Warehouse & Inventory:** ask for the stock quantity of that same SKU at one authorized location. Confirm that a location outside the current user's scope is not returned.
+- **Retail & POS:** ask the specialist to list daily POS import jobs and explain their validation/reconciliation status. It must not release or post an import.
+- **Procurement & Receiving:** ask the specialist to find a test supplier, read a test PO, and prepare a draft workflow proposal. Any action requiring confirmation must remain pending until the existing authorized ERP user confirms it.
+- **Management Intelligence:** ask the specialist to summarize the management dashboard available to the current role.
+
+CI contains a fake-HTTP, synthetic-data protocol test for all five specialist IDs. It verifies that each calls its intended capability through the Stockland gateway and that a deliberately unassigned finance action is rejected. This proves application wiring and gateway boundaries; it does not prove that a live provider account has been connected.
+
+## Free-tier behavior
+
+The openrouter/free router chooses an available free model compatible with the request features; the application does not add paid-model fallbacks. Explicit :free model IDs are also accepted. Availability, response quality and rate limits are controlled by the external provider and may change. A free provider is suitable for low-volume commissioning and experimentation, not a production service-level guarantee.
+
+The first OpenRouter adapter in this upgrade supports text and Stockland ERP function calling only. It intentionally declares image, document, spreadsheet, recorded-audio, live voice, camera and video as unsupported. It rejects attachments instead of silently claiming to analyze them. Keep the existing multimodal-capable provider adapter for those modalities; selecting this free adapter does not silently substitute a fake multimodal response.
+
+## Security and recovery
+
+- The long-lived API key is held only by the server-side provider store and encrypted with AES-256-GCM.
+- The encryption key is derived from the WordPress installation salts unless STOCKLAND_AGENT_PROVIDER_ENCRYPTION_KEY is configured as a stable server secret.
+- Preserve the original salts and any stable encryption-key environment secret in backup/restore and migration procedures. Changing salts without preserving the original encryption key can make a stored provider key unreadable; after restore, enter a fresh key in the Owner configuration room.
+- Provider secrets are excluded from the installer, registry JSON, browser read responses and observability events.
+- External model providers process prompts and tool results sent to them. Keep customer, employee, payroll, supplier and finance-confidential data out of provider prompts until the Owner has explicitly approved the provider's data-handling terms for that information.
+
+## Troubleshooting
+
+| Problem | Check |
+|---|---|
+| Provider shows not connected | Key saved, data-handling acknowledgement, outbound HTTPS and provider account allowance |
+| Live connection test fails | Re-enter/rotate the key, check current free-model availability and account rate limits |
+| Specialist is missing from the inbox | Confirm the agent profile is enabled and the signed-in role is assigned to it |
+| An action returns not authorized | Review that user's native ERP role and specialist capability list; do not broaden access to silence a denial |
+| Attachment is rejected by OpenRouter free adapter | Expected for this text-only adapter; switch to the existing multimodal-capable provider |
+| Key cannot be decrypted after a restore | Restore the original salts/stable encryption secret or re-enter a new provider key |
+| Provider unavailable | Normal ERP workflows remain available; the agent call fails closed and no ERP transaction is posted |

@@ -1,5 +1,5 @@
 {
-  "schema_version": "1.1.0",
+  "schema_version": "1.2.0",
   "selected_provider": "primary",
   "enabled": false,
   "model_env": "STOCKLAND_AGENT_MODEL",
@@ -50,6 +50,40 @@
       ],
       "browser_secret_exposure": false,
       "notes": "Optional same-host Ollama Responses-compatible adapter. It is disabled by default, requires the Owner to enable it and set STOCKLAND_AGENT_MODEL, uses only loopback port 11434 and /v1/responses, and does not support document, spreadsheet, audio, video or Realtime modalities."
+    },
+    {
+      "id": "openrouter_free",
+      "adapter": "openrouter",
+      "adapter_class": "Stockland_Agent_OpenRouter_Provider",
+      "enabled": false,
+      "endpoint": "https://openrouter.ai/api/v1/chat/completions",
+      "key_storage": "AES-256-GCM encrypted in the Stockland ERP option store; key never returned by REST",
+      "model_assignments": [
+        "product-master",
+        "warehouse-inventory",
+        "retail-pos",
+        "procurement-receiving",
+        "management-intelligence"
+      ],
+      "allowed_model_patterns": [
+        "openrouter/free",
+        "*/model:free"
+      ],
+      "supports": [
+        "text",
+        "server_authorized_function_calling"
+      ],
+      "unsupported": [
+        "image_input",
+        "document_input",
+        "spreadsheet_input",
+        "recorded_audio_transcription",
+        "video_frame_analysis",
+        "realtime_voice",
+        "live_camera_frames"
+      ],
+      "no_paid_fallbacks": true,
+      "notes": "Owner-enabled test/development adapter. Each Stockland specialist has a replaceable free-tier model ID. The adapter uses the normal Stockland role, location, capability, confirmation and audit checks for every tool call. Model availability and free quotas may change; do not use for confidential Stockland data until external provider data-handling approval is recorded."
     }
   ],
   "development_tools": [
@@ -67,7 +101,7 @@
       "notes": "Builds and verifies the integrated installer; it does not itself run the operational assistant."
     }
   ],
-  "secret_policy": "Never commit secrets. Configure provider secrets server-side only. Never expose the long-lived provider key to browser JavaScript, Codex agent configuration or operational agent profiles.",
+  "secret_policy": "Never commit provider secrets. The OpenRouter key is encrypted server-side with AES-256-GCM and is not included in agent profiles, browser read responses, logs or installer files. The API key may alternatively be supplied through STOCKLAND_OPENROUTER_API_KEY. Preserve WordPress salts or a stable STOCKLAND_AGENT_PROVIDER_ENCRYPTION_KEY for decryption after backups/restores.",
   "selected_adapter_env": "STOCKLAND_AGENT_PROVIDER_ADAPTER",
   "provider_id_env": "STOCKLAND_AGENT_PROVIDER_ID",
   "enabled_env": "STOCKLAND_AGENT_ENABLED",
@@ -79,6 +113,6 @@
     "adapter_registration": "stockland_agent_provider_adapters",
     "realtime_support_filter": "stockland_agent_provider_realtime_supported",
     "endpoint_policy": "STOCKLAND_AGENT_PROVIDER_ALLOWED_HOSTS plus stockland_agent_provider_endpoint_allowed",
-    "rule": "A replacement adapter is source-controlled PHP implementing the interface and must pass the same multimodal, capability, role, security and workflow test contracts. Agent profiles never provide endpoints or secrets."
+    "rule": "Providers are replaceable PHP adapters implementing Stockland_Agent_Provider_Interface. Model IDs are assigned independently to the five specialists. A model/profile cannot expand the immutable ERP capability catalogue, user roles, location scope or approval tiers."
   }
 }

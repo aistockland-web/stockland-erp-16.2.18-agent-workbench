@@ -62,3 +62,32 @@ body.sl-admin-agent-open{overflow:hidden}
  .sl-admin-agent-overlay *,
  .sl-agent-panel *{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
+
+
+/* Visible Owner launcher in the standalone Stockland ERP application header. */
+#stockland-app .sl-agent-room-header-button{
+  display:inline-flex;align-items:center;justify-content:center;min-height:34px;
+  margin:0 8px;padding:7px 11px;border:1px solid rgba(53,105,176,.24);
+  border-radius:999px;background:#eef4ff;color:#174b91;font:750 12px/1.2 Inter,ui-sans-serif,system-ui,sans-serif;
+  white-space:nowrap;cursor:pointer;box-shadow:0 1px 3px rgba(15,35,66,.07)
+}
+#stockland-app .sl-agent-room-header-button:hover{background:#dfeaff;border-color:#8fb5ed}
+#stockland-app .sl-agent-room-header-button:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+@media(max-width:900px){#stockland-app .sl-agent-room-header-button{font-size:11px;padding:6px 8px}}
+@media(max-width:620px){#stockland-app .sl-agent-room-header-button{max-width:94px;white-space:normal;min-height:34px}}
+
+.sl-agent-provider-card .sl-agent-provider-status{padding:10px 12px;margin:10px 0;border-left:4px solid #b7791f;border-radius:8px;background:#fff8e7;color:#684514;font-size:13px;line-height:1.5}
+.sl-agent-provider-card .sl-agent-provider-status.is-ready{border-color:#16834a;background:#eaf7f0;color:#155a38}
+.sl-agent-provider-card .sl-agent-provider-status.is-blocked{border-color:#b7791f}
+.sl-agent-provider-key{margin:12px 0}
+.sl-agent-provider-key label{display:block}
+.sl-agent-provider-key input{display:block;box-sizing:border-box;width:100%;max-width:100%;min-height:42px;margin:6px 0;padding:10px 12px;border:1px solid #c9d5e4;border-radius:9px;background:#fbfcfe;color:#172a43;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sl-agent-provider-key small{display:block;color:#67768c;font-size:11px;line-height:1.5}
+.sl-agent-provider-models{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:14px 0}
+.sl-agent-provider-models label{display:grid;gap:6px;min-width:0;font-size:12px;font-weight:750;color:#34445c}
+.sl-agent-provider-models input{width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid #cbd6e5;border-radius:8px;background:#fbfcfe;color:#15263f;font:12px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sl-agent-provider-ack{display:flex!important;align-items:flex-start;gap:8px;margin:12px 0!important;padding:11px;border:1px solid #e5d8b6;border-radius:9px;background:#fffaf0;color:#5b4c2b!important;font-size:12px!important;line-height:1.5}
+.sl-agent-provider-ack input{flex:0 0 auto;margin-top:2px}
+.sl-agent-provider-card #slAgentProviderMessage{display:block;min-height:20px;margin-top:8px;color:#52647d;font-size:12px;line-height:1.5}
+.sl-agent-provider-card button:disabled{opacity:.5;cursor:not-allowed}
+@media(max-width:650px){.sl-agent-provider-models{grid-template-columns:minmax(0,1fr)}}
