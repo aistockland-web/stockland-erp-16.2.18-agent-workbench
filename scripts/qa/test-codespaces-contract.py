@@ -49,6 +49,23 @@ check(".env" in gitignore and "/build/" in gitignore, "environment values and ge
 verifier = (ROOT / "scripts/qa/verify-codespaces-installer.py").read_text()
 check("verify-codespaces-installer.py" in bootstrap and "config/source-package.json" in verifier, "bootstrap verifies the same immutable package identity as the integrated installer builder")
 check("curl" not in bootstrap and "download_url" not in bootstrap, "Codespaces reads the committed in-repository ZIP and has no separate source download")
+check("build-integrated-agent-upgrade.py" in bootstrap, "Codespaces builds the integrated Agent Workbench overlay from the active immutable input")
+check("--source-repository-branch main" in bootstrap and "--source-repository-commit" in bootstrap and "--expected-sha256" in bootstrap, "Codespaces build pins source SHA, storing commit and main input branch")
+check("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip" in bootstrap and 'plugin install "$WPCLI_INTEGRATED_ZIP" --force --activate' in bootstrap, "Codespaces installs the generated integrated upgrade over stockland-erp-app")
+for test_name in (
+    "verify-agent-plugin-install.php",
+    "test-agent-role-e2e.php",
+    "test-agent-registry-v2-integration.php",
+    "test-server-automation-queue-integration.php",
+    "test-agent-conversation-store-integration.php",
+    "test-agent-memory-mcp-observability-integration.php",
+    "test-agent-document-library-integration.php",
+    "test-agent-provider-settings-integration.php",
+):
+    check(test_name in bootstrap, f"Codespaces runs integrated Agent acceptance: {test_name}")
+check('"integrated_agent_upgrade_built": True' in bootstrap and '"integrated_upgrade_installed_and_agent_tests_passed": True' in bootstrap, "Codespaces receipt records integrated build, installation and Agent test evidence")
+check("STOCKLAND_QA_AGENT_DOCUMENT_KEY" in host_init and "STOCKLAND_AGENT_DOCUMENT_KEY" in compose, "isolated document tests receive a per-Codespace encryption key")
+
 check("STOCKLAND_CODESPACES_COMPOSE" in bootstrap and 'label=com.stockland.agent-workbench=16.2.18-codespaces-qa' in bootstrap, "Codespaces bootstrap reuses the Dev Container stack instead of starting a duplicate project")
 check(source["application_version"] == "16.2.18", "preview source remains ERP product version 16.2.18")
 package = json.loads((ROOT / "config/source-package.json").read_text())
