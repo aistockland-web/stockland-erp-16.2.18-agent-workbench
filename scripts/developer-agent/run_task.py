@@ -322,8 +322,8 @@ def main():
     push=command(["git","push","origin",branch],300)
     if push["exit_code"]: raise RuntimeError("Git push failed: "+push["stderr"][-2000:])
     body={"title":"Stockland Developer Agent implementation","head":branch,"base":BASE_REF,"draft":True,"body":"## Implementation\n\n"+final[:4500]+"\n\n## Verification\n- Integrated 16.2.18 build/static/package/PHP lint: PASS against Owner artifact 14764621822\n- Integrated upgrade SHA-256: "+digest+"\n- Source installer hash rechecked by the overlay build.\n\nSource artifact 14764621822 was hash-verified; the original source ZIP was read-only. Isolated task branch; no production database was accessed. Review the distinct additive upgrade artifact before installation."}
-    req=urllib.request.Request("https://api.github.com/repos/"+REPOSITORY+"/pulls",data=json.dumps(body).encode(),method="POST",headers={"Authorization":"Bearer "+GITHUB_TOKEN,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"})
-    with urllib.request.urlopen(req,timeout=30) as response: pr=json.loads(response.read())
+    req=urllib.request.Request("https://api.github.com/repos/aistockland-web/stockland-erp-16.2.18-agent-workbench/pulls",data=json.dumps(body).encode(),method="POST",headers={"Authorization":"Bearer "+GITHUB_TOKEN,"Accept":"application/vnd.github+json","X-GitHub-Api-Version":"2022-11-28","Content-Type":"application/json"})
+    with urllib.request.build_opener(RejectRedirectHandler()).open(req,timeout=30) as response: pr=json.loads(response.read())
     result={"branch":branch,"commit":sha,"pull_request":pr.get("html_url",""),"artifact_sha256":digest,"workflow_run_url":os.environ.get("GITHUB_SERVER_URL","https://github.com")+"/"+REPOSITORY+"/actions/runs/"+os.environ.get("GITHUB_RUN_ID","")}
     notify("awaiting_review","Implementation and full workbench checks completed. The integrated upgrade artifact is ready for review.",result)
     print(json.dumps({"status":"awaiting_review","summary":final,"checks":checks,"result":result},indent=2))
