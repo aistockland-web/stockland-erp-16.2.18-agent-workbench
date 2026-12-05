@@ -78,7 +78,7 @@ jobs:
           git add dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip \
                   dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256 \
                   dist/README.md \
-                  dist/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json \\
+                  dist/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json \
                   dist/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT_VERIFIED.json
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
