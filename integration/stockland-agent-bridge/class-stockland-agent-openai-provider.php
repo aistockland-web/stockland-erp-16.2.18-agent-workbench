@@ -317,7 +317,8 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 		$endpoint = Stockland_Agent_Provider_Config::endpoint();
 		$model = Stockland_Agent_Provider_Config::model();
 		$key = Stockland_Agent_Provider_Config::api_key();
-		if ( ! Stockland_Agent_Provider_Config::enabled() || '' === $endpoint || '' === $model || '' === $key ) {
+		$is_local = 'ollama_local' === Stockland_Agent_Provider_Config::adapter_id();
+		if ( ! Stockland_Agent_Provider_Config::enabled() || '' === $endpoint || '' === $model || ( ! $is_local && '' === $key ) ) {
 			return new WP_Error( 'stockland_provider_not_configured', 'Save and enable the provider endpoint, model and credential before testing the connection.', array( 'status' => 400 ) );
 		}
 		$body = wp_json_encode( array(
@@ -332,7 +333,10 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 		$response = Stockland_Agent_Provider_Config::remote_post( $endpoint, array(
 			'timeout' => 20,
 			'redirection' => 0,
-			'headers' => array(
+			'headers' => $is_local ? array(
+				'Content-Type' => 'application/json',
+				'Accept' => 'application/json',
+			) : array(
 				'Authorization' => 'Bearer ' . $key,
 				'Content-Type' => 'application/json',
 				'Accept' => 'application/json',
