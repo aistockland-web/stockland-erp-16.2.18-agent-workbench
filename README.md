@@ -48,7 +48,7 @@ The integrated Agent Workbench upgrade is a separate additive artifact produced 
 
 ### Step 1 — Open the workbench Codespace
 
-[Create the Stockland Agent Workbench Codespace](https://github.com/codespaces/new?repo=aistockland-web%2Fstockland-erp-16.2.18-agent-workbench&ref=hardening%2F16.2.18-production-readiness-2026-12-06)
+[Create the Stockland Agent Workbench Codespace](https://github.com/codespaces/new?repo=aistockland-web%2Fstockland-erp-16.2.18-agent-workbench&ref=main)
 
 Choose a Codespaces machine with sufficient capacity for the expected concurrent engineering and QA workload. This development container does not impose a product-wide CPU, memory, storage or worker-capacity profile. Production sizing is established from measured ERP workload, peak concurrency, database contention, imports, automation and restore tests. Use one Codespace for this branch; the repository Dev Container builds the PHP 8.3, Node 22 and Python 3.12 engineering toolchain and starts isolated MariaDB/WordPress QA services.
 
