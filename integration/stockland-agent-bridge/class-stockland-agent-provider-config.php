@@ -111,7 +111,7 @@ class Stockland_Agent_Provider_Config {
 			'hint'   => '' !== $key && 'stockland-local-runtime-no-key' !== $key ? '…' . substr( $key, -4 ) : '',
 			'source' => $key_locked ? 'server' : ( ! empty( $stored['api_key_sealed'] ) ? 'settings' : 'none' ),
 		);
-		$view['adapters'] = array_keys( (array) apply_filters( 'stockland_agent_provider_adapters', array( 'openai_responses' => 1, 'ollama_local' => 1 ) ) );
+		$view['adapters'] = array_keys( (array) apply_filters( 'stockland_agent_provider_adapters', array( 'openai_responses' => 1, 'ollama_local' => 1, 'openrouter' => 1 ) ) );
 		$view['ready']    = self::ready();
 		return $view;
 	}
@@ -126,7 +126,7 @@ class Stockland_Agent_Provider_Config {
 		}
 		$stored  = self::stored_all();
 		$adapter = isset( $input['adapter'] ) ? sanitize_key( $input['adapter'] ) : ( $stored['adapter'] ?? '' );
-		$adapters = array_keys( (array) apply_filters( 'stockland_agent_provider_adapters', array( 'openai_responses' => 1, 'ollama_local' => 1 ) ) );
+		$adapters = array_keys( (array) apply_filters( 'stockland_agent_provider_adapters', array( 'openai_responses' => 1, 'ollama_local' => 1, 'openrouter' => 1 ) ) );
 		if ( '' !== $adapter && ! in_array( $adapter, $adapters, true ) ) {
 			return new WP_Error( 'stockland_provider_adapter', 'That provider adapter is not installed.', array( 'status' => 400 ) );
 		}
@@ -195,14 +195,37 @@ class Stockland_Agent_Provider_Config {
 	}
 
 	public static function adapter_id() {
+		// A server-defined adapter is immutable. Otherwise use the encrypted five-agent
+		// provider store when its credential and data-handling acknowledgement are ready.
+		$server_adapter = '';
+		if ( defined( 'STOCKLAND_AGENT_PROVIDER_ADAPTER' ) && '' !== (string) STOCKLAND_AGENT_PROVIDER_ADAPTER ) {
+			$server_adapter = (string) STOCKLAND_AGENT_PROVIDER_ADAPTER;
+		} else {
+			$environment_adapter = getenv( 'STOCKLAND_AGENT_PROVIDER_ADAPTER' );
+			if ( false !== $environment_adapter && '' !== trim( (string) $environment_adapter ) ) {
+				$server_adapter = (string) $environment_adapter;
+			}
+		}
+		if ( '' !== $server_adapter ) {
+			return sanitize_key( $server_adapter );
+		}
+		if ( class_exists( 'Stockland_Agent_Provider_Store' ) && Stockland_Agent_Provider_Store::configured() ) {
+			return 'openrouter';
+		}
 		return sanitize_key( self::setting( 'STOCKLAND_AGENT_PROVIDER_ADAPTER', 'STOCKLAND_AGENT_PROVIDER_ADAPTER', self::DEFAULT_ADAPTER ) );
 	}
 
 	public static function provider_id() {
+		if ( 'openrouter' === self::adapter_id() ) {
+			return 'openrouter_free';
+		}
 		return sanitize_key( self::setting( 'STOCKLAND_AGENT_PROVIDER_ID', 'STOCKLAND_AGENT_PROVIDER_ID', 'primary' ) );
 	}
 
 	public static function api_key() {
+		if ( 'openrouter' === self::adapter_id() && class_exists( 'Stockland_Agent_Provider_Store' ) ) {
+			return Stockland_Agent_Provider_Store::api_key();
+		}
 		$key = self::setting( 'STOCKLAND_AGENT_API_KEY', 'STOCKLAND_AGENT_API_KEY' );
 		// The local adapter runs only on the exact loopback endpoint below and
 		// does not require a cloud provider credential.
@@ -308,6 +331,9 @@ class Stockland_Agent_Provider_Config {
 	}
 
 	public static function ready() {
+		if ( 'openrouter' === self::adapter_id() ) {
+			return class_exists( 'Stockland_Agent_Provider_Store' ) && Stockland_Agent_Provider_Store::ready();
+		}
 		$key_ready = 'ollama_local' === self::adapter_id() || '' !== self::api_key();
 		return self::enabled() && $key_ready && '' !== self::model() && '' !== self::endpoint()
 			&& function_exists( 'wp_remote_post' );
@@ -326,7 +352,7 @@ class Stockland_Agent_Provider_Config {
 	public static function realtime_supported() {
 		// The local Ollama adapter never advertises Realtime. A server-side
 		// filter may further disable Realtime for cloud adapters.
-		$supported = 'ollama_local' !== self::adapter_id();
+		$supported = ! in_array( self::adapter_id(), array( 'ollama_local', 'openrouter' ), true );
 		return (bool) apply_filters( 'stockland_agent_provider_realtime_supported', $supported, self::adapter_id() );
 	}
 
@@ -354,11 +380,12 @@ class Stockland_Agent_Provider_Config {
 		return (bool) apply_filters( 'stockland_agent_realtime_image_input_supported', $supported, $model, self::adapter_id() );
 	}
 
-	public static function make_adapter( $gateway ) {
+	public static function make_adapter( $gateway, $agent = null ) {
 		$adapter_id = self::adapter_id();
 		$map = array(
 			'openai_responses' => 'Stockland_Agent_OpenAI_Responses_Provider',
 			'ollama_local' => 'Stockland_Agent_Ollama_Responses_Provider',
+			'openrouter' => 'Stockland_Agent_OpenRouter_Provider',
 		);
 		$map = apply_filters( 'stockland_agent_provider_adapters', $map );
 		if ( ! is_array( $map ) || empty( $map[ $adapter_id ] ) || ! is_string( $map[ $adapter_id ] ) ) {
@@ -368,6 +395,6 @@ class Stockland_Agent_Provider_Config {
 		if ( ! class_exists( $class ) || ! is_subclass_of( $class, 'Stockland_Agent_Provider_Interface' ) ) {
 			return new WP_Error( 'stockland_agent_adapter_invalid', 'The selected provider adapter does not implement the Stockland provider contract.', array( 'status' => 503 ) );
 		}
-		return new $class( $gateway );
+		return 'openrouter' === $adapter_id ? new $class( $gateway, $agent ) : new $class( $gateway );
 	}
 }

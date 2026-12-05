@@ -62,6 +62,7 @@
         "owner",
         "management",
         "branch_manager",
+        "sales_employee",
         "auditor"
       ],
       "capabilities": [

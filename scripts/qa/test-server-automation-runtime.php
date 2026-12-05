@@ -158,6 +158,10 @@ final class Stockland_Automation_QA_Fake_DB {
 	public $queries = array();
 	public $update_result = 1;
 	public $updates = array();
+	public $check_lease_updates = false;
+	public $lease_job_id = '';
+	public $lease_owner_token = '';
+	public $lease_status = 'RUNNING';
 
 	public function get_charset_collate() {
 		return 'DEFAULT CHARACTER SET utf8mb4';
@@ -165,6 +169,13 @@ final class Stockland_Automation_QA_Fake_DB {
 
 	public function update( $table, $data, $where, $format = null, $where_format = null ) {
 		$this->updates[] = array( 'table' => $table, 'data' => $data, 'where' => $where );
+		if ( $this->check_lease_updates && false !== strpos( (string) $table, 'stockland_agent_jobs' ) ) {
+			$owned = (string) ( $where['job_id'] ?? '' ) === $this->lease_job_id
+				&& (string) ( $where['lease_token'] ?? '' ) === $this->lease_owner_token
+				&& 'RUNNING' === (string) ( $where['status'] ?? '' )
+				&& 'RUNNING' === $this->lease_status;
+			return $owned ? $this->update_result : 0;
+		}
 		return $this->update_result;
 	}
 
@@ -172,12 +183,22 @@ final class Stockland_Automation_QA_Fake_DB {
 		if ( ! is_array( $statement ) || empty( $statement['query'] ) ) { return null; }
 		$sql = ltrim( (string) $statement['query'] );
 		if ( 0 === strpos( $sql, 'SHOW TABLES LIKE' ) && isset( $statement['args'][0] ) ) { return (string) $statement['args'][0]; }
+		if ( 0 === strpos( $sql, 'SELECT option_value FROM' ) ) { return $this->lock_value; }
 		if ( 0 === strpos( $sql, 'SELECT 1 FROM' ) ) { return ! empty( $GLOBALS['qa_due_job'] ) ? '1' : null; }
 		return null;
 	}
 
 	public function get_results( $statement, $format = null ) {
 		return array();
+	}
+
+	public function get_row( $statement, $format = null ) {
+		if ( ! is_array( $statement ) || empty( $statement['query'] ) ) { return null; }
+		$sql = ltrim( (string) $statement['query'] );
+		if ( 0 === strpos( $sql, 'SELECT lease_token,status FROM' ) && isset( $statement['args'][0] ) && (string) $statement['args'][0] === $this->lease_job_id ) {
+			return array( 'lease_token' => $this->lease_owner_token, 'status' => $this->lease_status );
+		}
+		return null;
 	}
 
 	public function prepare( $query, ...$args ) {
@@ -194,6 +215,12 @@ final class Stockland_Automation_QA_Fake_DB {
 		$this->queries[] = $statement['query'];
 		$sql = ltrim( $statement['query'] );
 		$args = $statement['args'];
+
+		if ( 0 === strpos( $sql, 'UPDATE %i SET option_value=%s WHERE option_name=%s AND option_value=%s' ) ) {
+			if ( 4 !== count( $args ) || $this->lock_value !== (string) $args[3] ) { return 0; }
+			$this->lock_value = (string) $args[1];
+			return 1;
+		}
 
 		if ( 0 === strpos( $sql, 'INSERT INTO' ) ) {
 			if ( 4 !== count( $args ) ) {
@@ -257,6 +284,32 @@ $wpdb->update_result = false;
 $failed_persist_finish = $finish_method->invoke( null, $synthetic_job, true, array( 'processed' => true ), '' );
 qa_assert( 'STALE_LEASE' === $failed_persist_finish, 'queue persistence failure is not reported as a successful job completion' );
 $wpdb->update_result = 1;
+
+$job_id_for_renewal = 'd14b7a22-2ac6-4f6e-9a10-7d8b7c6e5f40';
+$lease_token_for_renewal = 'e25c8b33-3bd7-4a70-8b21-8e9c8d7f6041';
+$wpdb->check_lease_updates = true;
+$wpdb->lease_job_id = $job_id_for_renewal;
+$wpdb->lease_owner_token = $lease_token_for_renewal;
+$wpdb->lease_status = 'RUNNING';
+qa_assert( true === Stockland_Server_Automation::renew_job_lease( $job_id_for_renewal, $lease_token_for_renewal ), 'the current UUID lease owner can renew its running job claim' );
+qa_assert( false === Stockland_Server_Automation::renew_job_lease( $job_id_for_renewal, 'f36d9c44-4ce8-4b81-9c32-9f0d9e806152' ), 'a replaced lease token cannot renew the active worker job claim' );
+qa_assert( false === Stockland_Server_Automation::renew_job_lease( 'invalid-job-id', $lease_token_for_renewal ), 'job lease renewal rejects malformed job identifiers' );
+$wpdb->lease_status = 'RETRY';
+qa_assert( false === Stockland_Server_Automation::renew_job_lease( $job_id_for_renewal, $lease_token_for_renewal ), 'a completed or retrying job cannot be renewed as RUNNING' );
+$wpdb->check_lease_updates = false;
+
+$acquire_lock_method = new ReflectionMethod( 'Stockland_Server_Automation', 'acquire_lock' );
+$acquire_lock_method->setAccessible( true );
+$renew_lock_method = new ReflectionMethod( 'Stockland_Server_Automation', 'renew_tick_lock' );
+$renew_lock_method->setAccessible( true );
+$release_lock_method = new ReflectionMethod( 'Stockland_Server_Automation', 'release_lock' );
+$release_lock_method->setAccessible( true );
+$tick_token = 'f47e0a55-5df8-4c92-8d43-a01e0f917263';
+qa_assert( true === $acquire_lock_method->invoke( null, $tick_token, time() ), 'a test worker acquires its tick lock before renewal' );
+qa_assert( true === $renew_lock_method->invoke( null, $tick_token ), 'the current tick-lock owner can extend its own lock' );
+qa_assert( false === $renew_lock_method->invoke( null, '9a0f1b66-6ea9-4da3-9e54-b12f10a28374' ), 'a different worker cannot renew a foreign tick lock' );
+$release_lock_method->invoke( null, $tick_token );
+qa_assert( '' === $wpdb->lock_value, 'the renewed tick lock is released only by its exact owner value' );
 
 $schema_option = Stockland_Server_Automation::QUEUE_SCHEMA_OPTION;
 $GLOBALS['qa_options'][ $schema_option ] = '1.0.0';

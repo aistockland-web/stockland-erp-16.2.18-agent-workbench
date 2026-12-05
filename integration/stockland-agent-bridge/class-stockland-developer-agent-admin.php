@@ -45,10 +45,11 @@ class Stockland_Developer_Agent_Admin {
 			'data-status-url' => esc_url( rest_url( self::NS . '/developer/status' ) ),
 			'data-tasks-url' => esc_url( rest_url( self::NS . '/developer/tasks' ) ),
 			'data-configuration-url' => esc_url( rest_url( self::NS . '/configuration/agents' ) ),
+			'data-providers-url' => esc_url( rest_url( self::NS . '/configuration/providers' ) ),
+			'data-provider-test-url' => esc_url( rest_url( self::NS . '/configuration/providers/test' ) ),
 			'data-registry-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry' ) ),
 			'data-registry-preview-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry/preview' ) ),
 			'data-registry-rollback-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry/rollback' ) ),
-			'data-provider-url' => esc_url( rest_url( self::NS . '/configuration/provider' ) ),
 			'data-observability-url' => esc_url( rest_url( 'stockland-agent/v1/observability' ) ),
 			'data-nonce' => wp_create_nonce( 'wp_rest' ),
 			'data-repository' => self::REPOSITORY,
@@ -87,21 +88,29 @@ class Stockland_Developer_Agent_Admin {
 				<section class="sl-admin-agent-view" data-agent-view="configuration" hidden>
 					<h3>Configure operational specialists</h3>
 					<p class="description">The generic Stockland assistant does not depend on named profiles. Import a complete v2 JSON registry to replace all optional specialists. Profiles may select implemented capabilities but cannot create permissions, routes, SQL or provider credentials.</p>
-					<section class="sl-admin-agent-card" id="slProviderCard">
-						<h4>AI provider and API connection</h4>
-						<p class="description">Connect the assistant to your AI provider. The API key is stored encrypted on this server, is never shown again and never reaches the browser. Values fixed by server configuration are shown as locked.</p>
-						<div class="sl-provider-grid">
-							<label for="slProvAdapter"><strong>Provider adapter</strong></label><select id="slProvAdapter"></select>
-							<label for="slProvEndpoint"><strong>Endpoint (https)</strong></label><input type="url" id="slProvEndpoint" autocomplete="off" placeholder="https://api.example.com/v1/responses" />
-							<label for="slProvModel"><strong>Model</strong></label><input type="text" id="slProvModel" autocomplete="off" maxlength="120" />
-							<label for="slProvTranscription"><strong>Transcription model (optional)</strong></label><input type="text" id="slProvTranscription" autocomplete="off" maxlength="120" />
-							<label for="slProvRealtime"><strong>Realtime voice model (optional)</strong></label><input type="text" id="slProvRealtime" autocomplete="off" maxlength="120" />
-							<label for="slProvKey"><strong>API key</strong></label><input type="password" id="slProvKey" autocomplete="new-password" spellcheck="false" placeholder="Leave empty to keep the saved key" />
-							<label for="slProvEnabled"><strong>Assistant enabled</strong></label><label class="sl-provider-check"><input type="checkbox" id="slProvEnabled" /> Allow staff to use the assistant</label>
+					<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentProviderConfig">
+						<h4>Live AI provider and five specialist models</h4>
+						<p class="description">Connect the first replaceable free-tier provider. Each Stockland specialist has its own model assignment while the ERP keeps the same guarded tools, roles, branch scope and audit trail.</p>
+						<div class="sl-agent-provider-status" id="slAgentProviderStatus" role="status" aria-live="polite">Loading provider configuration…</div>
+						<div class="sl-agent-provider-key">
+							<label for="slAgentProviderApiKey"><strong>OpenRouter API key</strong></label>
+							<input type="password" id="slAgentProviderApiKey" autocomplete="new-password" spellcheck="false" placeholder="Paste your OpenRouter key; saved encrypted on the ERP server">
+							<small>The key is sent only to the authenticated ERP server, encrypted before storage, never returned to the browser and never included in agent profiles or prompts.</small>
 						</div>
-						<p><button type="button" class="sl-admin-agent-primary" id="slProvSave">Save provider settings</button>
-							<button type="button" class="sl-admin-agent-secondary" id="slProvClearKey">Remove saved key</button>
-							<span id="slProvStatus" role="status" aria-live="polite"></span></p>
+						<div class="sl-agent-provider-models">
+							<label><strong>Product Master model</strong><input type="text" data-agent-model="product-master" value="openrouter/free" spellcheck="false" autocomplete="off"></label>
+							<label><strong>Warehouse &amp; Inventory model</strong><input type="text" data-agent-model="warehouse-inventory" value="openrouter/free" spellcheck="false" autocomplete="off"></label>
+							<label><strong>Retail &amp; POS model</strong><input type="text" data-agent-model="retail-pos" value="openrouter/free" spellcheck="false" autocomplete="off"></label>
+							<label><strong>Procurement &amp; Receiving model</strong><input type="text" data-agent-model="procurement-receiving" value="openrouter/free" spellcheck="false" autocomplete="off"></label>
+							<label><strong>Management Intelligence model</strong><input type="text" data-agent-model="management-intelligence" value="openrouter/free" spellcheck="false" autocomplete="off"></label>
+						</div>
+						<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentProviderDataAck"> I understand that prompts and any ERP tool results requested by an agent are sent to the selected external model provider. I will use synthetic data for initial tests and only send confidential Stockland data when its provider data-handling terms have been approved.</label>
+						<div class="sl-agent-registry-toolbar">
+							<button type="button" class="sl-admin-agent-primary" id="slAgentProviderSave">Save provider and model assignments</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderTest" disabled>Test all 5 model assignments</button>
+						</div>
+						<p class="description">Free-model availability and quotas can change. This adapter is text plus guarded ERP function calling; it does not claim image, document, audio, live voice or video support. Keep the existing multimodal provider adapter available when those modalities are required.</p>
+						<span id="slAgentProviderMessage" aria-live="polite"></span>
 					</section>
 					<section class="sl-admin-agent-card sl-agent-registry-card">
 						<h4>Complete replaceable agent registry · v2</h4>
@@ -195,26 +204,49 @@ class Stockland_Developer_Agent_Admin {
 			'callback' => array( $this, 'rollback_agent_registry' ),
 			'permission_callback' => array( $this, 'admin_permission' ),
 		) );
-		register_rest_route( self::NS, '/configuration/provider', array(
-			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'get_provider_settings' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
-			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'save_provider_settings' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+		register_rest_route( self::NS, '/configuration/providers', array(
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'get_provider_configuration' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'save_provider_configuration' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+		) );
+		register_rest_route( self::NS, '/configuration/providers/test', array(
+			'methods' => WP_REST_Server::CREATABLE,
+			'callback' => array( $this, 'test_provider_connection' ),
+			'permission_callback' => array( $this, 'admin_permission' ),
 		) );
 		register_rest_route( self::NS, '/developer/callback', array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'runner_callback' ), 'permission_callback' => '__return_true' ) );
 	}
 
-	public function get_provider_settings() {
-		return rest_ensure_response( array( 'provider' => Stockland_Agent_Provider_Config::settings_view() ) );
+	/** Return provider state without exposing the key or its ciphertext. */
+	public function get_provider_configuration() {
+		return rest_ensure_response( Stockland_Agent_Provider_Store::public_config() );
 	}
 
-	public function save_provider_settings( WP_REST_Request $request ) {
-		$result = Stockland_Agent_Provider_Config::save_settings( $request->get_json_params() );
-		if ( is_wp_error( $result ) ) {
-			return $result;
+	/** Save the Owner's encrypted API key and per-specialist model assignments. */
+	public function save_provider_configuration( WP_REST_Request $request ) {
+		if ( ! is_ssl() ) {
+			return new WP_Error( 'stockland_provider_https_required', 'Provider credentials can only be saved over HTTPS. Open Stockland ERP using its secure HTTPS address and try again.', array( 'status' => 400 ) );
 		}
-		if ( class_exists( 'Stockland_Audit' ) ) {
-			Stockland_Audit::log( get_current_user_id(), null, 'SETTING_UPDATE', null, null, '', '', 'AI provider settings changed (API key never logged)', 'agent_provider' );
+		$body = $request->get_json_params();
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( 'stockland_provider_settings_invalid', 'Submit a valid provider settings object.', array( 'status' => 400 ) );
 		}
-		return rest_ensure_response( array( 'provider' => $result ) );
+		$result = Stockland_Agent_Provider_Store::save( $body, get_current_user_id() );
+		return is_wp_error( $result ) ? $result : rest_ensure_response( array(
+			'configuration' => $result,
+			'message' => 'OpenRouter settings were encrypted and saved on the ERP server. The key is not returned to the browser.',
+		) );
+	}
+
+	/** Execute a harmless provider connectivity test, without sending Stockland ERP records. */
+	public function test_provider_connection( WP_REST_Request $request ) {
+		$body = $request->get_json_params();
+		$agent_id = sanitize_key( (string) ( is_array( $body ) ? ( $body['agent_id'] ?? 'product-master' ) : 'product-master' ) );
+		$allowed_agents = array( 'product-master', 'warehouse-inventory', 'retail-pos', 'procurement-receiving', 'management-intelligence' );
+		if ( ! in_array( $agent_id, $allowed_agents, true ) ) {
+			return new WP_Error( 'stockland_provider_test_agent_invalid', 'Select one of the five installed Stockland specialists.', array( 'status' => 400 ) );
+		}
+		$result = Stockland_Agent_Provider_Store::test_connection( $agent_id );
+		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
 	}
 
 	public function admin_permission() {
@@ -287,6 +319,7 @@ class Stockland_Developer_Agent_Admin {
 		$response = wp_remote_post( $url, array(
 			'timeout' => 20,
 			'redirection' => 0,
+			'reject_unsafe_urls' => true,
 			'headers' => array(
 				'Accept' => 'application/vnd.github+json',
 				'Authorization' => 'Bearer ' . $token,

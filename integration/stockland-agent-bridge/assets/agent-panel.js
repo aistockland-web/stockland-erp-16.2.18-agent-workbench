@@ -8,7 +8,7 @@
   root.id = 'slAgentRoot';
   root.innerHTML = [
     '<button id="slAgentLauncher" class="sl-agent-launcher" type="button" aria-expanded="false" aria-controls="slAgentPanel">Stockland Agent</button>',
-    '<section id="slAgentPanel" class="sl-agent-panel" hidden aria-label="Stockland Agent assistant">',
+    '<section id="slAgentPanel" class="sl-agent-panel" hidden role="dialog" aria-modal="false" aria-label="Stockland Agent assistant">',
     '<header class="sl-agent-header"><div><strong>Stockland Agent</strong><small>ERP workflow assistant</small></div><div class="sl-agent-actions"><label for="slAgentSelect">Specialist <select id="slAgentSelect" aria-label="Choose Stockland specialist"></select></label><button id="slAgentHistory" type="button">History</button><button id="slAgentHistoryOlder" type="button" hidden>Load older messages</button><button id="slAgentDrafts" type="button">My drafts</button><button id="slAgentNew" type="button">New chat</button><button id="slAgentClose" type="button" aria-label="Close agent">×</button></div></header>',
     '<div id="slAgentStatus" class="sl-agent-status" role="status">Checking availability…</div>',
     '<details class="sl-agent-device-tools" open>',
@@ -132,7 +132,7 @@
   const LIVE_CAMERA_FRAME_INTERVAL_MS = 1000;
   const LIVE_CAMERA_FRAME_MAX_FRAMES = 180;
 
-  function addMessage(role, value) {
+  function addMessage(role, value, details) {
     const item = document.createElement('div');
     item.className = 'sl-agent-message sl-agent-' + role;
     const label = document.createElement('strong');
@@ -140,6 +140,12 @@
     const body = document.createElement('p');
     body.textContent = String(value || '');
     item.append(label, body);
+    if (details) {
+      const meta = document.createElement('small');
+      meta.className = 'sl-agent-message-meta';
+      meta.textContent = String(details);
+      item.appendChild(meta);
+    }
     messages.appendChild(item);
     messages.scrollTop = messages.scrollHeight;
   }
@@ -151,6 +157,7 @@
   }
   function closePanel() {
     if (voiceActive) stopLiveVoice();
+    if (cameraStream) stopCamera();
     if (mediaRecorder && 'recording' === mediaRecorder.state) stopRecording();
     else if (captureStream) releaseCaptureStream();
     panel.hidden = true;
@@ -1175,6 +1182,12 @@
 
   launcher.addEventListener('click', openPanel);
   root.querySelector('#slAgentClose').addEventListener('click', closePanel);
+  document.addEventListener('keydown', function (event) {
+    if ('Escape' === event.key && !panel.hidden) {
+      event.preventDefault();
+      closePanel();
+    }
+  });
   startCameraButton.addEventListener('click', startCamera);
   stopCameraButton.addEventListener('click', stopCamera);
   scanForm.addEventListener('submit', async function (event) {

@@ -238,6 +238,7 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 			array(
 				'timeout'     => self::TRANSCRIPTION_TIMEOUT,
 				'redirection' => 0,
+			'reject_unsafe_urls' => true,
 				'headers'     => array(
 					'Authorization' => 'Bearer ' . $key,
 					'Content-Type'  => 'multipart/form-data; boundary=' . $boundary,
@@ -279,6 +280,7 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 			array(
 				'timeout'     => self::RESPONSE_TIMEOUT,
 				'redirection' => 0,
+			'reject_unsafe_urls' => true,
 				'headers'     => array(
 					'Authorization' => 'Bearer ' . $key,
 					'Content-Type'  => 'application/json',
@@ -341,6 +343,7 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 			array(
 				'timeout' => 15,
 				'redirection' => 0,
+			'reject_unsafe_urls' => true,
 				'headers' => array(
 					'Authorization' => 'Bearer ' . Stockland_Agent_Provider_Config::api_key(),
 					'Content-Type' => 'application/json',
