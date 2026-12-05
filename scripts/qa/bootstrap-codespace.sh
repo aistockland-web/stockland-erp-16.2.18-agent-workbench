@@ -9,7 +9,6 @@ compose() {
 }
 SOURCE_CONFIG="$ROOT/config/codespaces-source.json"
 SOURCE_PATH="$(python3 -c "import json; print(json.load(open('$SOURCE_CONFIG', encoding='utf-8'))['installer_path'])")"
-SOURCE_NAME="$(python3 -c "import json; print(json.load(open('$SOURCE_CONFIG', encoding='utf-8'))['installer_file'])")"
 SOURCE_ZIP="$ROOT/$SOURCE_PATH"
 WPCLI_ZIP="/workbench/$SOURCE_PATH"
 
