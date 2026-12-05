@@ -61,6 +61,9 @@ class DeveloperAgentRunnerBoundaryTests(unittest.TestCase):
         self.assertNotIn("https://api.openai.com/v1/responses", source)
         self.assertIn("build_opener(RejectRedirectHandler())", source)
         self.assertNotIn("urllib.request.urlopen(req,timeout=90)", source)
+        self.assertIn("https://api.github.com/repos/aistockland-web/stockland-erp-16.2.18-agent-workbench/pulls", source)
+        self.assertIn("build_opener(RejectRedirectHandler()).open(req,timeout=30)", source)
+        self.assertNotIn("urllib.request.urlopen(req,timeout=30)", source)
 
     def test_callback_requires_exact_https_host_and_stockland_route(self):
         valid = "https://erp.stockland.example/wp-json/stockland-agent/v1/developer/callback"
