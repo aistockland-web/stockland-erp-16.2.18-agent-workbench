@@ -65,6 +65,32 @@ class DeveloperAgentRunnerBoundaryTests(unittest.TestCase):
         self.assertIn("build_opener(RejectRedirectHandler()).open(req,timeout=30)", source)
         self.assertNotIn("urllib.request.urlopen(req,timeout=30)", source)
 
+    def test_provider_transport_rejects_private_dns_resolutions_before_connect(self):
+        private_result = [
+            (RUNNER.socket.AF_INET, RUNNER.socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443))
+        ]
+        with patch.object(RUNNER.socket, "getaddrinfo", return_value=private_result), patch.object(
+            RUNNER.socket, "socket"
+        ) as socket_factory:
+            with self.assertRaisesRegex(RuntimeError, "non-public IP"):
+                RUNNER.safe_provider_post(
+                    "https://provider.stockland.example/v1/responses",
+                    b"{}",
+                    {"Content-Type": "application/json"},
+                    timeout=1,
+                )
+        socket_factory.assert_not_called()
+
+    def test_provider_transport_connects_to_pinned_address_and_verifies_tls_hostname(self):
+        source = RUNNER_PATH.read_text(encoding="utf-8")
+        self.assertIn("socket.getaddrinfo(host, port", source)
+        self.assertIn("if not address.is_global", source)
+        self.assertIn("raw_socket.connect(sockaddr)", source)
+        self.assertIn("wrap_socket(raw_socket, server_hostname=host)", source)
+        self.assertIn("response.read(MAX_PROVIDER_RESPONSE_BYTES + 1)", source)
+        self.assertIn("response.status < 200 or response.status >= 300", source)
+        self.assertNotIn("urllib.request.build_opener(RejectRedirectHandler()).open(req,timeout=90)", source)
+
     def test_callback_requires_exact_https_host_and_stockland_route(self):
         valid = "https://erp.stockland.example/wp-json/stockland-agent/v1/developer/callback"
         with patch.object(RUNNER, "CALLBACK_URL", valid), patch.object(
