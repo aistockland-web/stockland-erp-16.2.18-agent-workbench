@@ -2446,7 +2446,7 @@ Automated CI does not perform a live production deployment, test a real provider
     sidecar = output_dir / (OUTPUT_NAME + ".sha256")
     write_text(sidecar, f"{output_hash}  {OUTPUT_NAME}\n")
     receipt = {
-        "status": "BUILD_CREATED_NOT_RELEASE_ACCEPTED",
+        "status": "BUILD_ARTIFACT_CREATED_PENDING_VERIFICATION",
         "server_automation": "ERP_OWNED_MYSQL_QUEUE_WITH_FIRST_PARTY_PHP_WORKER_AND_REQUEST_FALLBACK",
         "external_scheduler_dependency": False,
         "first_party_worker_can_run_without_interactive_request": True,
@@ -2470,7 +2470,9 @@ Automated CI does not perform a live production deployment, test a real provider
         "required_agent_components": "PASS",
         "management_intelligence_ui": management_intelligence_ui.get("status", "FAIL"),
         "workspace_theme_ui": workspace_theme_ui.get("status", "FAIL"),
-        "provider_adapter": "OPENROUTER_FREE_TEXT_AND_ERP_TOOL_CALLING",
+        "provider_adapter": "OWNER_CONFIGURABLE_OPENAI_RESPONSES_OR_LOCAL_OLLAMA_WITH_OPTIONAL_OPENROUTER_TEXT_AND_ERP_TOOLS",
+        "owner_provider_settings": "ENCRYPTED_WRITE_ONLY_SETTINGS_WITH_SAVED_CONNECTION_TEST",
+        "multimodal_provider_support": "MODEL_DEPENDENT_OPENAI_RESPONSES; OPENROUTER_FREE_ROUTE_IS_TEXT_AND_ERP_TOOLS_ONLY",
         "provider_api_key_included": False,
         "five_specialist_model_assignments": "CONFIGURABLE_PER_AGENT; OWNER_KEY_REQUIRED_FOR_LIVE_CALLS",
         "capability_registry": "PASS",
