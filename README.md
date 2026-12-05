@@ -56,11 +56,11 @@ The setup generates random QA-only database, WordPress-admin and agent-bridge se
 
 ### Step 2 — Open the ready QA preview
 
-The Dev Container runs `scripts/qa/bootstrap-codespace.sh`. It verifies the in-repository installer path, committed sidecar, SHA-256, ZIP integrity, embedded 16.2.18 application version and every manifest-listed file, then installs that exact immutable master ZIP in the disposable WordPress QA site and runs the guarded 49-key Core/Finance/legacy-HR baseline checks.
+The Dev Container runs `scripts/qa/bootstrap-codespace.sh`. It verifies and installs the immutable in-repository 16.2.18 source ZIP, completes the guarded 49-key Core/Finance/legacy-HR baseline, builds the deterministic integrated Agent Workbench upgrade from that same source, installs it over the existing `stockland-erp-app` plugin, and runs the installed-plugin, role, registry, queue-fencing, conversation, memory/MCP/observability, private-document and provider-connection integration suites. The final Codespaces receipt records both source and integrated-overlay hashes.
 
 Open the **Ports** panel in Codespaces and open private port **8080**. The generated local QA login is stored at `build/verification/wp-qa-login.txt` (file mode 0600). It is a disposable Codespaces administrator, not a Stockland production user.
 
-The setup receipt is `build/verification/codespaces-setup.json`. It explicitly records that this was a disposable preview and that no production database, credential or business data was accessed.
+The setup receipt is `build/verification/codespaces-setup.json`. It explicitly records that this was a disposable preview and that no production database, credential or business data was accessed. The integrated build output and checksum are in `build/integrated-output/`; the WordPress preview runs the integrated package rather than the immutable baseline alone.
 
 ### Included local toolchain and CI coverage
 
