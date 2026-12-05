@@ -69,9 +69,9 @@ class DeveloperAgentRunnerBoundaryTests(unittest.TestCase):
         private_result = [
             (RUNNER.socket.AF_INET, RUNNER.socket.SOCK_STREAM, 6, "", ("127.0.0.1", 443))
         ]
-        with patch.object(RUNNER.socket, "getaddrinfo", return_value=private_result), patch.object(
-            RUNNER.socket, "socket"
-        ) as socket_factory:
+        with patch.object(RUNNER, "PROVIDER_ALLOWED_HOSTS", {"provider.stockland.example"}), patch.object(
+            RUNNER.socket, "getaddrinfo", return_value=private_result
+        ), patch.object(RUNNER.socket, "socket") as socket_factory:
             with self.assertRaisesRegex(RuntimeError, "non-public IP"):
                 RUNNER.safe_provider_post(
                     "https://provider.stockland.example/v1/responses",
