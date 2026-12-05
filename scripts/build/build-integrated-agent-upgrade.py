@@ -2072,38 +2072,82 @@ No automated rollback or production installation is performed by the CI workflow
     )
     write_text(
         plugin_out / README_NAME,
-        """# Stockland ERP 16.2.18 integrated agent/technology upgrade
+        """# Stockland Ethiopia ERP 16.2.18 — Integrated Agent Workbench Upgrade
 
-This is an additive WordPress plugin upgrade built on the Owner-verified, immutable Stockland ERP 16.2.18 Master Installer. It retains the Stockland ERP product identity 16.2.18 and installs into the existing `stockland-erp-app` plugin directory. It is not a replacement Master Installer and does not rewrite or modify the protected source ZIP.
+This ZIP is an additive upgrade to the existing Stockland ERP 16.2.18 WordPress plugin. It installs into the existing `stockland-erp-app` directory. It is one product and one business system of record; it is not a second ERP or a standalone agent demo.
 
-## Master Installer status — 1 December 2026
+## Verified source identity
 
-- Protected Master Installer source SHA-256: `75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da`.
-- Source ERP delivery commit: `471bfc55a4100b2b3fe330de305c50e3f3941515`.
-- The original Master Installer file is used as read-only build input. Its ZIP bytes and SHA-256 are checked before and after the overlay build.
-- This additive package carries the integrated agent/technology components and the presentation-only Management Intelligence UI correction. Install it only as the separately identified integrated upgrade, following the Owner's normal backup, acceptance and rollback controls.
+- Immutable source repository: `aistockland-web/stockland-erp-16.2.18-agent-workbench`
+- Immutable installer: `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip`
+- Repository branch: `main`
+- Commit containing the source ZIP: `d895285921900a25b4999da78c1d27ef80f4bd3b`
+- Immutable source SHA-256: `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6`
+- Owner-protected independent reference remains separately preserved: `54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601`
 
-## Management Intelligence presentation correction
+The builder verifies the source sidecar and archive hash before and after the additive overlay. The original installer and its embedded release manifest/source lineage are preserved unchanged.
 
-The upgrade includes a narrowly scoped responsive layout correction for the existing Management Intelligence workspace: desktop decision actions are arranged for readable use, the sales trend/category cards retain a balanced two-panel layout, and tablet/phone layouts stack without changing the ERP shell or unrelated workspaces.
+## Before installation
 
-The correction is presentation-only. It does not change dashboard metric calculations, report source queries, role permissions, REST routes, database tables, financial logic, approvals or transaction behavior. The 14 ordered Stockland CSS source modules are rebuilt into `assets/app.css` and the deterministic `assets/app.min.css` bundle. The exact package checks CSS source/build/minified parity.
+1. Schedule an Owner-approved maintenance window and confirm the target ERP reports version 16.2.18.
+2. Take a complete database backup and a file backup of the current `stockland-erp-app` plugin directory. Verify that both backups can be read and restored.
+3. Record the current plugin version, database version, setup state, branch/location configuration and the SHA-256 of the existing plugin package.
+4. Download the ZIP and its adjacent `.sha256` file from the same GitHub Release. On the deployment workstation, verify the checksum:
+   `sha256sum -c STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256`
+5. Open the verified ZIP and confirm its only top-level directory is `stockland-erp-app/`. Do not install the immutable Master Installer ZIP in place of this upgrade ZIP.
 
-## Typed capability registry
+## Install the upgrade
 
-The package includes a versioned contract catalogue for the seven currently implemented bounded agent capabilities. It records each existing capability's domain, role and location scope, permission requirements, autonomy tier, input/output schema, error codes, transaction ownership, idempotency, retry, timeout, rate-limit, audit, test, compatibility and disable/rollback behavior.
+1. Keep the existing ERP database and its original plugin directory; do not create a second WordPress site or a new ERP database.
+2. Apply the upgrade ZIP to the existing `stockland-erp-app` plugin using the site's approved WordPress plugin deployment method (WordPress administrator upload/replace, controlled SFTP, or the site's release automation).
+3. Do not overwrite `wp-config.php`, WordPress salts, database credentials, user uploads or other host-level configuration.
+4. Keep the maintenance window active until the ERP dashboard and all health checks are complete. Do not manually alter database tables to force a setup state.
+5. Record the installed ZIP SHA-256 and deployment time in the Owner-controlled change record.
 
-The registry does not invent additional garment-role operations. Those capabilities remain unavailable until their owning ERP domain services, permissions, tests and acceptance evidence exist. The runtime intersects the registry with the hard-coded PHP tool allow-list; a JSON entry cannot create an arbitrary executable route. Per-capability timeout enforcement and live ERP negative/cross-location/concurrency/failure E2E are explicitly not complete.
+## First-start verification
 
-## Existing business authority
+Confirm the application still identifies itself as **Stockland ERP 16.2.18** and that the existing ERP schema/setup state is retained. Run the in-product setup/health checks and verify at least:
 
-WordPress/PHP/MySQL remains the Stockland business system of record, authorization authority, stock/financial ledger and audit chain. Operational agent tools are limited to the currently registered A0/A1 reads, previews and non-posting drafts. The assigned Branch Manager remains the final and sole Daily POS release approver. Daily POS, Product Master and Receiving/New Arrival remain distinct workflows.
+- Login, Owner/role permissions and branch/location scoping.
+- Product Master, Central Warehouse and User Warehouse stock views.
+- Receiving/New Arrival and procurement screens.
+- POS import staging, reconciliation and the existing Branch Manager release workflow.
+- Finance and HR/payroll read screens, audit history and the normal approval controls.
+- The five role-scoped operational specialists, the floating inbox, Agent Configuration Room and Runtime Observability.
+- Private document storage permissions, conversation persistence and the first-party automation queue/worker health.
 
-The ERP owns its durable MySQL queue and first-party PHP CLI worker. The worker is part of the installed plugin, uses the same WordPress configuration and Stockland domain services, and can run continuously under a customer-controlled operating-system process supervisor. The request-driven tick remains a safe fallback. No external scheduler, queue service, second ERP or business database is required. The installed package does not contain provider-specific deployment templates.
+Use synthetic/non-confidential records for initial agent commissioning. Agent recommendations and drafts do not replace the ERP's current authorization, maker/checker or business approval rules.
 
-## Installation and verification
+## Owner AI provider configuration
 
-Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner configuration, rollback instructions, PHP compatibility and disposable 16.2.18 installation/upgrade test results before installation. CI package verification is not live production deployment or Owner business acceptance.
+The Owner-only **AI Provider Settings** card is in the existing Agent Configuration Room. It supports an explicit provider selection, endpoint/host allow-list, model IDs and a write-only API-key field. Keys are encrypted on the ERP server and are never returned to the browser or included in the installer.
+
+An authorized adult Stockland account holder/company administrator must manage the external provider account, confirm its terms and configure the credential. Never place provider credentials in GitHub, pull requests, source files, Codespaces, support chats or browser developer tools.
+
+- **OpenAI Responses:** the configured multimodal provider path for supported image/document/spreadsheet inputs, audio transcription, Realtime voice and image-frame camera assistance. Actual support depends on the selected model and provider account.
+- **Local Ollama:** use only the exact configured local loopback service and a model that supports the required features.
+- **OpenRouter:** optional text-and-ERP-tools route with per-specialist model assignments. The free route does not by itself provide the complete image, document, audio or live-camera capability set.
+- Saving five specialist text-model assignments does not override an explicit Owner-selected multimodal adapter.
+
+After saving, use **Test saved connection** with the harmless bounded test prompt. Test with non-confidential data before enabling ordinary operations. A CI-mocked connection test is not proof that an external provider account is configured on the production ERP.
+
+## Capacity, storage and automation
+
+The product does not impose a fixed CPU, RAM, storage, worker-count or scheduler profile. Size the production host from measured peak concurrent users, POS/import volume, database throughput, file/document volume, queue depth, background jobs, backup/restore time and monitoring evidence. PHP 8.3/8.4 and MariaDB 10.11/MySQL 8.0 are covered by the repository's automated compatibility matrix.
+
+The ERP retains MySQL as its system of record and includes its first-party PHP worker and durable queue. Use the supplied runtime/operations documentation for the exact worker command and process-supervisor configuration on the chosen host. A request-driven fallback remains available; no third-party scheduler or remote business database is required.
+
+Store uploaded agent documents in a private directory/volume outside the public web root and grant access only to the ERP process identity. Configure and verify backup/restore of that private directory together with the database. The Codespaces-only private volume setup is not a substitute for configuring private storage on the production host.
+
+## Rollback
+
+If any post-install health check fails, keep normal ERP activity paused. Restore the exact pre-upgrade plugin directory and its recorded checksum. Restore the matching database backup only after the Owner assesses whether legitimate business transactions occurred after the backup; never overwrite newer business data without an explicit recovery decision. Re-run setup/schema, audit-chain, branch/location, inventory, POS, finance and HR/payroll checks before reopening the system. Record the reason, hashes, backup identity and recovery result.
+
+## Build and acceptance evidence
+
+The release includes the integrated ZIP, SHA-256 sidecar, this installation guide and the verified release-test receipt. GitHub Actions validates the immutable input, builds the deterministic overlay, runs source/contract tests, lints packaged PHP, exercises disposable MariaDB/MySQL upgrades, runs the Codespaces/agent integration path and executes Semgrep/CodeQL scans. The receipt identifies the exact tested source commit and artifact hash.
+
+Automated CI does not perform a live production deployment, test a real provider credential, or replace Owner/operator acceptance on the target ERP and physical camera/microphone devices. Complete those commissioning checks with authorized personnel before opening the upgraded ERP to normal use.
 """,
     )
 
@@ -2345,12 +2389,58 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             raise BuildError("The ERP theme picker does not apply the Owner-selected palette ID.")
         packaged_provider_store = built.read(archive_path("includes/class-stockland-agent-provider-store.php")).decode("utf-8", errors="replace")
         packaged_openrouter = built.read(archive_path("includes/class-stockland-agent-openrouter-provider.php")).decode("utf-8", errors="replace")
+        packaged_provider_config = built.read(archive_path("includes/class-stockland-agent-provider-config.php")).decode("utf-8", errors="replace")
+        packaged_openai_provider = built.read(archive_path("includes/class-stockland-agent-openai-provider.php")).decode("utf-8", errors="replace")
         packaged_admin = built.read(archive_path("includes/class-stockland-developer-agent-admin.php")).decode("utf-8", errors="replace")
         packaged_admin_js = built.read(archive_path("assets/admin-agent.js")).decode("utf-8", errors="replace")
+        packaged_admin_css = built.read(archive_path("assets/admin-agent.css")).decode("utf-8", errors="replace")
         if "aes-256-gcm" not in packaged_provider_store or "Stockland_Agent_Provider_Store::model_for_agent" not in packaged_openrouter:
             raise BuildError("The integrated ERP installer is missing encrypted per-agent OpenRouter configuration.")
-        if "/configuration/providers/test" not in packaged_admin or "slAgentProviderApiKey" not in packaged_admin or "AI Agents & Configuration" not in packaged_admin_js:
-            raise BuildError("The Owner provider configuration room or standalone ERP launcher is incomplete.")
+        if "/configuration/providers/test" not in packaged_admin or "slAgentProviderApiKey" not in packaged_admin_js or "AI Agents & Configuration" not in packaged_admin_js:
+            raise BuildError("The five-specialist provider configuration room or standalone ERP launcher is incomplete.")
+        for marker in (
+            "'/configuration/provider'",
+            "'/configuration/provider/test'",
+            "function get_provider_settings()",
+            "function save_provider_settings(",
+            "function test_saved_provider_connection(",
+            'id="slAgentGlobalProviderSettings"',
+            'id="slGlobalProviderKey"',
+            'id="slGlobalProviderTest"',
+        ):
+            if marker not in packaged_admin:
+                raise BuildError("The integrated ERP installer is missing the Owner multimodal provider settings contract: " + marker)
+        for marker in (
+            "function setupGlobalProviderSettings()",
+            "testGlobalProviderConnection()",
+            "providerSettingsTestUrl",
+            "slGlobalProviderTest",
+        ):
+            if marker not in packaged_admin_js:
+                raise BuildError("The integrated ERP installer is missing the Owner provider settings UI behavior: " + marker)
+        for marker in (
+            "public static function remote_post(",
+            "wp_safe_remote_post( $url, $args )",
+            "function settings_view()",
+            "function save_settings(",
+        ):
+            if marker not in packaged_provider_config:
+                raise BuildError("The integrated ERP installer is missing the safe, encrypted provider transport/settings contract: " + marker)
+        for marker in (
+            "public function test_connection()",
+            "Stockland_Agent_Provider_Config::remote_post(",
+        ):
+            if marker not in packaged_openai_provider:
+                raise BuildError("The integrated ERP installer is missing the saved-connection diagnostic or secure provider transport: " + marker)
+        for marker in (
+            "env(safe-area-inset-top,0px)",
+            "overscroll-behavior:contain",
+            "position:sticky",
+            ":focus-visible",
+        ):
+            if marker not in packaged_admin_css:
+                raise BuildError("The integrated ERP installer is missing accessible responsive Owner agent navigation: " + marker)
+
 
     output_hash = sha256_file(output_zip)
     sidecar = output_dir / (OUTPUT_NAME + ".sha256")
