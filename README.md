@@ -117,3 +117,8 @@ The Oracle, n8n and Cloudflare examples under `deploy/` and `intake/reference/` 
 - Do not overwrite the immutable release ZIP, rewrite its checksum or claim a new integrated upgrade until its exact-source pipeline and acceptance evidence exist.
 
 See [the Codespaces setup and verification runbook](docs/engineering/CODESPACES_AGENT_WORKBENCH_SETUP_2026-12-03.md) for the complete setup path.
+
+
+## Real-browser acceptance in Codespaces
+
+The Dev Container runs the integrated Agent Workbench overlay and its automated integration suites before manual review. Use the [Codespaces browser acceptance checklist](docs/engineering/CODESPACES_BROWSER_ACCEPTANCE_CHECKLIST_2026-12-06.md) on private port 8080 for real browser rendering, responsive layouts, role-scoped workflows and device permissions. Use synthetic QA records only.
