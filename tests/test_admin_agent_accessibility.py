@@ -19,6 +19,20 @@ class AdminAgentAccessibilityContracts(unittest.TestCase):
         self.assertIn("lastFocusedElement = null;", JS)
         self.assertIn("restore.focus()", JS)
 
+    def test_agent_inbox_fits_short_viewports_and_mobile_safe_areas(self):
+        panel_css = (ROOT / "integration/stockland-agent-bridge/assets/agent-panel.css").read_text(encoding="utf-8")
+        self.assertIn("max-height:calc(100dvh - 105px", panel_css)
+        self.assertIn("env(safe-area-inset-bottom,0px)", panel_css)
+        self.assertIn("min-height:0;overscroll-behavior:contain", panel_css)
+        self.assertIn("max-height:min(22dvh,160px)", panel_css)
+        self.assertIn("max-height:22dvh", panel_css)
+
+    def test_owner_modal_respects_mobile_safe_areas_and_sticky_navigation(self):
+        self.assertIn("env(safe-area-inset-top,0px)", CSS)
+        self.assertIn("overscroll-behavior:contain", CSS)
+        self.assertIn("position:sticky", CSS)
+        self.assertIn("max-width:100%;min-width:0;box-sizing:border-box", CSS)
+
     def test_dialog_and_agent_panel_have_focus_and_reduced_motion_styles(self):
         self.assertIn(":focus-visible", CSS)
         self.assertIn("@media(prefers-reduced-motion:reduce)", CSS)
