@@ -28,6 +28,7 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         cls.builder = BUILDER.read_text(encoding="utf-8")
 
     def test_owner_key_is_encrypted_and_never_returned(self):
+        self.assertIn("const OPTION = 'stockland_agent_provider_settings_v1';", self.provider_config)
         self.assertIn("openssl_encrypt", self.store)
         self.assertIn("aes-256-gcm", self.store)
         self.assertIn("api_key_encrypted", self.store)
