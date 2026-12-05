@@ -94,6 +94,50 @@ stockland_queue_assert( ! empty( $purged['idempotency_key'] ), 'terminal row kee
 $old_duplicate = Stockland_Server_Automation::enqueue_task( 'qa_queue_increment', array( 'fixture_id' => 16218 ), 'stockland-qa-idempotency-key-16218', 3, 0 );
 stockland_queue_assert( is_array( $old_duplicate ) && ! empty( $old_duplicate['duplicate'] ) && $old_duplicate['job_id'] === $job['job_id'], 'replayed old idempotency key resolves to its retained tombstone instead of creating a second task' );
 
+// Simulate an old worker whose lease expires, then prove a new lease owner wins.
+$stale_fixture = Stockland_Server_Automation::enqueue_task(
+	'qa_queue_increment',
+	array( 'fixture_id' => 16220 ),
+	'stockland-qa-lease-recovery-16220',
+	3,
+	0
+);
+stockland_queue_assert( is_array( $stale_fixture ) && ! empty( $stale_fixture['job_id'] ), 'lease-recovery fixture job is persisted' );
+$old_token = wp_generate_uuid4();
+$wpdb->update(
+	$table,
+	array(
+		'status' => 'RUNNING',
+		'attempts' => 1,
+		'lease_token' => $old_token,
+		'lease_expires_gmt' => gmdate( 'Y-m-d H:i:s', time() - 2 ),
+	),
+	array( 'job_id' => $stale_fixture['job_id'], 'status' => 'QUEUED' ),
+	array( '%s', '%d', '%s', '%s' ),
+	array( '%s', '%s' )
+);
+$claim_method = new ReflectionMethod( 'Stockland_Server_Automation', 'claim_job' );
+$claim_method->setAccessible( true );
+$new_owner = $claim_method->invoke( null );
+stockland_queue_assert( is_array( $new_owner ) && $new_owner['job_id'] === $stale_fixture['job_id'] && $new_owner['lease_token'] !== $old_token, 'expired lease is atomically reclaimed under a new worker token' );
+$finish_method = new ReflectionMethod( 'Stockland_Server_Automation', 'finish_job' );
+$finish_method->setAccessible( true );
+$old_worker = array(
+	'job_id' => $stale_fixture['job_id'],
+	'lease_token' => $old_token,
+	'attempts' => 1,
+	'max_attempts' => 3,
+);
+$old_finish = $finish_method->invoke( null, $old_worker, true, array( 'processed' => true, 'fixture_id' => 16220 ), '' );
+stockland_queue_assert( 'STALE_LEASE' === $old_finish, 'former lease owner cannot persist a completion after its lease is replaced' );
+$current_owner = $wpdb->get_row(
+	$wpdb->prepare( "SELECT status,lease_token FROM {$table} WHERE job_id=%s LIMIT 1", $stale_fixture['job_id'] ),
+	ARRAY_A
+);
+stockland_queue_assert( is_array( $current_owner ) && 'RUNNING' === $current_owner['status'] && $current_owner['lease_token'] === $new_owner['lease_token'], 'stale completion leaves the current worker lease intact' );
+$new_finish = $finish_method->invoke( null, $new_owner, true, array( 'processed' => true, 'fixture_id' => 16220 ), '' );
+stockland_queue_assert( 'COMPLETE' === $new_finish, 'current lease owner can finish the reclaimed job successfully' );
+
 $retry_job = Stockland_Server_Automation::enqueue_task(
 	'qa_queue_retry_once',
 	array( 'fixture_id' => 16219 ),
