@@ -30,6 +30,8 @@ require("wp_safe_remote_post( $url, $args )" in config, "remote provider transpo
 require("$args['redirection'] = 0" in config, "remote provider requests never forward credentials through redirects")
 require("stockland_provider_destination_rejected" in config, "unapproved provider destinations are rejected before transport")
 require("public function test_connection()" in provider, "the installed provider supports a real saved-connection test")
+require("$is_local = 'ollama_local' === Stockland_Agent_Provider_Config::adapter_id()" in provider and "'headers' => $is_local ? array(" in provider, "local Ollama connection test sends no cloud bearer credential")
+require("ollama_local" in integration_test and "127.0.0.1:11434/v1/responses" in integration_test, "provider integration suite exercises the local loopback connection test")
 require("'store' => false" in provider, "connection diagnostic does not persist provider-side conversation state")
 require("'max_output_tokens' => 8" in provider, "connection diagnostic is a minimal bounded provider request")
 require("Stockland_Agent_Provider_Config::remote_post(" in provider, "text, transcription and realtime provider requests share the safe transport")
