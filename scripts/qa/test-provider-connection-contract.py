@@ -40,10 +40,12 @@ require('id="slProvTest"' in admin and "Test saved connection" in admin, "Owner 
 require("providerTestUrl" in panel and "testConnection()" in panel, "provider panel calls the test endpoint through the existing REST helper")
 require(".sl-provider-actions" in admin_css and "@media(max-width:640px)" in admin_css, "provider test actions adapt to narrow screens")
 require("pre_http_request" in integration_test and "authentication_failed" in integration_test, "provider integration test mocks success and invalid-credential responses")
-require("audit verification could not complete" in builder.lower(), "installer builder applies fail-closed audit-chain read handling")
-require("hr_payroll_payment_items" in builder and "status='PENDING'" in builder, "installer builder preserves immutable recipient outcomes")
+require("audit chain verification could not complete" in builder.lower(), "installer builder applies fail-closed audit-chain read handling")
+require("hr_payroll_payment_items" in builder and "'PENDING' !== (string) $i['status']" in builder, "installer builder preserves immutable recipient outcomes")
 require("FOR UPDATE" in builder and "create_payment_batch" in builder, "installer builder serializes payroll batch creation against the parent run")
-require("requisition quantity" in builder.lower() and "quantity_raw" in builder, "installer builder validates and decimal-normalizes requisition quantities")
+require("at most two decimal places" in builder and "seen_minor" in builder, "installer builder validates and decimal-normalizes requisition quantities")
+
+require("inventory_variant_" in builder and "acquire_named_lock" in builder and "rebuild_balance_for_variant" in builder, "ledger append and rebuild share a per-variant serialization lock")
 
 if errors:
     print(f"PROVIDER/BUSINESS HARDENING CONTRACTS FAILED: {len(errors)}")
