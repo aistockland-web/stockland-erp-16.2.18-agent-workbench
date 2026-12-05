@@ -9,6 +9,7 @@
     registryUrl: workbench.dataset.registryUrl || '',
     registryPreviewUrl: workbench.dataset.registryPreviewUrl || '',
     registryRollbackUrl: workbench.dataset.registryRollbackUrl || '',
+    providerUrl: workbench.dataset.providerUrl || '',
     observabilityUrl: workbench.dataset.observabilityUrl || '',
     nonce: workbench.dataset.nonce || '',
     repository: workbench.dataset.repository || '',
@@ -20,9 +21,12 @@
   async function api(url, method, body) {
     const options = { method: method || 'GET', credentials: 'same-origin', headers: { 'X-WP-Nonce': cfg.nonce, 'Accept': 'application/json' } };
     if (body !== undefined) { options.headers['Content-Type'] = 'application/json'; options.body = JSON.stringify(body); }
-    const response = await fetch(url, options);
-    const payload = await response.json();
-    if (!response.ok) throw new Error(payload.message || 'Request failed');
+    let response;
+    try { response = await fetch(url, options); } catch (networkError) { throw new Error('The server could not be reached. Check the connection and try again.'); }
+    let payload = null;
+    try { payload = await response.json(); } catch (parseError) { payload = null; }
+    if (!response.ok) throw new Error((payload && payload.message) || ('Request failed (' + response.status + ')'));
+    if (payload === null) throw new Error('The server returned an unreadable response.');
     return payload;
   }
   function node(tag, className, value) {
@@ -494,10 +498,46 @@
     observer.observe(document.body, { childList: true, subtree: true });
   }
 
+
+  function setupProvider() {
+    const ids = { adapter: 'slProvAdapter', endpoint: 'slProvEndpoint', model: 'slProvModel', transcription_model: 'slProvTranscription', realtime_model: 'slProvRealtime', enabled: 'slProvEnabled' };
+    const el = {}; Object.keys(ids).forEach(function (k) { el[k] = document.getElementById(ids[k]); });
+    const key = document.getElementById('slProvKey'), save = document.getElementById('slProvSave'), clear = document.getElementById('slProvClearKey'), status = document.getElementById('slProvStatus');
+    if (!cfg.providerUrl || !el.adapter || !save) return;
+    function say(text, bad) { status.textContent = text; status.style.color = bad ? '#b3261e' : ''; }
+    function paint(view) {
+      el.adapter.textContent = '';
+      (view.adapters || []).forEach(function (id) { const o = document.createElement('option'); o.value = id; o.textContent = id; el.adapter.appendChild(o); });
+      Object.keys(ids).forEach(function (k) {
+        const f = view[k] || {}; const locked = f.source === 'server';
+        if (k === 'enabled') { el.enabled.checked = f.value === '1'; } else if (k === 'adapter') { if (f.value) el.adapter.value = f.value; } else { el[k].value = f.value || ''; }
+        el[k].disabled = locked; el[k].title = locked ? 'Fixed by server configuration' : '';
+      });
+      const k = view.api_key || {};
+      key.value = ''; key.disabled = k.source === 'server';
+      key.placeholder = k.source === 'server' ? 'Fixed by server configuration' : (k.set ? 'Saved key ' + k.hint + ' — leave empty to keep' : 'Paste the provider API key');
+      clear.disabled = k.source !== 'settings';
+      say(view.ready ? 'Provider is ready.' : 'Provider is not ready yet: add the endpoint, model and key, then enable it.', false);
+    }
+    async function load() { try { paint((await api(cfg.providerUrl)).provider); } catch (e) { say(e.message, true); } }
+    async function send(extra) {
+      const body = { adapter: el.adapter.value, endpoint: el.endpoint.value, model: el.model.value, transcription_model: el.transcription_model.value, realtime_model: el.realtime_model.value, enabled: el.enabled.checked };
+      Object.keys(body).forEach(function (k) { if (el[k] && el[k].disabled) delete body[k]; });
+      if (key.value && !key.disabled) body.api_key = key.value;
+      Object.assign(body, extra || {});
+      save.disabled = true; clear.disabled = true; say('Saving…', false);
+      try { paint((await api(cfg.providerUrl, 'POST', body)).provider); say('Saved. ' + status.textContent, false); } catch (e) { say(e.message, true); clear.disabled = false; } finally { save.disabled = false; }
+    }
+    save.addEventListener('click', function () { send(); });
+    clear.addEventListener('click', function () { if (window.confirm('Remove the saved API key? The assistant stops working until a new key is saved.')) send({ clear_api_key: true }); });
+    load();
+  }
+
   document.addEventListener('DOMContentLoaded', function () {
+    setupProvider();
     setupDeveloper();
     setupConfiguration();
     setupWorkbenchShell();
-    window.setInterval(loadTasks, 8000);
+    window.setInterval(function () { if (!workbench.hidden && !document.hidden) loadTasks(); }, 8000);
   });
 })();

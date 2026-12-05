@@ -1,0 +1,55 @@
+<?php
+/**
+ * Disposable integration test for Owner-entered AI provider settings.
+ *
+ * @package Stockland_ERP_QA
+ */
+if ( ! defined( 'ABSPATH' ) || ! class_exists( 'Stockland_Agent_Provider_Config' ) ) {
+	fwrite( STDERR, "FAIL: WordPress and the provider config class must be loaded.\n" );
+	exit( 1 );
+}
+function stockland_provider_assert( $condition, $message ) {
+	if ( ! $condition ) {
+		fwrite( STDERR, 'FAIL: ' . $message . PHP_EOL );
+		exit( 1 );
+	}
+	echo 'PASS: ' . $message . PHP_EOL;
+}
+delete_option( Stockland_Agent_Provider_Config::OPTION );
+
+$bad = Stockland_Agent_Provider_Config::save_settings( array( 'adapter' => 'no_such_adapter' ) );
+stockland_provider_assert( is_wp_error( $bad ), 'unknown adapter is rejected' );
+$bad = Stockland_Agent_Provider_Config::save_settings( array( 'model' => 'bad model; drop' ) );
+stockland_provider_assert( is_wp_error( $bad ), 'malformed model name is rejected' );
+$bad = Stockland_Agent_Provider_Config::save_settings( array( 'endpoint' => 'http://api.example.com/v1/responses' ) );
+stockland_provider_assert( is_wp_error( $bad ), 'plain-http endpoint is rejected' );
+$bad = Stockland_Agent_Provider_Config::save_settings( array( 'endpoint' => 'https://127.0.0.1/v1/responses' ) );
+stockland_provider_assert( is_wp_error( $bad ), 'private-address endpoint is rejected' );
+stockland_provider_assert( '' === (string) ( get_option( Stockland_Agent_Provider_Config::OPTION, array() )['endpoint'] ?? '' ), 'a rejected endpoint is not persisted' );
+
+$secret = 'sk-test-QA-0123456789abcdef';
+$view   = Stockland_Agent_Provider_Config::save_settings(
+	array(
+		'adapter'  => 'openai_responses',
+		'endpoint' => 'https://api.example.com/v1/responses',
+		'model'    => 'qa-model-1',
+		'api_key'  => $secret,
+		'enabled'  => true,
+	)
+);
+stockland_provider_assert( ! is_wp_error( $view ), 'valid provider settings are saved' );
+stockland_provider_assert( true === $view['api_key']['set'] && '…cdef' === $view['api_key']['hint'], 'view reports the key only as set with a four-character hint' );
+stockland_provider_assert( false === strpos( wp_json_encode( $view ), $secret ), 'the API key never appears in the Owner view' );
+$raw = (string) wp_json_encode( get_option( Stockland_Agent_Provider_Config::OPTION ) );
+stockland_provider_assert( false === strpos( $raw, $secret ), 'the API key is not stored in plain text' );
+stockland_provider_assert( Stockland_Agent_Provider_Config::api_key() === $secret, 'the adapter receives the decrypted key' );
+stockland_provider_assert( 'qa-model-1' === Stockland_Agent_Provider_Config::model(), 'the saved model drives the adapter' );
+stockland_provider_assert( 'https://api.example.com/v1/responses' === Stockland_Agent_Provider_Config::endpoint(), 'the saved endpoint passes the host allow-list' );
+stockland_provider_assert( Stockland_Agent_Provider_Config::ready(), 'provider is ready after the Owner saves endpoint, model, key and enable' );
+
+$view = Stockland_Agent_Provider_Config::save_settings( array( 'model' => 'qa-model-2' ) );
+stockland_provider_assert( Stockland_Agent_Provider_Config::api_key() === $secret, 'saving without a key keeps the stored key' );
+$view = Stockland_Agent_Provider_Config::save_settings( array( 'clear_api_key' => true ) );
+stockland_provider_assert( false === $view['api_key']['set'] && ! Stockland_Agent_Provider_Config::ready(), 'removing the key stops the provider' );
+delete_option( Stockland_Agent_Provider_Config::OPTION );
+echo "PASS: provider settings integration complete\n";
