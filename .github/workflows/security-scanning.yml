@@ -83,6 +83,41 @@ jobs:
           sarif_file: semgrep-workbench.sarif
           category: semgrep-stockland-workbench
 
+      - name: Produce a machine-readable source finding report
+        env:
+          SEMGREP_SEND_METRICS: "off"
+        run: |
+          semgrep scan \
+            --config p/security-audit \
+            --config p/secrets \
+            --json \
+            --output semgrep-workbench.json \
+            integration/stockland-agent-bridge \
+            scripts/developer-agent \
+            .github/workflows
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("semgrep-workbench.json").read_text(encoding="utf-8"))
+          for item in report.get("results", []):
+              extra = item.get("extra", {})
+              start = item.get("start", {})
+              print(
+                  f"SEMGREP {extra.get('severity','')} {item.get('check_id','')} "
+                  f"{item.get('path','')}:{start.get('line','?')} "
+                  f"{extra.get('message','')}"
+              )
+          print("Tracked source findings:", len(report.get("results", [])))
+          PY
+
+      - name: Upload tracked source Semgrep JSON report
+        uses: actions/upload-artifact@v7
+        with:
+          name: stockland-workbench-semgrep-source-report
+          path: semgrep-workbench.json
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Extract the immutable ERP source for an additional package scan
         run: |
           mkdir -p "$RUNNER_TEMP/stockland-immutable-source"
