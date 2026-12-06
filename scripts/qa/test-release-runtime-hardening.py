@@ -37,10 +37,10 @@ def main() -> None:
         (root / "includes/rest/class-rest-sales.php").write_text(
             "if ( current_user_can( 'stockland_view_all_branches' ) ) {", encoding="utf-8")
         cli = (
-            " * <job_id>\n * : Staged import job id.\n *\n"
-            " * --user=<id>\n"
-            " * : ERP user acting as the releasing authority (Branch Manager for Daily POS, Management for Product Master).\n"
-            " *\n * [--type=<type>]\n"
+            "\\t\\t * <job_id>\n\\t\\t * : Staged import job id.\n\\t\\t *\n"
+            "\\t\\t * --user=<id>\n"
+            "\\t\\t * : ERP user acting as the releasing authority (Branch Manager for Daily POS, Management for Product Master).\n"
+            "\\t\\t *\n\\t\\t * [--type=<type>]\n"
             "Usage: wp stockland import-commit <job_id> --user=<id>\n"
         )
         (root / "includes/class-stockland-cli.php").write_text(cli, encoding="utf-8")
@@ -68,7 +68,7 @@ def main() -> None:
         require("user_can( $wp_user_id, 'stockland_view_all_branches' )" not in roles,
                 "shared branch visibility no longer trusts broad WordPress capability")
         cli_after = (root / "includes/class-stockland-cli.php").read_text(encoding="utf-8")
-        require("\n * --user=<id>\n" not in cli_after, "duplicate command-specific WP-CLI option documentation is removed")
+        require("\t\t * --user=<id>\n" not in cli_after, "duplicate command-specific WP-CLI option documentation is removed")
         require("Usage: wp stockland import-commit <job_id> --user=<id>" in cli_after,
                 "global WP-CLI --user usage remains documented")
         app_after = (root / "assets/app.js").read_text(encoding="utf-8")
