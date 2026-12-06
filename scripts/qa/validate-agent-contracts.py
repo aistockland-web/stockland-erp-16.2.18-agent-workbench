@@ -154,7 +154,7 @@ require(providers.get("selected_adapter_env") == "STOCKLAND_AGENT_PROVIDER_ADAPT
 require("Stockland_Agent_Provider_Interface" in provider_interface and "function run(" in provider_interface, "provider adapters share a replaceable PHP interface")
 require("stockland_agent_provider_adapters" in provider_config, "new provider adapters can register through the provider factory")
 require("STOCKLAND_AGENT_PROVIDER_ALLOWED_HOSTS" in provider_config and "stockland_agent_provider_endpoint_allowed" in provider_config, "provider endpoint destinations are bounded by a server allow-list")
-require("realtime_secret_endpoint" in provider_config and "ephemeral_key" in provider, "live voice credentials are minted server-side and returned as short-lived session keys")
+require("realtime_calls_endpoint" in provider_config and "offer_sdp" in provider and "answer_sdp" in provider and "public function voice_session" in gateway, "live voice uses authenticated server-mediated WebRTC SDP; long-lived provider credentials remain server-side")
 require("transcription_endpoint" in provider_config and "input_image" in provider and "input_file" in provider, "provider implements recorded audio transcription and image/document input paths")
 require("video-frame-" in attachment and "MAX_TOTAL_BYTES" in attachment, "attachment intake records bounded video frame inputs and enforces request size")
 require("is_uploaded_file" in attachment and "finfo_file" in attachment and "sha256" in attachment, "attachment intake verifies upload origin, MIME content and file hashes")

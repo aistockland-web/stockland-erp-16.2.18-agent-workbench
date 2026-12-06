@@ -127,6 +127,24 @@ wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-document-library-integrati
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-provider-settings-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-stock-lock-integration.php" --path="$WP_PATH"
 
+# The registry integration suite deliberately ends with a synthetic warehouse-e2e profile.
+# Restore the five shipped specialists before exercising the browser against the default Owner inbox.
+wp eval '
+delete_option( Stockland_Agent_Registry_Store::REGISTRY_OPTION );
+delete_option( Stockland_Agent_Registry_Store::HISTORY_OPTION );
+$gateway = new Stockland_Agent_Gateway();
+$registry = Stockland_Agent_Registry_Store::load( $gateway->get_registered_capability_names() );
+$expected = array( "product-master", "warehouse-inventory", "retail-pos", "procurement-receiving", "management-intelligence" );
+$actual = is_array( $registry ) ? array_map( static function ( $profile ) { return (string) ( $profile["id"] ?? "" ); }, (array) ( $registry["profiles"] ?? array() ) ) : array();
+sort( $expected );
+sort( $actual );
+if ( is_wp_error( $registry ) || $actual !== $expected ) {
+    fwrite( STDERR, "FAIL: could not restore the five default Stockland specialists for browser acceptance\\n" );
+    exit( 1 );
+}
+echo "PASS: restored five default Stockland specialists for browser acceptance\\n";
+' --path="$WP_PATH"
+
 # Browser and audio E2E: route OpenAI provider calls to a deterministic local fixture.
 # This mu-plugin is installed only in the disposable WordPress site.
 mkdir -p "$WP_PATH/wp-content/mu-plugins"

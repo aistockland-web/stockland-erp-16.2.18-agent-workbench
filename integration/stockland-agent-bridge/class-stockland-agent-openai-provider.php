@@ -310,7 +310,7 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 		return $body;
 	}
 
-	/** Mint an ephemeral Realtime session key and attach only allowed ERP tools. */
+	
 	/**
 	 * Create a WebRTC Realtime call through the server-side unified interface.
 	 * The long-lived provider key never leaves the ERP server; only SDP is returned.
