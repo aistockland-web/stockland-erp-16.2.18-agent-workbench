@@ -184,6 +184,73 @@ foreach ( $role_map as $role => $wp_role ) {
 	$fixtures[ $role ] = (int) $user_id;
 }
 
+
+/* Regression: WordPress Administrator must not override a restricted Stockland ERP branch profile. */
+$admin_branch_login = 'stockland-e2e-admin-branch-' . strtolower( substr( wp_generate_password( 12, false, false ), 0, 8 ) );
+$admin_branch_user_id = wp_insert_user(
+	array(
+		'user_login' => $admin_branch_login,
+		'user_pass' => wp_generate_password( 32, true, true ),
+		'user_email' => $admin_branch_login . '@example.invalid',
+		'role' => 'administrator',
+	)
+);
+if ( is_wp_error( $admin_branch_user_id ) ) {
+	$fail( 'Could not create the mixed WordPress Administrator / Stockland Branch Manager fixture.' );
+}
+$admin_profile_inserted = $wpdb->insert(
+	$users_table,
+	array(
+		'wp_user_id' => (int) $admin_branch_user_id,
+		'role' => 'branch_manager',
+		'branch_location_id' => $branch_location_id,
+		'is_active' => 1,
+	),
+	array( '%d', '%s', '%d', '%d' )
+);
+if ( false === $admin_profile_inserted ) {
+	$fail( 'Could not create the restricted Stockland branch profile for the WordPress Administrator fixture.' );
+}
+$admin_location_inserted = $wpdb->insert(
+	$user_locations_table,
+	array(
+		'wp_user_id' => (int) $admin_branch_user_id,
+		'location_id' => $branch_location_id,
+		'is_primary' => 1,
+		'is_active' => 1,
+	),
+	array( '%d', '%d', '%d', '%d' )
+);
+if ( false === $admin_location_inserted ) {
+	$fail( 'Could not assign the mixed-role fixture to its one permitted branch.' );
+}
+wp_set_current_user( (int) $admin_branch_user_id );
+if ( ! current_user_can( 'stockland_view_all_branches' ) ) {
+	$fail( 'The mixed-role fixture did not reproduce the broad inherited WordPress capability.' );
+}
+if ( Stockland_Authority::company_scope() ) {
+	$fail( 'A restricted Stockland Branch Manager profile inherited company-wide ERP scope from WordPress Administrator.' );
+}
+if ( ! Stockland_Authority::can_access_location( $branch_location_id ) || Stockland_Authority::can_access_location( $central_location_id ) ) {
+	$fail( 'Stockland location authority did not restrict the mixed-role account to its assigned branch.' );
+}
+if ( ! Stockland_Roles::can_view_branch( (int) $admin_branch_user_id, $branch_location_id ) || Stockland_Roles::can_view_branch( (int) $admin_branch_user_id, $central_location_id ) ) {
+	$fail( 'The shared branch visibility policy did not enforce the ERP profile for the mixed-role account.' );
+}
+$scope_probe = new class() extends Stockland_REST_Base {};
+$scope_method = new ReflectionMethod( 'Stockland_REST_Base', 'resolve_branch_for_user' );
+$scope_method->setAccessible( true );
+$cross_branch_result = $scope_method->invoke( $scope_probe, $central_location_id );
+if ( ! is_wp_error( $cross_branch_result ) || 'branch_forbidden' !== $cross_branch_result->get_error_code() ) {
+	$fail( 'The shared REST branch resolver allowed the mixed-role account to request Central Warehouse.' );
+}
+$default_branch_result = $scope_method->invoke( $scope_probe, 0 );
+if ( (int) $default_branch_result !== $branch_location_id ) {
+	$fail( 'The shared REST branch resolver did not retain the mixed-role account’s assigned branch as its default scope.' );
+}
+wp_set_current_user( $fixtures['owner'] );
+$pass( 'WordPress Administrator with a restricted Stockland Branch Manager profile remains confined to its assigned ERP branch' );
+
 foreach ( $fixtures as $role => $user_id ) {
 	wp_set_current_user( $user_id );
 	$response = $gateway->list_available_agents();
