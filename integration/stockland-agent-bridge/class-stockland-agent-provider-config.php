@@ -349,7 +349,6 @@ class Stockland_Agent_Provider_Config {
 		}
 		$args = is_array( $args ) ? $args : array();
 		$args['redirection'] = 0;
-		$args['reject_unsafe_urls'] = true;
 		$parts = wp_parse_url( $safe_url );
 		$host = is_array( $parts ) ? strtolower( (string) ( $parts['host'] ?? '' ) ) : '';
 		$is_local_ollama = 'ollama_local' === self::adapter_id()
@@ -358,8 +357,11 @@ class Stockland_Agent_Provider_Config {
 			&& isset( $parts['port'] ) && 11434 === (int) $parts['port']
 			&& isset( $parts['path'] ) && preg_match( '#^/v1/responses/?$#', (string) $parts['path'] );
 		if ( $is_local_ollama ) {
+			// This exact loopback exception is scoped to the Owner-selected local adapter.
+			unset( $args['reject_unsafe_urls'] );
 			return wp_remote_post( $safe_url, $args );
 		}
+		$args['reject_unsafe_urls'] = true;
 		if ( ! function_exists( 'wp_safe_remote_post' ) ) {
 			return new WP_Error( 'stockland_provider_safe_http_unavailable', 'Safe remote HTTP validation is unavailable on this server.', array( 'status' => 503 ) );
 		}
