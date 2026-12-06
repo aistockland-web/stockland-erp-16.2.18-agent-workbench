@@ -165,14 +165,35 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          echo "Node runtime: $(node --version)"
+          report="build/release-evidence/js-syntax-report.txt"
+          mkdir -p "$(dirname "$report")"
+          : > "$report"
+          echo "Node runtime: $(node --version)" | tee -a "$report"
+          checked=0
           while IFS= read -r -d '' js_file; do
-            if ! node --check "$js_file"; then
+            output="$(mktemp)"
+            if node --check "$js_file" >"$output" 2>&1; then
+              echo "PASS: $js_file" | tee -a "$report"
+              ((checked+=1))
+            else
+              echo "FAIL: $js_file" | tee -a "$report"
+              cat "$output" | tee -a "$report"
+              rm -f "$output"
               echo "::error file=$js_file::The built ERP JavaScript asset failed Node syntax validation."
               exit 1
             fi
-            echo "PASS: $js_file"
+            rm -f "$output"
           done < <(find build/integrated-output/stockland-erp-agent -type f -name '*.js' -print0)
+          echo "TOTAL_JS_FILES_CHECKED=$checked" | tee -a "$report"
+
+      - name: Upload JavaScript syntax diagnostics
+        if: always() && steps.source.outputs.ready == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: stockland-js-syntax-diagnostics-${{ github.run_id }}-php-${{ matrix.php }}
+          path: build/release-evidence/js-syntax-report.txt
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Write exact candidate provenance README
         if: steps.source.outputs.ready == 'true' && steps.integrated-build.outcome == 'success'
