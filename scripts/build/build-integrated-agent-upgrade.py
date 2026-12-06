@@ -373,14 +373,17 @@ def apply_release_scope_and_frontend_hardening(plugin_root: Path) -> dict:
     broken_logo_alt = """alt="${esc(state.boot.settings.business_name||'Company logo')}">"""
     fixed_logo_alt = '''alt="'+esc(state.boot.settings.business_name||'Company logo')+'">'''
     broken_count = app_text.count(broken_logo_alt)
-    if broken_count:
+    if broken_count == 2 and app_text.count(fixed_logo_alt) == 0:
         app_text = app_text.replace(broken_logo_alt, fixed_logo_alt)
         app_path.write_text(app_text, encoding="utf-8")
-        logo_markup_status = f"PATCHED_{broken_count}_INTERPOLATIONS"
-    elif fixed_logo_alt in app_text:
-        logo_markup_status = "ALREADY_NORMALIZED"
+        logo_markup_status = "PATCHED_BOTH_FINAL_INTERPOLATIONS"
+    elif broken_count == 0 and app_text.count(fixed_logo_alt) == 2:
+        logo_markup_status = "BOTH_FINAL_INTERPOLATIONS_ALREADY_NORMALIZED"
     else:
-        logo_markup_status = "NO_KNOWN_BROKEN_MARKUP; NODE_CHECK_REQUIRED"
+        raise BuildError(
+            "Expected exactly two final dynamic logo alt attributes; "
+            f"found broken={broken_count}, corrected={app_text.count(fixed_logo_alt)}."
+        )
     try:
         node = subprocess.run(
             ["node", "--check", str(app_path)], check=False, text=True,
@@ -1088,7 +1091,6 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
 
     management_intelligence_ui = apply_management_intelligence_presentation(plugin_out)
     workspace_theme_ui = apply_stockland_workspace_themes(plugin_out)
-    release_scope_hardening = apply_release_scope_and_frontend_hardening(plugin_out)
 
     # Preserve the exact root device-kit dependency resolution inside the upgrade.
     device_build_dependencies = plugin_out / "agent-runtime/build-dependencies/device-kit"
@@ -1470,6 +1472,8 @@ finally{reset.disabled=false;reset.removeAttribute('aria-busy')}
         if marker not in app_js_text:
             raise BuildError("The ERP SOP screen integration is incomplete: " + marker)
     write_text(app_js, app_js_text)
+    # Apply security and syntax hardening after every branding/SOP overlay has finished.
+    release_scope_hardening = apply_release_scope_and_frontend_hardening(plugin_out)
 
     app_css = plugin_out / "assets/app.css"
     app_min_css = plugin_out / "assets/app.min.css"
