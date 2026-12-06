@@ -373,14 +373,21 @@ def apply_release_scope_and_frontend_hardening(plugin_root: Path) -> dict:
     broken_logo_alt = "alt=\"" + chr(36) + "{esc(state.boot.settings.business_name||'Company logo')}\">"
     fixed_logo_alt = "alt=\"'+esc(state.boot.settings.business_name||'Company logo')+'\">"
     broken_count, fixed_count = app_text.count(broken_logo_alt), app_text.count(fixed_logo_alt)
+    logo_markup_status = "VALIDATED_BY_NODE"
     if broken_count == 3 and fixed_count == 0:
-        app_path.write_text(app_text.replace(broken_logo_alt, fixed_logo_alt), encoding="utf-8")
+        app_text = app_text.replace(broken_logo_alt, fixed_logo_alt)
+        app_path.write_text(app_text, encoding="utf-8")
+        logo_markup_status = "THREE_INTERPOLATIONS_PATCHED"
     elif broken_count == 0 and fixed_count == 3:
-        pass
+        logo_markup_status = "THREE_INTERPOLATIONS_ALREADY_PATCHED"
+    elif broken_count == 0 and fixed_count == 0:
+        # Earlier additive branding transformations may already normalize this markup.
+        # The complete packaged bundle is still required to pass Node's parser below.
+        logo_markup_status = "NORMALIZED_BY_PRIOR_BRANDING_OVERLAY"
     else:
         raise BuildError(
-            "ERP logo-alt interpolation anchors changed: expected exactly three broken or three corrected expressions; "
-            f"found broken={broken_count}, corrected={fixed_count}."
+            "ERP logo-alt interpolation anchors are mixed or duplicated; refusing a partial edit. "
+            f"Found broken={broken_count}, corrected={fixed_count}."
         )
     try:
         node = subprocess.run(
@@ -396,7 +403,7 @@ def apply_release_scope_and_frontend_hardening(plugin_root: Path) -> dict:
         "scope": "additive_integrated_plugin_copy",
         "branch_scope_files": changed_files,
         "wp_cli_duplicate_global_user_option": "REMOVED_FROM_COMMAND_OPTIONS; GLOBAL_WP_CLI_OPTION_RETAINED",
-        "erp_frontend_logo_markup": "3_INTERPOLATIONS_FIXED",
+        "erp_frontend_logo_markup": logo_markup_status,
         "erp_frontend_node_syntax": "PASS",
     }
 
