@@ -43,12 +43,11 @@ $schema_method = $reflection->getMethod( 'contract_schema_matches_value' );
 $schema_method->setAccessible( true );
 $output_method = $reflection->getMethod( 'capability_output_matches_schema' );
 $output_method->setAccessible( true );
-$registry_method = $reflection->getMethod( 'registered_capability_names' );
-$registry_method->setAccessible( true );
+
 
 $catalog = json_decode( file_get_contents( $registry_source ), true );
 require_capability_test( is_array( $catalog ) && 15 === count( $catalog['capabilities'] ?? array() ), 'fifteen typed capability contracts load' );
-$names = $registry_method->invoke( $gateway );
+$names = $gateway->get_registered_capability_names();
 sort( $names );
 require_capability_test(
     $names === array(
