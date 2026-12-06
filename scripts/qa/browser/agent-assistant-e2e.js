@@ -92,7 +92,7 @@ const sendMessage = async (page, value) => {
     });
     const page = await context.newPage();
     let voiceSessionRequestSeen = false;
-    await page.route(/stockland-agent\\/v1\\/voice\\/session/, async route => {
+    await page.route(/stockland-agent\/v1\/voice\/session/, async route => {
       const request = route.request().postDataJSON();
       if (!request || typeof request.sdp !== 'string' || !request.sdp.startsWith('v=')) {
         return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'QA voice request did not contain browser SDP.' }) });
