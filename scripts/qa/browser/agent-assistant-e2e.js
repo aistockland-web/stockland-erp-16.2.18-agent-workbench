@@ -94,6 +94,13 @@ const sendMessage = async (page, value) => {
     const pageErrors = [];
     const chatRequests = [];
     page.on('pageerror', error => pageErrors.push(String(error) + ' @ ' + String(error.stack || '').split('\n').slice(1, 3).join(' ; ')));
+    page.on('response', async response => {
+      if (/stockland-agent\/v1|stockland\/v16\/(app|items)/.test(response.url()) && !/\/(status|drafts)\b/.test(response.url())) {
+        let text = '';
+        try { text = (await response.text()).replace(/\s+/g, ' ').slice(0, 220); } catch (_) { text = '(unreadable)'; }
+        console.log('  [rest ' + response.status() + '] ' + response.request().method() + ' ' + response.url().replace(/^https?:\/\/[^/]+/, '').slice(0, 90) + ' :: ' + text);
+      }
+    });
     page.on('request', request => {
       if (request.method() === 'POST' && /stockland-agent\/v1\/chat/.test(request.url())) {
         chatRequests.push(request.postData() || '');
