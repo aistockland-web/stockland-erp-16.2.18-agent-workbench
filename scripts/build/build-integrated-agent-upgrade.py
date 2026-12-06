@@ -376,6 +376,474 @@ def zip_plugin(plugin_root: Path, destination: Path) -> None:
             archive.writestr(info, source.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
 
 
+
+def apply_business_integrity_hardening(plugin_root: Path) -> dict:
+    """Apply guarded fixes to the existing 16.2.18 audit, ledger, requisition and payroll services."""
+    def replace_once(source: str, old: str, new: str, label: str) -> str:
+        count = source.count(old)
+        if count != 1:
+            raise BuildError(f"Business integrity patch anchor changed ({label}); expected 1 match, found {count}.")
+        return source.replace(old, new, 1)
+
+    def read_source(relative: str) -> tuple[Path, str]:
+        path = plugin_root / relative
+        if not path.is_file():
+            raise BuildError(f"Required business service is missing: {relative}")
+        return path, path.read_text(encoding="utf-8")
+
+    # Audit verification must distinguish a failed query from an empty log.
+    audit_path, audit = read_source("includes/class-stockland-audit.php")
+    audit_anchor = "\t\t$rows          = Stockland_DB::read_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY id ASC', $table ), ARRAY_A );"
+    audit_guard = audit_anchor + """
+\t\tif ( $wpdb->last_error || ! is_array( $rows ) ) {
+\t\t\treturn array(
+\t\t\t\t'ok'                        => false,
+\t\t\t\t'checked'                   => 0,
+\t\t\t\t'legacy_rows'               => 0,
+\t\t\t\t'compatible_legacy_v2_rows' => 0,
+\t\t\t\t'reason'                    => 'Audit chain verification could not complete because the audit log read failed.',
+\t\t\t);
+\t\t}"""
+    audit = replace_once(audit, audit_anchor, audit_guard, "audit-chain database-read failure")
+    write_text(audit_path, audit)
+
+    # Ledger append and both balance rebuild paths share one advisory lock per
+    # Product Master variant, preventing rebuild/append interleaving.
+    ledger_path, ledger = read_source("includes/class-stockland-ledger.php")
+
+    def patch_ledger_method(source: str, start: str, end: str, label: str, product_anchor: str) -> str:
+        begin = source.find(start)
+        finish = source.find(end, begin + len(start))
+        if begin < 0 or finish < 0:
+            raise BuildError(f"Could not isolate ledger method for {label}.")
+        method = source[begin:finish]
+        method = replace_once(method, "\t\ttry {", "\t\t$variant_lock = null;\n\t\ttry {", label + " lock variable")
+        method = replace_once(
+            method,
+            product_anchor,
+            product_anchor + """
+\t\t\t$variant_lock = Stockland_DB::acquire_named_lock( 'inventory_variant_' . (int) $product['variant_id'], 10 );
+\t\t\tif ( empty( $variant_lock['ok'] ) ) {
+\t\t\t\tthrow new RuntimeException( 'Inventory variant is busy; retry the operation without bypassing the ledger.' );
+\t\t\t}""",
+            label + " variant lock",
+        )
+        catch_anchor = """\t\t} catch ( Throwable $e ) {
+\t\t\tself::rollback_unit_of_work( $owns_transaction, $savepoint );
+\t\t\treturn false;}"""
+        catch_patch = """\t\t} catch ( Throwable $e ) {
+\t\t\tself::rollback_unit_of_work( $owns_transaction, $savepoint );
+\t\t\treturn false;
+\t\t} finally {
+\t\t\tStockland_DB::release_named_lock( $variant_lock );
+\t\t}"""
+        method = replace_once(method, catch_anchor, catch_patch, label + " lock release")
+        return source[:begin] + method + source[finish:]
+
+    ledger = patch_ledger_method(
+        ledger,
+        "public static function record(",
+        "\n\t/**\n\t * Recalculate all location balances",
+        "ledger record",
+        """\t\t\t$product = Stockland_DB::get_product( $sku );
+\t\t\tif ( ! $product || empty( $product['variant_id'] ) ) {
+\t\t\t\tthrow new RuntimeException( 'The SKU has no active Product Master variant.' );
+\t\t\t}""",
+    )
+    ledger = patch_ledger_method(
+        ledger,
+        "public static function rebuild_balance_for_variant(",
+        "\n\t/**\n\t * Recalculate one location/SKU balance",
+        "variant balance rebuild",
+        """\t\t\t$product = Stockland_DB::get_product_by_id( $variant_id );
+\t\t\tif ( ! $product ) {
+\t\t\t\tthrow new RuntimeException( 'Cannot rebuild balance: Product Master variant not found.' );
+\t\t\t}""",
+    )
+    ledger = patch_ledger_method(
+        ledger,
+        "public static function rebuild_balance(",
+        "\n\t/**\n\t * Post the outbound ledger movement",
+        "location balance rebuild",
+        """\t\t\t$product = Stockland_DB::get_product( $sku );
+\t\t\tif ( ! $product || empty( $product['variant_id'] ) ) {
+\t\t\t\tthrow new RuntimeException( 'Cannot rebuild balance without a valid Product Master variant.' );
+\t\t\t}""",
+    )
+    write_text(ledger_path, ledger)
+
+    # Requisition creation validates every line and normalizes quantities using
+    # integer hundredths, matching DECIMAL(12,2); invalid lines are never skipped.
+    requisition_path, requisition = read_source("includes/class-stockland-requisition-service.php")
+    req_start = requisition.find("public static function create(")
+    req_end = requisition.find("\n\t/**\n\t * Returns a current availability snapshot", req_start + 1)
+    if req_start < 0 or req_end < 0:
+        raise BuildError("Could not isolate the canonical requisition create service.")
+    requisition_create = r'''public static function create( $payload, $user_id ) {
+		global $wpdb;
+		$user_id = (int) $user_id;
+		$profile = Stockland_Roles::get_profile( $user_id );
+		if ( ! $profile ) {
+			return new WP_Error( 'no_profile', 'This account has no active Stockland role/profile.', array( 'status' => 403 ) );
+		}
+		$requested_branch = (int) ( $payload['location_id'] ?? 0 );
+		$allowed = Stockland_Authority::location_ids( $user_id );
+		$branch = $requested_branch > 0 ? $requested_branch : (int) ( $profile['branch_location_id'] ?? ( $allowed[0] ?? 0 ) );
+		if ( ! $branch || ! Stockland_Authority::can_access_location( $branch, $user_id ) ) {
+			return new WP_Error( 'branch_forbidden', 'This requisition is outside your authorized operational scope.', array( 'status' => 403 ) );
+		}
+		$items = $payload['items'] ?? null;
+		if ( ! is_array( $items ) || empty( $items ) || count( $items ) > 500 ) {
+			return new WP_Error( 'invalid', 'Provide between 1 and 500 valid requisition item lines.', array( 'status' => 400 ) );
+		}
+		$seen_minor = array();
+		foreach ( $items as $item ) {
+			if ( ! is_array( $item ) || ! isset( $item['sku'], $item['quantity'] ) || ! is_scalar( $item['sku'] ) || ! is_scalar( $item['quantity'] ) ) {
+				return new WP_Error( 'invalid_item', 'Every requisition line must contain one SKU and one numeric quantity.', array( 'status' => 400 ) );
+			}
+			$sku = sanitize_text_field( (string) $item['sku'] );
+			$raw_quantity = trim( (string) $item['quantity'] );
+			if ( '' === $sku || ! preg_match( '/^(?:0|[1-9][0-9]{0,9})(?:\.[0-9]{1,2})?$/D', $raw_quantity ) ) {
+				return new WP_Error( 'invalid_quantity', 'Each requisition line needs a SKU and a positive quantity with at most two decimal places.', array( 'status' => 400 ) );
+			}
+			$parts = explode( '.', $raw_quantity, 2 );
+			$minor = ( (int) $parts[0] * 100 ) + (int) str_pad( $parts[1] ?? '', 2, '0' );
+			if ( $minor <= 0 ) {
+				return new WP_Error( 'invalid_quantity', 'Requisition quantities must be greater than zero.', array( 'status' => 400 ) );
+			}
+			$seen_minor[ $sku ] = ( $seen_minor[ $sku ] ?? 0 ) + $minor;
+			if ( $seen_minor[ $sku ] > 999999999999 ) {
+				return new WP_Error( 'quantity_overflow', 'The combined quantity for SKU ' . $sku . ' exceeds the supported requisition range.', array( 'status' => 400 ) );
+			}
+		}
+		ksort( $seen_minor, SORT_STRING );
+		$clean = array();
+		foreach ( $seen_minor as $sku => $minor ) {
+			$product = Stockland_DB::get_product( $sku );
+			if ( ! $product || empty( $product['variant_id'] ) ) {
+				return new WP_Error( 'invalid_sku', 'SKU ' . $sku . ' does not exist or has no immutable variant identity.', array( 'status' => 400 ) );
+			}
+			$quantity = intdiv( $minor, 100 ) . '.' . str_pad( (string) ( $minor % 100 ), 2, '0', STR_PAD_LEFT );
+			$clean[] = array(
+				'sku' => $sku,
+				'variant_id' => (int) $product['variant_id'],
+				'quantity' => $quantity,
+			);
+		}
+		$request_key = sanitize_text_field( (string) ( $payload['request_key'] ?? '' ) );
+		if ( ! preg_match( '/^[A-Za-z0-9_-]{16,80}$/D', $request_key ) ) {
+			return new WP_Error( 'idempotency_key_required', 'A stable request_key is required to prevent duplicate requisitions after a timeout. Retry with the same form key.', array( 'status' => 400 ) );
+		}
+		$fingerprint = substr(
+			hash(
+				'sha256',
+				wp_json_encode(
+					array(
+						'user_id' => $user_id,
+						'branch_id' => $branch,
+						'notes' => sanitize_text_field( $payload['notes'] ?? '' ),
+						'items' => array_map(
+							static function ( $item ) {
+								return array(
+									'sku' => (string) $item['sku'],
+									'quantity' => (string) $item['quantity'],
+								);
+							},
+							$clean
+						),
+					)
+				)
+			),
+			0,
+			32
+		);
+		$key_hash = substr( hash( 'sha256', strtolower( $request_key ) ), 0, 20 );
+		$marker = '[[SLREQ:' . $key_hash . ':' . $fingerprint . ']]';
+		$lock = Stockland_DB::acquire_named_lock( 'requisition_create_' . $key_hash, 10 );
+		if ( empty( $lock['ok'] ) ) {
+			return new WP_Error( 'busy', 'This requisition submission is already being processed. Retry the same form shortly.', array( 'status' => 409 ) );
+		}
+		$pattern = $wpdb->esc_like( '[[SLREQ:' . $key_hash . ':' ) . '%';
+		$existing = Stockland_DB::read_row(
+			$wpdb->prepare(
+				'SELECT requisition_id,notes,status,branch_location_id FROM %i WHERE requested_by=%d AND notes LIKE %s ORDER BY created_at DESC LIMIT 1',
+				Stockland_DB::table( 'requisitions' ),
+				$user_id,
+				$pattern
+			),
+			ARRAY_A
+		);
+		if ( $wpdb->last_error ) {
+			Stockland_DB::release_named_lock( $lock );
+			return new WP_Error( 'idempotency_lookup_failed', 'Could not verify the earlier requisition submission; no new requisition was created. Retry shortly.', array( 'status' => 503 ) );
+		}
+		if ( $existing ) {
+			if ( ! preg_match( '/^\[\[SLREQ:([a-f0-9]{20}):([a-f0-9]{32})\]\]/', (string) $existing['notes'], $match ) || ! hash_equals( $key_hash, $match[1] ) || ! hash_equals( $fingerprint, $match[2] ) ) {
+				Stockland_DB::release_named_lock( $lock );
+				return new WP_Error( 'idempotency_conflict', 'This requisition request key has already been used with different details.', array( 'status' => 409 ) );
+			}
+			Stockland_DB::release_named_lock( $lock );
+			return rest_ensure_response(
+				array(
+					'requisition_id' => $existing['requisition_id'],
+					'status' => $existing['status'],
+					'replayed' => true,
+					'availability' => self::availability_snapshot( $clean ),
+				)
+			);
+		}
+		if ( false === Stockland_DB::execute_query( 'START TRANSACTION' ) ) {
+			Stockland_DB::release_named_lock( $lock );
+			return new WP_Error( 'transaction_failed', 'Could not start requisition transaction.', array( 'status' => 500 ) );
+		}
+		try {
+			$id = Stockland_Sequence::next( 'REQ-', current_time( 'Y-m-d' ) );
+			if ( false === Stockland_DB::insert_record(
+				Stockland_DB::table( 'requisitions' ),
+				array(
+					'requisition_id' => $id,
+					'branch_location_id' => $branch,
+					'requested_by' => $user_id,
+					'date_requested' => current_time( 'Y-m-d' ),
+					'status' => 'Requested',
+					'notes' => substr( $marker . ' ' . sanitize_text_field( $payload['notes'] ?? '' ), 0, 255 ),
+				)
+			) ) {
+				throw new Exception( 'Could not create requisition.' );
+			}
+			foreach ( $clean as $item ) {
+				if ( false === Stockland_DB::insert_record(
+					Stockland_DB::table( 'requisition_items' ),
+					array(
+						'requisition_id' => $id,
+						'sku' => $item['sku'],
+						'variant_id' => (int) $item['variant_id'],
+						'quantity_requested' => $item['quantity'],
+						'quantity_approved' => 0,
+						'quantity_dispatched' => 0,
+						'quantity_received' => 0,
+					)
+				) ) {
+					throw new Exception( 'Could not save requisition item ' . $item['sku'] . '.' );
+				}
+			}
+			if ( ! Stockland_Audit::log( $user_id, $branch, 'REQUISITION_CREATE', null, null, null, $id, null, $id, $user_id ) ) {
+				throw new Exception( 'Audit event could not be recorded; requisition was not committed.' );
+			}
+			if ( false === Stockland_DB::execute_query( 'COMMIT' ) ) {
+				throw new Exception( 'Requisition create commit failed.' );
+			}
+			Stockland_DB::release_named_lock( $lock );
+			$role = Stockland_Authority::role( $user_id );
+			if ( Stockland_Authority::BRANCH_MANAGER !== $role ) {
+				Stockland_Notifications::push_role( 'branch_manager', $branch, 'requisition_review', 'Requisition awaiting review', 'Requisition ' . $id . ' was requested and is waiting for Branch Manager review.', 'requisition', $id, 'action' );
+			}
+			return rest_ensure_response(
+				array(
+					'requisition_id' => $id,
+					'status' => 'Requested',
+					'availability' => self::availability_snapshot( $clean ),
+				)
+			);
+		} catch ( Throwable $e ) {
+			Stockland_DB::execute_query( 'ROLLBACK' );
+			Stockland_DB::release_named_lock( $lock );
+			return new WP_Error( 'requisition_create_failed', $e->getMessage(), array( 'status' => 409 ) );
+		}
+	}
+'''
+    requisition = requisition[:req_start] + requisition_create + requisition[req_end:]
+    write_text(requisition_path, requisition)
+
+    # Payroll batch creation now serializes on the parent run and checks all
+    # recipient states again after acquiring that lock, inside the transaction.
+    payroll_path, payroll = read_source("includes/rest/class-rest-hr-payroll-cycle.php")
+    payroll_start = payroll.find("public function create_payment_batch(")
+    payroll_end = payroll.find("\n\tpublic function record_payment_result(", payroll_start + 1)
+    if payroll_start < 0 or payroll_end < 0:
+        raise BuildError("Could not isolate the canonical payroll payment-batch creation method.")
+    payment_batch_method = r'''public function create_payment_batch( WP_REST_Request $req ) {
+		$run_id = (int) $req['id'];
+		$payload = $req->get_json_params();
+		$method = strtoupper( sanitize_key( (string) ( $payload['payment_method'] ?? '' ) ) );
+		$external_reference = sanitize_text_field( (string) ( $payload['external_batch_reference'] ?? '' ) );
+		$idempotency_key = sanitize_text_field( (string) ( $payload['idempotency_key'] ?? '' ) );
+		$failed_only = ! empty( $payload['retry_failed_only'] );
+		if ( $run_id < 1 || ! in_array( $method, array( 'BANK', 'CASH' ), true ) || '' === $external_reference || ! preg_match( '/^[A-Za-z0-9._:-]{12,128}$/D', $idempotency_key ) ) {
+			return $this->bad( 'hr_batch_input_invalid', 'A valid payroll run, BANK/CASH method, external batch/voucher reference and 12-128 character idempotency key are required.', 400 );
+		}
+		global $wpdb;
+		if ( false === Stockland_DB::execute_query( 'START TRANSACTION' ) ) {
+			return $this->bad( 'hr_transaction_failed', 'Could not begin payment-batch creation.', 500 );
+		}
+		try {
+			$run = Stockland_DB::read_row(
+				$wpdb->prepare( 'SELECT * FROM %i WHERE id=%d LIMIT 1 FOR UPDATE', $this->table( 'hr_payroll_runs' ), $run_id ),
+				ARRAY_A
+			);
+			if ( $wpdb->last_error ) {
+				throw new RuntimeException( 'Payroll run lock/read failed.' );
+			}
+			if ( ! $run || ! in_array( $run['status'], array( 'POSTED', 'PAYMENT_PARTIAL', 'SETTLED' ), true ) ) {
+				throw new RuntimeException( 'Only a posted payroll run can be settled.' );
+			}
+			$old = Stockland_DB::read_row(
+				$wpdb->prepare( 'SELECT id,batch_code,status,run_id FROM %i WHERE idempotency_key=%s LIMIT 1 FOR UPDATE', $this->table( 'hr_payroll_payment_batches' ), $idempotency_key ),
+				ARRAY_A
+			);
+			if ( $wpdb->last_error ) {
+				throw new RuntimeException( 'Payroll payment idempotency lookup failed.' );
+			}
+			if ( $old ) {
+				if ( (int) $old['run_id'] !== $run_id ) {
+					throw new RuntimeException( 'This payment idempotency key belongs to a different payroll run.' );
+				}
+				if ( false === Stockland_DB::execute_query( 'COMMIT' ) ) {
+					throw new RuntimeException( 'Payroll payment idempotency replay could not be committed.' );
+				}
+				return rest_ensure_response(
+					array(
+						'id' => (int) $old['id'],
+						'batch_code' => $old['batch_code'],
+						'status' => $old['status'],
+						'idempotent_replay' => true,
+					)
+				);
+			}
+			$lines = Stockland_DB::read_results(
+				$wpdb->prepare( 'SELECT l.* FROM %i l WHERE l.run_id=%d ORDER BY l.id FOR UPDATE', $this->table( 'hr_payroll_run_lines' ), $run_id ),
+				ARRAY_A
+			);
+			if ( $wpdb->last_error || ! is_array( $lines ) ) {
+				throw new RuntimeException( 'Could not lock and read the payroll recipient lines.' );
+			}
+			$selected = array();
+			foreach ( $lines as $line ) {
+				$items = Stockland_DB::read_results(
+					$wpdb->prepare(
+						'SELECT i.status FROM %i i INNER JOIN %i b ON b.id=i.batch_id WHERE i.run_line_id=%d ORDER BY b.id FOR UPDATE',
+						$this->table( 'hr_payroll_payment_items' ),
+						$this->table( 'hr_payroll_payment_batches' ),
+						(int) $line['id']
+					),
+					ARRAY_A
+				);
+				if ( $wpdb->last_error || ! is_array( $items ) ) {
+					throw new RuntimeException( 'Could not lock/read prior payout outcomes for a payroll recipient.' );
+				}
+				$statuses = array_column( $items, 'status' );
+				if ( in_array( 'PAID', $statuses, true ) || in_array( 'PENDING', $statuses, true ) ) {
+					continue;
+				}
+				if ( $failed_only ) {
+					if ( ! array_intersect( $statuses, array( 'FAILED', 'RETURNED' ) ) ) {
+						continue;
+					}
+				} elseif ( ! empty( $items ) ) {
+					continue;
+				}
+				$selected[] = $line;
+			}
+			if ( empty( $selected ) ) {
+				Stockland_DB::execute_query( 'ROLLBACK' );
+				return $this->bad( 'hr_batch_no_unsettled_items', 'No eligible unpaid payroll recipients were found; pending or paid recipients cannot be instructed again.', 409 );
+			}
+			$code = 'PB-' . $run['run_code'] . '-' . strtoupper( bin2hex( random_bytes( 4 ) ) );
+			$total = '0.00';
+			foreach ( $selected as $line ) {
+				$total = Stockland_Money::add( $total, $line['net_total'] );
+			}
+			$row = array(
+				'batch_code' => $code,
+				'idempotency_key' => $idempotency_key,
+				'run_id' => $run_id,
+				'payment_method' => $method,
+				'currency' => 'ETB',
+				'total_requested' => $total,
+				'total_paid' => '0.00',
+				'external_batch_reference' => $external_reference,
+				'status' => 'INSTRUCTED',
+				'created_by' => get_current_user_id(),
+			);
+			if ( false === Stockland_DB::insert_record( $this->table( 'hr_payroll_payment_batches' ), $row ) ) {
+				throw new RuntimeException( 'Payment batch could not be created or idempotency key is already used.' );
+			}
+			$batch_id = (int) $wpdb->insert_id;
+			foreach ( $selected as $line ) {
+				if ( false === Stockland_DB::insert_record(
+					$this->table( 'hr_payroll_payment_items' ),
+					array(
+						'batch_id' => $batch_id,
+						'run_line_id' => (int) $line['id'],
+						'employee_id' => (int) $line['employee_id'],
+						'employee_code' => $line['employee_code'],
+						'amount' => $line['net_total'],
+						'status' => 'PENDING',
+					)
+				) ) {
+					throw new RuntimeException( 'Recipient payout instruction could not be saved.' );
+				}
+			}
+			if ( ! $this->event( 'payroll-payment-batch', $batch_id, 'PAYMENT_BATCH_INSTRUCTED', null, 'INSTRUCTED', array( 'run_id' => $run_id, 'recipient_count' => count( $selected ), 'requested' => $total, 'external_batch_reference' => $external_reference ) ) ) {
+				throw new RuntimeException( 'Payment batch audit failed.' );
+			}
+			if ( false === Stockland_DB::execute_query( 'COMMIT' ) ) {
+				throw new RuntimeException( 'Payment batch transaction failed to commit.' );
+			}
+			return rest_ensure_response(
+				array(
+					'id' => $batch_id,
+					'batch_code' => $code,
+					'status' => 'INSTRUCTED',
+					'recipient_count' => count( $selected ),
+					'total_requested' => $total,
+					'message' => 'Manual bank/cash instruction only. Record each recipient success/failure from external evidence before reconciliation.',
+				)
+			);
+		} catch ( Throwable $e ) {
+			Stockland_DB::execute_query( 'ROLLBACK' );
+			return $this->bad( 'hr_batch_create_failed', $e->getMessage(), 409 );
+		}
+	}'''
+    payroll = payroll[:payroll_start] + payment_batch_method + payroll[payroll_end:]
+
+    result_method_start = payroll.find("public function record_payment_result(")
+    result_method_end = payroll.find("\n\tprivate function refresh_run_completion(", result_method_start + 1)
+    if result_method_start < 0 or result_method_end < 0:
+        raise BuildError("Could not isolate payroll recipient outcome recording.")
+    result_method = payroll[result_method_start:result_method_end]
+    compact_anchor = "if(!$b||!$i||(int)$i['batch_id']!==$id||!in_array($b['status'],array('INSTRUCTED','PARTIAL_RESULT','FAILED'),true))throw new RuntimeException('Payout batch/recipient is missing or already reconciled.');"
+    result_method = replace_once(
+        result_method,
+        compact_anchor,
+        compact_anchor + "\n\t\t\tif ( 'PENDING' !== (string) $i['status'] ) { throw new RuntimeException( 'A recipient outcome is immutable once recorded. Failed/returned recipients require a new retry batch.' ); }",
+        "recipient outcome immutability",
+    )
+    result_method = replace_once(
+        result_method,
+        "array('id'=>$item_id,'batch_id'=>$id)",
+        "array('id'=>$item_id,'batch_id'=>$id,'status'=>'PENDING')",
+        "conditional one-time recipient outcome update",
+    )
+    rows_anchor = "$rows=Stockland_DB::read_results($wpdb->prepare('SELECT status,amount FROM %i WHERE batch_id=%d',$this->table('hr_payroll_payment_items'),$id),ARRAY_A);"
+    result_method = replace_once(
+        result_method,
+        rows_anchor,
+        rows_anchor + "if($wpdb->last_error||!is_array($rows))throw new RuntimeException('Could not verify recipient outcomes before calculating the payout batch state.');",
+        "recipient outcome roll-up read failure",
+    )
+    payroll = payroll[:result_method_start] + result_method + payroll[result_method_end:]
+    write_text(payroll_path, payroll)
+
+    return {
+        "status": "PASS",
+        "audit_chain": "database read failures return a verification error, never an empty-chain success",
+        "inventory_ledger": "variant advisory locks serialize ledger appends against location and variant balance rebuilds",
+        "requisitions": "strict item/quantity validation; no malformed lines are silently dropped; decimal aggregation uses exact hundredths",
+        "payroll": "parent-run locking serializes payout-batch creation; idempotency rechecked in-transaction; pending/paid recipients excluded; recorded outcomes immutable",
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installer", type=Path, required=True, help="Immutable source installer ZIP")
@@ -1043,6 +1511,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
 
     management_intelligence_ui = apply_management_intelligence_presentation(plugin_out)
     workspace_theme_ui = apply_stockland_workspace_themes(plugin_out)
+    business_integrity_hardening = apply_business_integrity_hardening(plugin_out)
 
     # Preserve the exact root device-kit dependency resolution inside the upgrade.
     device_build_dependencies = plugin_out / "agent-runtime/build-dependencies/device-kit"
@@ -1581,6 +2050,7 @@ finally{reset.disabled=false;reset.removeAttribute('aria-busy')}
             "provider_specific_runtime_in_installer": False,
             "agent_business_posting": False,
         },
+        "business_integrity_hardening": business_integrity_hardening,
         "file_inventory": inventory(plugin_out),
         "notice": "New additive upgrade identity. It is not byte-identical to, and does not replace, the immutable Owner source installer.",
     }
@@ -1648,38 +2118,82 @@ No automated rollback or production installation is performed by the CI workflow
     )
     write_text(
         plugin_out / README_NAME,
-        """# Stockland ERP 16.2.18 integrated agent/technology upgrade
+        """# Stockland Ethiopia ERP 16.2.18 — Integrated Agent Workbench Upgrade
 
-This is an additive WordPress plugin upgrade built on the Owner-verified, immutable Stockland ERP 16.2.18 Master Installer. It retains the Stockland ERP product identity 16.2.18 and installs into the existing `stockland-erp-app` plugin directory. It is not a replacement Master Installer and does not rewrite or modify the protected source ZIP.
+This ZIP is an additive upgrade to the existing Stockland ERP 16.2.18 WordPress plugin. It installs into the existing `stockland-erp-app` directory. It is one product and one business system of record; it is not a second ERP or a standalone agent demo.
 
-## Master Installer status — 1 December 2026
+## Verified source identity
 
-- Protected Master Installer source SHA-256: `75ef94deb68e29637d34af9b50a02f83658980294475f6021618cd908077e9da`.
-- Source ERP delivery commit: `471bfc55a4100b2b3fe330de305c50e3f3941515`.
-- The original Master Installer file is used as read-only build input. Its ZIP bytes and SHA-256 are checked before and after the overlay build.
-- This additive package carries the integrated agent/technology components and the presentation-only Management Intelligence UI correction. Install it only as the separately identified integrated upgrade, following the Owner's normal backup, acceptance and rollback controls.
+- Immutable source repository: `aistockland-web/stockland-erp-16.2.18-agent-workbench`
+- Immutable installer: `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip`
+- Repository branch: `main`
+- Commit containing the source ZIP: `d895285921900a25b4999da78c1d27ef80f4bd3b`
+- Immutable source SHA-256: `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6`
+- Owner-protected independent reference remains separately preserved: `54d510b2c6e15f060173d08a5ee1c3ff097b6cec5d2821a2fbdb08a398fa4601`
 
-## Management Intelligence presentation correction
+The builder verifies the source sidecar and archive hash before and after the additive overlay. The original installer and its embedded release manifest/source lineage are preserved unchanged.
 
-The upgrade includes a narrowly scoped responsive layout correction for the existing Management Intelligence workspace: desktop decision actions are arranged for readable use, the sales trend/category cards retain a balanced two-panel layout, and tablet/phone layouts stack without changing the ERP shell or unrelated workspaces.
+## Before installation
 
-The correction is presentation-only. It does not change dashboard metric calculations, report source queries, role permissions, REST routes, database tables, financial logic, approvals or transaction behavior. The 14 ordered Stockland CSS source modules are rebuilt into `assets/app.css` and the deterministic `assets/app.min.css` bundle. The exact package checks CSS source/build/minified parity.
+1. Schedule an Owner-approved maintenance window and confirm the target ERP reports version 16.2.18.
+2. Take a complete database backup and a file backup of the current `stockland-erp-app` plugin directory. Verify that both backups can be read and restored.
+3. Record the current plugin version, database version, setup state, branch/location configuration and the SHA-256 of the existing plugin package.
+4. Download the ZIP and its adjacent `.sha256` file from the same GitHub Release. On the deployment workstation, verify the checksum:
+   `sha256sum -c STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256`
+5. Open the verified ZIP and confirm its only top-level directory is `stockland-erp-app/`. Do not install the immutable Master Installer ZIP in place of this upgrade ZIP.
 
-## Typed capability registry
+## Install the upgrade
 
-The package includes a versioned contract catalogue for the seven currently implemented bounded agent capabilities. It records each existing capability's domain, role and location scope, permission requirements, autonomy tier, input/output schema, error codes, transaction ownership, idempotency, retry, timeout, rate-limit, audit, test, compatibility and disable/rollback behavior.
+1. Keep the existing ERP database and its original plugin directory; do not create a second WordPress site or a new ERP database.
+2. Apply the upgrade ZIP to the existing `stockland-erp-app` plugin using the site's approved WordPress plugin deployment method (WordPress administrator upload/replace, controlled SFTP, or the site's release automation).
+3. Do not overwrite `wp-config.php`, WordPress salts, database credentials, user uploads or other host-level configuration.
+4. Keep the maintenance window active until the ERP dashboard and all health checks are complete. Do not manually alter database tables to force a setup state.
+5. Record the installed ZIP SHA-256 and deployment time in the Owner-controlled change record.
 
-The registry does not invent additional garment-role operations. Those capabilities remain unavailable until their owning ERP domain services, permissions, tests and acceptance evidence exist. The runtime intersects the registry with the hard-coded PHP tool allow-list; a JSON entry cannot create an arbitrary executable route. Per-capability timeout enforcement and live ERP negative/cross-location/concurrency/failure E2E are explicitly not complete.
+## First-start verification
 
-## Existing business authority
+Confirm the application still identifies itself as **Stockland ERP 16.2.18** and that the existing ERP schema/setup state is retained. Run the in-product setup/health checks and verify at least:
 
-WordPress/PHP/MySQL remains the Stockland business system of record, authorization authority, stock/financial ledger and audit chain. Operational agent tools are limited to the currently registered A0/A1 reads, previews and non-posting drafts. The assigned Branch Manager remains the final and sole Daily POS release approver. Daily POS, Product Master and Receiving/New Arrival remain distinct workflows.
+- Login, Owner/role permissions and branch/location scoping.
+- Product Master, Central Warehouse and User Warehouse stock views.
+- Receiving/New Arrival and procurement screens.
+- POS import staging, reconciliation and the existing Branch Manager release workflow.
+- Finance and HR/payroll read screens, audit history and the normal approval controls.
+- The five role-scoped operational specialists, the floating inbox, Agent Configuration Room and Runtime Observability.
+- Private document storage permissions, conversation persistence and the first-party automation queue/worker health.
 
-The ERP owns its durable MySQL queue and first-party PHP CLI worker. The worker is part of the installed plugin, uses the same WordPress configuration and Stockland domain services, and can run continuously under a customer-controlled operating-system process supervisor. The request-driven tick remains a safe fallback. No external scheduler, queue service, second ERP or business database is required. The installed package does not contain provider-specific deployment templates.
+Use synthetic/non-confidential records for initial agent commissioning. Agent recommendations and drafts do not replace the ERP's current authorization, maker/checker or business approval rules.
 
-## Installation and verification
+## Owner AI provider configuration
 
-Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner configuration, rollback instructions, PHP compatibility and disposable 16.2.18 installation/upgrade test results before installation. CI package verification is not live production deployment or Owner business acceptance.
+The Owner-only **AI Provider Settings** card is in the existing Agent Configuration Room. It supports an explicit provider selection, endpoint/host allow-list, model IDs and a write-only API-key field. Keys are encrypted on the ERP server and are never returned to the browser or included in the installer.
+
+An authorized adult Stockland account holder/company administrator must manage the external provider account, confirm its terms and configure the credential. Never place provider credentials in GitHub, pull requests, source files, Codespaces, support chats or browser developer tools.
+
+- **OpenAI Responses:** the configured multimodal provider path for supported image/document/spreadsheet inputs, audio transcription, Realtime voice and image-frame camera assistance. Actual support depends on the selected model and provider account.
+- **Local Ollama:** use only the exact configured local loopback service and a model that supports the required features.
+- **OpenRouter:** optional text-and-ERP-tools route with per-specialist model assignments. The free route does not by itself provide the complete image, document, audio or live-camera capability set.
+- Saving five specialist text-model assignments does not override an explicit Owner-selected multimodal adapter.
+
+After saving, use **Test saved connection** with the harmless bounded test prompt. Test with non-confidential data before enabling ordinary operations. A CI-mocked connection test is not proof that an external provider account is configured on the production ERP.
+
+## Capacity, storage and automation
+
+The product does not impose a fixed CPU, RAM, storage, worker-count or scheduler profile. Size the production host from measured peak concurrent users, POS/import volume, database throughput, file/document volume, queue depth, background jobs, backup/restore time and monitoring evidence. PHP 8.3/8.4 and MariaDB 10.11/MySQL 8.0 are covered by the repository's automated compatibility matrix.
+
+The ERP retains MySQL as its system of record and includes its first-party PHP worker and durable queue. Use the supplied runtime/operations documentation for the exact worker command and process-supervisor configuration on the chosen host. A request-driven fallback remains available; no third-party scheduler or remote business database is required.
+
+Store uploaded agent documents in a private directory/volume outside the public web root and grant access only to the ERP process identity. Configure and verify backup/restore of that private directory together with the database. The Codespaces-only private volume setup is not a substitute for configuring private storage on the production host.
+
+## Rollback
+
+If any post-install health check fails, keep normal ERP activity paused. Restore the exact pre-upgrade plugin directory and its recorded checksum. Restore the matching database backup only after the Owner assesses whether legitimate business transactions occurred after the backup; never overwrite newer business data without an explicit recovery decision. Re-run setup/schema, audit-chain, branch/location, inventory, POS, finance and HR/payroll checks before reopening the system. Record the reason, hashes, backup identity and recovery result.
+
+## Build and acceptance evidence
+
+The release includes the integrated ZIP, SHA-256 sidecar, this installation guide and the verified release-test receipt. GitHub Actions validates the immutable input, builds the deterministic overlay, runs source/contract tests, lints packaged PHP, exercises disposable MariaDB/MySQL upgrades, runs the Codespaces/agent integration path and executes Semgrep/CodeQL scans. The receipt identifies the exact tested source commit and artifact hash.
+
+Automated CI does not perform a live production deployment, test a real provider credential, or replace Owner/operator acceptance on the target ERP and physical camera/microphone devices. Complete those commissioning checks with authorized personnel before opening the upgraded ERP to normal use.
 """,
     )
 
@@ -1924,18 +2438,64 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             raise BuildError("The ERP theme picker does not apply the Owner-selected palette ID.")
         packaged_provider_store = built.read(archive_path("includes/class-stockland-agent-provider-store.php")).decode("utf-8", errors="replace")
         packaged_openrouter = built.read(archive_path("includes/class-stockland-agent-openrouter-provider.php")).decode("utf-8", errors="replace")
+        packaged_provider_config = built.read(archive_path("includes/class-stockland-agent-provider-config.php")).decode("utf-8", errors="replace")
+        packaged_openai_provider = built.read(archive_path("includes/class-stockland-agent-openai-provider.php")).decode("utf-8", errors="replace")
         packaged_admin = built.read(archive_path("includes/class-stockland-developer-agent-admin.php")).decode("utf-8", errors="replace")
         packaged_admin_js = built.read(archive_path("assets/admin-agent.js")).decode("utf-8", errors="replace")
+        packaged_admin_css = built.read(archive_path("assets/admin-agent.css")).decode("utf-8", errors="replace")
         if "aes-256-gcm" not in packaged_provider_store or "Stockland_Agent_Provider_Store::model_for_agent" not in packaged_openrouter:
             raise BuildError("The integrated ERP installer is missing encrypted per-agent OpenRouter configuration.")
-        if "/configuration/providers/test" not in packaged_admin or "slAgentProviderApiKey" not in packaged_admin or "AI Agents & Configuration" not in packaged_admin_js:
-            raise BuildError("The Owner provider configuration room or standalone ERP launcher is incomplete.")
+        if "/configuration/providers/test" not in packaged_admin or "slAgentProviderApiKey" not in packaged_admin_js or "AI Agents & Configuration" not in packaged_admin_js:
+            raise BuildError("The five-specialist provider configuration room or standalone ERP launcher is incomplete.")
+        for marker in (
+            "'/configuration/provider'",
+            "'/configuration/provider/test'",
+            "function get_provider_settings()",
+            "function save_provider_settings(",
+            "function test_saved_provider_connection(",
+            'id="slAgentGlobalProviderSettings"',
+            'id="slGlobalProviderKey"',
+            'id="slGlobalProviderTest"',
+        ):
+            if marker not in packaged_admin:
+                raise BuildError("The integrated ERP installer is missing the Owner multimodal provider settings contract: " + marker)
+        for marker in (
+            "function setupGlobalProviderSettings()",
+            "testGlobalProviderConnection()",
+            "providerSettingsTestUrl",
+            "slGlobalProviderTest",
+        ):
+            if marker not in packaged_admin_js:
+                raise BuildError("The integrated ERP installer is missing the Owner provider settings UI behavior: " + marker)
+        for marker in (
+            "public static function remote_post(",
+            "wp_safe_remote_post( $url, $args )",
+            "function settings_view()",
+            "function save_settings(",
+        ):
+            if marker not in packaged_provider_config:
+                raise BuildError("The integrated ERP installer is missing the safe, encrypted provider transport/settings contract: " + marker)
+        for marker in (
+            "public function test_connection()",
+            "Stockland_Agent_Provider_Config::remote_post(",
+        ):
+            if marker not in packaged_openai_provider:
+                raise BuildError("The integrated ERP installer is missing the saved-connection diagnostic or secure provider transport: " + marker)
+        for marker in (
+            "env(safe-area-inset-top,0px)",
+            "overscroll-behavior:contain",
+            "position:sticky",
+            ":focus-visible",
+        ):
+            if marker not in packaged_admin_css:
+                raise BuildError("The integrated ERP installer is missing accessible responsive Owner agent navigation: " + marker)
+
 
     output_hash = sha256_file(output_zip)
     sidecar = output_dir / (OUTPUT_NAME + ".sha256")
     write_text(sidecar, f"{output_hash}  {OUTPUT_NAME}\n")
     receipt = {
-        "status": "BUILD_CREATED_NOT_RELEASE_ACCEPTED",
+        "status": "BUILD_ARTIFACT_CREATED_PENDING_VERIFICATION",
         "server_automation": "ERP_OWNED_MYSQL_QUEUE_WITH_FIRST_PARTY_PHP_WORKER_AND_REQUEST_FALLBACK",
         "external_scheduler_dependency": False,
         "first_party_worker_can_run_without_interactive_request": True,
@@ -1959,7 +2519,9 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "required_agent_components": "PASS",
         "management_intelligence_ui": management_intelligence_ui.get("status", "FAIL"),
         "workspace_theme_ui": workspace_theme_ui.get("status", "FAIL"),
-        "provider_adapter": "OPENROUTER_FREE_TEXT_AND_ERP_TOOL_CALLING",
+        "provider_adapter": "OWNER_CONFIGURABLE_OPENAI_RESPONSES_OR_LOCAL_OLLAMA_WITH_OPTIONAL_OPENROUTER_TEXT_AND_ERP_TOOLS",
+        "owner_provider_settings": "ENCRYPTED_WRITE_ONLY_SETTINGS_WITH_SAVED_CONNECTION_TEST",
+        "multimodal_provider_support": "MODEL_DEPENDENT_OPENAI_RESPONSES; OPENROUTER_FREE_ROUTE_IS_TEXT_AND_ERP_TOOLS_ONLY",
         "provider_api_key_included": False,
         "five_specialist_model_assignments": "CONFIGURABLE_PER_AGENT; OWNER_KEY_REQUIRED_FOR_LIVE_CALLS",
         "capability_registry": "PASS",

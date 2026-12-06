@@ -30,42 +30,37 @@ The **Agent Configuration Room** is the Owner-facing place to configure operatio
 
 The Stockland application version remains **16.2.18**. A source package, a Codespaces preview installer and an integrated agent upgrade are different package identities; never copy one package hash onto another.
 
-### Canonical 16.2.18 release used by the new Codespaces preview
+### Active immutable ERP source used by both the builder and Codespaces
 
-- Repository: `aistockland-web/Erp-version-16.1.89`
-- Release: [stockland-erp-16.2.18-build-bc8074c224b3](https://github.com/aistockland-web/Erp-version-16.1.89/releases/tag/stockland-erp-16.2.18-build-bc8074c224b3)
-- Canonical source commit: `bc8074c224b3bd200b3dddaf63b5f491545f2289`
-- Installer: `STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip`
-- Installer size: `2,316,009` bytes
-- Installer SHA-256: `cc534f7f5a02fc57432fabfac2fe264b7b27df60b10df55a75e4f64ffe98285d`
-- Embedded manifest: 128 file entries; ZIP CRC and per-file hashes are verified before the Codespaces preview installs it.
-- Machine-readable pin: `config/codespaces-source.json`
+- Repository: `aistockland-web/stockland-erp-16.2.18-agent-workbench`
+- Owning branch: `main`
+- Commit containing the immutable installer: `d895285921900a25b4999da78c1d27ef80f4bd3b`
+- Installer path: `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip`
+- Installer SHA-256: `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6`
+- Size: `2,334,839` bytes
+- Embedded payload inventory: 128 files, verified against the committed source identity and original release manifest
 
-This is the released **master installer** used for an isolated local preview. The Codespaces bootstrap downloads the published release asset and verifies the exact bytes and embedded source manifest before installing it into its disposable WordPress volume. It does not connect to or reinstall the live production site.
+The exact same committed ZIP is the immutable input for the integrated installer build and the disposable Codespaces preview. The machine-readable pin is `config/codespaces-source.json`; it must match `config/source-package.json` and the committed SHA-256 sidecar. Codespaces reads the ZIP from the workbench checkout; it does not download an installer from a historical repository or another branch.
 
-### Workbench integrated-upgrade source
-
-The workbench also retains `config/source-package.json` and `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip` as the earlier in-repository development snapshot (SHA-256 `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6`). The current main-branch integrated build workflow still references that snapshot. It is **not** the same file as the December 1 canonical release above.
-
-Do not describe a Codespaces preview as a newly built integrated agent upgrade. The integrated upgrade is a separate output from `scripts/build/build-integrated-agent-upgrade.py` and must have its own exact-source reconciliation, ZIP SHA-256, manifest, SBOM, receipt, MariaDB/MySQL install/upgrade tests and CI artifact. No new integrated agent upgrade is created by the Codespaces setup.
+The integrated Agent Workbench upgrade is a separate additive artifact produced from this immutable base. Its own output SHA-256, manifest, SBOM, build receipt and MariaDB/MySQL upgrade tests must be verified independently. A Codespaces base preview must not be described as a newly built integrated upgrade.
 
 ## Create the configured Codespace — two steps
 
 ### Step 1 — Open the workbench Codespace
 
-[Create the Stockland Agent Workbench Codespace](https://github.com/codespaces/new?repo=aistockland-web%2Fstockland-erp-16.2.18-agent-workbench&ref=codespaces%2Fagent-workbench-2026-12-03)
+[Create the Stockland Agent Workbench Codespace](https://github.com/codespaces/new?repo=aistockland-web%2Fstockland-erp-16.2.18-agent-workbench&ref=main)
 
-Select the configured **2-core / 8-GB** machine when offered. Use one Codespace for this branch; the repository Dev Container builds the PHP 8.3, Node 22 and Python 3.12 engineering toolchain and starts the isolated MariaDB/WordPress QA services.
+Choose a Codespaces machine with sufficient capacity for the expected concurrent engineering and QA workload. This development container does not impose a product-wide CPU, memory, storage or worker-capacity profile. Production sizing is established from measured ERP workload, peak concurrency, database contention, imports, automation and restore tests. Use one Codespace for this branch; the repository Dev Container builds the PHP 8.3, Node 22 and Python 3.12 engineering toolchain and starts isolated MariaDB/WordPress QA services.
 
 The setup generates random QA-only database, WordPress-admin and agent-bridge secrets in `.devcontainer/.env`. The file is permission-restricted and gitignored. MariaDB and WordPress content live in Docker-managed named volumes, not in repository folders. Only the WordPress preview is forwarded, on **private port 8080**.
 
 ### Step 2 — Open the ready QA preview
 
-The Dev Container runs `scripts/qa/bootstrap-codespace.sh`. It verifies the pinned release URL, installer SHA-256, ZIP integrity, embedded 16.2.18 source commit and every manifest-listed file, then installs that exact master ZIP in the disposable WordPress QA site and runs the guarded 49-key Core/Finance/legacy-HR baseline checks.
+The Dev Container runs `scripts/qa/bootstrap-codespace.sh`. It verifies and installs the immutable in-repository 16.2.18 source ZIP, completes the guarded 49-key Core/Finance/legacy-HR baseline, builds the deterministic integrated Agent Workbench upgrade from that same source, installs it over the existing `stockland-erp-app` plugin, and runs the installed-plugin, role, registry, queue-fencing, conversation, memory/MCP/observability, private-document and provider-connection integration suites. The final Codespaces receipt records both source and integrated-overlay hashes.
 
 Open the **Ports** panel in Codespaces and open private port **8080**. The generated local QA login is stored at `build/verification/wp-qa-login.txt` (file mode 0600). It is a disposable Codespaces administrator, not a Stockland production user.
 
-The setup receipt is `build/verification/codespaces-setup.json`. It explicitly records that this was a disposable preview and that no production database, credential or business data was accessed.
+The setup receipt is `build/verification/codespaces-setup.json`. It explicitly records that this was a disposable preview and that no production database, credential or business data was accessed. The integrated build output and checksum are in `build/integrated-output/`; the WordPress preview runs the integrated package rather than the immutable baseline alone.
 
 ### Included local toolchain and CI coverage
 
@@ -122,3 +117,8 @@ The Oracle, n8n and Cloudflare examples under `deploy/` and `intake/reference/` 
 - Do not overwrite the immutable release ZIP, rewrite its checksum or claim a new integrated upgrade until its exact-source pipeline and acceptance evidence exist.
 
 See [the Codespaces setup and verification runbook](docs/engineering/CODESPACES_AGENT_WORKBENCH_SETUP_2026-12-03.md) for the complete setup path.
+
+
+## Real-browser acceptance in Codespaces
+
+The Dev Container runs the integrated Agent Workbench overlay and its automated integration suites before manual review. Use the [Codespaces browser acceptance checklist](docs/engineering/CODESPACES_BROWSER_ACCEPTANCE_CHECKLIST_2026-12-06.md) on private port 8080 for real browser rendering, responsive layouts, role-scoped workflows and device permissions. Use synthetic QA records only.

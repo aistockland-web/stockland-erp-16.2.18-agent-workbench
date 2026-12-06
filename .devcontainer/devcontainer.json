@@ -50,9 +50,5 @@
         "redhat.vscode-yaml"
       ]
     }
-  },
-  "hostRequirements": {
-    "cpus": 2,
-    "memory": "8gb"
   }
 }

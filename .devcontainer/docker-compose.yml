@@ -1,6 +1,14 @@
 name: stockland-agent-workbench
 
 services:
+  private-document-storage-init:
+    image: busybox:1.36
+    user: "0:0"
+    command: ["sh", "-lc", "mkdir -p /var/lib/stockland-private-documents && chown 33:33 /var/lib/stockland-private-documents && chmod 0700 /var/lib/stockland-private-documents"]
+    volumes:
+      - stockland_private_documents:/var/lib/stockland-private-documents
+    restart: "no"
+
   db:
     image: mariadb:10.11
     restart: unless-stopped
@@ -23,18 +31,23 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      private-document-storage-init:
+        condition: service_completed_successfully
     environment:
       WORDPRESS_DB_HOST: db:3306
       WORDPRESS_DB_NAME: stockland_qa
       WORDPRESS_DB_USER: stockland_qa
       WORDPRESS_DB_PASSWORD: ${STOCKLAND_QA_DB_PASSWORD:?Run .devcontainer/initialize-host.sh first}
       STOCKLAND_AGENT_BRIDGE_SECRET: ${STOCKLAND_QA_AGENT_BRIDGE_SECRET:?Run .devcontainer/initialize-host.sh first}
+      STOCKLAND_AGENT_DOCUMENT_KEY: ${STOCKLAND_QA_AGENT_DOCUMENT_KEY:?Run .devcontainer/initialize-host.sh first}
+      STOCKLAND_AGENT_DOCUMENT_DIR: /var/lib/stockland-private-documents
       WORDPRESS_CONFIG_EXTRA: |
         define( 'WP_ENVIRONMENT_TYPE', 'local' );
         define( 'DISALLOW_FILE_EDIT', true );
       WORDPRESS_DEBUG: "1"
     volumes:
       - stockland_wordpress_data:/var/www/html
+      - stockland_private_documents:/var/lib/stockland-private-documents
     ports:
       - "8080:80"
     healthcheck:
@@ -52,6 +65,8 @@ services:
         condition: service_healthy
       wordpress:
         condition: service_healthy
+      private-document-storage-init:
+        condition: service_completed_successfully
     environment:
       WORDPRESS_DB_HOST: db:3306
       WORDPRESS_DB_NAME: stockland_qa
@@ -64,10 +79,13 @@ services:
       STOCKLAND_DISPOSABLE_SITE: "yes"
       STOCKLAND_CODESPACES_COMPOSE: "yes"
       STOCKLAND_AGENT_BRIDGE_SECRET: ${STOCKLAND_QA_AGENT_BRIDGE_SECRET:?Run .devcontainer/initialize-host.sh first}
+      STOCKLAND_AGENT_DOCUMENT_KEY: ${STOCKLAND_QA_AGENT_DOCUMENT_KEY:?Run .devcontainer/initialize-host.sh first}
+      STOCKLAND_AGENT_DOCUMENT_DIR: /var/lib/stockland-private-documents
     labels:
       - "com.stockland.agent-workbench=16.2.18-codespaces-qa"
     volumes:
       - stockland_wordpress_data:/var/www/html
+      - stockland_private_documents:/var/lib/stockland-private-documents
       - ..:/workbench:ro
     command: ["sh", "-lc", "sleep infinity"]
 
@@ -101,3 +119,4 @@ services:
 volumes:
   stockland_db_data:
   stockland_wordpress_data:
+  stockland_private_documents:

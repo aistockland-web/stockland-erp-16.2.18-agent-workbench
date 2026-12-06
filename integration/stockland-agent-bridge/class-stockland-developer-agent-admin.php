@@ -46,6 +46,8 @@ class Stockland_Developer_Agent_Admin {
 			'data-tasks-url' => esc_url( rest_url( self::NS . '/developer/tasks' ) ),
 			'data-configuration-url' => esc_url( rest_url( self::NS . '/configuration/agents' ) ),
 			'data-providers-url' => esc_url( rest_url( self::NS . '/configuration/providers' ) ),
+			'data-provider-settings-url' => esc_url( rest_url( self::NS . '/configuration/provider' ) ),
+			'data-provider-settings-test-url' => esc_url( rest_url( self::NS . '/configuration/provider/test' ) ),
 			'data-provider-test-url' => esc_url( rest_url( self::NS . '/configuration/providers/test' ) ),
 			'data-registry-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry' ) ),
 			'data-registry-preview-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry/preview' ) ),
@@ -111,6 +113,28 @@ class Stockland_Developer_Agent_Admin {
 						</div>
 						<p class="description">Free-model availability and quotas can change. This adapter is text plus guarded ERP function calling; it does not claim image, document, audio, live voice or video support. Keep the existing multimodal provider adapter available when those modalities are required.</p>
 						<span id="slAgentProviderMessage" aria-live="polite"></span>
+					</section>
+					<section class="sl-admin-agent-card sl-agent-global-provider-card" id="slAgentGlobalProviderSettings">
+						<h4>Owner AI Provider Settings · multimodal runtime</h4>
+						<p class="description">Select the shared ERP provider adapter for image/document/spreadsheet processing, audio transcription and live voice where the selected model supports those features. The API key is write-only and encrypted on this ERP server.</p>
+						<div class="sl-agent-provider-status" id="slGlobalProviderStatus" role="status" aria-live="polite">Loading saved provider settings…</div>
+						<div class="sl-agent-provider-models">
+							<label><strong>Provider adapter</strong><select id="slGlobalProviderAdapter"><option value="openai_responses">OpenAI Responses · multimodal</option><option value="ollama_local">Local Ollama · model-dependent</option><option value="openrouter">OpenRouter · text and ERP tools</option></select></label>
+							<label><strong>Assistant enabled</strong><select id="slGlobalProviderEnabled"><option value="0">Disabled</option><option value="1">Enabled</option></select></label>
+							<label><strong>Responses endpoint</strong><input type="url" id="slGlobalProviderEndpoint" autocomplete="url" spellcheck="false" placeholder="https://api.openai.com/v1/responses"></label>
+							<label><strong>Primary model</strong><input type="text" id="slGlobalProviderModel" spellcheck="false" autocomplete="off" placeholder="Configured Responses model"></label>
+							<label><strong>Audio transcription model</strong><input type="text" id="slGlobalProviderTranscription" spellcheck="false" autocomplete="off" placeholder="Configured transcription model"></label>
+							<label><strong>Realtime voice model</strong><input type="text" id="slGlobalProviderRealtime" spellcheck="false" autocomplete="off" placeholder="Configured Realtime model"></label>
+							<label><strong>Allowed provider hosts</strong><input type="text" id="slGlobalProviderHosts" spellcheck="false" autocomplete="off" placeholder="api.openai.com"></label>
+							<label><strong>API key · write only</strong><input type="password" id="slGlobalProviderKey" autocomplete="new-password" spellcheck="false" placeholder="Leave blank to keep the encrypted saved key"></label>
+						</div>
+						<div class="sl-agent-registry-toolbar">
+							<button type="button" class="sl-admin-agent-primary" id="slGlobalProviderSave">Save provider settings</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slGlobalProviderTest" disabled>Test saved connection</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slGlobalProviderClear">Remove saved key</button>
+						</div>
+						<p class="description">Configure provider credentials through an authorized Stockland account holder/company administrator. Use synthetic data for first connection tests. Native video input is not declared; uploaded video and live-camera image frames follow the adapter's declared capabilities.</p>
+						<span id="slGlobalProviderMessage" aria-live="polite"></span>
 					</section>
 					<section class="sl-admin-agent-card sl-agent-registry-card">
 						<h4>Complete replaceable agent registry · v2</h4>
@@ -208,12 +232,64 @@ class Stockland_Developer_Agent_Admin {
 			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'get_provider_configuration' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
 			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'save_provider_configuration' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
 		) );
+		register_rest_route( self::NS, '/configuration/provider', array(
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'get_provider_settings' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'save_provider_settings' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+		) );
+		register_rest_route( self::NS, '/configuration/provider/test', array(
+			'methods' => WP_REST_Server::CREATABLE,
+			'callback' => array( $this, 'test_saved_provider_connection' ),
+			'permission_callback' => array( $this, 'admin_permission' ),
+		) );
 		register_rest_route( self::NS, '/configuration/providers/test', array(
 			'methods' => WP_REST_Server::CREATABLE,
 			'callback' => array( $this, 'test_provider_connection' ),
 			'permission_callback' => array( $this, 'admin_permission' ),
 		) );
 		register_rest_route( self::NS, '/developer/callback', array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'runner_callback' ), 'permission_callback' => '__return_true' ) );
+	}
+
+	/** Return Owner-configurable multimodal provider settings without secrets. */
+	public function get_provider_settings() {
+		return rest_ensure_response( array( 'provider' => Stockland_Agent_Provider_Config::settings_view() ) );
+	}
+
+	/** Persist encrypted Owner-selected provider credentials and model configuration. */
+	public function save_provider_settings( WP_REST_Request $request ) {
+		if ( ! is_ssl() ) {
+			return new WP_Error( 'stockland_provider_https_required', 'Provider credentials can only be saved over HTTPS.', array( 'status' => 400 ) );
+		}
+		$body = $request->get_json_params();
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( 'stockland_provider_settings_invalid', 'Submit a valid provider settings object.', array( 'status' => 400 ) );
+		}
+		$result = Stockland_Agent_Provider_Config::save_settings( $body );
+		return is_wp_error( $result ) ? $result : rest_ensure_response( array(
+			'provider' => $result,
+			'message' => 'Provider settings saved. The API key is encrypted on the ERP server and is never returned to the browser.',
+		) );
+	}
+
+	/** Test only the saved server-side provider configuration; never accept a key from the browser. */
+	public function test_saved_provider_connection( WP_REST_Request $request ) {
+		$adapter = Stockland_Agent_Provider_Config::make_adapter( null );
+		if ( is_wp_error( $adapter ) ) { return $adapter; }
+		if ( ! method_exists( $adapter, 'test_connection' ) ) {
+			return new WP_Error( 'stockland_provider_test_unsupported', 'The selected provider adapter does not expose a connection test.', array( 'status' => 501 ) );
+		}
+		$result = $adapter->test_connection();
+		if ( is_wp_error( $result ) ) { return $result; }
+		if ( class_exists( 'Stockland_Audit' ) ) {
+			Stockland_Audit::log( get_current_user_id(), null, 'PROVIDER_CONNECTION_TEST', null, null, '', 'SUCCESS', 'AI provider connection test succeeded; credential and payload were not logged', 'agent_provider' );
+		}
+		return rest_ensure_response( array(
+			'ok' => true,
+			'provider' => Stockland_Agent_Provider_Config::adapter_id(),
+			'model' => Stockland_Agent_Provider_Config::model(),
+			'request_id' => sanitize_text_field( (string) ( $result['request_id'] ?? '' ) ),
+			'tested_at' => current_time( 'mysql' ),
+			'message' => 'Provider connection and selected model test completed successfully.',
+		) );
 	}
 
 	/** Return provider state without exposing the key or its ciphertext. */

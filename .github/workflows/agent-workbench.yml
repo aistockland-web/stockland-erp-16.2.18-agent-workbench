@@ -160,7 +160,7 @@ jobs:
         if: steps.source.outputs.ready == 'true'
         run: find build/integrated-output/stockland-erp-agent -name '*.php' -print0 | xargs -0 -n1 php -l
 
-      - name: Write exact candidate provenance README
+      - name: Write exact candidate provenance and full installation guide
         if: steps.source.outputs.ready == 'true' && steps.integrated-build.outcome == 'success'
         env:
           STOCKLAND_OVERLAY_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -184,11 +184,33 @@ jobs:
           Workbench code source branch: $STOCKLAND_OVERLAY_BRANCH
           Workbench code source commit: $STOCKLAND_OVERLAY_HEAD_SHA
 
-          This is one additive integrated upgrade to the existing Stockland Ethiopia ERP 16.2.18 product. It preserves the original ERP release manifest and source lineage. The five operational specialists and Agent Workbench technology layer are included in this same installer. Company name, short name, tagline and logo remain editable in ERP Settings.
+          This is one additive integrated upgrade to the existing Stockland Ethiopia ERP 16.2.18 product. It preserves the original ERP release manifest and source lineage. The five operational specialists and the integrated Agent Workbench technology layer are part of this same installer.
 
-          Install over the existing Stockland ERP plugin after backing up the site and database, then complete the guided health checks.
+          ## Installation guide
+
+          1. Confirm the target site is the existing Stockland ERP 16.2.18 installation; do not create another ERP or database.
+          2. Schedule an Owner-approved maintenance window. Back up the database and the existing `stockland-erp-app` plugin directory, verify the backups, and record the current plugin and database versions.
+          3. Download this ZIP and its `.sha256` sidecar from the same GitHub Release. Verify it using `sha256sum -c STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256`.
+          4. Apply the additive ZIP to the existing `stockland-erp-app` plugin directory using the site's approved WordPress administrator upload/replace, controlled SFTP or release-automation method. Do not overwrite `wp-config.php`, WordPress salts, database credentials, user uploads or other host-level configuration.
+          5. Keep the maintenance window active. Confirm ERP version 16.2.18, setup/schema health, user roles and branch/location scope, Product Master, Central/User Warehouse, Receiving, POS, Finance, HR/payroll, audit history, the existing floating inbox, all five specialist profiles, document storage and automation-worker health before reopening normal use.
+          6. Record the installed ZIP hash and deployment result in the Owner-controlled change log.
+
+          ## Owner provider configuration
+
+          Configure the provider in the Owner-only **AI Provider Settings** card in Agent Configuration Room. API keys are write-only and encrypted on the ERP server. An authorized adult Stockland account holder/company administrator must manage the provider account and credential. Never place provider secrets in GitHub, source files, Codespaces, browser consoles or support chats. OpenAI Responses is the multimodal provider path for modalities supported by the selected model; local Ollama is model-dependent; OpenRouter's free route is for text and ERP tools and is not a complete multimodal replacement. Use **Test saved connection** with the harmless prompt and synthetic data before normal operations.
+
+          ## Capacity, storage and rollback
+
+          No fixed CPU, RAM, disk or worker count is imposed by this ERP. Size the host from measured users, POS/import volume, database throughput, private documents, queue depth, background jobs, monitoring and restore tests. Keep uploaded agent documents in a permission-restricted private volume outside the public web root and include that volume in backup/restore. The ERP owns its MySQL queue and first-party PHP worker; use the included operations guide for host-specific process-supervisor setup.
+
+          If checks fail, pause normal activity and restore the exact previous plugin directory and checksum. Restore the database backup only after the Owner assesses whether legitimate business transactions occurred since that backup. Re-run schema, audit, branch/location, inventory, POS, Finance and HR/payroll health checks before reopening.
+
+          CI verifies the source identity, deterministic package, PHP lint, source contracts, MariaDB/MySQL install/upgrade matrix, Codespaces integration path and security scans. CI does not deploy to production or test the live provider account or physical camera/microphone. Complete Owner/operator and device acceptance on the target environment.
           EOF
-
+          unzip -Z1 "$ARCHIVE" | grep -Fxq "stockland-erp-app/AGENT_TECHNOLOGY_UPGRADE_README.md"
+          printf '\n---\n\n' >> build/integrated-output/README.md
+          unzip -p "$ARCHIVE" "stockland-erp-app/AGENT_TECHNOLOGY_UPGRADE_README.md" >> build/integrated-output/README.md
+          test -s build/integrated-output/README.md
       - name: Verify exact freshly built candidate and source provenance
         if: steps.source.outputs.ready == 'true' && steps.integrated-build.outcome == 'success'
         run: |

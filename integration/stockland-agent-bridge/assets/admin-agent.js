@@ -8,6 +8,8 @@
     configurationUrl: workbench.dataset.configurationUrl || '',
     providerConfigUrl: workbench.dataset.providersUrl || '',
     providerTestUrl: workbench.dataset.providerTestUrl || '',
+    providerSettingsUrl: workbench.dataset.providerSettingsUrl || '',
+    providerSettingsTestUrl: workbench.dataset.providerSettingsTestUrl || '',
     registryUrl: workbench.dataset.registryUrl || '',
     registryPreviewUrl: workbench.dataset.registryPreviewUrl || '',
     registryRollbackUrl: workbench.dataset.registryRollbackUrl || '',
@@ -319,6 +321,118 @@
 
   let liveProviderConfiguration = null;
 
+  function globalProviderElements() {
+    return {
+      status: document.getElementById('slGlobalProviderStatus'),
+      adapter: document.getElementById('slGlobalProviderAdapter'),
+      enabled: document.getElementById('slGlobalProviderEnabled'),
+      endpoint: document.getElementById('slGlobalProviderEndpoint'),
+      model: document.getElementById('slGlobalProviderModel'),
+      transcription: document.getElementById('slGlobalProviderTranscription'),
+      realtime: document.getElementById('slGlobalProviderRealtime'),
+      hosts: document.getElementById('slGlobalProviderHosts'),
+      key: document.getElementById('slGlobalProviderKey'),
+      save: document.getElementById('slGlobalProviderSave'),
+      test: document.getElementById('slGlobalProviderTest'),
+      clear: document.getElementById('slGlobalProviderClear'),
+      message: document.getElementById('slGlobalProviderMessage')
+    };
+  }
+
+  let globalProviderSettings = null;
+  async function loadGlobalProviderSettings() {
+    const ui = globalProviderElements();
+    if (!ui.status || !cfg.providerSettingsUrl) return;
+    ui.status.textContent = 'Reading encrypted Owner provider settings from the ERP server…';
+    try {
+      const response = await api(cfg.providerSettingsUrl);
+      const view = response.provider || {};
+      globalProviderSettings = view;
+      ['adapter','enabled','endpoint','model','transcription_model','realtime_model','allowed_hosts'].forEach(function (field) {
+        const element = ui[field === 'transcription_model' ? 'transcription' : (field === 'realtime_model' ? 'realtime' : (field === 'allowed_hosts' ? 'hosts' : field))];
+        if (!element) return;
+        const setting = view[field] || {};
+        element.value = field === 'enabled' ? (setting.value === '1' ? '1' : '0') : String(setting.value || '');
+        element.disabled = setting.source === 'server';
+      });
+      if (ui.adapter && Array.isArray(view.adapters)) {
+        Array.from(ui.adapter.options).forEach(option => { option.disabled = !view.adapters.includes(option.value); });
+      }
+      if (ui.key) {
+        const key = view.api_key || {};
+        ui.key.value = '';
+        ui.key.disabled = key.source === 'server';
+        ui.key.placeholder = key.source === 'server' ? 'Fixed by server configuration' : (key.set ? 'Saved key ' + key.hint + ' — leave blank to keep' : 'Enter provider API key; encrypted before storage');
+      }
+      if (ui.clear) ui.clear.disabled = !(view.api_key && view.api_key.source === 'settings' && view.api_key.set);
+      if (ui.test) ui.test.disabled = !view.ready;
+      ui.status.className = 'sl-agent-provider-status ' + (view.ready ? 'is-ready' : 'is-blocked');
+      ui.status.textContent = view.ready
+        ? 'Provider configured · ' + String((view.adapter && view.adapter.value) || 'selected adapter') + ' · connection test available.'
+        : 'Provider not ready · choose an adapter, endpoint and model, save the encrypted credential, then test the connection.';
+      if (ui.message) ui.message.textContent = view.api_key && view.api_key.set ? 'Saved API credential is write-only; only its masked hint is displayed.' : 'No saved in-product provider credential is available.';
+    } catch (error) {
+      ui.status.className = 'sl-agent-provider-status is-blocked';
+      ui.status.textContent = error.message || 'Owner provider settings could not be loaded.';
+      if (ui.test) ui.test.disabled = true;
+    }
+  }
+
+  async function saveGlobalProviderSettings(clearKey) {
+    const ui = globalProviderElements();
+    if (!ui.save || !ui.message || !cfg.providerSettingsUrl) return;
+    const body = { clear_api_key: !!clearKey };
+    // Server-defined values are read-only; omit them so the Owner save cannot
+    // overwrite encrypted or environment-managed settings with blank UI values.
+    if (ui.adapter && !ui.adapter.disabled) body.adapter = ui.adapter.value;
+    if (ui.enabled && !ui.enabled.disabled) body.enabled = ui.enabled.value === '1';
+    if (ui.endpoint && !ui.endpoint.disabled) body.endpoint = ui.endpoint.value.trim();
+    if (ui.model && !ui.model.disabled) body.model = ui.model.value.trim();
+    if (ui.transcription && !ui.transcription.disabled) body.transcription_model = ui.transcription.value.trim();
+    if (ui.realtime && !ui.realtime.disabled) body.realtime_model = ui.realtime.value.trim();
+    if (ui.hosts && !ui.hosts.disabled) body.allowed_hosts = ui.hosts.value.trim();
+    const apiKey = ui.key && !ui.key.disabled ? ui.key.value.trim() : '';
+    if (apiKey) body.api_key = apiKey;
+    ui.save.disabled = true;
+    if (ui.test) ui.test.disabled = true;
+    ui.message.textContent = 'Saving provider configuration and encrypting any new API key on the ERP server…';
+    try {
+      const result = await api(cfg.providerSettingsUrl, 'POST', body);
+      if (ui.key) ui.key.value = '';
+      await loadGlobalProviderSettings();
+      ui.message.textContent = result.message || 'Provider settings saved.';
+    } catch (error) {
+      ui.message.textContent = error.message || 'Provider settings could not be saved.';
+    } finally { ui.save.disabled = false; }
+  }
+
+  async function testGlobalProviderConnection() {
+    const ui = globalProviderElements();
+    if (!ui.test || !ui.message || !cfg.providerSettingsTestUrl) return;
+    ui.test.disabled = true;
+    ui.message.textContent = 'Testing the saved provider endpoint, credential and selected model using a harmless prompt. No Stockland ERP records or tool definitions are sent…';
+    try {
+      const result = await api(cfg.providerSettingsTestUrl, 'POST', {});
+      ui.message.textContent = result.message || 'Saved provider connection test completed.';
+      await loadGlobalProviderSettings();
+    } catch (error) {
+      ui.message.textContent = error.message || 'Provider connection test failed. Review the endpoint, allow-list, model and server-side credential.';
+    } finally {
+      if (ui.test && globalProviderSettings) ui.test.disabled = !globalProviderSettings.ready;
+    }
+  }
+
+  function setupGlobalProviderSettings() {
+    const ui = globalProviderElements();
+    if (!ui.status) return;
+    if (ui.save) ui.save.addEventListener('click', function () { saveGlobalProviderSettings(false); });
+    if (ui.test) ui.test.addEventListener('click', testGlobalProviderConnection);
+    if (ui.clear) ui.clear.addEventListener('click', function () {
+      if (window.confirm('Remove the saved encrypted API key? The configured cloud provider will stop working until a new key is saved.')) saveGlobalProviderSettings(true);
+    });
+    loadGlobalProviderSettings();
+  }
+
   function providerElements() {
     return {
       status: document.getElementById('slAgentProviderStatus'),
@@ -465,6 +579,7 @@
     } catch (error) { host.textContent = error.message; }
   }
   function setupConfiguration() {
+    setupGlobalProviderSettings();
     setupProviderConfiguration();
     bindRegistryControls();
     const editor = document.getElementById('slAgentDefinition');

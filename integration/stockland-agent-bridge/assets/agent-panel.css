@@ -165,6 +165,32 @@
  .sl-agent-panel *{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 
+
+
+/* Viewport-safe Agent inbox layout for mobile browser chrome and keyboards. */
+.sl-agent-launcher{right:calc(18px + env(safe-area-inset-right,0px));bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+.sl-agent-panel{box-sizing:border-box;max-width:calc(100vw - 24px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));max-height:calc(100dvh - 105px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));min-height:0}
+.sl-agent-panel>*{min-width:0}
+.sl-agent-header,.sl-agent-status,.sl-agent-form,.sl-agent-media-capture{flex-shrink:0}
+.sl-agent-messages{flex:1 1 auto;min-height:0;overscroll-behavior:contain}
+.sl-agent-form textarea{max-height:28dvh;min-height:42px}
+.sl-agent-device-tools,.sl-agent-pos-upload,.sl-agent-drafts,.sl-agent-documents{flex:0 1 auto;min-width:0;overscroll-behavior:contain}
+.sl-agent-panel button,.sl-agent-panel input,.sl-agent-panel select,.sl-agent-panel textarea{max-width:100%;box-sizing:border-box}
+@media(max-width:560px){
+ .sl-agent-launcher{right:calc(8px + env(safe-area-inset-right,0px));bottom:calc(8px + env(safe-area-inset-bottom,0px))}
+ .sl-agent-panel{right:calc(8px + env(safe-area-inset-right,0px));bottom:calc(66px + env(safe-area-inset-bottom,0px));width:calc(100vw - 16px - env(safe-area-inset-left,0px) - env(safe-area-inset-right,0px));height:calc(100dvh - 82px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));max-height:none;min-height:0;border-radius:12px}
+ .sl-agent-header{gap:8px;padding:10px;min-width:0}
+ .sl-agent-actions{flex-wrap:wrap;min-width:0;max-width:100%}
+ .sl-agent-actions button{min-height:34px}
+ .sl-agent-messages{padding:9px;min-height:0}
+ .sl-agent-form{padding:8px;gap:6px}
+ .sl-agent-form textarea{max-height:22dvh;min-height:40px}
+ .sl-agent-device-tools{max-height:min(34dvh,300px)}
+ .sl-agent-pos-upload{max-height:min(28dvh,210px)}
+ .sl-agent-drafts{max-height:min(22dvh,160px)}
+ .sl-agent-documents{max-height:min(30dvh,260px);overflow:auto}
+}
+
 /* Responsive polish: reserve phone safe areas and keep the floating inbox in the visible viewport. */
 .sl-agent-panel,.sl-agent-panel *{box-sizing:border-box}
 .sl-agent-message-meta{display:block;margin-top:5px;color:#66758a;font-size:11px;overflow-wrap:anywhere}
