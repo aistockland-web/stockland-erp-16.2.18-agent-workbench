@@ -830,7 +830,7 @@ def apply_business_integrity_hardening(plugin_root: Path) -> dict:
         result_method,
         rows_anchor,
         rows_anchor + "if($wpdb->last_error||!is_array($rows))throw new RuntimeException('Could not verify recipient outcomes before calculating the payout batch state.');",
-        "recipient outcome roll-up read failure",
+        "Could not verify recipient outcomes before calculating the payout batch state.",
     )
     payroll = payroll[:result_method_start] + result_method + payroll[result_method_end:]
     write_text(payroll_path, payroll)
