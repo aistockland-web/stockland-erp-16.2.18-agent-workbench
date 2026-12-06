@@ -10,7 +10,8 @@ This gate applies to the existing Stockland Ethiopia ERP 16.2.18 Agent Workbench
 - The inbox composer now accepts drag-and-drop files in addition to the attachment picker.
 - Attachment cards now show image previews and native audio/video playback controls, with per-file removal. Attachments remain queued after a failed send and are cleared only after a successful response.
 - The camera control now includes a live local camera preview mode. The user can capture multiple still snapshots from that preview, inspect them in the attachment tray, remove unwanted snapshots, and send the selected snapshots with a message.
-- Existing recorded audio/video paths remain in place. Recorded video still uses bounded frame sampling; recorded audio/video transcription still depends on the configured provider.
+- Existing recorded audio/video paths remain in place. Recorded video uses bounded frame sampling; recorded audio/video transcription still depends on the configured provider.
+- During a configured Realtime voice session, the live-camera mode sends time-ordered JPEG frames over the authenticated WebRTC data channel at approximately one-second intervals. Frames are resized to at most 640×360, the sender slows under channel congestion, and each live segment stops after three minutes; the camera can be explicitly stopped earlier.
 
 ## Acceptance matrix
 
@@ -19,9 +20,9 @@ This gate applies to the existing Stockland Ethiopia ERP 16.2.18 Agent Workbench
 | File upload and document analysis | Existing path retained | Test each allow-listed file family, MIME mismatch rejection, size limits, provider response |
 | Camera photo capture | Existing path retained | Test front/rear camera behavior, permission denial, image preview and send |
 | Live camera preview with selectable snapshots | Added | Test on HTTPS desktop and mobile; capture several snapshots, remove one, submit remaining |
-| Continuous live video streaming to the model | Not implemented / not claimed | Requires a provider adapter and transport that explicitly support live video input; current adapter reports native video unsupported |
+| Continuous live camera frame streaming to the model | Implemented as a bounded Realtime image-frame stream, not a native encoded video track | Verify at least three time-ordered JPEG frames reach the Realtime data channel, then verify no further frames are sent after Stop camera; test congestion, permission denial, reconnect and the three-minute segment limit |
 | Audio recording and playback preview | Existing recorder plus new tray preview | Test microphone permission, supported MIME types, stop, playback, remove, resend |
-| Live voice conversation | Existing WebRTC path retained | Test configured Realtime model, ephemeral session issuance, microphone permission, tool-call authorization, stop/cleanup |
+| Live voice conversation | Server-mediated WebRTC SDP offer/answer; provider credentials remain server-side | Test configured Realtime model, authenticated SDP exchange, microphone permission, tool-call authorization, stop/cleanup |
 | Video recording and analysis | Existing recorder plus new tray preview | Test recording, playback, frame extraction, supported audio transcription and provider analysis |
 | Drag-and-drop attachments | Added | Test multi-file drop, invalid/oversized files, keyboard picker fallback |
 | Recording preview, playback, removal and resubmission | Preview/removal added; retry retention retained | Test audio/video playback, remove, failed request retry, successful request clears tray |
@@ -39,4 +40,4 @@ Run the panel and generic assistant checks with each active Stockland role confi
 
 ## Release gate
 
-Do not mark this feature VERIFIED until the browser/device matrix and role matrix above pass on the installed ERP build. In particular, local camera preview plus snapshots must not be described as continuous model-side live video streaming. Current provider capability reporting must continue to show native video as unsupported until a real provider adapter and end-to-end test are delivered.
+Do not mark the full device matrix VERIFIED until the browser/device matrix and role matrix above pass on the installed ERP build. The implemented live-camera mode is a bounded sequence of JPEG images sent during a configured Realtime voice session; it is not a native encoded video track or screen-sharing feature. Provider capability reporting must distinguish live camera image-frame streaming from native video-track and desktop screen-sharing support.
