@@ -315,6 +315,18 @@ $cycle_period = function ( $tag, $run_id, $staff_now ) use ( $need, $ok, $refuse
 	$ok( "$tag: batch requests exactly the run net total", $minor( $b['total_requested'] ) === $sum['net'] && 3 === (int) $b['recipient_count'] );
 	$again = call( 'POST', "/hr/payroll-runs/$run_id/payment-batches", array( 'payment_method' => 'BANK', 'external_batch_reference' => "SYN-BATCH-$tag", 'idempotency_key' => "syn-batch-$tag-0001" ), $mg );
 	$ok( "$tag: batch replay is idempotent", $again[0] === 200 && ! empty( $again[1]['idempotent_replay'] ) && (int) $again[1]['id'] === (int) $b['id'] );
+	$pending_retry = call(
+		'POST',
+		"/hr/payroll-runs/$run_id/payment-batches",
+		array(
+			'payment_method' => 'BANK',
+			'external_batch_reference' => "SYN-BATCH-$tag-PENDING",
+			'idempotency_key' => "syn-batch-$tag-pending-0001",
+			'retry_failed_only' => true,
+		),
+		$mg
+	);
+	$refused( "$tag: retry cannot re-instruct recipients while first-batch outcomes are still PENDING", $pending_retry, 409, 'eligible' );
 	$items = q( 'select * from ' . Stockland_DB::table( 'hr_payroll_payment_items' ) . ' where batch_id=' . (int) $b['id'] . ' order by employee_code' );
 	$paid = 0; $failed_item = null;
 	foreach ( $items as $k => $it ) {
@@ -322,6 +334,12 @@ $cycle_period = function ( $tag, $run_id, $staff_now ) use ( $need, $ok, $refuse
 			$failed_item = $it;
 			$refused( "$tag: a failed payout needs an evidence reason", call( 'POST', "/hr/payroll-payment-batches/{$b['id']}/items/{$it['id']}/result", array( 'result' => 'FAILED' ), $mg ), 409, 'evidence reason' );
 			$need( "$tag: recipient 3 payout recorded FAILED", call( 'POST', "/hr/payroll-payment-batches/{$b['id']}/items/{$it['id']}/result", array( 'result' => 'FAILED', 'failure_reason' => 'Synthetic bank rejection' ), $mg ) );
+			$refused(
+				"$tag: recorded FAILED recipient outcome cannot be overwritten in the original batch",
+				call( 'POST', "/hr/payroll-payment-batches/{$b['id']}/items/{$it['id']}/result", array( 'result' => 'PAID', 'external_payment_reference' => "SYN-PAY-$tag-OVERWRITE", 'amount' => $it['amount'] ), $mg ),
+				409,
+				'immutable'
+			);
 		} else {
 			$refused( "$tag: a paid result with the wrong amount is rejected", call( 'POST', "/hr/payroll-payment-batches/{$b['id']}/items/{$it['id']}/result", array( 'result' => 'PAID', 'external_payment_reference' => "SYN-PAY-$tag-$k", 'amount' => $money( $minor( $it['amount'] ) + 1 ) ), $mg ), 409, 'differs' );
 			$need( "$tag: recipient " . ( $k + 1 ) . ' payout recorded PAID', call( 'POST', "/hr/payroll-payment-batches/{$b['id']}/items/{$it['id']}/result", array( 'result' => 'PAID', 'external_payment_reference' => "SYN-PAY-$tag-$k", 'amount' => $it['amount'] ), $mg ) );
