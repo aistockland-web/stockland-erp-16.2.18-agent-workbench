@@ -65,6 +65,7 @@ class AgentRealtimeVoiceContracts(unittest.TestCase):
         runner = source("scripts/qa/run-disposable-wordpress-agent-install.sh")
         integration = source("scripts/qa/test-agent-realtime-voice-integration.php")
         self.assertIn("Recorded audio is captured, uploaded, transcribed and sent to the model", browser)
+        self.assertIn("the live camera did not stream a JPEG frame", browser)
         self.assertIn("Live voice completes a browser WebRTC handshake", browser)
         self.assertIn("stockland-qa-provider-mock.php", runner)
         self.assertIn("test-agent-realtime-voice-integration.php", runner)
