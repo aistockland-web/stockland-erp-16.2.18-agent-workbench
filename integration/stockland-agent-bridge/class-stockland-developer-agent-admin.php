@@ -586,7 +586,7 @@ class Stockland_Developer_Agent_Admin {
 	private function registered_capability_names() {
 		if ( class_exists( 'Stockland_Agent_Gateway' ) ) {
 			$gateway = new Stockland_Agent_Gateway();
-			return $gateway->registered_capability_names();
+			return $gateway->get_registered_capability_names();
 		}
 		return array();
 	}
