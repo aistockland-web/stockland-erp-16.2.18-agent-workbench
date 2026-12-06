@@ -112,6 +112,12 @@ class Stockland_Agent_Provider_Config {
 			'source' => $key_locked ? 'server' : ( ! empty( $stored['api_key_sealed'] ) ? 'settings' : 'none' ),
 		);
 		$view['data_handling_acknowledged'] = ! empty( $stored['data_handling_acknowledged'] );
+		$is_openai = 'openai_responses' === self::adapter_id();
+		$view['adapter_id'] = self::adapter_id();
+		$view['modalities'] = array(
+			'recorded_audio' => $is_openai && self::ready() && '' !== self::transcription_endpoint(),
+			'live_voice' => $is_openai && self::realtime_ready(),
+		);
 		$view['adapters'] = array_keys( (array) apply_filters( 'stockland_agent_provider_adapters', array( 'openai_responses' => 1, 'ollama_local' => 1, 'openrouter' => 1 ) ) );
 		$view['ready']    = self::ready();
 		return $view;
