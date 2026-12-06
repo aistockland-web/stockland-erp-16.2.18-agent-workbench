@@ -155,7 +155,7 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 			$payload['tools'] = $tools;
 			$payload['tool_choice'] = 'auto';
 		}
-		$response = wp_remote_post( self::ENDPOINT, array(
+		$response = Stockland_Agent_Provider_Config::remote_post( self::ENDPOINT, array(
 			'timeout' => 45,
 			'redirection' => 0,
 			'reject_unsafe_urls' => true,
