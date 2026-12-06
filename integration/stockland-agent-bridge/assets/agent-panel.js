@@ -728,6 +728,18 @@
     status.textContent = 'Voice session ended. Text chat remains available.';
   }
 
+  /**
+   * Fail closed on a Realtime error: release the live camera capture and the
+   * microphone peer before presenting the error. A provider error must never
+   * leave a capture track active behind an apparently stopped conversation.
+   */
+  function terminateLiveVoice(message) {
+    if (captureStream) releaseCaptureStream();
+    stopLiveVoice();
+    addMessage('assistant', String(message || 'Realtime voice stopped. Microphone and camera capture have been released.'));
+    status.textContent = 'Voice error · microphone and camera stopped';
+  }
+
   async function executeVoiceTool(call) {
     if (!call || !call.name || !call.call_id || voiceToolBusy) return;
     voiceToolBusy = true;
@@ -773,9 +785,7 @@
     try { event = JSON.parse(raw); } catch (error) { return; }
     if (event.type === 'error') {
       const message = event.error && event.error.message ? event.error.message : 'Realtime session error.';
-      stopLiveCameraFrameStream();
-      addMessage('assistant', message);
-      status.textContent = 'Voice error';
+      terminateLiveVoice(message);
       return;
     }
     if (event.type === 'conversation.item.input_audio_transcription.completed' && event.transcript) {
@@ -848,8 +858,7 @@
       };
       voicePeer.onconnectionstatechange = () => {
         if (voicePeer && 'failed' === voicePeer.connectionState) {
-          addMessage('assistant', 'The live voice network connection failed. Restart voice or use recorded audio.');
-          stopLiveVoice();
+          terminateLiveVoice('The live voice network connection failed. Microphone and camera capture have been stopped. Restart voice or use recorded audio.');
         }
       };
       voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
