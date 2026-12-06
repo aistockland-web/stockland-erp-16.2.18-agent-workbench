@@ -51,7 +51,10 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['microphone', 'camera'] });
   const page = await ctx.newPage();
   const pageErrors = [];
-  page.on('pageerror', (e) => pageErrors.push(String(e)));
+  page.on('pageerror', (e) => pageErrors.push(String(e) + ' @ ' + String(e.stack || '').split('\n').slice(1, 3).join(' ; ')));
+  page.on('console', (m) => { if (m.type() === 'error') console.log('  [console.error] ' + m.text().slice(0, 300)); });
+  page.on('requestfailed', (r) => console.log('  [requestfailed] ' + r.url().slice(0, 200)));
+  page.on('response', (r) => { if (r.status() >= 400) console.log('  [http ' + r.status() + '] ' + r.url().slice(0, 200)); });
   page.on('dialog', (d) => d.accept());
 
   await step('Owner signs in to the ERP', async () => {
@@ -59,7 +62,14 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     await page.fill('input[name="log"]', USER);
     await page.fill('input[name="pwd"]', PASS);
     await Promise.all([page.waitForLoadState('domcontentloaded'), page.click('.sl-login-card button[type="submit"], .sl-login-card input[type="submit"]')]);
-    await page.waitForSelector('#slAgentLauncher', { timeout: 30000 });
+    try { await page.waitForSelector('#slAgentLauncher', { timeout: 30000 }); }
+    catch (e) {
+      console.log('  [diag] url=' + page.url());
+      console.log('  [diag] body=' + (await page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 400));
+      console.log('  [diag] errors=' + pageErrors.join(' || ').slice(0, 800));
+      await page.screenshot({ path: path.join(OUT, 'signin-failed.png') });
+      throw e;
+    }
   });
 
   await step('Floating launcher opens the assistant panel', async () => {
