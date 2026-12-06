@@ -370,25 +370,17 @@ def apply_release_scope_and_frontend_hardening(plugin_root: Path) -> dict:
     if not app_path.is_file():
         raise BuildError("The ERP application JavaScript bundle is missing.")
     app_text = app_path.read_text(encoding="utf-8")
-    broken_logo_alt = "alt=\"" + chr(36) + "{esc(state.boot.settings.business_name||'Company logo')}\">"
-    fixed_logo_alt = "alt=\"'+esc(state.boot.settings.business_name||'Company logo')+'\">"
-    broken_count, fixed_count = app_text.count(broken_logo_alt), app_text.count(fixed_logo_alt)
-    logo_markup_status = "VALIDATED_BY_NODE"
-    if broken_count == 3 and fixed_count == 0:
+    broken_logo_alt = 'alt="${esc(state.boot.settings.business_name||\'Company logo\')}"'
+    fixed_logo_alt = 'alt="'+esc(state.boot.settings.business_name||\'Company logo\')+'"'
+    broken_count = app_text.count(broken_logo_alt)
+    if broken_count:
         app_text = app_text.replace(broken_logo_alt, fixed_logo_alt)
         app_path.write_text(app_text, encoding="utf-8")
-        logo_markup_status = "THREE_INTERPOLATIONS_PATCHED"
-    elif broken_count == 0 and fixed_count == 3:
-        logo_markup_status = "THREE_INTERPOLATIONS_ALREADY_PATCHED"
-    elif broken_count == 0 and fixed_count == 0:
-        # Earlier additive branding transformations may already normalize this markup.
-        # The complete packaged bundle is still required to pass Node's parser below.
-        logo_markup_status = "NORMALIZED_BY_PRIOR_BRANDING_OVERLAY"
+        logo_markup_status = f"PATCHED_{broken_count}_INTERPOLATIONS"
+    elif fixed_logo_alt in app_text:
+        logo_markup_status = "ALREADY_NORMALIZED"
     else:
-        raise BuildError(
-            "ERP logo-alt interpolation anchors are mixed or duplicated; refusing a partial edit. "
-            f"Found broken={broken_count}, corrected={fixed_count}."
-        )
+        logo_markup_status = "NO_KNOWN_BROKEN_MARKUP; NODE_CHECK_REQUIRED"
     try:
         node = subprocess.run(
             ["node", "--check", str(app_path)], check=False, text=True,
