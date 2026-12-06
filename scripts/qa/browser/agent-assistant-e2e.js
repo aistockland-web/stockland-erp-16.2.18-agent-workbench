@@ -342,20 +342,28 @@ const sendMessage = async (page, value) => {
         const video = document.querySelector('#slAgentMediaPreview');
         return !!video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
       }, null, { timeout: 15000 });
+      const jpegFrameCount = () => page.evaluate(() => (window.__stocklandQaRealtimeMessages || []).filter(message => {
+        const content = message && message.item && Array.isArray(message.item.content) ? message.item.content : [];
+        return content.some(part => part && part.type === 'input_image' && typeof part.image_url === 'string' && part.image_url.startsWith('data:image/jpeg;base64,'));
+      }).length);
       await page.waitForFunction(() => {
         const messages = window.__stocklandQaRealtimeMessages || [];
-        return messages.some(message => {
+        const frames = messages.flatMap(message => {
           const content = message && message.item && Array.isArray(message.item.content) ? message.item.content : [];
-          return content.some(part => part && part.type === 'input_image' && typeof part.image_url === 'string' && part.image_url.startsWith('data:image/jpeg;base64,'));
+          return content.filter(part => part && part.type === 'input_image' && typeof part.image_url === 'string' && part.image_url.startsWith('data:image/jpeg;base64,'));
         });
+        return frames.length >= 3;
       }, null, { timeout: 25000 });
-      const cameraFrames = await page.evaluate(() => (window.__stocklandQaRealtimeMessages || []).filter(message => {
-        const content = message && message.item && Array.isArray(message.item.content) ? message.item.content : [];
-        return content.some(part => part && part.type === 'input_image');
-      }).length);
-      if (cameraFrames < 1) throw new Error('the live camera did not stream a JPEG frame over the authenticated Realtime data channel');
+      const cameraFrames = await jpegFrameCount();
+      if (cameraFrames < 3) throw new Error('the live camera did not deliver at least three sequential JPEG frames over the authenticated Realtime data channel');
       await page.click('#slAgentStopMedia');
       await page.waitForFunction(() => document.querySelector('#slAgentMediaCapture')?.hidden === true, null, { timeout: 10000 });
+      const stoppedFrameCount = await jpegFrameCount();
+      await page.waitForTimeout(1500);
+      const finalFrameCount = await jpegFrameCount();
+      if (finalFrameCount !== stoppedFrameCount) {
+        throw new Error('live camera continued transmitting after the Owner stopped the camera: ' + stoppedFrameCount + ' → ' + finalFrameCount);
+      }
       await page.click('#slAgentVoiceStop');
       await page.waitForFunction(() => document.querySelector('#slAgentVoiceStop')?.hidden === true, null, { timeout: 10000 });
       await page.evaluate(() => {
