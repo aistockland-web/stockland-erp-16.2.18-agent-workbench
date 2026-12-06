@@ -127,7 +127,7 @@ wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-stock-lock-integration.php" --pa
 # Browser E2E: real Chromium drives the floating assistant against a loopback mock AI provider.
 wp eval '
 delete_option( Stockland_Agent_Provider_Config::OPTION );
-$r = Stockland_Agent_Provider_Config::save_settings( array( "adapter" => "ollama_local", "endpoint" => "http://127.0.0.1:11435/v1/responses", "model" => "qa-mock", "enabled" => true ) );
+$r = Stockland_Agent_Provider_Config::save_settings( array( "adapter" => "ollama_local", "endpoint" => "http://127.0.0.1:11434/v1/responses", "model" => "qa-mock", "enabled" => true ) );
 if ( is_wp_error( $r ) ) { fwrite( STDERR, "FAIL: " . $r->get_error_message() . PHP_EOL ); exit( 1 ); }
 echo "PASS: mock provider configured\n";
 ' --path="$WP_PATH"
