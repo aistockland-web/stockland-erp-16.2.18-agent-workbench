@@ -125,6 +125,7 @@
   let voiceAudio = null;
   let voiceToolBusy = false;
   let voiceActive = false;
+  let liveVoiceAvailable = false;
   let voiceAgentId = '';
   let liveCameraFrameTimer = null;
   let liveCameraFrameGeneration = 0;
@@ -721,7 +722,7 @@
       voiceAudio = null;
     }
     voiceStartButton.hidden = false;
-    voiceStartButton.disabled = false;
+    voiceStartButton.disabled = !liveVoiceAvailable;
     agentSelect.disabled = agentSelect.options.length < 2;
     voiceStopButton.hidden = true;
     status.textContent = 'Voice session ended. Text chat remains available.';
@@ -796,9 +797,28 @@
     }
   }
 
+  function waitForIceGatheringComplete(peer, timeoutMs) {
+    if (!peer || 'complete' === peer.iceGatheringState) return Promise.resolve(true);
+    return new Promise(resolve => {
+      let finished = false;
+      const finish = value => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        peer.removeEventListener('icegatheringstatechange', onState);
+        resolve(value);
+      };
+      const onState = () => {
+        if ('complete' === peer.iceGatheringState) finish(true);
+      };
+      const timer = setTimeout(() => finish('complete' === peer.iceGatheringState), timeoutMs || 8000);
+      peer.addEventListener('icegatheringstatechange', onState);
+    });
+  }
+
   async function startLiveVoice() {
-    if (!config.voice_session || !config.voice_tool) {
-      addMessage('assistant', 'Live voice endpoints are not configured in this ERP build.');
+    if (!config.voice_session || !liveVoiceAvailable) {
+      addMessage('assistant', 'Live voice is not configured for the selected provider/model. Text chat and recorded audio remain available where enabled.');
       return;
     }
     if (!window.isSecureContext || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
@@ -812,19 +832,8 @@
     const requestedAgentId = agentSelect.value || 'stockland_general_runtime';
     agentSelect.disabled = true;
     voiceStartButton.disabled = true;
-    status.textContent = 'Creating secure live voice session…';
+    status.textContent = 'Requesting microphone access and preparing a secure WebRTC offer…';
     try {
-      const tokenResponse = await fetch(config.voice_session, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce },
-        body: JSON.stringify({ agent_id: requestedAgentId })
-      });
-      const session = await tokenResponse.json();
-      if (!tokenResponse.ok || !session.ephemeral_key || !session.calls_endpoint) {
-        throw new Error(session.message || 'The ERP could not create a live voice session.');
-      }
-      voiceAgentId = String(session.agent_id || requestedAgentId);
       voicePeer = new RTCPeerConnection();
       voiceAudio = document.createElement('audio');
       voiceAudio.autoplay = true;
@@ -832,7 +841,16 @@
       voiceAudio.hidden = true;
       document.body.appendChild(voiceAudio);
       voicePeer.ontrack = event => {
-        if (event.streams && event.streams[0]) voiceAudio.srcObject = event.streams[0];
+        if (event.streams && event.streams[0]) {
+          voiceAudio.srcObject = event.streams[0];
+          voiceAudio.play().catch(() => addMessage('assistant', 'Voice is connected. Tap the page once if your browser blocks automatic audio playback.'));
+        }
+      };
+      voicePeer.onconnectionstatechange = () => {
+        if (voicePeer && 'failed' === voicePeer.connectionState) {
+          addMessage('assistant', 'The live voice network connection failed. Restart voice or use recorded audio.');
+          stopLiveVoice();
+        }
       };
       voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       voiceStream.getAudioTracks().forEach(track => voicePeer.addTrack(track, voiceStream));
@@ -841,19 +859,30 @@
       voiceChannel.addEventListener('open', function () { if (voiceActive && 'live' === mediaRecordingType && captureStream) startLiveCameraFrameStream(); });
       const offer = await voicePeer.createOffer();
       await voicePeer.setLocalDescription(offer);
-      const answerResponse = await fetch(session.calls_endpoint, {
+      const iceReady = await waitForIceGatheringComplete(voicePeer, 8000);
+      const localSdp = voicePeer.localDescription && voicePeer.localDescription.sdp ? voicePeer.localDescription.sdp : '';
+      if (!iceReady || !localSdp || localSdp.length > 50000) {
+        throw new Error('The browser could not finish gathering a valid WebRTC network offer. Check the network and try again.');
+      }
+      status.textContent = 'Establishing the encrypted voice session through the Stockland ERP server…';
+      const answerResponse = await fetch(config.voice_session, {
         method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + session.ephemeral_key, 'Content-Type': 'application/sdp' },
-        body: offer.sdp
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce },
+        body: JSON.stringify({ agent_id: requestedAgentId, sdp: localSdp })
       });
-      if (!answerResponse.ok) throw new Error('Realtime voice handshake failed with status ' + answerResponse.status + '.');
-      await voicePeer.setRemoteDescription({ type: 'answer', sdp: await answerResponse.text() });
+      const session = await answerResponse.json();
+      if (!answerResponse.ok || !session.answer_sdp || String(session.answer_sdp).indexOf('v=') !== 0) {
+        throw new Error(session.message || 'The ERP server could not establish the Realtime voice session.');
+      }
+      voiceAgentId = String(session.agent_id || requestedAgentId);
+      await voicePeer.setRemoteDescription({ type: 'answer', sdp: session.answer_sdp });
       voiceActive = true;
       if ('live' === mediaRecordingType && captureStream && voiceChannel && 'open' === voiceChannel.readyState) startLiveCameraFrameStream();
       voiceStartButton.hidden = true;
       voiceStopButton.hidden = false;
       status.textContent = 'Live voice connected. Speak naturally; you can interrupt the assistant.';
-      addMessage('assistant', 'Live voice is connected. Your microphone is active; press Stop voice to end the session.');
+      addMessage('assistant', 'Live voice is connected. Your microphone is active; press Stop voice to end the session. The provider API key remains on the ERP server.');
     } catch (error) {
       await stopLiveVoice();
       addMessage('assistant', error.message || 'Live voice could not connect.');
@@ -1817,7 +1846,8 @@
     });
     if (registry.selected_agent_id) agentSelect.value = registry.selected_agent_id;
     agentSelect.disabled = agentSelect.options.length < 2;
-    voiceStartButton.disabled = !state.available || !state.modalities || !state.modalities.live_voice;
+    liveVoiceAvailable = !!state.available && !!state.modalities && !!state.modalities.live_voice;
+    voiceStartButton.disabled = !liveVoiceAvailable;
     if (liveCameraButton) liveCameraButton.disabled = !state.available || !state.modalities || !state.modalities.live_camera_frames;
     if (liveCameraButton && liveCameraButton.disabled) liveCameraButton.title = 'Live camera streaming requires a configured Realtime image-capable provider; camera photos remain available.';
     if (photoButton) photoButton.disabled = !state.available || !state.modalities || !state.modalities.image;
