@@ -321,31 +321,34 @@ def apply_release_scope_and_frontend_hardening(plugin_root: Path) -> dict:
          "if ( Stockland_Authority::company_scope( $user_id ) ) {", 1),
         ("includes/rest/class-rest-app.php",
          "current_user_can( 'stockland_view_all_branches' )",
-         "Stockland_Authority::company_scope()", 13),
+         "Stockland_Authority::company_scope()", 13, 3),
         ("includes/rest/class-rest-transfers.php",
          "current_user_can( 'stockland_view_all_branches' )",
-         "Stockland_Authority::company_scope()", 3),
+         "Stockland_Authority::company_scope()", 3, 1),
         ("includes/rest/class-rest-sales.php",
          "current_user_can( 'stockland_view_all_branches' )",
          "Stockland_Authority::company_scope()", 1),
     ]
     changed_files = {}
-    for relative, old_text, new_text, expected_count in patch_specs:
+    for spec in patch_specs:
+        relative, old_text, new_text, expected_count = spec[:4]
+        expected_existing = spec[4] if len(spec) == 5 else 0
         path = plugin_root / relative
         if not path.is_file():
             raise BuildError(f"Branch-scope hardening requires source file: {relative}")
         source = path.read_text(encoding="utf-8")
         old_count, new_count = source.count(old_text), source.count(new_text)
-        if old_count == expected_count and new_count == 0:
+        final_expected = expected_existing + expected_count
+        if old_count == expected_count and new_count == expected_existing:
             source = source.replace(old_text, new_text)
             path.write_text(source, encoding="utf-8")
-        elif old_count == 0 and new_count == expected_count:
+        elif old_count == 0 and new_count == final_expected:
             pass
         else:
             raise BuildError(
                 f"Branch-scope source anchor mismatch in {relative}: "
-                f"expected {expected_count} old anchors or {expected_count} patched anchors; "
-                f"found old={old_count}, patched={new_count}."
+                f"expected old={expected_count} and pre-existing={expected_existing}, "
+                f"or already-patched total={final_expected}; found old={old_count}, patched={new_count}."
             )
         changed_files[relative] = expected_count
 

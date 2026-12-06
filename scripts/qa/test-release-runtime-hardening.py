@@ -31,9 +31,11 @@ def main() -> None:
         (root / "includes/rest/class-rest-controller.php").write_text(
             "if ( current_user_can( 'stockland_view_all_branches' ) ) {", encoding="utf-8")
         (root / "includes/rest/class-rest-app.php").write_text(
-            "if ( current_user_can( 'stockland_view_all_branches' ) ) {\n" * 13, encoding="utf-8")
+            ("if ( current_user_can( 'stockland_view_all_branches' ) ) {\n" * 13)
+            + ("if ( Stockland_Authority::company_scope() ) {\n" * 3), encoding="utf-8")
         (root / "includes/rest/class-rest-transfers.php").write_text(
-            "if ( current_user_can( 'stockland_view_all_branches' ) ) {\n" * 3, encoding="utf-8")
+            ("if ( current_user_can( 'stockland_view_all_branches' ) ) {\n" * 3)
+            + "if ( Stockland_Authority::company_scope() ) {\n", encoding="utf-8")
         (root / "includes/rest/class-rest-sales.php").write_text(
             "if ( current_user_can( 'stockland_view_all_branches' ) ) {", encoding="utf-8")
         cli = (
@@ -59,6 +61,10 @@ def main() -> None:
                 "all 13 ERP app company-scope fallbacks are patched")
         require(result["branch_scope_files"]["includes/rest/class-rest-transfers.php"] == 3,
                 "all 3 transfer company-scope fallbacks are patched")
+        require((root / "includes/rest/class-rest-app.php").read_text(encoding="utf-8").count("Stockland_Authority::company_scope()") == 16,
+                "3 pre-existing + 13 converted ERP app checks are retained")
+        require((root / "includes/rest/class-rest-transfers.php").read_text(encoding="utf-8").count("Stockland_Authority::company_scope()") == 4,
+                "1 pre-existing + 3 converted transfer checks are retained")
         for relative in ("includes/rest/class-rest-controller.php", "includes/rest/class-rest-app.php",
                          "includes/rest/class-rest-transfers.php", "includes/rest/class-rest-sales.php"):
             source = (root / relative).read_text(encoding="utf-8")
