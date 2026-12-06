@@ -376,6 +376,74 @@ def zip_plugin(plugin_root: Path, destination: Path) -> None:
             archive.writestr(info, source.read_bytes(), compress_type=zipfile.ZIP_DEFLATED, compresslevel=9)
 
 
+def apply_standalone_agent_mount(frontend_path: Path) -> dict:
+    """Mount the agent into the ERP's standalone document without changing its source ZIP."""
+    if not frontend_path.is_file():
+        raise BuildError("The standalone ERP frontend file is missing.")
+    source = frontend_path.read_text(encoding="utf-8")
+
+    old_csp = """header( "Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-" . self::csp_nonce() . "'; font-src 'self' data:; connect-src 'self'; frame-ancestors 'self'; base-uri 'self'; form-action 'self';" );"""
+    new_csp = """$agent_connect_source = "'self'";
+        if ( is_user_logged_in() && class_exists( 'Stockland_Agent_Provider_Config' ) && Stockland_Agent_Provider_Config::realtime_ready() ) {
+            $agent_realtime_endpoint = Stockland_Agent_Provider_Config::realtime_calls_endpoint();
+            $agent_realtime_scheme = strtolower( (string) wp_parse_url( $agent_realtime_endpoint, PHP_URL_SCHEME ) );
+            $agent_realtime_host = strtolower( (string) wp_parse_url( $agent_realtime_endpoint, PHP_URL_HOST ) );
+            if ( 'https' === $agent_realtime_scheme && preg_match( '/^(?=.{1,253}$)([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$/D', $agent_realtime_host ) ) {
+                // Permit only the exact validated HTTPS host used by the configured Realtime calls endpoint.
+                $agent_connect_source .= ' https://' . $agent_realtime_host;
+            }
+        }
+        header( "Content-Security-Policy: default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'nonce-" . self::csp_nonce() . "'; font-src 'self' data:; connect-src " . $agent_connect_source . "; frame-ancestors 'self'; base-uri 'self'; form-action 'self';" );"""
+    head_anchor = """<title><?php echo esc_html( Stockland_Brand::product_name() ); ?></title>
+</head>"""
+    head_replacement = """<title><?php echo esc_html( Stockland_Brand::product_name() ); ?></title>
+<?php if ( is_user_logged_in() ) { do_action( 'stockland_agent_standalone_head', self::csp_nonce() ); } ?>
+</head>"""
+    footer_anchor = """<script src="<?php echo esc_url( self::asset_url( 'assets/pwa.js' ) ); ?>" defer></script>
+</body>"""
+    footer_replacement = """<script src="<?php echo esc_url( self::asset_url( 'assets/pwa.js' ) ); ?>" defer></script>
+<?php if ( is_user_logged_in() ) { do_action( 'stockland_agent_standalone_footer', self::csp_nonce() ); } ?>
+</body>"""
+
+    markers = (
+        "stockland_agent_standalone_head",
+        "stockland_agent_standalone_footer",
+        "$agent_connect_source = \"'self'\";",
+    )
+    already = all(marker in source for marker in markers)
+    if already:
+        return {
+            "status": "PASS",
+            "head_mount": "PRESENT",
+            "footer_mount": "PRESENT",
+            "realtime_csp": "DYNAMIC_EXACT_VALIDATED_HTTPS_HOST",
+            "idempotent": True,
+        }
+    if any(marker in source for marker in markers):
+        raise BuildError("Standalone agent mount is only partially present; refusing a mixed CSP or asset injection.")
+
+    for anchor, replacement, label in (
+        (old_csp, new_csp, "standalone CSP connect-src"),
+        (head_anchor, head_replacement, "standalone head asset hook"),
+        (footer_anchor, footer_replacement, "standalone footer asset hook"),
+    ):
+        count = source.count(anchor)
+        if count != 1:
+            raise BuildError(f"Standalone agent mount anchor mismatch ({label}); expected 1, found {count}.")
+        source = source.replace(anchor, replacement, 1)
+
+    if any(marker not in source for marker in markers):
+        raise BuildError("Standalone agent mount validation failed after applying exact source anchors.")
+    frontend_path.write_text(source, encoding="utf-8")
+    return {
+        "status": "PASS",
+        "head_mount": "INSERTED_FOR_AUTHENTICATED_SESSIONS",
+        "footer_mount": "INSERTED_AFTER_ERP_APP_AND_PWA_SCRIPTS",
+        "realtime_csp": "DYNAMIC_EXACT_VALIDATED_HTTPS_HOST",
+        "idempotent": True,
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installer", type=Path, required=True, help="Immutable source installer ZIP")
@@ -1327,6 +1395,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
             raise BuildError("Company identity frontend source anchor missing: " + label)
         frontend_text = frontend_text.replace(old_text, new_text)
     write_text(frontend, frontend_text)
+    standalone_agent_mount = apply_standalone_agent_mount(frontend)
 
     if not app_js.is_file():
         raise BuildError("The ERP app.js Settings UI is missing.")
@@ -1965,6 +2034,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "required_agent_components": "PASS",
         "management_intelligence_ui": management_intelligence_ui.get("status", "FAIL"),
         "workspace_theme_ui": workspace_theme_ui.get("status", "FAIL"),
+        "standalone_agent_mount": standalone_agent_mount.get("status", "FAIL"),
+        "standalone_agent_realtime_csp": standalone_agent_mount.get("realtime_csp", "FAIL"),
         "provider_adapter": "OPENROUTER_FREE_TEXT_AND_ERP_TOOL_CALLING",
         "provider_api_key_included": False,
         "five_specialist_model_assignments": "CONFIGURABLE_PER_AGENT; OWNER_KEY_REQUIRED_FOR_LIVE_CALLS",
