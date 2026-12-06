@@ -381,9 +381,9 @@ const sendMessage = async (page, value) => {
           const b = summary.getBoundingClientRect();
           const overlap = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
           const target = document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2);
-          return { overlap, target: target ? (target.id || target.tagName.toLowerCase()) : '' };
+          return { overlap, targetInsideResolve: !!target && (target === scan || scan.contains(target)), target: target ? (target.id || target.tagName.toLowerCase()) : 'none' };
         });
-        if (hitTest.overlap || !['slAgentScanSubmit', ''].includes(hitTest.target) && hitTest.target !== 'button') {
+        if (hitTest.overlap || !hitTest.targetInsideResolve) {
           throw new Error('Collapsed Product Master preview overlaps or intercepts barcode Resolve: ' + JSON.stringify(hitTest));
         }
       }
