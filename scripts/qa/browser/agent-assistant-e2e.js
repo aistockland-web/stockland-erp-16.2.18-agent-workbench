@@ -1,7 +1,7 @@
 'use strict';
 /*
- * Browser E2E for the floating Stockland assistant on a disposable WordPress site.
- * A loopback mock "Responses API" stands in for the AI provider, so no external service is used.
+ * Browser E2E for the floating Stockland assistant in the standalone ERP document.
+ * The provider is a loopback Responses API mock; no external AI account is used.
  */
 const http = require('http');
 const fs = require('fs');
@@ -13,150 +13,270 @@ const BASE = process.env.STOCKLAND_QA_HTTP_BASE_URL || 'http://127.0.0.1:8080';
 const USER = process.env.STOCKLAND_QA_USER || 'stockland_qa_owner';
 const PASS = process.env.STOCKLAND_QA_PASS || 'Stockland-Disposable-QA-Only-16.2.18';
 const MOCK_PORT = Number(process.env.STOCKLAND_QA_MOCK_PORT || 11434);
-const OUT = process.env.STOCKLAND_QA_BROWSER_OUT || fs.mkdtempSync(path.join(os.tmpdir(), 'stockland-browser-e2e-'));
-fs.mkdirSync(OUT, { recursive: true, mode: 0o700 });
+const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'stockland-browser-e2e-'));
 
-const requests = [];
+const providerRequests = [];
 const mock = http.createServer((req, res) => {
   let body = '';
-  req.on('data', (c) => (body += c));
+  req.on('data', chunk => {
+    body += chunk;
+    if (body.length > 20 * 1024 * 1024) req.destroy();
+  });
   req.on('end', () => {
-    requests.push({ url: req.url, body });
-    res.setHeader('content-type', 'application/json');
+    providerRequests.push({ url: req.url, body });
+    res.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
     res.end(JSON.stringify({
-      id: 'resp_qa', status: 'completed',
-      output: [{ type: 'message', role: 'assistant', content: [{ type: 'output_text', text: 'QA-MOCK-REPLY #' + requests.length }] }],
-      output_text: 'QA-MOCK-REPLY #' + requests.length,
+      id: 'resp_qa_' + providerRequests.length,
+      status: 'completed',
+      output: [{
+        type: 'message',
+        role: 'assistant',
+        content: [{ type: 'output_text', text: 'QA-MOCK-REPLY #' + providerRequests.length }]
+      }]
     }));
   });
 });
 
 const results = [];
 async function step(name, fn) {
-  try { await fn(); results.push({ name, ok: true }); console.log('PASS: ' + name); }
-  catch (e) { results.push({ name, ok: false, err: String(e.message || e).split('\n')[0] }); console.log('FAIL: ' + name + ' :: ' + String(e.message || e).split('\n')[0]); }
+  try {
+    await fn();
+    results.push({ name, ok: true });
+    console.log('PASS: ' + name);
+    return true;
+  } catch (error) {
+    results.push({ name, ok: false, err: String(error.message || error).split('\n')[0] });
+    console.log('FAIL: ' + name + ' :: ' + String(error.message || error).split('\n')[0]);
+    return false;
+  }
 }
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const waitForAssistantReply = async (page) => {
+  const before = await page.locator('#slAgentMessages .sl-agent-assistant').count();
+  await page.waitForFunction(
+    count => document.querySelectorAll('#slAgentMessages .sl-agent-assistant').length > count,
+    before,
+    { timeout: 30000 }
+  );
+};
+const sendMessage = async (page, value) => {
+  await page.fill('#slAgentInput', value);
+  await page.click('#slAgentSend');
+  await waitForAssistantReply(page);
+};
 
 (async () => {
-  await new Promise((r) => mock.listen(MOCK_PORT, '127.0.0.1', r));
   const fixtures = path.join(OUT, 'fixtures');
   fs.mkdirSync(fixtures, { recursive: true, mode: 0o700 });
   const csv = path.join(fixtures, 'qa-products.csv');
   fs.writeFileSync(csv, 'sku,name,price\nQA-1,QA Test Item,10\n', { mode: 0o600 });
   const png = path.join(fixtures, 'qa.png');
-  fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), { mode: 0o600 });
+  fs.writeFileSync(
+    png,
+    Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScL7WQAAAABJRU5ErkJggg==', 'base64'),
+    { mode: 0o600 }
+  );
 
-  const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
-  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['microphone', 'camera'] });
-  const page = await ctx.newPage();
-  const pageErrors = [];
-  page.on('pageerror', (e) => pageErrors.push(String(e) + ' @ ' + String(e.stack || '').split('\n').slice(1, 3).join(' ; ')));
-  page.on('console', (m) => { if (m.type() === 'error') console.log('  [console.error] ' + m.text().slice(0, 300)); });
-  page.on('requestfailed', (r) => console.log('  [requestfailed] ' + r.url().slice(0, 200)));
-  page.on('response', (r) => { if (r.status() >= 400) console.log('  [http ' + r.status() + '] ' + r.url().slice(0, 200)); });
-  page.on('dialog', (d) => d.accept());
-
-  await step('Owner signs in to the ERP', async () => {
-    await page.goto(BASE + '/?stockland_erp=1', { waitUntil: 'domcontentloaded' });
-    await page.fill('input[name="log"]', USER);
-    await page.fill('input[name="pwd"]', PASS);
-    await Promise.all([page.waitForLoadState('domcontentloaded'), page.click('.sl-login-card button[type="submit"], .sl-login-card input[type="submit"]')]);
-    try { await page.waitForSelector('#slAgentLauncher', { timeout: 30000 }); }
-    catch (e) {
-      console.log('  [diag] url=' + page.url());
-      console.log('  [diag] body=' + (await page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 400));
-      console.log('  [diag] errors=' + pageErrors.join(' || ').slice(0, 800));
-      await page.screenshot({ path: path.join(OUT, 'signin-failed.png') });
-      throw e;
-    }
+  await new Promise((resolve, reject) => {
+    mock.once('error', reject);
+    mock.listen(MOCK_PORT, '127.0.0.1', resolve);
   });
 
-  await step('Floating launcher opens the assistant panel', async () => {
-    await page.click('#slAgentLauncher');
-    await page.waitForSelector('#slAgentPanel', { state: 'visible', timeout: 10000 });
-    await page.screenshot({ path: path.join(OUT, 'panel-open.png') });
+  const browser = await chromium.launch({
+    args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream']
   });
+  try {
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+      permissions: ['microphone', 'camera']
+    });
+    const page = await context.newPage();
+    const pageErrors = [];
+    const chatRequests = [];
+    page.on('pageerror', error => pageErrors.push(String(error) + ' @ ' + String(error.stack || '').split('\n').slice(1, 3).join(' ; ')));
+    page.on('request', request => {
+      if (request.method() === 'POST' && /stockland-agent\/v1\/chat/.test(request.url())) {
+        chatRequests.push(request.postData() || '');
+      }
+    });
+    page.on('dialog', dialog => dialog.accept());
 
-  await step('Chat message round-trips through the provider', async () => {
-    await page.fill('#slAgentInput', 'Hello assistant, QA ping');
-    await page.click('#slAgentSend');
-    await page.waitForFunction(() => document.querySelector('#slAgentMessages').innerText.includes('QA-MOCK-REPLY'), null, { timeout: 30000 });
-  });
+    const loginOk = await step('Owner signs in through the standalone ERP login', async () => {
+      await page.goto(BASE + '/?stockland_erp=1', { waitUntil: 'domcontentloaded' });
+      await page.locator('.sl-login-form input[name="log"]').waitFor({ state: 'visible', timeout: 15000 });
+      if (await page.locator('#slAgentLauncher').count()) throw new Error('assistant launcher must not render before authentication');
+      await page.fill('.sl-login-form input[name="log"]', USER);
+      await page.fill('.sl-login-form input[name="pwd"]', PASS);
+      await Promise.all([
+        page.waitForNavigation({ waitUntil: 'domcontentloaded', timeout: 30000 }),
+        page.locator('.sl-login-form button[name="stockland_login"]').click()
+      ]);
+      await page.waitForFunction(
+        () => !!(window.StocklandAgentConfig && window.StocklandAgentConfig.endpoint && document.querySelector('#slAgentLauncher')),
+        null,
+        { timeout: 20000 }
+      );
+    });
+    if (!loginOk) throw new Error('Browser E2E stopped because authentication or standalone assistant mounting failed.');
 
-  await step('File attachment is accepted and forwarded', async () => {
-    await page.setInputFiles('#slAgentFiles', csv);
-    await page.fill('#slAgentInput', 'Summarise the attached file');
-    const before = requests.length;
-    await page.click('#slAgentSend');
-    await page.waitForFunction((n) => document.querySelector('#slAgentMessages').innerText.split('QA-MOCK-REPLY').length > n, 2, { timeout: 30000 });
-    if (requests.length <= before) throw new Error('provider never received the attachment turn');
-    if (!/qa-products|QA Test Item|sku,name/i.test(requests[requests.length - 1].body)) throw new Error('attachment content not forwarded to provider');
-  });
+    await step('Floating launcher opens the injected assistant panel', async () => {
+      await page.click('#slAgentLauncher');
+      await page.waitForSelector('#slAgentPanel', { state: 'visible', timeout: 10000 });
+      const assets = await page.evaluate(() => ({
+        style: !!document.querySelector('#stockland-agent-panel-css'),
+        device: Array.from(document.scripts).some(script => /stockland-device-kit\.min\.js/.test(script.src)),
+        panel: Array.from(document.scripts).some(script => /agent-panel\.js/.test(script.src))
+      }));
+      if (!assets.style || !assets.device || !assets.panel) throw new Error('one or more assistant assets are missing from standalone ERP markup');
+      await page.screenshot({ path: path.join(OUT, 'panel-open.png') });
+    });
 
-  await step('Image attachment is accepted', async () => {
-    await page.setInputFiles('#slAgentPhoto', png);
-    await page.fill('#slAgentInput', 'What is in this image?');
-    const before = requests.length;
-    await page.click('#slAgentSend');
-    await page.waitForFunction((n) => document.querySelector('#slAgentMessages').innerText.split('QA-MOCK-REPLY').length > n, 3, { timeout: 30000 });
-    if (requests.length <= before) throw new Error('image turn not sent');
-  });
+    await step('Assistant provider connection and chat response work', async () => {
+      await page.waitForFunction(() => document.querySelector('#slAgentSelect')?.options.length >= 5, null, { timeout: 20000 });
+      const before = providerRequests.length;
+      await sendMessage(page, 'Hello assistant, QA ping');
+      if (providerRequests.length <= before) throw new Error('chat did not reach the loopback provider');
+      if (!document.querySelector('#slAgentMessages').innerText.includes('QA-MOCK-REPLY')) throw new Error('mock response was not rendered');
+    });
 
-  await step('Microphone recording produces an audio attachment', async () => {
-    await page.click('#slAgentRecordAudio, #slAgentVoiceStart');
-    await sleep(1500);
-    await page.click('#slAgentStopRecording, #slAgentVoiceStop');
-    await page.waitForFunction(() => {
-      const t = document.querySelector('#slAgentAttachmentTray');
-      return t && t.children.length > 0;
-    }, null, { timeout: 15000 });
-  });
+    await step('All five specialist agents can receive a safe read-only activity', async () => {
+      const agentIds = await page.locator('#slAgentSelect option').evaluateAll(options => options.map(option => option.value).filter(Boolean));
+      if (agentIds.length < 5) throw new Error('expected at least five role-scoped specialist agents; found ' + agentIds.length);
+      for (const agentId of agentIds.slice(0, 5)) {
+        await page.selectOption('#slAgentSelect', agentId);
+        const before = providerRequests.length;
+        await sendMessage(page, 'QA activity check for this specialist. Summarise current ERP workflow guidance without changing data.');
+        if (providerRequests.length <= before) throw new Error('specialist did not reach the provider: ' + agentId);
+      }
+    });
 
-  await step('Barcode / SKU scan resolves without a client error', async () => {
-    await page.fill('#slAgentScanCode', 'QA-NO-SUCH-SKU');
-    await page.click('#slAgentScanSubmit');
-    await page.waitForFunction(() => {
-      const s = document.querySelector('#slAgentScanStatus');
-      return s && s.textContent.trim().length > 0;
-    }, null, { timeout: 15000 });
-  });
+    await step('Document file attachment reaches the assistant request', async () => {
+      const beforeProvider = providerRequests.length;
+      const beforeChat = chatRequests.length;
+      await page.setInputFiles('#slAgentFiles', csv);
+      await page.waitForFunction(() => document.querySelector('#slAgentAttachmentTray')?.innerText.includes('qa-products.csv'), null, { timeout: 10000 });
+      await sendMessage(page, 'Review the attached QA product fixture; do not import or change any records.');
+      if (providerRequests.length <= beforeProvider || chatRequests.length <= beforeChat) throw new Error('file attachment turn did not complete');
+      if (!chatRequests[chatRequests.length - 1].includes('qa-products.csv')) throw new Error('the ERP chat request did not include the fixture filename');
+    });
 
-  await step('Memory can be saved and listed', async () => {
-    await page.evaluate(() => { const d = document.querySelector('#slAgentMemoryDetails'); if (d) d.open = true; });
-    await page.fill('#slAgentMemoryTitle', 'QA memory');
-    await page.fill('#slAgentMemoryContent', 'The QA owner prefers short answers.');
-    await page.click('#slAgentMemorySave');
-    await page.waitForFunction(() => document.querySelector('#slAgentMemoryList').innerText.includes('QA memory'), null, { timeout: 15000 });
-  });
+    await step('Image file attachment is accepted and forwarded', async () => {
+      const before = providerRequests.length;
+      await page.setInputFiles('#slAgentFiles', png);
+      await page.waitForFunction(() => /qa\.png/.test(document.querySelector('#slAgentAttachmentTray')?.innerText || ''), null, { timeout: 10000 });
+      await sendMessage(page, 'Describe the attached QA image.');
+      if (providerRequests.length <= before) throw new Error('image attachment turn did not reach the provider');
+    });
 
-  await step('Document library accepts an upload and lists it', async () => {
-    await page.evaluate(() => { const d = document.querySelector('#slAgentDocumentsDetails'); if (d) d.open = true; });
-    await page.setInputFiles('#slAgentDocumentFile', csv);
-    await page.click('#slAgentDocumentUpload');
-    await page.waitForFunction(() => /qa-products/i.test(document.querySelector('#slAgentDocumentList').innerText), null, { timeout: 20000 });
-  });
+    await step('Camera snapshot capture attaches a new image', async () => {
+      const photo = page.locator('#slAgentPhoto');
+      if (await photo.isDisabled()) throw new Error('configured QA vision capability did not enable camera photo');
+      await photo.click();
+      await page.waitForSelector('#slAgentTakePhoto', { state: 'visible', timeout: 15000 });
+      await page.click('#slAgentTakePhoto');
+      await page.waitForFunction(
+        () => /stockland-camera-/.test(document.querySelector('#slAgentAttachmentTray')?.innerText || ''),
+        null,
+        { timeout: 15000 }
+      );
+      await page.click('#slAgentStopMedia').catch(() => {});
+    });
 
-  await step('New conversation and history work', async () => {
-    await page.click('#slAgentNew');
-    await page.waitForSelector('#slAgentHistory', { timeout: 5000 });
-  });
+    await step('Unsupported audio/video/realtime actions stay safely gated by provider capabilities', async () => {
+      const controls = await page.evaluate(() => ({
+        audio: document.querySelector('#slAgentAudio')?.disabled,
+        video: document.querySelector('#slAgentVideo')?.disabled,
+        liveVoice: document.querySelector('#slAgentVoiceStart')?.disabled,
+        liveCamera: document.querySelector('#slAgentLiveCamera')?.disabled
+      }));
+      if (controls.audio !== true || controls.video !== true || controls.liveVoice !== true || controls.liveCamera !== true) {
+        throw new Error('test provider does not declare these modalities; UI must keep them disabled');
+      }
+    });
 
-  await step('Panel fits a phone viewport', async () => {
-    await page.setViewportSize({ width: 390, height: 780 });
-    const box = await page.locator('#slAgentPanel').boundingBox();
-    if (!box || box.width > 392) throw new Error('panel wider than viewport: ' + (box && box.width));
-    await page.screenshot({ path: path.join(OUT, 'panel-phone.png') });
-  });
+    await step('Barcode / SKU lookup returns an ERP result without a client error', async () => {
+      await page.fill('#slAgentScanCode', 'QA-NO-SUCH-SKU');
+      await page.click('#slAgentScanSubmit');
+      await page.waitForFunction(
+        () => {
+          const status = document.querySelector('#slAgentScanStatus');
+          return status && status.textContent.trim().length > 0;
+        },
+        null,
+        { timeout: 15000 }
+      );
+    });
 
-  await step('No uncaught page errors', async () => {
-    if (pageErrors.length) throw new Error(pageErrors.slice(0, 3).join(' | '));
-  });
+    await step('Personal memory can be enabled, saved and listed', async () => {
+      await page.evaluate(() => { const details = document.querySelector('#slAgentMemoryDetails'); if (details) details.open = true; });
+      const toggle = page.locator('#slAgentMemoryEnabled');
+      if (!(await toggle.isChecked())) {
+        await toggle.check();
+        await page.waitForFunction(() => /enabled/i.test(document.querySelector('#slAgentMemoryStatus')?.textContent || ''), null, { timeout: 15000 });
+      }
+      await page.fill('#slAgentMemoryTitle', 'QA memory');
+      await page.fill('#slAgentMemoryContent', 'This note belongs only to the disposable QA owner account.');
+      await page.click('#slAgentMemorySave');
+      await page.waitForFunction(
+        () => document.querySelector('#slAgentMemoryList')?.innerText.includes('QA memory'),
+        null,
+        { timeout: 15000 }
+      );
+    });
 
-  await browser.close();
-  mock.close();
-  fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2), { mode: 0o600 });
-  const failed = results.filter((r) => !r.ok);
-  console.log('\n' + (results.length - failed.length) + '/' + results.length + ' browser checks passed');
-  process.exit(failed.length ? 1 : 0);
-})().catch((e) => { console.error(e); process.exit(2); });
+    await step('Private document library accepts and lists a file', async () => {
+      await page.evaluate(() => { const details = document.querySelector('#slAgentDocumentsDetails'); if (details) details.open = true; });
+      await page.setInputFiles('#slAgentDocumentFile', csv);
+      await page.click('#slAgentDocumentUpload');
+      await page.waitForFunction(
+        () => /qa-products/i.test(document.querySelector('#slAgentDocumentList')?.innerText || ''),
+        null,
+        { timeout: 25000 }
+      );
+    });
+
+    await step('Saved conversations can be opened and restored', async () => {
+      await page.click('#slAgentHistory');
+      await page.waitForSelector('#slAgentDraftList .sl-agent-history-card', { state: 'visible', timeout: 15000 });
+      const first = page.locator('#slAgentDraftList .sl-agent-history-card').first();
+      if (!(await first.count())) throw new Error('conversation history returned no saved items');
+      await first.getByRole('button', { name: 'Open' }).click();
+      await page.waitForFunction(
+        () => /QA-MOCK-REPLY/.test(document.querySelector('#slAgentMessages')?.innerText || ''),
+        null,
+        { timeout: 15000 }
+      );
+    });
+
+    await step('New conversation starts without deleting archived history', async () => {
+      await page.click('#slAgentNew');
+      const messages = await page.locator('#slAgentMessages .sl-agent-message').count();
+      if (messages !== 0) throw new Error('new conversation did not clear the active view');
+      await page.click('#slAgentHistory');
+      await page.waitForSelector('#slAgentDraftList .sl-agent-history-card', { state: 'visible', timeout: 10000 });
+    });
+
+    await step('Floating inbox fits a narrow phone viewport', async () => {
+      await page.setViewportSize({ width: 390, height: 780 });
+      const box = await page.locator('#slAgentPanel').boundingBox();
+      if (!box || box.width > 392 || box.x < -1 || box.x + box.width > 391) {
+        throw new Error('panel is outside the 390px viewport: ' + JSON.stringify(box));
+      }
+      await page.screenshot({ path: path.join(OUT, 'panel-phone.png') });
+    });
+
+    await step('No uncaught browser JavaScript errors', async () => {
+      if (pageErrors.length) throw new Error(pageErrors.slice(0, 5).join(' | '));
+    });
+
+    const failed = results.filter(result => !result.ok);
+    fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2), { mode: 0o600 });
+    console.log('\n' + (results.length - failed.length) + '/' + results.length + ' browser checks passed');
+    if (failed.length) process.exitCode = 1;
+  } finally {
+    await browser.close();
+    mock.close();
+  }
+})().catch(error => {
+  console.error(error);
+  process.exitCode = 2;
+});
