@@ -7,6 +7,9 @@
 .sl-agent-actions button{border:1px solid #d2dce8;background:#fff;border-radius:8px;padding:6px 7px;cursor:pointer;font-size:12px}
 .sl-agent-status{padding:8px 14px;font-size:12px;color:#64748b;border-bottom:1px solid #eef1f5}
 .sl-agent-pos-upload{padding:10px 12px;border-bottom:1px solid #e5eaf0;background:#fbfcfe;max-height:190px;overflow:auto}
+.sl-agent-import-panel>summary{cursor:pointer;padding:2px 0;font-size:12px;font-weight:700;color:#24364b;list-style-position:inside}
+.sl-agent-import-panel[open]>summary{margin-bottom:8px}
+.sl-agent-import-panel[open]{max-height:240px}
 .sl-agent-pos-upload[hidden],.sl-agent-drafts[hidden]{display:none}
 .sl-agent-pos-upload p{margin:4px 0 8px;font-size:12px;color:#64748b;line-height:1.4}
 .sl-agent-pos-upload form{display:grid;grid-template-columns:1fr;gap:5px}
