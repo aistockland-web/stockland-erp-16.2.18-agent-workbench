@@ -158,7 +158,8 @@ const sendMessage = async (page, value) => {
       if (chatRequests.length <= beforeChat) throw new Error('the ERP chat request did not include the document attachment');
       if (!chatRequests[chatRequests.length - 1].includes('qa-products.csv')) throw new Error('the ERP chat request did not include the fixture filename');
       if (providerRequests.length !== beforeProvider) throw new Error('the image-only local provider should reject documents before any provider network call');
-      if (!document.querySelector('#slAgentMessages').innerText.includes('No ERP transaction was posted')) {
+      const renderedMessages = await page.locator('#slAgentMessages').innerText();
+      if (!renderedMessages.includes('No ERP transaction was posted')) {
         throw new Error('document/provider incompatibility did not return the safe no-transaction error');
       }
       await page.getByRole('button', { name: 'Remove qa-products.csv' }).click();
