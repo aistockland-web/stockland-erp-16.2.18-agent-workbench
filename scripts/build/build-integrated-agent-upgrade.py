@@ -2393,12 +2393,24 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             raise BuildError("The ERP theme picker does not apply the Owner-selected palette ID.")
         packaged_provider_store = built.read(archive_path("includes/class-stockland-agent-provider-store.php")).decode("utf-8", errors="replace")
         packaged_openrouter = built.read(archive_path("includes/class-stockland-agent-openrouter-provider.php")).decode("utf-8", errors="replace")
+        packaged_provider_config = built.read(archive_path("includes/class-stockland-agent-provider-config.php")).decode("utf-8", errors="replace")
+        packaged_openai = built.read(archive_path("includes/class-stockland-agent-openai-provider.php")).decode("utf-8", errors="replace")
         packaged_admin = built.read(archive_path("includes/class-stockland-developer-agent-admin.php")).decode("utf-8", errors="replace")
         packaged_admin_js = built.read(archive_path("assets/admin-agent.js")).decode("utf-8", errors="replace")
         if "aes-256-gcm" not in packaged_provider_store or "Stockland_Agent_Provider_Store::model_for_agent" not in packaged_openrouter:
             raise BuildError("The integrated ERP installer is missing encrypted per-agent OpenRouter configuration.")
         if "/configuration/providers/test" not in packaged_admin or "slAgentProviderApiKey" not in packaged_admin or "AI Agents & Configuration" not in packaged_admin_js:
             raise BuildError("The Owner provider configuration room or standalone ERP launcher is incomplete.")
+
+        for marker in ("public static function remote_post(", "wp_safe_remote_post( $url, $args )", "$args['redirection'] = 0", "$args['reject_unsafe_urls'] = true", "stockland_provider_destination_rejected"):
+            if marker not in packaged_provider_config:
+                raise BuildError("Packaged provider configuration is missing the safe outbound transport policy: " + marker)
+        if "wp_remote_post(" in packaged_openai or "Stockland_Agent_Provider_Config::remote_post(" not in packaged_openai:
+            raise BuildError("Packaged OpenAI Responses, transcription and Realtime calls must use the centralized safe provider transport.")
+        if "wp_remote_post(" in packaged_openrouter or "Stockland_Agent_Provider_Config::remote_post(" not in packaged_openrouter:
+            raise BuildError("Packaged OpenRouter calls must use the centralized safe provider transport.")
+        if "public function get_registered_capability_names()" not in packaged_gateway or "$gateway->get_registered_capability_names()" not in packaged_admin:
+            raise BuildError("Packaged Developer Agent capability discovery must use the public gateway registry accessor.")
 
         packaged_audit = built.read(archive_path("includes/class-stockland-audit.php")).decode("utf-8", errors="replace")
         packaged_ledger = built.read(archive_path("includes/class-stockland-ledger.php")).decode("utf-8", errors="replace")
