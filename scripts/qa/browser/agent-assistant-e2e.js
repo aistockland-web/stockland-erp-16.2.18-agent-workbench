@@ -135,7 +135,8 @@ const sendMessage = async (page, value) => {
       const before = providerRequests.length;
       await sendMessage(page, 'Hello assistant, QA ping');
       if (providerRequests.length <= before) throw new Error('chat did not reach the loopback provider');
-      if (!document.querySelector('#slAgentMessages').innerText.includes('QA-MOCK-REPLY')) throw new Error('mock response was not rendered');
+      const renderedMessages = await page.locator('#slAgentMessages').innerText();
+      if (!renderedMessages.includes('QA-MOCK-REPLY')) throw new Error('mock response was not rendered');
     });
 
     await step('All five specialist agents can receive a safe read-only activity', async () => {
