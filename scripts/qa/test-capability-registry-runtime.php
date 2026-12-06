@@ -28,6 +28,7 @@ if ( ! copy( $registry_source, $registry_dir . '/capabilities.json' ) ) {
     throw new RuntimeException( 'Cannot copy capability registry fixture.' );
 }
 require_once $root . '/integration/stockland-agent-bridge/class-stockland-agent-gateway.php';
+require_once $root . '/integration/stockland-agent-bridge/class-stockland-developer-agent-admin.php';
 
 function require_capability_test( $condition, $message ) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedFunctionFound
     if ( ! $condition ) {
@@ -68,6 +69,16 @@ require_capability_test(
         'stockland_supplier_search',
     ),
     'registry exposes fourteen server-allow-listed tools; Daily POS preview remains a UI-only action'
+);
+
+$admin_reflection = new ReflectionClass( 'Stockland_Developer_Agent_Admin' );
+$admin = $admin_reflection->newInstanceWithoutConstructor();
+$admin_registry_method = $admin_reflection->getMethod( 'registered_capability_names' );
+$admin_names = $admin_registry_method->invoke( $admin );
+sort( $admin_names );
+require_capability_test(
+    $admin_names === $names,
+    'Developer Agent discovers registered capabilities through the public gateway accessor'
 );
 
 $valid = array(
