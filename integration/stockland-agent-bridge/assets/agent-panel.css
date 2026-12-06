@@ -196,3 +196,6 @@
 #slAgentRoot button{min-height:36px}
 #slAgentRoot select{min-height:36px;min-width:84px}
 #slAgentClose{min-width:36px}
+
+/* The standalone ERP shell is a fixed full-screen layer at z-index 2147483000; keep the assistant above it, but below ERP dialogs (2147483002+). */
+.sl-agent-launcher,.sl-agent-panel{z-index:2147483001}
