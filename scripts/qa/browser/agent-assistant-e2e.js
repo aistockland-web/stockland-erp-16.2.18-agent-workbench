@@ -91,6 +91,52 @@ const sendMessage = async (page, value) => {
       permissions: ['microphone', 'camera']
     });
     const page = await context.newPage();
+    let voiceSessionRequestSeen = false;
+    await page.route(/stockland-agent\\/v1\\/voice\\/session/, async route => {
+      const request = route.request().postDataJSON();
+      if (!request || typeof request.sdp !== 'string' || !request.sdp.startsWith('v=')) {
+        return route.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ message: 'QA voice request did not contain browser SDP.' }) });
+      }
+      try {
+        const answerSdp = await page.evaluate(async offerSdp => {
+          const remote = new RTCPeerConnection();
+          const audioContext = new AudioContext();
+          await audioContext.resume();
+          const oscillator = audioContext.createOscillator();
+          const gain = audioContext.createGain();
+          const output = audioContext.createMediaStreamDestination();
+          gain.gain.value = 0;
+          oscillator.connect(gain);
+          gain.connect(output);
+          oscillator.start();
+          remote.addTrack(output.stream.getAudioTracks()[0], output.stream);
+          await remote.setRemoteDescription({ type: 'offer', sdp: offerSdp });
+          const answer = await remote.createAnswer();
+          await remote.setLocalDescription(answer);
+          if (remote.iceGatheringState !== 'complete') {
+            await new Promise(resolve => {
+              const timer = setTimeout(resolve, 8000);
+              remote.addEventListener('icegatheringstatechange', () => {
+                if (remote.iceGatheringState === 'complete') { clearTimeout(timer); resolve(); }
+              });
+            });
+          }
+          window.__stocklandQaRealtimePeer = remote;
+          window.__stocklandQaRealtimeAudioContext = audioContext;
+          window.__stocklandQaRealtimeOscillator = oscillator;
+          return remote.localDescription && remote.localDescription.sdp ? remote.localDescription.sdp : '';
+        }, request.sdp);
+        if (!answerSdp.startsWith('v=')) throw new Error('QA peer did not produce a valid SDP answer.');
+        voiceSessionRequestSeen = true;
+        return route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ agent_id: request.agent_id, model: 'qa-realtime', answer_sdp: answerSdp })
+        });
+      } catch (error) {
+        return route.fulfill({ status: 502, contentType: 'application/json', body: JSON.stringify({ message: 'QA WebRTC peer could not answer: ' + String(error.message || error) }) });
+      }
+    });
     const pageErrors = [];
     const chatRequests = [];
     page.on('pageerror', error => pageErrors.push(String(error) + ' @ ' + String(error.stack || '').split('\n').slice(1, 3).join(' ; ')));
@@ -194,7 +240,7 @@ const sendMessage = async (page, value) => {
       }
     });
 
-    await step('Document attachments fail closed on the image-only local provider', async () => {
+    await step('Document attachments are forwarded through the configured Responses provider', async () => {
       const beforeProvider = providerRequests.length;
       const beforeChat = chatRequests.length;
       await page.setInputFiles('#slAgentFiles', csv);
@@ -202,14 +248,32 @@ const sendMessage = async (page, value) => {
       await sendMessage(page, 'Review the attached QA product fixture; do not import or change any records.');
       if (chatRequests.length <= beforeChat) throw new Error('the ERP chat request did not include the document attachment');
       if (!chatRequests[chatRequests.length - 1].includes('qa-products.csv')) throw new Error('the ERP chat request did not include the fixture filename');
-      if (providerRequests.length !== beforeProvider) throw new Error('the image-only local provider should reject documents before any provider network call');
-      const renderedMessages = await page.locator('#slAgentMessages').innerText();
-      if (!renderedMessages.includes('No ERP transaction was posted')) {
-        throw new Error('document/provider incompatibility did not return the safe no-transaction error');
+      if (providerRequests.length <= beforeProvider) throw new Error('the configured Responses provider did not receive the document turn');
+      if (!(await page.locator('#slAgentMessages').innerText()).includes('QA-MOCK-REPLY')) {
+        throw new Error('the document response was not rendered in the floating inbox');
       }
-      await page.getByRole('button', { name: 'Remove qa-products.csv' }).click();
-      if ((await page.locator('#slAgentAttachmentTray').innerText()).includes('qa-products.csv')) {
-        throw new Error('rejected document was not removable from the composer');
+      await page.getByRole('button', { name: 'Remove qa-products.csv' }).click().catch(() => {});
+    });
+
+    await step('Recorded audio is captured, uploaded, transcribed and sent to the model', async () => {
+      const audioButton = page.locator('#slAgentAudio');
+      if (await audioButton.isDisabled()) throw new Error('recorded-audio control is disabled despite the configured transcription provider');
+      const beforeProvider = providerRequests.length;
+      const beforeChat = chatRequests.length;
+      await audioButton.click();
+      await page.waitForSelector('#slAgentStopRecording', { state: 'visible', timeout: 12000 });
+      await page.waitForTimeout(1400);
+      await page.click('#slAgentStopRecording');
+      await page.waitForFunction(() => /stockland-audio-/.test(document.querySelector('#slAgentAttachmentTray')?.innerText || ''), null, { timeout: 15000 });
+      await sendMessage(page, 'Transcribe this recorded QA audio and answer with its transcript.');
+      if (chatRequests.length <= beforeChat || !/stockland-audio-/.test(chatRequests[chatRequests.length - 1])) {
+        throw new Error('recorded audio file was not included in the authenticated ERP chat upload');
+      }
+      if (providerRequests.length <= beforeProvider) throw new Error('recorded audio did not complete server transcription and reach the Responses provider');
+      const latestBody = providerRequests[providerRequests.length - 1].body;
+      if (!latestBody.includes('QA_AUDIO_TRANSCRIPT')) throw new Error('the server transcript was not included in the downstream model request');
+      if (!(await page.locator('#slAgentMessages').innerText()).includes('QA-MOCK-REPLY')) {
+        throw new Error('the recorded-audio reply was not rendered in the floating inbox');
       }
     });
 
@@ -238,16 +302,37 @@ const sendMessage = async (page, value) => {
       );
     });
 
-    await step('Unsupported audio/video/realtime actions stay safely gated by provider capabilities', async () => {
+    await step('Recorded audio and live voice controls reflect configured provider capabilities', async () => {
       const controls = await page.evaluate(() => ({
         audio: document.querySelector('#slAgentAudio')?.disabled,
-        video: document.querySelector('#slAgentVideo')?.disabled,
-        liveVoice: document.querySelector('#slAgentVoiceStart')?.disabled,
-        liveCamera: document.querySelector('#slAgentLiveCamera')?.disabled
+        liveVoice: document.querySelector('#slAgentVoiceStart')?.disabled
       }));
-      if (controls.audio !== true || controls.video !== true || controls.liveVoice !== true || controls.liveCamera !== true) {
-        throw new Error('test provider does not declare these modalities; UI must keep them disabled');
+      if (controls.audio !== false || controls.liveVoice !== false) {
+        throw new Error('the configured OpenAI provider did not enable its recorded-audio and live-voice capabilities');
       }
+    });
+
+    await step('Live voice completes a browser WebRTC handshake without exposing a provider key', async () => {
+      if (await page.locator('#slAgentVoiceStart').isDisabled()) throw new Error('live voice is disabled in the configured Owner provider settings');
+      await page.click('#slAgentVoiceStart');
+      await page.waitForFunction(
+        () => /Live voice connected/i.test(document.querySelector('#slAgentStatus')?.textContent || ''),
+        null,
+        { timeout: 25000 }
+      );
+      if (!voiceSessionRequestSeen) throw new Error('floating inbox did not request an ERP-mediated voice session');
+      const audioTracks = await page.evaluate(() => {
+        const audio = Array.from(document.querySelectorAll('audio')).find(node => node.autoplay);
+        return audio && audio.srcObject ? audio.srcObject.getAudioTracks().length : 0;
+      });
+      if (audioTracks < 1) throw new Error('the remote WebRTC audio track did not reach the floating inbox');
+      await page.click('#slAgentVoiceStop');
+      await page.waitForFunction(() => document.querySelector('#slAgentVoiceStop')?.hidden === true, null, { timeout: 10000 });
+      await page.evaluate(() => {
+        if (window.__stocklandQaRealtimeOscillator) window.__stocklandQaRealtimeOscillator.stop();
+        if (window.__stocklandQaRealtimePeer) window.__stocklandQaRealtimePeer.close();
+        if (window.__stocklandQaRealtimeAudioContext) window.__stocklandQaRealtimeAudioContext.close();
+      });
     });
 
     await step('Barcode / SKU lookup returns an ERP result without a client error', async () => {
