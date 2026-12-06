@@ -178,7 +178,6 @@ const sendMessage = async (page, value) => {
         null,
         { timeout: 15000 }
       );
-      await page.click('#slAgentStopMedia').catch(() => {});
     });
 
     await step('Unsupported audio/video/realtime actions stay safely gated by provider capabilities', async () => {
