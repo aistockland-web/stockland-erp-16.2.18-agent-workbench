@@ -96,8 +96,8 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
 
     def test_all_cloud_provider_requests_use_one_safe_redirect_free_transport(self):
         self.assertIn("public static function remote_post( $url, $args = array() )", self.provider_config)
-        self.assertIn("$safe_url = self::safe_endpoint( $url )", self.provider_config)
-        self.assertIn("wp_safe_remote_post( $url, $args )" if "$safe_url = $url" in self.provider_config else "wp_safe_remote_post( $safe_url, $args )", self.provider_config)
+        self.assertIn("$url = self::safe_endpoint( $url )", self.provider_config)
+        self.assertIn("wp_safe_remote_post( $url, $args )", self.provider_config)
         self.assertIn("$args['redirection'] = 0", self.provider_config)
         self.assertIn("$args['reject_unsafe_urls'] = true", self.provider_config)
         self.assertIn("'stockland_provider_destination_rejected'", self.provider_config)
