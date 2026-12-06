@@ -2416,4 +2416,5 @@ class Stockland_Agent_Gateway {
 		wp_enqueue_script( 'stockland-agent-device-kit', plugins_url( 'assets/stockland-device-kit.min.js', $plugin_file ), array(), '0.1.0', true );
 		wp_enqueue_script( 'stockland-agent-panel', plugins_url( 'assets/agent-panel.js', $plugin_file ), array( 'stockland-app', 'stockland-agent-device-kit' ), '0.3.1', true );
 		wp_localize_script( 'stockland-agent-panel', 'StocklandAgentConfig', $this->frontend_config() );
-	}}
+	}
+}
