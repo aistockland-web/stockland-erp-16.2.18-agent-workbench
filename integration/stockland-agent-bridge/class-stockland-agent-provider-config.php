@@ -346,17 +346,17 @@ class Stockland_Agent_Provider_Config {
 		$url = trim( (string) $url );
 		$is_openrouter = 'openrouter' === self::adapter_id()
 			&& 'https://openrouter.ai/api/v1/chat/completions' === $url;
-		$safe_url = self::safe_endpoint( $url );
-		if ( '' === $url || ( '' === $safe_url && ! $is_openrouter ) ) {
+		$url = self::safe_endpoint( $url );
+		if ( '' === $url && ! $is_openrouter ) {
 			return new WP_Error( 'stockland_provider_destination_rejected', 'The provider destination is not an approved endpoint.', array( 'status' => 400 ) );
 		}
 		if ( $is_openrouter ) {
 			// This exact vendor endpoint is fixed in code and is not user-configurable.
-			$safe_url = esc_url_raw( $url );
+			$url = esc_url_raw( 'https://openrouter.ai/api/v1/chat/completions' );
 		}
 		$args = is_array( $args ) ? $args : array();
 		$args['redirection'] = 0;
-		$parts = wp_parse_url( $safe_url );
+		$parts = wp_parse_url( $url );
 		$host = is_array( $parts ) ? strtolower( rtrim( (string) ( $parts['host'] ?? '' ), '.' ) ) : '';
 		$is_local_ollama = 'ollama_local' === self::adapter_id()
 			&& is_array( $parts )
@@ -367,13 +367,13 @@ class Stockland_Agent_Provider_Config {
 		if ( $is_local_ollama ) {
 			// This exact loopback exception is scoped to the Owner-selected local adapter.
 			unset( $args['reject_unsafe_urls'] );
-			return wp_remote_post( $safe_url, $args );
+			return wp_remote_post( $url, $args );
 		}
 		$args['reject_unsafe_urls'] = true;
 		if ( ! function_exists( 'wp_safe_remote_post' ) ) {
 			return new WP_Error( 'stockland_provider_safe_http_unavailable', 'Safe remote HTTP validation is unavailable on this server.', array( 'status' => 503 ) );
 		}
-		return wp_safe_remote_post( $safe_url, $args );
+		return wp_safe_remote_post( $url, $args );
 	}
 	public static function ready() {
 		if ( 'openrouter' === self::adapter_id() ) {
