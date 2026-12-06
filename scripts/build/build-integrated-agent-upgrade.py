@@ -370,8 +370,8 @@ def apply_release_scope_and_frontend_hardening(plugin_root: Path) -> dict:
     if not app_path.is_file():
         raise BuildError("The ERP application JavaScript bundle is missing.")
     app_text = app_path.read_text(encoding="utf-8")
-    broken_logo_alt = "\" alt=\"" + chr(36) + "{" + "esc(state.boot.settings.business_name||'Company logo')}\">"
-    fixed_logo_alt = "\" alt=\"'+esc(state.boot.settings.business_name||'Company logo')+'\">"
+    broken_logo_alt = "alt=\"" + chr(36) + "{esc(state.boot.settings.business_name||'Company logo')}\">"
+    fixed_logo_alt = "alt=\"'+esc(state.boot.settings.business_name||'Company logo')+'\">"
     broken_count, fixed_count = app_text.count(broken_logo_alt), app_text.count(fixed_logo_alt)
     if broken_count == 3 and fixed_count == 0:
         app_path.write_text(app_text.replace(broken_logo_alt, fixed_logo_alt), encoding="utf-8")
