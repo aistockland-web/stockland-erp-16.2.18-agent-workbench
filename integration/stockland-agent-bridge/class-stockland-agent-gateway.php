@@ -54,6 +54,8 @@ class Stockland_Agent_Gateway {
 	public function boot() {
 		add_action( 'rest_api_init', array( $this, 'routes' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_assets' ), 1100 );
+		add_action( 'stockland_agent_standalone_head', array( $this, 'render_standalone_head' ), 10, 1 );
+		add_action( 'stockland_agent_standalone_footer', array( $this, 'render_standalone_footer' ), 10, 1 );
 	}
 
 	/** Register authenticated agent and workflow endpoints. */
@@ -2336,6 +2338,72 @@ class Stockland_Agent_Gateway {
 	}
 
 	/** Enqueue an additive panel only on the existing ERP shell. */
+	/**
+	 * Shared browser configuration for the normal WordPress doorway and the standalone ERP shell.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private function frontend_config() {
+		return array(
+			'endpoint'      => esc_url_raw( rest_url( self::NS . '/chat' ) ),
+			'status'        => esc_url_raw( rest_url( self::NS . '/status' ) ),
+			'capabilities'  => esc_url_raw( rest_url( self::NS . '/capabilities' ) ),
+			'agents'        => esc_url_raw( rest_url( self::NS . '/agents' ) ),
+			'item_resolve'  => esc_url_raw( rest_url( self::NS . '/items/resolve' ) ),
+			'pos_preview'   => esc_url_raw( rest_url( self::NS . '/pos-preview' ) ),
+			'drafts'        => esc_url_raw( rest_url( self::NS . '/drafts' ) ),
+			'conversations' => esc_url_raw( rest_url( self::NS . '/conversations/' ) ),
+			'conversation_list' => esc_url_raw( rest_url( self::NS . '/conversations' ) ),
+			'conversation_messages' => esc_url_raw( rest_url( self::NS . '/conversations/' ) ),
+			'voice_session'  => esc_url_raw( rest_url( self::NS . '/voice/session' ) ),
+			'voice_tool'     => esc_url_raw( rest_url( self::NS . '/voice/tool' ) ),
+			'memory' => esc_url_raw( rest_url( self::NS . '/memory' ) ),
+			'documents' => esc_url_raw( rest_url( self::NS . '/documents' ) ),
+			'document_search' => esc_url_raw( rest_url( self::NS . '/documents/search' ) ),
+			'observability' => esc_url_raw( rest_url( self::NS . '/observability' ) ),
+			'mcp_endpoint' => esc_url_raw( rest_url( self::NS . '/mcp' ) ),
+			'action_confirm' => esc_url_raw( rest_url( self::NS . '/actions/confirm' ) ),
+			'import_context' => esc_url_raw( rest_url( self::NS . '/imports/context' ) ),
+			'product_preview' => esc_url_raw( rest_url( self::NS . '/imports/products/preview' ) ),
+			'daily_sales_preview' => esc_url_raw( rest_url( self::NS . '/imports/daily-sales/preview' ) ),
+			'nonce'         => wp_create_nonce( 'wp_rest' ),
+			'brand_name'    => class_exists( 'Stockland_Brand' ) ? Stockland_Brand::short_name() : 'Stockland',
+			'attachment_limits' => Stockland_Agent_Attachment_Intake::limits(),
+			'version'       => '0.3.1',
+		);
+	}
+
+	/** Print the assistant stylesheet into the existing standalone ERP document. */
+	public function render_standalone_head( $nonce = '' ) {
+		if ( ! is_user_logged_in() ) {
+			return;
+		}
+		$plugin_file = dirname( __DIR__ ) . '/stockland-inventory.php';
+		$style_url  = plugins_url( 'assets/agent-panel.css', $plugin_file );
+		echo '<link rel="stylesheet" id="stockland-agent-panel-css" href="' . esc_url( $style_url ) . '?ver=0.3.1" media="all" />';
+	}
+
+	/**
+	 * Print the localized assistant config and its device/panel scripts after the ERP app.
+	 * The standalone ERP template does not execute WordPress footer/enqueue hooks.
+	 */
+	public function render_standalone_footer( $nonce = '' ) {
+		if ( ! is_user_logged_in() ) {
+			return;
+		}
+		$plugin_file = dirname( __DIR__ ) . '/stockland-inventory.php';
+		$device_url = plugins_url( 'assets/stockland-device-kit.min.js', $plugin_file );
+		$panel_url  = plugins_url( 'assets/agent-panel.js', $plugin_file );
+		$config     = wp_json_encode( $this->frontend_config(), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT );
+		if ( ! is_string( $config ) || '' === $config ) {
+			return;
+		}
+		echo '<script nonce="' . esc_attr( (string) $nonce ) . '">window.StocklandAgentConfig=' . $config . ';</script>';
+		echo '<script src="' . esc_url( $device_url ) . '?ver=0.1.0" defer></script>';
+		echo '<script src="' . esc_url( $panel_url ) . '?ver=0.3.1" defer></script>';
+	}
+
+	/** Enqueue the same panel on ordinary theme-rendered ERP shortcode pages. */
 	public function enqueue_assets() {
 		global $post;
 		$is_shortcode = is_page() && $post && has_shortcode( (string) $post->post_content, 'stockland_app' );
@@ -2344,39 +2412,8 @@ class Stockland_Agent_Gateway {
 			return;
 		}
 		$plugin_file = dirname( __DIR__ ) . '/stockland-inventory.php';
-		wp_enqueue_style( 'stockland-agent-panel', plugins_url( 'assets/agent-panel.css', $plugin_file ), array(), '0.3.0' );
+		wp_enqueue_style( 'stockland-agent-panel', plugins_url( 'assets/agent-panel.css', $plugin_file ), array(), '0.3.1' );
 		wp_enqueue_script( 'stockland-agent-device-kit', plugins_url( 'assets/stockland-device-kit.min.js', $plugin_file ), array(), '0.1.0', true );
-		wp_enqueue_script( 'stockland-agent-panel', plugins_url( 'assets/agent-panel.js', $plugin_file ), array( 'stockland-app', 'stockland-agent-device-kit' ), '0.3.0', true );
-		wp_localize_script(
-			'stockland-agent-panel',
-			'StocklandAgentConfig',
-			array(
-				'endpoint'      => esc_url_raw( rest_url( self::NS . '/chat' ) ),
-				'status'        => esc_url_raw( rest_url( self::NS . '/status' ) ),
-				'capabilities'  => esc_url_raw( rest_url( self::NS . '/capabilities' ) ),
-				'agents'        => esc_url_raw( rest_url( self::NS . '/agents' ) ),
-				'item_resolve'  => esc_url_raw( rest_url( self::NS . '/items/resolve' ) ),
-				'pos_preview'   => esc_url_raw( rest_url( self::NS . '/pos-preview' ) ),
-				'drafts'        => esc_url_raw( rest_url( self::NS . '/drafts' ) ),
-				'conversations' => esc_url_raw( rest_url( self::NS . '/conversations/' ) ),
-				'conversation_list' => esc_url_raw( rest_url( self::NS . '/conversations' ) ),
-				'conversation_messages' => esc_url_raw( rest_url( self::NS . '/conversations/' ) ),
-				'voice_session'  => esc_url_raw( rest_url( self::NS . '/voice/session' ) ),
-				'voice_tool'     => esc_url_raw( rest_url( self::NS . '/voice/tool' ) ),
-				'memory' => esc_url_raw( rest_url( self::NS . '/memory' ) ),
-				'documents' => esc_url_raw( rest_url( self::NS . '/documents' ) ),
-				'document_search' => esc_url_raw( rest_url( self::NS . '/documents/search' ) ),
-				'observability' => esc_url_raw( rest_url( self::NS . '/observability' ) ),
-				'mcp_endpoint' => esc_url_raw( rest_url( self::NS . '/mcp' ) ),
-				'action_confirm' => esc_url_raw( rest_url( self::NS . '/actions/confirm' ) ),
-				'import_context' => esc_url_raw( rest_url( self::NS . '/imports/context' ) ),
-				'product_preview' => esc_url_raw( rest_url( self::NS . '/imports/products/preview' ) ),
-				'daily_sales_preview' => esc_url_raw( rest_url( self::NS . '/imports/daily-sales/preview' ) ),
-				'nonce'         => wp_create_nonce( 'wp_rest' ),
-				'brand_name'    => class_exists( 'Stockland_Brand' ) ? Stockland_Brand::short_name() : 'Stockland',
-				'attachment_limits' => Stockland_Agent_Attachment_Intake::limits(),
-				'version'       => '0.3.0',
-			)
-		);
-	}
-}
+		wp_enqueue_script( 'stockland-agent-panel', plugins_url( 'assets/agent-panel.js', $plugin_file ), array( 'stockland-app', 'stockland-agent-device-kit' ), '0.3.1', true );
+		wp_localize_script( 'stockland-agent-panel', 'StocklandAgentConfig', $this->frontend_config() );
+	}}
