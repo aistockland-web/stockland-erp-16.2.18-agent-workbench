@@ -102,6 +102,7 @@ const sendMessage = async (page, value) => {
           const remote = new RTCPeerConnection();
           window.__stocklandQaRealtimeMessages = [];
           remote.addEventListener('datachannel', event => {
+            window.__stocklandQaRealtimeDataChannel = event.channel;
             event.channel.addEventListener('message', message => {
               try { window.__stocklandQaRealtimeMessages.push(JSON.parse(message.data)); } catch (_) {}
             });
@@ -319,6 +320,20 @@ const sendMessage = async (page, value) => {
     });
 
     await step('Live voice completes a browser WebRTC handshake without exposing a provider key', async () => {
+      await page.evaluate(() => {
+        const devices = navigator.mediaDevices;
+        const original = devices.getUserMedia.bind(devices);
+        window.__stocklandQaCaptureStreams = [];
+        Object.defineProperty(devices, 'getUserMedia', {
+          configurable: true,
+          writable: true,
+          value: async function (constraints) {
+            const stream = await original(constraints);
+            window.__stocklandQaCaptureStreams.push(stream);
+            return stream;
+          }
+        });
+      });
       if (await page.locator('#slAgentVoiceStart').isDisabled()) throw new Error('live voice is disabled in the configured Owner provider settings');
       await page.click('#slAgentVoiceStart');
       await page.waitForFunction(
@@ -371,6 +386,49 @@ const sendMessage = async (page, value) => {
         if (window.__stocklandQaRealtimePeer) window.__stocklandQaRealtimePeer.close();
         if (window.__stocklandQaRealtimeAudioContext) window.__stocklandQaRealtimeAudioContext.close();
       });
+
+      // Exercise a second session with both microphone and camera active, then
+      // inject a provider error and require every capture track to be released.
+      await page.click('#slAgentVoiceStart');
+      await page.waitForFunction(
+        () => /Live voice connected/i.test(document.querySelector('#slAgentStatus')?.textContent || ''),
+        null,
+        { timeout: 25000 }
+      );
+      await page.locator('#slAgentLiveCamera').click();
+      await page.waitForFunction(() => {
+        const video = document.querySelector('#slAgentMediaPreview');
+        return !!video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
+      }, null, { timeout: 15000 });
+      await page.waitForFunction(() => {
+        const streams = window.__stocklandQaCaptureStreams || [];
+        const tracks = streams.flatMap(stream => stream.getTracks());
+        return tracks.some(track => track.kind === 'audio' && track.readyState === 'live') &&
+          tracks.some(track => track.kind === 'video' && track.readyState === 'live');
+      }, null, { timeout: 10000 });
+      await page.waitForFunction(
+        () => window.__stocklandQaRealtimeDataChannel && window.__stocklandQaRealtimeDataChannel.readyState === 'open',
+        null,
+        { timeout: 15000 }
+      );
+      await page.evaluate(() => {
+        window.__stocklandQaRealtimeDataChannel.send(JSON.stringify({
+          type: 'error',
+          error: { message: 'QA forced Realtime provider error.' }
+        }));
+      });
+      await page.waitForFunction(() => {
+        const streams = window.__stocklandQaCaptureStreams || [];
+        const tracks = streams.flatMap(stream => stream.getTracks());
+        const hadAudio = tracks.some(track => track.kind === 'audio');
+        const hadVideo = tracks.some(track => track.kind === 'video');
+        return hadAudio && hadVideo &&
+          tracks.every(track => track.readyState === 'ended') &&
+          document.querySelector('#slAgentVoiceStop')?.hidden === true &&
+          document.querySelector('#slAgentVoiceStart')?.hidden === false &&
+          document.querySelector('#slAgentMediaCapture')?.hidden === true &&
+          /Voice error/.test(document.querySelector('#slAgentStatus')?.textContent || '');
+      }, null, { timeout: 15000 });
     });
 
     await step('Product Master import preview is collapsible and does not cover barcode lookup', async () => {
