@@ -127,13 +127,74 @@ wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-document-library-integrati
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-provider-settings-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-stock-lock-integration.php" --path="$WP_PATH"
 
-# Browser E2E: real Chromium drives the floating assistant against a loopback mock AI provider.
+# Browser and audio E2E: route OpenAI provider calls to a deterministic local fixture.
+# This mu-plugin is installed only in the disposable WordPress site.
+mkdir -p "$WP_PATH/wp-content/mu-plugins"
+cat > "$WP_PATH/wp-content/mu-plugins/stockland-qa-provider-mock.php" <<'PHP'
+<?php
+if ( ! defined( 'ABSPATH' ) ) { exit; }
+add_filter(
+    'pre_http_request',
+    static function ( $pre, $args, $url ) {
+        $host = strtolower( (string) wp_parse_url( (string) $url, PHP_URL_HOST ) );
+        $path = (string) wp_parse_url( (string) $url, PHP_URL_PATH );
+        if ( 'api.openai.com' !== $host ) {
+            return $pre;
+        }
+        $response = static function ( $body, $status = 200 ) {
+            return array(
+                'headers' => array( 'content-type' => 'application/json' ),
+                'body' => wp_json_encode( $body ),
+                'response' => array( 'code' => $status, 'message' => 200 === $status ? 'OK' : 'Created' ),
+                'cookies' => array(),
+                'filename' => null,
+            );
+        };
+        if ( '/v1/audio/transcriptions' === $path ) {
+            return $response( array( 'text' => 'QA_AUDIO_TRANSCRIPT' ) );
+        }
+        if ( '/v1/realtime/calls' === $path ) {
+            return array(
+                'headers' => array( 'content-type' => 'application/sdp' ),
+                'body' => "v=0\\r\\no=stockland-qa 1 1 IN IP4 127.0.0.1\\r\\ns=Stockland QA Answer\\r\\nt=0 0\\r\\n",
+                'response' => array( 'code' => 201, 'message' => 'Created' ),
+                'cookies' => array(),
+                'filename' => null,
+            );
+        }
+        if ( '/v1/responses' === $path ) {
+            $forward_args = is_array( $args ) ? $args : array();
+            unset( $forward_args['reject_unsafe_urls'] );
+            $forward_args['redirection'] = 0;
+            return wp_remote_post( 'http://127.0.0.1:11434/v1/responses', $forward_args );
+        }
+        return $pre;
+    },
+    10,
+    3
+);
+PHP
+
 wp eval '
 delete_option( Stockland_Agent_Provider_Config::OPTION );
-$r = Stockland_Agent_Provider_Config::save_settings( array( "adapter" => "ollama_local", "endpoint" => "http://127.0.0.1:11434/v1/responses", "model" => "qa-mock", "enabled" => true ) );
-if ( is_wp_error( $r ) ) { fwrite( STDERR, "FAIL: " . $r->get_error_message() . PHP_EOL ); exit( 1 ); }
-echo "PASS: mock provider configured\n";
+$r = Stockland_Agent_Provider_Config::save_settings( array(
+    "adapter" => "openai_responses",
+    "endpoint" => "https://api.openai.com/v1/responses",
+    "allowed_hosts" => "api.openai.com",
+    "model" => "qa-responses-model",
+    "transcription_model" => "gpt-transcribe",
+    "realtime_model" => "gpt-realtime-2.1",
+    "api_key" => "sk-test-stockland-browser-e2e-only-not-a-real-key",
+    "enabled" => true,
+    "data_handling_acknowledged" => true
+) );
+if ( is_wp_error( $r ) || ! Stockland_Agent_Provider_Config::ready() || ! Stockland_Agent_Provider_Config::realtime_ready() ) {
+    fwrite( STDERR, "FAIL: " . ( is_wp_error( $r ) ? $r->get_error_message() : "multimodal mock provider did not become ready" ) . PHP_EOL );
+    exit( 1 );
+}
+echo "PASS: isolated OpenAI Responses, recorded-audio and Realtime provider fixture configured\\n";
 ' --path="$WP_PATH"
+wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-realtime-voice-integration.php" --path="$WP_PATH"
 # Playwright 1.57 lacks a native build for the newest runner image; use its closest supported platform.
 export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE="${PLAYWRIGHT_HOST_PLATFORM_OVERRIDE:-ubuntu24.04-x64}"
 PLAYWRIGHT_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/stockland-playwright.XXXXXX")"
