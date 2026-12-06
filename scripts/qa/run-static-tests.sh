@@ -20,6 +20,7 @@ bash -n scripts/codex/*.sh
 python3 -m py_compile scripts/developer-agent/run_task.py
 python3 -m py_compile scripts/build/build-integrated-agent-upgrade.py
 python3 -m py_compile scripts/qa/test-integrated-agent-upgrade-contract.py
+python3 -m py_compile scripts/qa/test-standalone-agent-mount.py
 python3 -m py_compile scripts/qa/test-management-intelligence-presentation.py
 python3 -m py_compile scripts/qa/test-first-party-php-worker.py
 python3 -m py_compile scripts/qa/test-developer-agent-runner.py
@@ -41,6 +42,7 @@ python3 scripts/qa/validate-agent-contracts.py
 php scripts/qa/test-capability-registry-runtime.php
 python3 scripts/qa/test-operational-agent-platform.py
 python3 scripts/qa/test-integrated-agent-upgrade-contract.py
+python3 scripts/qa/test-standalone-agent-mount.py
 python3 scripts/qa/test-management-intelligence-presentation.py
 python3 scripts/qa/test-developer-agent-runner.py
 python3 -m unittest discover -s tests -p 'test_*.py'
