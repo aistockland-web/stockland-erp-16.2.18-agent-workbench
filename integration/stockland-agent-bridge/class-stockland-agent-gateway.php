@@ -953,7 +953,7 @@ class Stockland_Agent_Gateway {
 	 *
 	 * @return string[]
 	 */
-	private function registered_capability_names() {
+	public function registered_capability_names() {
 		$registry = $this->capability_registry();
 		$hardcoded = array_map(
 			static function ( $tool ) {

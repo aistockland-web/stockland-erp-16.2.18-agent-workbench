@@ -37,6 +37,8 @@
   ].join('').replace(/Stockland Agent/g, brandName + ' Agent').replace(/ERP workflow/g, brandName + ' workflow');
   document.body.appendChild(root);
 
+  // Plain-permalink sites expose REST as index.php?rest_route=/..., so a query string must be joined with '&'.
+  const withQuery = (url, query) => String(url) + (String(url).indexOf('?') === -1 ? '?' : '&') + query;
   const launcher = root.querySelector('#slAgentLauncher');
   const panel = root.querySelector('#slAgentPanel');
   const status = root.querySelector('#slAgentStatus');
@@ -873,7 +875,7 @@
     scanButton.disabled = true;
     scanStatus.textContent = source === 'camera' ? 'Resolving scanned code in Product Master…' : 'Resolving item…';
     try {
-      const response = await fetch(config.item_resolve + '?code=' + encodeURIComponent(code), {
+      const response = await fetch(withQuery(config.item_resolve, 'code=' + encodeURIComponent(code)), {
         credentials: 'same-origin',
         headers: { 'X-WP-Nonce': config.nonce }
       });
@@ -1236,7 +1238,7 @@
     const oldHeight = messages.scrollHeight;
     const oldTop = messages.scrollTop;
     try {
-      const url = config.conversation_messages + encodeURIComponent(conversationId) + '/messages?before_id=' + encodeURIComponent(historyCursor) + '&per_page=100';
+      const url = withQuery(config.conversation_messages + encodeURIComponent(conversationId) + '/messages', 'before_id=' + encodeURIComponent(historyCursor) + '&per_page=100');
       const response = await fetch(url, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.message || 'Older conversation messages could not be loaded.');
@@ -1266,7 +1268,7 @@
     draftsPanel.hidden = false;
     draftsPanel.textContent = 'Loading saved conversations…';
     try {
-      const response = await fetch(config.conversation_list + '?page=1&per_page=50', {
+      const response = await fetch(withQuery(config.conversation_list, 'page=1&per_page=50'), {
         credentials: 'same-origin',
         headers: { 'X-WP-Nonce': config.nonce }
       });
@@ -1291,7 +1293,7 @@
         open.addEventListener('click', async function () {
           open.disabled = true;
           try {
-            const url = config.conversation_messages + encodeURIComponent(item.conversation_id) + '/messages?per_page=100';
+            const url = withQuery(config.conversation_messages + encodeURIComponent(item.conversation_id) + '/messages', 'per_page=100');
             const response = await fetch(url, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } });
             const payload = await response.json();
             if (!response.ok) throw new Error(payload.message || 'Conversation history could not be loaded.');
@@ -1638,7 +1640,7 @@
     }
     documentResults.textContent = 'Searching your authorized documents…';
     try {
-      const url = config.document_search + '?q=' + encodeURIComponent(term) + '&limit=10';
+      const url = withQuery(config.document_search, 'q=' + encodeURIComponent(term) + '&limit=10');
       const response = await fetch(url, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.message || 'Document search could not be completed.');
