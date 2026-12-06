@@ -32,6 +32,7 @@ developer_workflow = (ROOT / ".github/workflows/developer-agent.yml").read_text(
 developer_runner = (ROOT / "scripts/developer-agent/run_task.py").read_text(encoding="utf-8")
 distribution_verifier = (ROOT / "scripts/qa/verify-committed-distribution.py").read_text(encoding="utf-8")
 developer_admin = (ROOT / "integration/stockland-agent-bridge/class-stockland-developer-agent-admin.php").read_text(encoding="utf-8")
+payroll_e2e = (ROOT / "scripts/qa/business-e2e/s16_payroll_cycle.php").read_text(encoding="utf-8")
 
 owner_reference = config.get("owner_protected_reference", {})
 source_input_repository = config.get("input_repository", "")
@@ -98,6 +99,9 @@ require("audit chain verification could not complete because the audit log read 
 require("inventory_variant_" in builder_text and "acquire_named_lock" in builder_text and "rebuild_balance_for_variant" in builder_text, "inventory ledger appends and rebuilds serialize by immutable product variant")
 require("seen_minor" in builder_text and "at most two decimal places" in builder_text and "idempotency_key_required" in builder_text, "requisition line quantities are validated and exact-decimal/idempotent")
 require("Payroll run lock/read failed." in builder_text and "FOR UPDATE" in builder_text and "'PENDING' !== (string) $i['status']" in builder_text, "payroll batch creation and recipient outcomes are transactionally serialized and immutable")
+require("SYNTHETIC DATA ONLY" in payroll_e2e and "not Ethiopian law" in payroll_e2e, "payroll E2E test data is clearly isolated from Ethiopian statutory rules")
+require("pending_retry" in payroll_e2e and "cannot re-instruct recipients while first-batch outcomes are still PENDING" in payroll_e2e, "payroll E2E covers pending payout exclusion from retry batches")
+require("recorded FAILED recipient outcome cannot be overwritten" in payroll_e2e, "payroll E2E covers immutable recorded payout outcomes")
 for packaged_marker in (
     'packaged_audit = built.read(archive_path("includes/class-stockland-audit.php"))',
     'packaged_ledger = built.read(archive_path("includes/class-stockland-ledger.php"))',
