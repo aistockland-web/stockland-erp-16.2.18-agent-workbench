@@ -37,10 +37,10 @@ def main() -> None:
         (root / "includes/rest/class-rest-sales.php").write_text(
             "if ( current_user_can( 'stockland_view_all_branches' ) ) {", encoding="utf-8")
         cli = (
-            "\\t\\t * <job_id>\n\\t\\t * : Staged import job id.\n\\t\\t *\n"
-            "\\t\\t * --user=<id>\n"
-            "\\t\\t * : ERP user acting as the releasing authority (Branch Manager for Daily POS, Management for Product Master).\n"
-            "\\t\\t *\n\\t\\t * [--type=<type>]\n"
+            "\t\t * <job_id>\n\t\t * : Staged import job id.\n\t\t *\n"
+            "\t\t * --user=<id>\n"
+            "\t\t * : ERP user acting as the releasing authority (Branch Manager for Daily POS, Management for Product Master).\n"
+            "\t\t *\n\t\t * [--type=<type>]\n"
             "Usage: wp stockland import-commit <job_id> --user=<id>\n"
         )
         (root / "includes/class-stockland-cli.php").write_text(cli, encoding="utf-8")
