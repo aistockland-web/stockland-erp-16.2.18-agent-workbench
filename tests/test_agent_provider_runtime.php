@@ -30,6 +30,14 @@ function wp_remote_post( $url, $args ) {
 	}
 	return array_shift( $GLOBALS['stockland_openrouter_responses'] );
 }
+
+function wp_safe_remote_post( $url, $args ) {
+	$args['_test_safe_http_transport'] = true;
+	return wp_remote_post( $url, $args );
+}
+function wp_parse_url( $url, $component = -1 ) { return parse_url( $url, $component ); }
+function esc_url_raw( $url ) { return (string) $url; }
+function apply_filters( $tag, $value ) { return $value; }
 function wp_remote_retrieve_response_code( $response ) { return (int) ( $response['response']['code'] ?? 0 ); }
 function wp_remote_retrieve_body( $response ) { return (string) ( $response['body'] ?? '' ); }
 
@@ -38,6 +46,7 @@ interface Stockland_Agent_Provider_Interface {
 	public function run( $history, $tools, $instructions, $attachments = array() );
 	public function create_realtime_session( $tools, $instructions );
 }
+require_once __DIR__ . '/../integration/stockland-agent-bridge/class-stockland-agent-provider-config.php';
 require_once __DIR__ . '/../integration/stockland-agent-bridge/class-stockland-agent-provider-store.php';
 require_once __DIR__ . '/../integration/stockland-agent-bridge/class-stockland-agent-openrouter-provider.php';
 
@@ -130,6 +139,11 @@ $invalid_agent_probe = Stockland_Agent_Provider_Store::test_connection( 'unregis
 stockland_assert( is_wp_error( $invalid_agent_probe ) && 'stockland_provider_test_agent_invalid' === $invalid_agent_probe->get_error_code(), 'Provider probe must reject unknown specialist IDs.' );
 echo "PASS: encrypted provider store, free-only assignment validation and five harmless model probes" . PHP_EOL;
 
+$GLOBALS['stockland_openrouter_requests'] = array();
+$blocked_transport = Stockland_Agent_Provider_Config::remote_post( 'https://attacker.invalid/v1/responses', array() );
+stockland_assert( is_wp_error( $blocked_transport ) && 'stockland_provider_destination_rejected' === $blocked_transport->get_error_code(), 'provider transport rejects an unapproved remote host before making an HTTP request.' );
+stockland_assert( empty( $GLOBALS['stockland_openrouter_requests'] ), 'rejected provider destinations never reach HTTP transport.' );
+
 $index = 0;
 foreach ( $cases as $agent_id => $case ) {
 	$index++;
@@ -178,6 +192,12 @@ foreach ( $cases as $agent_id => $case ) {
 	stockland_assert( $expected_model === $payload['model'], $agent_id . ' must use its own independently assigned free-tier model.' );
 	stockland_assert( $payload['provider']['allow_fallbacks'] === false, $agent_id . ' must not fall back to a paid model.' );
 	stockland_assert( $payload['tools'][0]['function']['name'] === $tool_name, $agent_id . ' must receive its own typed ERP tool definition.' );
+
+	$transport_request = $GLOBALS['stockland_openrouter_requests'][0];
+	stockland_assert( Stockland_Agent_OpenRouter_Provider::ENDPOINT === $transport_request['url'], $agent_id . ' must use the fixed OpenRouter endpoint.' );
+	stockland_assert( 0 === (int) ( $transport_request['args']['redirection'] ?? -1 ), $agent_id . ' provider requests must disable redirects.' );
+	stockland_assert( true === ( $transport_request['args']['reject_unsafe_urls'] ?? false ), $agent_id . ' provider requests must use the server-side safe HTTP transport.' );
+	stockland_assert( true === ( $transport_request['args']['_test_safe_http_transport'] ?? false ), $agent_id . ' provider requests must reach wp_safe_remote_post, not the raw transport.' );
 	echo "PASS: " . $agent_id . " → " . $tool_name . PHP_EOL;
 }
 
