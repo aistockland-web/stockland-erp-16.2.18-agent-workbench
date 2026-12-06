@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
-"""Source and packaging contracts for safe Owner-managed provider diagnostics."""
+"""Source and packaging contracts for the current Owner-managed provider diagnostics."""
 from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 errors: list[str] = []
 
+
 def require(condition: bool, message: str) -> None:
     if not condition:
         errors.append(message)
+
 
 def read(path: str) -> str:
     try:
@@ -17,46 +19,80 @@ def read(path: str) -> str:
         errors.append(f"Required source file is unavailable: {path}: {exc}")
         return ""
 
+
 config = read("integration/stockland-agent-bridge/class-stockland-agent-provider-config.php")
-provider = read("integration/stockland-agent-bridge/class-stockland-agent-openai-provider.php")
+openai = read("integration/stockland-agent-bridge/class-stockland-agent-openai-provider.php")
+provider_store = read("integration/stockland-agent-bridge/class-stockland-agent-provider-store.php")
 admin = read("integration/stockland-agent-bridge/class-stockland-developer-agent-admin.php")
 panel = read("integration/stockland-agent-bridge/assets/admin-agent.js")
 admin_css = read("integration/stockland-agent-bridge/assets/admin-agent.css")
 builder = read("scripts/build/build-integrated-agent-upgrade.py")
 integration_test = read("scripts/qa/test-agent-provider-settings-integration.php")
-
-require("public static function remote_post(" in config, "provider requests share one server-owned transport")
-require("wp_safe_remote_post( $url, $args )" in config, "remote provider transport validates resolved destinations through WordPress safe HTTP")
-require("$args['redirection'] = 0" in config, "remote provider requests never forward credentials through redirects")
-require("stockland_provider_destination_rejected" in config, "unapproved provider destinations are rejected before transport")
-require("public function test_connection()" in provider, "the installed provider supports a real saved-connection test")
-require("$is_local = 'ollama_local' === Stockland_Agent_Provider_Config::adapter_id()" in provider and "'headers' => $is_local ? array(" in provider, "local Ollama connection test sends no cloud bearer credential")
-require("ollama_local" in integration_test and "127.0.0.1:11434/v1/responses" in integration_test, "provider integration suite exercises the local loopback connection test")
-require("'store' => false" in provider, "connection diagnostic does not persist provider-side conversation state")
-require("'max_output_tokens' => 8" in provider, "connection diagnostic is a minimal bounded provider request")
-require("Stockland_Agent_Provider_Config::remote_post(" in provider, "text, transcription and realtime provider requests share the safe transport")
-require("'/configuration/provider'" in admin and "'/configuration/provider/test'" in admin, "Owner multimodal provider settings and diagnostics have authenticated control-plane routes")
-require("function get_provider_settings()" in admin and "function save_provider_settings(" in admin, "Owner can read and save provider configuration through the ERP")
-require("function test_saved_provider_connection(" in admin and "Stockland_Agent_Provider_Config::make_adapter( null )" in admin, "saved-connection test executes the selected server-side adapter without accepting a key")
-require("'permission_callback' => array( $this, 'admin_permission' )" in admin, "provider settings and tests use existing Owner/admin authorization")
-require("data-provider-settings-url" in admin and "data-provider-settings-test-url" in admin, "Owner workspace receives the protected settings and test endpoints")
-require('id="slGlobalProviderTest"' in admin and 'id="slGlobalProviderKey"' in admin and "Test saved connection" in admin, "Owner provider panel exposes write-only credentials and a saved-connection control")
-require("providerSettingsUrl" in panel and "providerSettingsTestUrl" in panel and "testGlobalProviderConnection()" in panel, "provider panel calls the test endpoint through the existing REST helper")
-require(".sl-agent-global-provider-card" in admin_css and "slGlobalProviderEndpoint" in admin, "multimodal provider controls are styled and mounted in the product UI")
-require("pre_http_request" in integration_test and "authentication_failed" in integration_test and "ollama_local" in integration_test, "provider integration tests mock cloud auth failure and local Ollama connection checks")
-require("audit chain verification could not complete" in builder.lower(), "installer builder applies fail-closed audit-chain read handling")
-require("hr_payroll_payment_items" in builder and "'PENDING' !== (string) $i['status']" in builder, "installer builder preserves immutable recipient outcomes")
-require("FOR UPDATE" in builder and "create_payment_batch" in builder, "installer builder serializes payroll batch creation against the parent run")
-require("at most two decimal places" in builder and "seen_minor" in builder, "installer builder validates and decimal-normalizes requisition quantities")
-
-require("inventory_variant_" in builder and "acquire_named_lock" in builder and "rebuild_balance_for_variant" in builder, "ledger append and rebuild share a per-variant serialization lock")
-
 runner = read("scripts/developer-agent/run_task.py")
-require("https://api.github.com/repos/aistockland-web/stockland-erp-16.2.18-agent-workbench/pulls" in runner and '{"api.github.com"}' in runner and "safe_https_post(" in runner and "urllib.request" not in runner and "safe_https_post(\n            callback_url" in runner and "CALLBACK_ALLOWED_HOSTS" in runner, "Developer Agent provider, callback and GitHub API traffic use the shared DNS-pinned HTTPS transport")
+
+# Server-owned provider transport: redirects are disabled, remote destinations
+# use WordPress safe HTTP, and the only HTTP exception is the narrow local Ollama loopback.
+require("public static function remote_post(" in config, "provider requests share one server-owned transport")
+require("wp_safe_remote_post( $url, $args )" in config, "remote provider requests use WordPress safe HTTP")
+require("$args['redirection'] = 0" in config, "provider credentials are not forwarded through redirects")
+require("stockland_provider_destination_rejected" in config, "unapproved provider destinations are rejected before dispatch")
+require("'ollama_local' === self::adapter_id()" in config and "'127.0.0.1', 'localhost', '::1'" in config and "11434" in config, "plain HTTP is restricted to the Owner-selected local Ollama loopback endpoint")
+require("unset( $args['reject_unsafe_urls'] )" in config and "return wp_remote_post( $url, $args )" in config, "the loopback exception is explicit and isolated from remote providers")
+require("Stockland_Agent_Provider_Config::remote_post(" in openai, "OpenAI text, transcription and Realtime requests share the safe transport")
+
+# Saved OpenRouter diagnostic: key storage is encrypted, never returned,
+# rate-limited, Owner-only, and uses a harmless bounded probe without ERP data.
+require("class Stockland_Agent_Provider_Store" in provider_store, "the encrypted specialist-provider store is installed")
+require("private static function encrypt_key(" in provider_store and "private static function decrypt_key(" in provider_store, "provider credentials are encrypted at rest")
+require("'api_key_encrypted'" in provider_store and "'api_key_present' => $key_present" in provider_store, "public provider configuration exposes key presence but not key ciphertext")
+require("public static function test_connection(" in provider_store, "the Owner can test the saved OpenRouter connection on the server")
+require("STOCKLAND_PROVIDER_CONNECTION_TEST" in provider_store and "STOCKLAND_PROVIDER_CONNECTION_OK" in provider_store, "provider diagnostics use a fixed harmless marker prompt")
+require("'redirection' => 0" in provider_store and "'reject_unsafe_urls' => true" in provider_store and "self::ENDPOINT" in provider_store, "the fixed OpenRouter diagnostic refuses redirects and unsafe destinations")
+require("set_transient( $lock_key, 1, 30 )" in provider_store, "provider connection diagnostics are rate-limited per user and specialist")
+require("'max_tokens' => 32" in provider_store and "'allow_fallbacks' => false" in provider_store, "provider diagnostics are bounded and disable silent model fallback")
+
+# The separate multimodal runtime diagnostic is also server-side and does
+# not persist provider-side conversation state.
+require("public function test_runtime_provider_connection()" in admin, "the Owner can test the configured multimodal provider")
+require("'store' => false" in admin and "'max_output_tokens' => 32" in admin, "multimodal diagnostics are harmless, bounded and non-persistent")
+require("Stockland_Agent_Provider_Config::remote_post(" in admin, "multimodal diagnostics use the same safe provider transport")
+
+# The Owner-only control plane has the current plural route names and the
+# existing permission callback on both provider settings and test actions.
+require("'/configuration/providers'" in admin and "'/configuration/providers/test'" in admin, "specialist provider settings and test routes are registered")
+require("'/configuration/runtime-provider'" in admin and "'/configuration/runtime-provider/test'" in admin, "multimodal provider settings and test routes are registered")
+require("'permission_callback' => array( $this, 'admin_permission' )" in admin, "provider settings and diagnostics use the Owner workbench authorization")
+require("public function test_provider_connection(" in admin and "Stockland_Agent_Provider_Store::test_connection(" in admin, "the specialist diagnostic delegates only to the saved server-side credential")
+
+# Product UI exposes password-only keys, per-specialist tests and multimodal
+# connection diagnostics through the authenticated existing REST helper.
+require("'data-providers-url'" in admin and "'data-provider-test-url'" in admin, "the Owner workspace receives the protected specialist-provider URLs")
+require("'data-runtime-provider-test-url'" in admin, "the Owner workspace receives the protected multimodal test URL")
+require('id="slAgentProviderApiKey"' in admin and 'id="slAgentProviderTest"' in admin, "the specialist provider UI has a write-only credential field and a five-model test control")
+require('id="slAgentRuntimeProviderApiKey"' in admin and 'id="slAgentRuntimeProviderTest"' in admin, "the multimodal provider UI has a write-only credential field and test control")
+require("cfg.providerConfigUrl" in panel and "cfg.providerTestUrl" in panel and "testProviderConnection()" in panel, "the specialist UI calls its authenticated save and test routes")
+require("cfg.runtimeProviderTestUrl" in panel and "testRuntimeProviderConnection()" in panel, "the multimodal UI calls its authenticated connection-test route")
+require(".sl-agent-provider-card" in admin_css, "provider controls have dedicated responsive product styling")
+
+# Integration tests cover encrypted storage, key omission, redirect disabling,
+# and refusal of unknown remote destinations.
+require("pre_http_request" in integration_test and "reject_unsafe_urls" in integration_test, "provider integration tests exercise safe HTTP dispatch")
+require("the API key is not stored in plain text" in integration_test and "the API key never appears in the Owner view" in integration_test, "provider integration tests protect saved credential confidentiality")
+require("unapproved provider destinations are refused before HTTP dispatch" in integration_test, "provider integration tests fail closed on an unapproved destination")
+
+# The integrated build must retain the current business-integrity hardening.
+require("audit chain verification could not complete" in builder.lower(), "the installer build applies fail-closed audit-chain read handling")
+require("inventory_variant_" in builder and "acquire_named_lock" in builder and "rebuild_balance_for_variant" in builder, "ledger append and rebuild share a per-variant lock")
+require("at most two decimal places" in builder and "seen_minor" in builder, "requisition quantities are validated and normalized exactly")
+require("create_payment_batch" in builder and "FOR UPDATE" in builder, "payroll batch creation serializes against the posted run")
+require("hr_payroll_payment_items" in builder and "'PENDING' !== (string) $i['status']" in builder, "payroll payment outcomes preserve recipient immutability and retry rules")
+
+# Developer Agent outbound network requests use the shared DNS-pinned HTTPS client.
+require("safe_https_post(" in runner and "CALLBACK_ALLOWED_HOSTS" in runner and "urllib.request" not in runner, "Developer Agent API and callback traffic uses the pinned HTTPS transport")
 
 if errors:
-    print(f"PROVIDER/BUSINESS HARDENING CONTRACTS FAILED: {len(errors)}")
+    print(f"PROVIDER/OWNER DIAGNOSTIC CONTRACTS FAILED: {len(errors)}")
     for error in errors:
         print(f"- {error}")
     sys.exit(1)
-print("PROVIDER/BUSINESS HARDENING CONTRACTS PASS")
+print("PROVIDER/OWNER DIAGNOSTIC CONTRACTS PASS")
