@@ -88,7 +88,11 @@ require("create_payment_batch" in builder and "FOR UPDATE" in builder, "payroll 
 require("hr_payroll_payment_items" in builder and "'PENDING' !== (string) $i['status']" in builder, "payroll payment outcomes preserve recipient immutability and retry rules")
 
 # Developer Agent outbound network requests use the shared DNS-pinned HTTPS client.
-require("safe_https_post(" in runner and "CALLBACK_ALLOWED_HOSTS" in runner and "urllib.request" not in runner, "Developer Agent API and callback traffic uses the pinned HTTPS transport")
+require("safe_https_post(" in runner and "safe_provider_post(" in runner and "CALLBACK_ALLOWED_HOSTS" in runner, "Developer Agent API and callback traffic uses the pinned HTTPS transport")
+require("socket.getaddrinfo(host, port" in runner and "raw_socket.connect(sockaddr)" in runner, "Developer Agent connects to the already-validated numeric DNS address")
+require("if not address.is_global" in runner and "ssl.create_default_context()" in runner and "server_hostname=host" in runner, "Developer Agent blocks private DNS resolutions and verifies TLS for the original host")
+require("response.status < 200 or response.status >= 300" in runner and "response.read(max_response_bytes + 1)" in runner, "Developer Agent rejects redirects/non-success statuses and bounds response size")
+require("urllib.request" not in runner, "Developer Agent has no generic URL opener that can bypass the pinned transport")
 
 if errors:
     print(f"PROVIDER/OWNER DIAGNOSTIC CONTRACTS FAILED: {len(errors)}")
