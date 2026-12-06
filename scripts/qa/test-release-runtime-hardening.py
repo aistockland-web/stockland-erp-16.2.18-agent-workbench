@@ -50,6 +50,7 @@ def main() -> None:
         broken_expr = chr(36) + "{esc(state.boot.settings.business_name||'Company logo')}"
         broken_line = (
             "root.innerHTML='<div><img alt=\"" + broken_expr + "\"></div>"
+            "<div><img alt=\"" + broken_expr + "\"></div>"
             "<div><img alt=\"" + broken_expr + "\"></div>';\n"
         )
         (root / "assets/app.js").write_text(broken_line, encoding="utf-8")
@@ -78,8 +79,8 @@ def main() -> None:
                 "global WP-CLI --user usage remains documented")
         app_after = (root / "assets/app.js").read_text(encoding="utf-8")
         require(broken_expr not in app_after, "broken logo interpolation is removed")
-        require(app_after.count("||'Company logo')+'\">") == 2,
-                "both company-logo alt expressions use valid concatenation")
+        require(app_after.count("||'Company logo')+'\">") == 3,
+                "all three company-logo alt expressions use valid concatenation")
         second = BUILDER.apply_release_scope_and_frontend_hardening(root)
         require(second["status"] == "PASS", "re-running the patch is safe and idempotent")
 

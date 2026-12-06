@@ -373,15 +373,15 @@ def apply_release_scope_and_frontend_hardening(plugin_root: Path) -> dict:
     broken_logo_alt = """alt="${esc(state.boot.settings.business_name||'Company logo')}">"""
     fixed_logo_alt = '''alt="'+esc(state.boot.settings.business_name||'Company logo')+'">'''
     broken_count = app_text.count(broken_logo_alt)
-    if broken_count == 2 and app_text.count(fixed_logo_alt) == 0:
+    if broken_count == 3 and app_text.count(fixed_logo_alt) == 0:
         app_text = app_text.replace(broken_logo_alt, fixed_logo_alt)
         app_path.write_text(app_text, encoding="utf-8")
-        logo_markup_status = "PATCHED_BOTH_FINAL_INTERPOLATIONS"
-    elif broken_count == 0 and app_text.count(fixed_logo_alt) == 2:
-        logo_markup_status = "BOTH_FINAL_INTERPOLATIONS_ALREADY_NORMALIZED"
+        logo_markup_status = "PATCHED_ALL_THREE_FINAL_INTERPOLATIONS"
+    elif broken_count == 0 and app_text.count(fixed_logo_alt) == 3:
+        logo_markup_status = "ALL_THREE_FINAL_INTERPOLATIONS_ALREADY_NORMALIZED"
     else:
         raise BuildError(
-            "Expected exactly two final dynamic logo alt attributes; "
+            "Expected exactly three final dynamic logo alt attributes; "
             f"found broken={broken_count}, corrected={app_text.count(fixed_logo_alt)}."
         )
     try:
