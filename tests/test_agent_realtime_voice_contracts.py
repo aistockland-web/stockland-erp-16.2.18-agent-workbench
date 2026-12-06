@@ -57,7 +57,8 @@ class AgentRealtimeVoiceContracts(unittest.TestCase):
         config = source("integration/stockland-agent-bridge/class-stockland-agent-provider-config.php")
         self.assertIn("$args['redirection'] = 0;", config)
         self.assertIn("$args['reject_unsafe_urls'] = true;", config)
-        self.assertIn("wp_safe_remote_post( $safe_url, $args )", config)
+        self.assertIn("$url = self::safe_endpoint( $url )", config)
+        self.assertIn("wp_safe_remote_post( $url, $args )", config)
 
     def test_browser_e2e_covers_recorded_audio_and_live_webrtc(self):
         browser = source("scripts/qa/browser/agent-assistant-e2e.js")
