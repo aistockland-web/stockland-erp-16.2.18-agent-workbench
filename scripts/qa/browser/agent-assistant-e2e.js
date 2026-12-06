@@ -373,6 +373,19 @@ const sendMessage = async (page, value) => {
         if (!await importPanel.evaluate(element => element.open)) throw new Error('Product Master preview did not expand');
         await summary.click();
         if (await importPanel.evaluate(element => element.open)) throw new Error('Product Master preview did not collapse');
+        const hitTest = await page.evaluate(() => {
+          const scan = document.querySelector('#slAgentScanSubmit');
+          const summary = document.querySelector('#slAgentProductImport > summary');
+          if (!scan || !summary) return { overlap: true, target: '' };
+          const a = scan.getBoundingClientRect();
+          const b = summary.getBoundingClientRect();
+          const overlap = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+          const target = document.elementFromPoint(a.left + a.width / 2, a.top + a.height / 2);
+          return { overlap, target: target ? (target.id || target.tagName.toLowerCase()) : '' };
+        });
+        if (hitTest.overlap || !['slAgentScanSubmit', ''].includes(hitTest.target) && hitTest.target !== 'button') {
+          throw new Error('Collapsed Product Master preview overlaps or intercepts barcode Resolve: ' + JSON.stringify(hitTest));
+        }
       }
     });
 
