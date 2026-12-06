@@ -2424,7 +2424,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         for marker in ("seen_minor", "idempotency_key_required", "requisition_create_", "Stockland_Authority::can_access_location", "Stockland_Audit::log"):
             if marker not in packaged_requisition:
                 raise BuildError("Packaged requisition service is missing strict/idempotent/authorized creation: " + marker)
-        for marker in ("Payroll run lock/read failed.", "FOR UPDATE", "idempotency_key", "'PENDING' !== (string) $i['status']", "recipient outcome roll-up read failure"):
+        for marker in ("Payroll run lock/read failed.", "FOR UPDATE", "idempotency_key", "'PENDING' !== (string) $i['status']", "Could not verify recipient outcomes before calculating the payout batch state."):
             if marker not in packaged_payroll:
                 raise BuildError("Packaged payroll settlement is missing concurrency/idempotency/immutability protection: " + marker)
 
