@@ -13,8 +13,8 @@ const BASE = process.env.STOCKLAND_QA_HTTP_BASE_URL || 'http://127.0.0.1:8080';
 const USER = process.env.STOCKLAND_QA_USER || 'stockland_qa_owner';
 const PASS = process.env.STOCKLAND_QA_PASS || 'Stockland-Disposable-QA-Only-16.2.18';
 const MOCK_PORT = Number(process.env.STOCKLAND_QA_MOCK_PORT || 11434);
-const OUT = process.env.STOCKLAND_QA_BROWSER_OUT || path.join(os.tmpdir(), 'stockland-browser-e2e');
-fs.mkdirSync(OUT, { recursive: true });
+const OUT = process.env.STOCKLAND_QA_BROWSER_OUT || fs.mkdtempSync(path.join(os.tmpdir(), 'stockland-browser-e2e-'));
+fs.mkdirSync(OUT, { recursive: true, mode: 0o700 });
 
 const requests = [];
 const mock = http.createServer((req, res) => {
@@ -41,11 +41,11 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 (async () => {
   await new Promise((r) => mock.listen(MOCK_PORT, '127.0.0.1', r));
   const fixtures = path.join(OUT, 'fixtures');
-  fs.mkdirSync(fixtures, { recursive: true });
+  fs.mkdirSync(fixtures, { recursive: true, mode: 0o700 });
   const csv = path.join(fixtures, 'qa-products.csv');
-  fs.writeFileSync(csv, 'sku,name,price\nQA-1,QA Test Item,10\n');
+  fs.writeFileSync(csv, 'sku,name,price\nQA-1,QA Test Item,10\n', { mode: 0o600 });
   const png = path.join(fixtures, 'qa.png');
-  fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'));
+  fs.writeFileSync(png, Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'), { mode: 0o600 });
 
   const browser = await chromium.launch({ args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] });
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, permissions: ['microphone', 'camera'] });
@@ -145,7 +145,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   await browser.close();
   mock.close();
-  fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2));
+  fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results, null, 2), { mode: 0o600 });
   const failed = results.filter((r) => !r.ok);
   console.log('\n' + (results.length - failed.length) + '/' + results.length + ' browser checks passed');
   process.exit(failed.length ? 1 : 0);

@@ -131,10 +131,12 @@ $r = Stockland_Agent_Provider_Config::save_settings( array( "adapter" => "ollama
 if ( is_wp_error( $r ) ) { fwrite( STDERR, "FAIL: " . $r->get_error_message() . PHP_EOL ); exit( 1 ); }
 echo "PASS: mock provider configured\n";
 ' --path="$WP_PATH"
+# Playwright 1.57 lacks a native build for the newest runner image; use its closest supported platform.
+export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE="${PLAYWRIGHT_HOST_PLATFORM_OVERRIDE:-ubuntu24.04-x64}"
 if [[ ! -d /tmp/stockland-playwright/node_modules/playwright ]]; then
   npm install --prefix /tmp/stockland-playwright --no-save --ignore-scripts playwright@1.57.0
-  /tmp/stockland-playwright/node_modules/.bin/playwright install --with-deps chromium
 fi
+/tmp/stockland-playwright/node_modules/.bin/playwright install --with-deps chromium
 STOCKLAND_QA_BROWSER_OUT="${RUNNER_TEMP:-/tmp}/stockland-browser-e2e" \
 NODE_PATH=/tmp/stockland-playwright/node_modules \
 node "$GITHUB_WORKSPACE/scripts/qa/browser/agent-assistant-e2e.js"
