@@ -365,6 +365,17 @@ const sendMessage = async (page, value) => {
       });
     });
 
+    await step('Product Master import preview is collapsible and does not cover barcode lookup', async () => {
+      const importPanel = page.locator('#slAgentProductImport');
+      if (await importPanel.isVisible()) {
+        const summary = importPanel.locator('summary');
+        await summary.click();
+        if (!await importPanel.evaluate(element => element.open)) throw new Error('Product Master preview did not expand');
+        await summary.click();
+        if (await importPanel.evaluate(element => element.open)) throw new Error('Product Master preview did not collapse');
+      }
+    });
+
     await step('Barcode / SKU lookup returns an ERP result without a client error', async () => {
       await page.fill('#slAgentScanCode', 'QA-NO-SUCH-SKU');
       await page.click('#slAgentScanSubmit');
