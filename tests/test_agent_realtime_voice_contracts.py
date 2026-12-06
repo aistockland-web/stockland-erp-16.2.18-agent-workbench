@@ -65,7 +65,7 @@ class AgentRealtimeVoiceContracts(unittest.TestCase):
         runner = source("scripts/qa/run-disposable-wordpress-agent-install.sh")
         integration = source("scripts/qa/test-agent-realtime-voice-integration.php")
         self.assertIn("Recorded audio is captured, uploaded, transcribed and sent to the model", browser)
-        self.assertIn("the live camera did not stream a JPEG frame", browser)
+        self.assertIn("the live camera did not deliver at least three sequential JPEG frames", browser)
         self.assertIn("return frames.length >= 3", browser)
         self.assertIn("finalFrameCount !== stoppedFrameCount", browser)
         self.assertIn("Live voice completes a browser WebRTC handshake", browser)
