@@ -233,7 +233,7 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 		$body .= 'Content-Type: ' . $mime . "\r\n\r\n" . $bytes . "\r\n";
 		$body .= '--' . $boundary . "--\r\n";
 
-		$response = wp_remote_post(
+		$response = Stockland_Agent_Provider_Config::remote_post(
 			$endpoint,
 			array(
 				'timeout'     => self::TRANSCRIPTION_TIMEOUT,
@@ -275,7 +275,7 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 				'strict'      => true,
 			);
 		}
-		$response = wp_remote_post(
+		$response = Stockland_Agent_Provider_Config::remote_post(
 			$endpoint,
 			array(
 				'timeout'     => self::RESPONSE_TIMEOUT,
@@ -338,7 +338,7 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 			),
 		);
 		$safety_identifier = substr( hash_hmac( 'sha256', 'stockland-user:' . get_current_user_id(), wp_salt( 'auth' ) ), 0, 64 );
-		$response = wp_remote_post(
+		$response = Stockland_Agent_Provider_Config::remote_post(
 			Stockland_Agent_Provider_Config::realtime_secret_endpoint(),
 			array(
 				'timeout' => 15,
