@@ -24,6 +24,12 @@ class AgentRealtimeVoiceContracts(unittest.TestCase):
         self.assertIn("openssl_encrypt", config)
         self.assertIn("api_key_sealed", config)
 
+
+    def test_openrouter_credential_cannot_satisfy_openai_audio_setup(self):
+        ui = source("integration/stockland-agent-bridge/assets/admin-agent.js")
+        self.assertIn("activeAdapter === 'openai_responses' && !!(settings.api_key && settings.api_key.set)", ui)
+        self.assertIn("runtimeProviderSettings.adapter_id === 'openai_responses'", ui)
+
     def test_recorded_audio_is_enabled_only_when_server_transcription_is_ready(self):
         gateway = source("integration/stockland-agent-bridge/class-stockland-agent-gateway.php")
         provider = source("integration/stockland-agent-bridge/class-stockland-agent-openai-provider.php")
