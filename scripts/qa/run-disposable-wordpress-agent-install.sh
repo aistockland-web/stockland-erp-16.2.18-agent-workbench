@@ -156,7 +156,7 @@ add_filter(
         if ( '/v1/realtime/calls' === $path ) {
             return array(
                 'headers' => array( 'content-type' => 'application/sdp' ),
-                'body' => "v=0\\r\\no=stockland-qa 1 1 IN IP4 127.0.0.1\\r\\ns=Stockland QA Answer\\r\\nt=0 0\\r\\n",
+                'body' => "v=0\r\no=stockland-qa 1 1 IN IP4 127.0.0.1\r\ns=Stockland QA Answer\r\nt=0 0\r\n",
                 'response' => array( 'code' => 201, 'message' => 'Created' ),
                 'cookies' => array(),
                 'filename' => null,
