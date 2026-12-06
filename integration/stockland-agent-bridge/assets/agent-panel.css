@@ -1,5 +1,5 @@
-.sl-agent-launcher{position:fixed;right:18px;bottom:18px;z-index:99990;border:0;border-radius:999px;padding:12px 18px;background:#183b65;color:#fff;font-weight:700;box-shadow:0 8px 28px rgba(0,0,0,.22);cursor:pointer}
-.sl-agent-panel{position:fixed;right:18px;bottom:76px;z-index:99990;width:min(410px,calc(100vw - 24px));height:min(680px,calc(100vh - 105px));background:#fff;color:#18212f;border:1px solid #d9e1ea;border-radius:16px;box-shadow:0 14px 44px rgba(0,0,0,.24);display:flex;flex-direction:column;overflow:hidden}
+.sl-agent-launcher{position:fixed;right:max(18px,env(safe-area-inset-right));bottom:max(18px,env(safe-area-inset-bottom));min-height:44px;max-width:calc(100vw - 24px);z-index:99990;border:0;border-radius:999px;padding:12px 18px;background:#183b65;color:#fff;font-weight:700;box-shadow:0 8px 28px rgba(0,0,0,.22);cursor:pointer}
+.sl-agent-panel{position:fixed;right:18px;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 58px);z-index:99990;width:min(410px,calc(100vw - 24px));height:min(680px,calc(100vh - 105px));height:min(680px,calc(100dvh - 105px));background:#fff;color:#18212f;border:1px solid #d9e1ea;border-radius:16px;box-shadow:0 14px 44px rgba(0,0,0,.24);display:flex;flex-direction:column;overflow:hidden}
 .sl-agent-panel[hidden]{display:none}
 .sl-agent-header{display:flex;justify-content:space-between;align-items:center;gap:7px;padding:14px 12px;background:#f5f8fc;border-bottom:1px solid #e1e7ef}
 .sl-agent-header small{display:block;color:#64748b;margin-top:3px}
@@ -179,3 +179,20 @@
 @media(max-height:520px) and (max-width:560px){
  .sl-agent-panel{bottom:calc(54px + env(safe-area-inset-bottom,0px));height:calc(100dvh - 64px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px));max-height:calc(100dvh - 64px - env(safe-area-inset-top,0px) - env(safe-area-inset-bottom,0px))}
 }
+
+/* Touch targets: at least 40px on touch screens, readable media actions, safe on notched phones. */
+.sl-agent-media-actions button{min-height:34px}
+.sl-agent-header select,.sl-agent-header button{min-height:34px}
+@media(pointer:coarse){
+ .sl-agent-header select,.sl-agent-header button,.sl-agent-media-actions button,.sl-agent-form button,.sl-agent-panel summary{min-height:44px;min-width:44px}
+ .sl-agent-media-actions button{font-size:13px;padding:9px 12px}
+ .sl-agent-header select{min-width:96px}
+}
+@media(max-width:560px){.sl-agent-header{flex-wrap:wrap}.sl-agent-actions{flex-wrap:wrap}}
+@media(max-height:480px){.sl-agent-panel{bottom:8px;right:8px;height:calc(100vh - 16px);height:calc(100dvh - 16px)}}
+.sl-agent-root .sl-agent-tool,#slAgentRoot .sl-agent-tool{min-height:36px;font-size:12px;line-height:1.2;padding:8px 11px}
+@media(pointer:coarse){#slAgentRoot .sl-agent-tool{min-height:44px;font-size:13px}}
+#slAgentRoot select,#slAgentRoot button{touch-action:manipulation}
+#slAgentRoot button{min-height:36px}
+#slAgentRoot select{min-height:36px;min-width:84px}
+#slAgentClose{min-width:36px}

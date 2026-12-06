@@ -4,12 +4,13 @@
   const config = window.StocklandAgentConfig;
   if (!config || !config.endpoint || !document.body || document.getElementById('slAgentLauncher')) return;
 
+  const brandName = String(config.brand_name || 'Stockland').replace(/[<>&"']/g, '').slice(0, 40) || 'Stockland';
   const root = document.createElement('div');
   root.id = 'slAgentRoot';
   root.innerHTML = [
     '<button id="slAgentLauncher" class="sl-agent-launcher" type="button" aria-expanded="false" aria-controls="slAgentPanel">Stockland Agent</button>',
     '<section id="slAgentPanel" class="sl-agent-panel" hidden role="dialog" aria-modal="false" aria-label="Stockland Agent assistant">',
-    '<header class="sl-agent-header"><div><strong>Stockland Agent</strong><small>ERP workflow assistant</small></div><div class="sl-agent-actions"><label for="slAgentSelect">Specialist <select id="slAgentSelect" aria-label="Choose Stockland specialist"></select></label><button id="slAgentHistory" type="button">History</button><button id="slAgentHistoryOlder" type="button" hidden>Load older messages</button><button id="slAgentDrafts" type="button">My drafts</button><button id="slAgentNew" type="button">New chat</button><button id="slAgentClose" type="button" aria-label="Close agent">×</button></div></header>',
+    '<header class="sl-agent-header"><div><strong>Stockland Agent</strong><small>ERP workflow assistant</small></div><div class="sl-agent-actions"><label for="slAgentSelect">Specialist <select id="slAgentSelect" aria-label="Choose ERP specialist"></select></label><button id="slAgentHistory" type="button">History</button><button id="slAgentHistoryOlder" type="button" hidden>Load older messages</button><button id="slAgentDrafts" type="button">My drafts</button><button id="slAgentNew" type="button">New chat</button><button id="slAgentClose" type="button" aria-label="Close agent">×</button></div></header>',
     '<div id="slAgentStatus" class="sl-agent-status" role="status">Checking availability…</div>',
     '<details class="sl-agent-device-tools" open>',
     '<summary>Scan item · Create labels</summary>',
@@ -21,7 +22,7 @@
     '<div id="slAgentResolvedItem" class="sl-agent-resolved-item" hidden>',
     '<strong id="slAgentItemTitle"></strong><p id="slAgentItemDetail"></p><small id="slAgentItemIdentifiers"></small>',
     '<div class="sl-agent-item-actions"><button id="slAgentAskItem" type="button">Ask Agent about item</button><button id="slAgentPrintLabel" type="button">Print label</button></div>',
-    '<div id="slAgentLabelPrintArea" class="sl-agent-label-print-area"><div class="sl-agent-label-copy"><strong id="slAgentLabelName"></strong><small id="slAgentLabelMeta"></small><svg id="slAgentBarcode" role="img" aria-label="Code 128 Stockland SKU barcode"></svg><div id="slAgentQr" class="sl-agent-qr" aria-label="Stockland SKU QR code"></div><small id="slAgentLabelSku"></small></div></div>',
+    '<div id="slAgentLabelPrintArea" class="sl-agent-label-print-area"><div class="sl-agent-label-copy"><strong id="slAgentLabelName"></strong><small id="slAgentLabelMeta"></small><svg id="slAgentBarcode" role="img" aria-label="Code 128 ERP SKU barcode"></svg><div id="slAgentQr" class="sl-agent-qr" aria-label="ERP SKU QR code"></div><small id="slAgentLabelSku"></small></div></div>',
     '</div></div></details>',
     '<div id="slAgentProductImport" class="sl-agent-pos-upload" hidden><strong>Product Master catalogue preview</strong><p>Use the native XLSX Product Master parser. This prepares a row-level preview only; it does not create or update products.</p><form id="slAgentProductForm"><label for="slAgentProductFile">Product Master workbook (.xlsx)</label><input id="slAgentProductFile" name="file" type="file" accept=".xlsx" required><button id="slAgentProductSubmit" type="submit">Validate Product Master workbook</button></form></div>',
     '<div id="slAgentPosUpload" class="sl-agent-pos-upload" hidden><strong>Daily third-party POS sales preview</strong><p>Uses the native Daily POS CSV/XLSX staging and reconciliation parser. It does not release or post sales; the assigned Branch Manager remains the final and sole release approver.</p><form id="slAgentPosForm"><label for="slAgentBusinessDate">Business date</label><input id="slAgentBusinessDate" name="business_date" type="date" required><label for="slAgentPOSBranch">Branch location</label><select id="slAgentPOSBranch" name="branch_location_id" required><option value="">Choose authorized branch…</option></select><label for="slAgentPosFile">Daily POS file (.csv / .xlsx)</label><input id="slAgentPosFile" name="file" type="file" accept=".csv,.xlsx" required><button id="slAgentPosSubmit" type="submit">Upload and create preview</button></form></div>',
@@ -29,11 +30,11 @@
     '<div id="slAgentMediaCapture" class="sl-agent-media-capture" hidden><video id="slAgentMediaPreview" playsinline muted hidden></video><canvas id="slAgentMediaCanvas" hidden></canvas><div id="slAgentMediaStatus" role="status"></div><div class="sl-agent-media-actions"><button id="slAgentTakePhoto" type="button" hidden>Capture photo</button><button id="slAgentRecordAudio" type="button">Record audio</button><button id="slAgentRecordVideo" type="button">Record video</button><button id="slAgentStopRecording" type="button" hidden>Stop recording</button><button id="slAgentStopMedia" type="button" hidden>Stop camera</button></div></div>',
     '<div id="slAgentMessages" class="sl-agent-messages" aria-live="polite"></div>',
     '<div id="slAgentAttachmentTray" class="sl-agent-attachment-tray" aria-live="polite"></div>',
-    '<form id="slAgentForm" class="sl-agent-form"><label class="screen-reader-text" for="slAgentInput">Message Stockland Agent</label><input id="slAgentFiles" type="file" multiple accept=".pdf,.doc,.docx,.rtf,.odt,.ppt,.pptx,.txt,.md,.json,.xml,.csv,.tsv,.xls,.xlsx,image/*,audio/*,video/mp4,video/quicktime,video/webm" hidden><div class="sl-agent-composer-tools"><button id="slAgentAttach" class="sl-agent-tool" type="button">＋ Attach files</button><button id="slAgentPhoto" class="sl-agent-tool" type="button">▧ Camera photo</button><button id="slAgentLiveCamera" class="sl-agent-tool" type="button">◎ Live camera stream</button><button id="slAgentAudio" class="sl-agent-tool" type="button">♫ Record audio</button><button id="slAgentVideo" class="sl-agent-tool" type="button">▣ Record video</button><button id="slAgentVoiceStart" class="sl-agent-tool" type="button" disabled>● Live voice</button><button id="slAgentVoiceStop" class="sl-agent-tool" type="button" hidden>Stop voice</button></div><textarea id="slAgentInput" rows="2" maxlength="8000" placeholder="Ask about a Stockland workflow…"></textarea><button id="slAgentSend" type="submit">Send</button></form>',
+    '<form id="slAgentForm" class="sl-agent-form"><label class="screen-reader-text" for="slAgentInput">Message Stockland Agent</label><input id="slAgentFiles" type="file" multiple accept=".pdf,.doc,.docx,.rtf,.odt,.ppt,.pptx,.txt,.md,.json,.xml,.csv,.tsv,.xls,.xlsx,image/*,audio/*,video/mp4,video/quicktime,video/webm" hidden><div class="sl-agent-composer-tools"><button id="slAgentAttach" class="sl-agent-tool" type="button">＋ Attach files</button><button id="slAgentPhoto" class="sl-agent-tool" type="button">▧ Camera photo</button><button id="slAgentLiveCamera" class="sl-agent-tool" type="button">◎ Live camera stream</button><button id="slAgentAudio" class="sl-agent-tool" type="button">♫ Record audio</button><button id="slAgentVideo" class="sl-agent-tool" type="button">▣ Record video</button><button id="slAgentVoiceStart" class="sl-agent-tool" type="button" disabled>● Live voice</button><button id="slAgentVoiceStop" class="sl-agent-tool" type="button" hidden>Stop voice</button></div><textarea id="slAgentInput" rows="2" maxlength="8000" placeholder="Ask about a ERP workflow…"></textarea><button id="slAgentSend" type="submit">Send</button></form>',
     '<details id="slAgentMemoryDetails" class="sl-agent-memory"><summary>My saved context · optional personal memory</summary><p>Memory is off until you enable it. Only notes you explicitly save are stored for your ERP account. Saved notes are encrypted at rest and are not shared with other user accounts. Do not save passwords, API keys, tokens, payroll, customer or employee confidential information.</p><label class="sl-agent-memory-toggle"><input id="slAgentMemoryEnabled" type="checkbox"> Let Stockland Agent use my saved notes</label><form id="slAgentMemoryForm"><label for="slAgentMemoryTitle">Note title</label><input id="slAgentMemoryTitle" type="text" maxlength="120" required><label for="slAgentMemoryContent">Note text</label><textarea id="slAgentMemoryContent" rows="3" maxlength="2000" required></textarea><button id="slAgentMemorySave" type="submit">Save this note</button></form><div id="slAgentMemoryList" aria-live="polite"></div><button id="slAgentMemoryClear" type="button">Delete all notes and turn memory off</button><p id="slAgentMemoryStatus" role="status" aria-live="polite"></p></details>',    '<details id="slAgentDocumentsDetails" class="sl-agent-documents"><summary>Private document library</summary><p>Original files are encrypted outside the web root. Only your ERP account and users explicitly granted access by Stockland Owner can search them. Retrieved document text is treated as untrusted source material.</p><form id="slAgentDocumentsForm"><label for="slAgentDocumentFile">Upload a searchable document</label><input id="slAgentDocumentFile" name="document" type="file" accept=".pdf,.docx,.xlsx,.pptx,.odt,.txt,.md,.csv,.tsv,.png,.jpg,.jpeg,.webp" required><button id="slAgentDocumentUpload" type="submit">Upload and index</button></form><form id="slAgentDocumentSearchForm"><label for="slAgentDocumentSearch">Search my documents</label><input id="slAgentDocumentSearch" type="search" maxlength="200" placeholder="Enter a phrase or topic"><button type="submit">Search</button></form><button id="slAgentDocumentRefresh" type="button">Refresh library</button><div id="slAgentDocumentResults" aria-live="polite"></div><div id="slAgentDocumentList" aria-live="polite"></div><p id="slAgentDocumentStatus" role="status" aria-live="polite"></p></details>',
     '<p class="sl-agent-notice">Agent answers and drafts are assistance, not approvals or ERP postings.</p>',
     '</section>'
-  ].join('');
+  ].join('').replace(/Stockland Agent/g, brandName + ' Agent').replace(/ERP workflow/g, brandName + ' workflow');
   document.body.appendChild(root);
 
   const launcher = root.querySelector('#slAgentLauncher');
@@ -215,9 +216,9 @@
     const title = document.createElement('strong');
     title.textContent = 'Review required · ' + String(action.action_type || 'ERP action');
     const summary = document.createElement('p');
-    summary.textContent = String(action.summary || 'Confirm this Stockland operation.');
+    summary.textContent = String(action.summary || 'Confirm this ERP operation.');
     const expiry = document.createElement('small');
-    expiry.textContent = 'This confirmation expires in 10 minutes. It is tied to your current Stockland user and role.';
+    expiry.textContent = 'This confirmation expires in 10 minutes. It is tied to your current ERP user and role.';
     const button = document.createElement('button');
     button.type = 'button';
     button.className = 'sl-agent-confirm-action';
@@ -231,7 +232,7 @@
         return;
       }
       button.disabled = true;
-      result.textContent = 'Rechecking your Stockland role and current PO state…';
+      result.textContent = 'Rechecking your ERP role and current PO state…';
       try {
         const response = await fetch(config.action_confirm, {
           method: 'POST',
@@ -241,7 +242,7 @@
         });
         const payload = await response.json();
         if (!response.ok) throw new Error(payload.message || 'The ERP did not accept this action.');
-        result.textContent = (payload.replayed ? 'Already completed · ' : 'Completed · ') + (payload.summary || action.summary || 'The Stockland workflow has been processed.');
+        result.textContent = (payload.replayed ? 'Already completed · ' : 'Completed · ') + (payload.summary || action.summary || 'The ERP workflow has been processed.');
         button.textContent = 'Completed';
         addMessage('assistant', result.textContent, 'Stockland ERP confirmed the existing authorized procurement workflow.');
       } catch (error) {
@@ -314,7 +315,7 @@
     if (!file) return false;
     const budget = attachmentBudget();
     if (attachments.length >= budget.maxFiles) {
-      addMessage('assistant', 'The current Stockland host allows up to ' + budget.maxFiles + ' files per assistant request.');
+      addMessage('assistant', 'The current server allows up to ' + budget.maxFiles + ' files per assistant request.');
       return false;
     }
     if (file.size < 1 || file.size > budget.maxFileBytes) {
@@ -943,9 +944,9 @@
       item.gtin ? 'Verified GTIN: ' + item.gtin : 'No GTIN recorded'
     ].filter(Boolean).join(' · ');
 
-    root.querySelector('#slAgentLabelName').textContent = item.product_name || 'Stockland item';
+    root.querySelector('#slAgentLabelName').textContent = item.product_name || 'ERP item';
     root.querySelector('#slAgentLabelMeta').textContent = [item.brand, item.color, item.size].filter(Boolean).join(' · ');
-    root.querySelector('#slAgentLabelSku').textContent = 'Stockland SKU: ' + item.sku;
+    root.querySelector('#slAgentLabelSku').textContent = 'ERP SKU: ' + item.sku;
 
     const deviceKit = window.StocklandDeviceKit;
     if (!deviceKit || typeof deviceKit.generateBarcode !== 'function' || typeof deviceKit.generateQrSvg !== 'function') {
@@ -1281,7 +1282,7 @@
         const card = document.createElement('div');
         card.className = 'sl-agent-draft-card sl-agent-history-card';
         const title = document.createElement('strong');
-        title.textContent = String(item.title || 'Stockland conversation');
+        title.textContent = String(item.title || 'ERP conversation');
         const meta = document.createElement('small');
         meta.textContent = String(item.agent_id || 'general') + ' · ' + String(item.message_count || 0) + ' messages · ' + String(item.updated_at_gmt || '');
         const open = document.createElement('button');
@@ -1313,7 +1314,7 @@
         remove.type = 'button';
         remove.textContent = 'Delete';
         remove.addEventListener('click', async function () {
-          if (!window.confirm('Permanently delete this conversation and its messages from your Stockland account?')) return;
+          if (!window.confirm('Permanently delete this conversation and its messages from your ERP account?')) return;
           remove.disabled = true;
           try {
             const response = await fetch(config.conversations + encodeURIComponent(item.conversation_id), {
@@ -1778,7 +1779,7 @@
       const count = Number(summary.row_count || summary.total_rows || summary.rows_seen || 0);
       const valid = Number(summary.valid_rows || summary.valid_count || 0);
       const invalid = Number(summary.invalid_rows || summary.error_count || 0);
-      addMessage('assistant', 'Product Master preview validated by the native Stockland parser. Rows inspected: ' + count + (valid ? ' · valid: ' + valid : '') + (invalid ? ' · exceptions: ' + invalid : '') + '. No Product Master rows were committed. Review the complete preview in the Product Master import screen.');
+      addMessage('assistant', 'Product Master preview validated by the native ERP parser. Rows inspected: ' + count + (valid ? ' · valid: ' + valid : '') + (invalid ? ' · exceptions: ' + invalid : '') + '. No Product Master rows were committed. Review the complete preview in the Product Master import screen.');
       status.textContent = 'Product Master preview completed · no commit performed';
     } catch (error) {
       addMessage('assistant', error.message || 'Product Master workbook preview failed. No catalogue changes were made.');
@@ -1809,7 +1810,7 @@
     (Array.isArray(registry.agents) ? registry.agents : []).forEach(function (agent) {
       const option = document.createElement('option');
       option.value = String(agent.id || '');
-      option.textContent = String(agent.name || agent.id || 'Stockland specialist');
+      option.textContent = String(agent.name || agent.id || 'ERP specialist');
       agentSelect.appendChild(option);
     });
     if (registry.selected_agent_id) agentSelect.value = registry.selected_agent_id;
@@ -1825,7 +1826,7 @@
     if (audioButton && audioButton.disabled) audioButton.title = 'The configured provider does not currently declare recorded-audio transcription.';
     if (videoButton && videoButton.disabled) videoButton.title = 'The configured provider does not currently declare video frame/audio analysis.';
     if (!agentSelect.options.length) {
-      status.textContent = 'No specialist is available for your Stockland role.';
+      status.textContent = 'No specialist is available for your ERP role.';
     } else {
       status.textContent = state.available ? 'Ready' : 'AI provider not configured';
     }
