@@ -149,14 +149,22 @@ const sendMessage = async (page, value) => {
       }
     });
 
-    await step('Document file attachment reaches the assistant request', async () => {
+    await step('Document attachments fail closed on the image-only local provider', async () => {
       const beforeProvider = providerRequests.length;
       const beforeChat = chatRequests.length;
       await page.setInputFiles('#slAgentFiles', csv);
       await page.waitForFunction(() => document.querySelector('#slAgentAttachmentTray')?.innerText.includes('qa-products.csv'), null, { timeout: 10000 });
       await sendMessage(page, 'Review the attached QA product fixture; do not import or change any records.');
-      if (providerRequests.length <= beforeProvider || chatRequests.length <= beforeChat) throw new Error('file attachment turn did not complete');
+      if (chatRequests.length <= beforeChat) throw new Error('the ERP chat request did not include the document attachment');
       if (!chatRequests[chatRequests.length - 1].includes('qa-products.csv')) throw new Error('the ERP chat request did not include the fixture filename');
+      if (providerRequests.length !== beforeProvider) throw new Error('the image-only local provider should reject documents before any provider network call');
+      if (!document.querySelector('#slAgentMessages').innerText.includes('No ERP transaction was posted')) {
+        throw new Error('document/provider incompatibility did not return the safe no-transaction error');
+      }
+      await page.getByRole('button', { name: 'Remove qa-products.csv' }).click();
+      if ((await page.locator('#slAgentAttachmentTray').innerText()).includes('qa-products.csv')) {
+        throw new Error('rejected document was not removable from the composer');
+      }
     });
 
     await step('Image file attachment is accepted and forwarded', async () => {
