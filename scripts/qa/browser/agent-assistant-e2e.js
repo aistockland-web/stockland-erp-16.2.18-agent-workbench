@@ -140,8 +140,16 @@ const sendMessage = async (page, value) => {
 
     await step('All five specialist agents can receive a safe read-only activity', async () => {
       const agentIds = await page.locator('#slAgentSelect option').evaluateAll(options => options.map(option => option.value).filter(Boolean));
-      if (agentIds.length < 5) throw new Error('expected at least five role-scoped specialist agents; found ' + agentIds.length);
-      for (const agentId of agentIds.slice(0, 5)) {
+      const requiredAgents = [
+        'product-master',
+        'warehouse-inventory',
+        'retail-pos',
+        'procurement-receiving',
+        'management-intelligence'
+      ];
+      const missingAgents = requiredAgents.filter(agentId => !agentIds.includes(agentId));
+      if (missingAgents.length) throw new Error('Owner inbox did not expose all five required specialist agents: ' + missingAgents.join(', '));
+      for (const agentId of requiredAgents) {
         await page.selectOption('#slAgentSelect', agentId);
         const before = providerRequests.length;
         await sendMessage(page, 'QA activity check for this specialist. Summarise current ERP workflow guidance without changing data.');
@@ -181,6 +189,10 @@ const sendMessage = async (page, value) => {
       if (await photo.isDisabled()) throw new Error('configured QA vision capability did not enable camera photo');
       await photo.click();
       await page.waitForSelector('#slAgentTakePhoto', { state: 'visible', timeout: 15000 });
+      await page.waitForFunction(() => {
+        const video = document.querySelector('#slAgentMediaPreview');
+        return !!video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
+      }, null, { timeout: 15000 });
       await page.click('#slAgentTakePhoto');
       await page.waitForFunction(
         () => /stockland-camera-/.test(document.querySelector('#slAgentAttachmentTray')?.innerText || ''),
