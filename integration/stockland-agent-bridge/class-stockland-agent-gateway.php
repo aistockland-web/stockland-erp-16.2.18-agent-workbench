@@ -951,6 +951,17 @@ class Stockland_Agent_Gateway {
 	 *
 	 * @return string[]
 	 */
+	/**
+	 * Expose the canonical, server-allow-listed capability names to trusted ERP components.
+	 * This returns identifiers only; each invocation still enforces the current user's
+	 * Stockland role, location, action-tier and owning-route permissions.
+	 *
+	 * @return string[]
+	 */
+	public function get_registered_capability_names() {
+		return $this->registered_capability_names();
+	}
+
 	private function registered_capability_names() {
 		$registry = $this->capability_registry();
 		$hardcoded = array_map(
