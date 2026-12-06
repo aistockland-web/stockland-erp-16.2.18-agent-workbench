@@ -100,6 +100,12 @@ const sendMessage = async (page, value) => {
       try {
         const answerSdp = await page.evaluate(async offerSdp => {
           const remote = new RTCPeerConnection();
+          window.__stocklandQaRealtimeMessages = [];
+          remote.addEventListener('datachannel', event => {
+            event.channel.addEventListener('message', message => {
+              try { window.__stocklandQaRealtimeMessages.push(JSON.parse(message.data)); } catch (_) {}
+            });
+          });
           const audioContext = new AudioContext();
           await audioContext.resume();
           const oscillator = audioContext.createOscillator();
@@ -326,6 +332,30 @@ const sendMessage = async (page, value) => {
         return audio && audio.srcObject ? audio.srcObject.getAudioTracks().length : 0;
       });
       if (audioTracks < 1) throw new Error('the remote WebRTC audio track did not reach the floating inbox');
+
+      const liveCamera = page.locator('#slAgentLiveCamera');
+      if (await liveCamera.isDisabled()) {
+        throw new Error('the configured Realtime image-capable model did not enable live camera frame streaming');
+      }
+      await liveCamera.click();
+      await page.waitForFunction(() => {
+        const video = document.querySelector('#slAgentMediaPreview');
+        return !!video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
+      }, null, { timeout: 15000 });
+      await page.waitForFunction(() => {
+        const messages = window.__stocklandQaRealtimeMessages || [];
+        return messages.some(message => {
+          const content = message && message.item && Array.isArray(message.item.content) ? message.item.content : [];
+          return content.some(part => part && part.type === 'input_image' && typeof part.image_url === 'string' && part.image_url.startsWith('data:image/jpeg;base64,'));
+        });
+      }, null, { timeout: 25000 });
+      const cameraFrames = await page.evaluate(() => (window.__stocklandQaRealtimeMessages || []).filter(message => {
+        const content = message && message.item && Array.isArray(message.item.content) ? message.item.content : [];
+        return content.some(part => part && part.type === 'input_image');
+      }).length);
+      if (cameraFrames < 1) throw new Error('the live camera did not stream a JPEG frame over the authenticated Realtime data channel');
+      await page.click('#slAgentStopMedia');
+      await page.waitForFunction(() => document.querySelector('#slAgentMediaCapture')?.hidden === true, null, { timeout: 10000 });
       await page.click('#slAgentVoiceStop');
       await page.waitForFunction(() => document.querySelector('#slAgentVoiceStop')?.hidden === true, null, { timeout: 10000 });
       await page.evaluate(() => {
