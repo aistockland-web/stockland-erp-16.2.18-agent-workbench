@@ -1368,7 +1368,7 @@ finally{reset.disabled=false;reset.removeAttribute('aria-busy')}
     if sidebar_anchor not in app_js_text:
         raise BuildError("The ERP sidebar company label anchor is missing.")
     app_js_text = app_js_text.replace(sidebar_anchor, sidebar_brand, 1)
-    app_js_text = app_js_text.replace('alt="Stockland Ethiopia"', "alt=\"${esc(state.boot.settings.business_name||'Company logo')}\"")
+    app_js_text = app_js_text.replace('alt="Stockland Ethiopia"', "alt=\"'+esc(state.boot.settings.business_name||'Company logo')+'\"")
 
     # Add the complete owner-approved SOP workspace to the existing HR lifecycle screen.
     sop_ui_path = bridge / "assets/sop-library-ui.js"
@@ -1424,6 +1424,12 @@ finally{reset.disabled=false;reset.removeAttribute('aria-busy')}
         if marker not in app_js_text:
             raise BuildError("The ERP SOP screen integration is incomplete: " + marker)
     write_text(app_js, app_js_text)
+    # A syntax error here breaks the whole ERP screen, so prove the patched script parses.
+    node_bin = shutil.which("node")
+    if node_bin:
+        syntax = subprocess.run([node_bin, "--check", str(app_js)], capture_output=True, text=True, check=False)
+        if syntax.returncode != 0:
+            raise BuildError("The patched ERP app.js is not valid JavaScript: " + syntax.stderr.strip()[:600])
 
     app_css = plugin_out / "assets/app.css"
     app_min_css = plugin_out / "assets/app.min.css"
