@@ -69,7 +69,7 @@ required_contract_fields = {
     "compatibility", "rollback", "contract_status"
 }
 require(capability_schema.get("title") == "Stockland ERP Agent Capability Contract", "typed capability contract schema is present")
-require("private function registered_capability_names()" in gateway, "runtime defines the capability registry lookup")
+require("public function registered_capability_names()" in gateway, "runtime defines the capability registry lookup")
 require("private function capability_registry()" in gateway and "includes/capabilities.json" in gateway, "gateway reads the packaged capability registry")
 require("private function capability_contract( $name )" in gateway, "gateway resolves one enabled capability contract")
 require("private function capability_input_matches_schema( $name, $arguments )" in gateway, "dispatch validates typed registry input schemas")
