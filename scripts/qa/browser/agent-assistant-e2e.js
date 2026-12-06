@@ -45,8 +45,9 @@ async function step(name, fn) {
     console.log('PASS: ' + name);
     return true;
   } catch (error) {
-    results.push({ name, ok: false, err: String(error.message || error).split('\n')[0] });
-    console.log('FAIL: ' + name + ' :: ' + String(error.message || error).split('\n')[0]);
+    const detail = String(error.message || error).split('\n').slice(0, 6).join(' | ');
+    results.push({ name, ok: false, err: detail });
+    console.log('FAIL: ' + name + ' :: ' + detail);
     return false;
   }
 }

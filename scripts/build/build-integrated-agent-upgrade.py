@@ -1486,6 +1486,13 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         if occurrences < 1:
             raise BuildError("Company identity frontend source anchor missing: " + label)
         frontend_text = frontend_text.replace(old_text, new_text)
+    # The shortcode shell is a PHP string, not HTML: concatenate instead of embedding a PHP open tag.
+    shortcode_loading_bad = "return '<div id=\"stockland-app\" class=\"sl-root\" data-bs-theme=\"light\"><div class=\"sl-loading\"><div class=\"sl-spinner\"></div><strong>Loading <?php echo esc_html( Stockland_Brand::name() ); ?>…</strong></div></div>';"
+    shortcode_loading_ok = "return '<div id=\"stockland-app\" class=\"sl-root\" data-bs-theme=\"light\"><div class=\"sl-loading\"><div class=\"sl-spinner\"></div><strong>Loading ' . esc_html( Stockland_Brand::name() ) . '…</strong></div></div>';"
+    if shortcode_loading_bad in frontend_text:
+        frontend_text = frontend_text.replace(shortcode_loading_bad, shortcode_loading_ok, 1)
+    if "'<div id=\"stockland-app\"" in frontend_text and "<?php echo esc_html( Stockland_Brand::name() ); ?>…</strong></div></div>';" in frontend_text:
+        raise BuildError("A PHP open tag was injected inside a single-quoted PHP string in the ERP shortcode shell.")
     write_text(frontend, frontend_text)
     standalone_agent_mount = apply_standalone_agent_mount(frontend)
 
@@ -1529,6 +1536,8 @@ finally{reset.disabled=false;reset.removeAttribute('aria-busy')}
     if sidebar_anchor not in app_js_text:
         raise BuildError("The ERP sidebar company label anchor is missing.")
     app_js_text = app_js_text.replace(sidebar_anchor, sidebar_brand, 1)
+    # Signed-out pages have no app mount; do not run the bootstrap (and crash its error handler) there.
+    app_js_text = brand_replace_once(app_js_text, "async function load(){try{", "async function load(){if(!root)return;try{", "load guard when the ERP mount is absent")
     app_js_text = app_js_text.replace('alt="Stockland Ethiopia"', "alt=\"'+esc(state.boot.settings.business_name||'Company logo')+'\"")
 
     # Add the complete owner-approved SOP workspace to the existing HR lifecycle screen.
