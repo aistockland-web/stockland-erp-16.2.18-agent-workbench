@@ -10,6 +10,7 @@ echo "== JavaScript syntax =="
 node --check integration/stockland-agent-bridge/assets/agent-panel.js
 node --check integration/stockland-agent-bridge/assets/admin-agent.js
 node --check integration/stockland-agent-bridge/device-vendor-entry.js
+node --check scripts/qa/browser/agent-assistant-e2e.js
 if [[ -f build/stockland-device-kit.min.js ]]; then
   node --check build/stockland-device-kit.min.js
 fi
