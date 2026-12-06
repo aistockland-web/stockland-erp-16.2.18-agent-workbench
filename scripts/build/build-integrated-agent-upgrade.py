@@ -2053,7 +2053,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         for marker in ("'/memory'", "'/observability'", "'/mcp'", "'/documents'"):
             if marker not in packaged_gateway:
                 raise BuildError("Packaged Agent REST route is missing: " + marker)
-        for marker in ("private function capability_registry()", "private function registered_capability_names()", "private function capability_input_matches_schema( $name, $arguments )", "private function capability_output_matches_schema( $name, $data )"):
+        for marker in ("private function capability_registry()", "public function registered_capability_names()", "private function capability_input_matches_schema( $name, $arguments )", "private function capability_output_matches_schema( $name, $data )"):
             if marker not in packaged_gateway:
                 raise BuildError("Packaged Gateway does not implement the required registry contract: " + marker)
         expected_capabilities = {
