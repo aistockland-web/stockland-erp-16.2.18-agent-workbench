@@ -114,6 +114,31 @@ class Stockland_Developer_Agent_Admin {
 						<p class="description">Free-model availability and quotas can change. This adapter is text plus guarded ERP function calling; it does not claim image, document, audio, live voice or video support. Keep the existing multimodal provider adapter available when those modalities are required.</p>
 						<span id="slAgentProviderMessage" aria-live="polite"></span>
 					</section>
+					<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentRuntimeProviderConfig">
+						<h4>Multimodal provider for the floating inbox</h4>
+						<p class="description">Configure the OpenAI Responses and Realtime adapter used by the shared floating inbox. This enables recorded-audio transcription and live speech-to-speech when the server confirms that each configured model and endpoint is available. Your key is encrypted on this ERP server and is never returned to the browser.</p>
+						<div id="slAgentRuntimeProviderStatus" class="sl-agent-provider-status" role="status" aria-live="polite">Loading multimodal provider settings…</div>
+						<div class="sl-agent-provider-key">
+							<label for="slAgentRuntimeProviderApiKey"><strong>OpenAI API key</strong></label>
+							<input type="password" id="slAgentRuntimeProviderApiKey" autocomplete="new-password" spellcheck="false" placeholder="Paste the server provider key; leave blank to keep the saved key">
+							<small>The key is sent only to the authenticated ERP server. It is encrypted at rest and never sent to browser JavaScript, agent prompts or the provider configuration response.</small>
+						</div>
+						<div class="sl-agent-provider-models">
+							<label><strong>Responses API endpoint</strong><input type="url" id="slAgentRuntimeProviderEndpoint" value="https://api.openai.com/v1/responses" autocomplete="off" spellcheck="false"></label>
+							<label><strong>Allowed provider hostnames</strong><input type="text" id="slAgentRuntimeProviderHosts" value="api.openai.com" autocomplete="off" spellcheck="false"></label>
+							<label><strong>Responses model</strong><input type="text" id="slAgentRuntimeProviderModel" maxlength="120" placeholder="Enter a model available to this API key" autocomplete="off" spellcheck="false"></label>
+							<label><strong>Recorded-audio transcription model</strong><input type="text" id="slAgentRuntimeTranscriptionModel" value="gpt-transcribe" maxlength="120" autocomplete="off" spellcheck="false"></label>
+							<label><strong>Live voice Realtime model</strong><input type="text" id="slAgentRuntimeRealtimeModel" value="gpt-realtime-2.1" maxlength="120" autocomplete="off" spellcheck="false"></label>
+						</div>
+						<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentRuntimeProviderEnabled"> Enable the OpenAI multimodal provider as the active Agent runtime.</label>
+						<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentRuntimeProviderDataAck"> I understand that prompts, selected attachments, audio recordings and requested ERP results may be sent to OpenAI for processing. I have reviewed the provider terms and will only submit data permitted by Stockland policy.</label>
+						<div class="sl-agent-registry-toolbar">
+							<button type="button" class="sl-admin-agent-primary" id="slAgentRuntimeProviderSave">Save multimodal provider</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentRuntimeProviderTest" disabled>Test provider connection</button>
+						</div>
+						<p class="description">Recorded audio uses the Audio Transcriptions API. Live voice uses the Realtime WebRTC call path through the ERP server, keeping the API key server-side. Camera/video controls remain independently gated by the selected provider's declared image and video support.</p>
+						<span id="slAgentRuntimeProviderMessage" aria-live="polite"></span>
+					</section>
 					<section class="sl-admin-agent-card sl-agent-registry-card">
 						<h4>Complete replaceable agent registry · v2</h4>
 						<p class="description">Export the current configuration, let Codex prepare a replacement JSON, import it here, preview the exact changes, then replace the complete set or restore an earlier revision.</p>
