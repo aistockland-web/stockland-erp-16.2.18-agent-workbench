@@ -91,6 +91,21 @@ for token, message in [
 ]:
     require(token in builder_text, message)
 
+require("def apply_business_integrity_hardening(plugin_root: Path) -> dict:" in builder_text, "installer builder carries the guarded real ERP business-integrity transformation")
+require("business_integrity_hardening = apply_business_integrity_hardening(plugin_out)" in builder_text, "business-integrity fixes are applied to the exact immutable ERP installer during package assembly")
+require('"business_integrity_hardening": business_integrity_hardening' in builder_text, "business-integrity evidence is recorded in the package manifest")
+require("audit chain verification could not complete because the audit log read failed" in builder_text.lower(), "audit verification fails closed on database read errors")
+require("inventory_variant_" in builder_text and "acquire_named_lock" in builder_text and "rebuild_balance_for_variant" in builder_text, "inventory ledger appends and rebuilds serialize by immutable product variant")
+require("seen_minor" in builder_text and "at most two decimal places" in builder_text and "idempotency_key_required" in builder_text, "requisition line quantities are validated and exact-decimal/idempotent")
+require("Payroll run lock/read failed." in builder_text and "FOR UPDATE" in builder_text and "'PENDING' !== (string) $i['status']" in builder_text, "payroll batch creation and recipient outcomes are transactionally serialized and immutable")
+for packaged_marker in (
+    'packaged_audit = built.read(archive_path("includes/class-stockland-audit.php"))',
+    'packaged_ledger = built.read(archive_path("includes/class-stockland-ledger.php"))',
+    'packaged_requisition = built.read(archive_path("includes/class-stockland-requisition-service.php"))',
+    'packaged_payroll = built.read(archive_path("includes/rest/class-rest-hr-payroll-cycle.php"))',
+):
+    require(packaged_marker in builder_text, "built installer verifies its packaged ERP audit, ledger, requisition and payroll services: " + packaged_marker)
+
 require('"provider_enabled_by_default": False' in builder_text, "provider stays disabled until Owner configures it")
 require('"secrets_included": False' in builder_text, "no secrets are bundled")
 require('"business_posting_by_agent": False' in builder_text, "operational agents cannot post business transactions")
