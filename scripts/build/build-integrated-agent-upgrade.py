@@ -2400,6 +2400,22 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         if "/configuration/providers/test" not in packaged_admin or "slAgentProviderApiKey" not in packaged_admin or "AI Agents & Configuration" not in packaged_admin_js:
             raise BuildError("The Owner provider configuration room or standalone ERP launcher is incomplete.")
 
+        packaged_audit = built.read(archive_path("includes/class-stockland-audit.php")).decode("utf-8", errors="replace")
+        packaged_ledger = built.read(archive_path("includes/class-stockland-ledger.php")).decode("utf-8", errors="replace")
+        packaged_requisition = built.read(archive_path("includes/class-stockland-requisition-service.php")).decode("utf-8", errors="replace")
+        packaged_payroll = built.read(archive_path("includes/rest/class-rest-hr-payroll-cycle.php")).decode("utf-8", errors="replace")
+        if "Audit chain verification could not complete because the audit log read failed." not in packaged_audit:
+            raise BuildError("Packaged audit verification does not fail closed on a database read error.")
+        for marker in ("inventory_variant_", "Stockland_DB::acquire_named_lock", "Stockland_DB::release_named_lock"):
+            if marker not in packaged_ledger:
+                raise BuildError("Packaged inventory ledger is missing variant-level append/rebuild serialization: " + marker)
+        for marker in ("seen_minor", "idempotency_key_required", "requisition_create_", "Stockland_Authority::can_access_location", "Stockland_Audit::log"):
+            if marker not in packaged_requisition:
+                raise BuildError("Packaged requisition service is missing strict/idempotent/authorized creation: " + marker)
+        for marker in ("Payroll run lock/read failed.", "FOR UPDATE", "idempotency_key", "'PENDING' !== (string) $i['status']", "recipient outcome roll-up read failure"):
+            if marker not in packaged_payroll:
+                raise BuildError("Packaged payroll settlement is missing concurrency/idempotency/immutability protection: " + marker)
+
     output_hash = sha256_file(output_zip)
     sidecar = output_dir / (OUTPUT_NAME + ".sha256")
     write_text(sidecar, f"{output_hash}  {OUTPUT_NAME}\n")
