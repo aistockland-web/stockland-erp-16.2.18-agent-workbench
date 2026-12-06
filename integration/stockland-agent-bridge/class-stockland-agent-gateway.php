@@ -953,7 +953,12 @@ class Stockland_Agent_Gateway {
 	 *
 	 * @return string[]
 	 */
-	public function registered_capability_names() {
+	/** Expose registered capability identifiers to trusted ERP components; dispatch still enforces all runtime policy. */
+	public function get_registered_capability_names() {
+		return $this->registered_capability_names();
+	}
+
+	private function registered_capability_names() {
 		$registry = $this->capability_registry();
 		$hardcoded = array_map(
 			static function ( $tool ) {
