@@ -90,11 +90,21 @@ class AgentInboxMultimodalContracts(unittest.TestCase):
         self.assertIn("let voiceAgentId = '';", JS)
         self.assertIn("const requestedAgentId = agentSelect.value || 'stockland_general_runtime';", JS)
         self.assertIn("agentSelect.disabled = true;", JS)
-        self.assertIn("body: JSON.stringify({ agent_id: requestedAgentId })", JS)
+        self.assertIn("body: JSON.stringify({ agent_id: requestedAgentId, sdp: localSdp })", JS)
+        self.assertIn("session.answer_sdp", JS)
+        self.assertNotIn("session.ephemeral_key", JS)
         self.assertIn("voiceAgentId = String(session.agent_id || requestedAgentId);", JS)
         self.assertIn("agent_id: voiceAgentId || 'stockland_general_runtime'", JS)
         self.assertIn("voiceAgentId = '';", JS)
         self.assertIn("agentSelect.disabled = agentSelect.options.length < 2;", JS)
+
+
+    def test_recorded_audio_requires_server_provider_transcription(self):
+        self.assertIn("startCapture('audio')", JS)
+        self.assertIn("MediaRecorder", JS)
+        self.assertIn("audio_file_transcription", PROVIDER)
+        self.assertIn("audio/transcriptions", PROVIDER_CONFIG)
+        self.assertIn("Stockland_Agent_Provider_Config::remote_post", PROVIDER)
 
     def test_mobile_attachment_tray_and_preview_constraints_exist(self):
         self.assertIn("@media(max-width:560px)", CSS)
