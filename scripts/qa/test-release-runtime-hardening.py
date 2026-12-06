@@ -50,7 +50,7 @@ def main() -> None:
         broken_expr = chr(36) + "{esc(state.boot.settings.business_name||'Company logo')}"
         broken_line = (
             "root.innerHTML='<div><img alt=\"" + broken_expr + "\"></div>"
-            "<div><img alt=\"" + broken_expr + "\"></div>';\\n"
+            "<div><img alt=\"" + broken_expr + "\"></div>';\n"
         )
         (root / "assets/app.js").write_text(broken_line, encoding="utf-8")
 
