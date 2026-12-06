@@ -501,6 +501,52 @@ def main() -> int:
         wholesale_text = wholesale_text.replace(old_text, new_text)
     wholesale_controller.write_text(wholesale_text, encoding="utf-8")
 
+    # Stock availability is a per-location fact regardless of business date. The canonical lock is keyed by
+    # location AND date, so a back-dated and a same-day stock-reducing operation could both pass the
+    # availability check. Take a location-wide stock lock first and release it with the day lock.
+    db_class = plugin_out / "includes/class-stockland-db.php"
+    db_text = db_class.read_text(encoding="utf-8")
+    day_lock_old = (
+        "\tpublic static function acquire_day_lock( $location_id, $business_date, $timeout = 10 ) {\n"
+        "\t\treturn self::acquire_named_lock( 'day_' . (int) $location_id . '_' . preg_replace( '/[^0-9]/', '', (string) $business_date ), $timeout );\n"
+        "\t}"
+    )
+    day_lock_new = (
+        "\tpublic static function acquire_day_lock( $location_id, $business_date, $timeout = 10 ) {\n"
+        "\t\t$stock = self::acquire_named_lock( 'stock_' . (int) $location_id, $timeout );\n"
+        "\t\tif ( ! $stock['ok'] ) {\n"
+        "\t\t\treturn $stock;\n"
+        "\t\t}\n"
+        "\t\t$day = self::acquire_named_lock( 'day_' . (int) $location_id . '_' . preg_replace( '/[^0-9]/', '', (string) $business_date ), $timeout );\n"
+        "\t\tif ( ! $day['ok'] ) {\n"
+        "\t\t\tself::release_named_lock( $stock );\n"
+        "\t\t\treturn $day;\n"
+        "\t\t}\n"
+        "\t\t$day['stock_lock'] = $stock;\n"
+        "\t\treturn $day;\n"
+        "\t}"
+    )
+    release_old = (
+        "\t\tif ( is_array( $lock ) && ! empty( $lock['name'] ) ) {\n"
+        "\t\t\tself::read_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', (string) $lock['name'] ) );\n"
+        "\t\t}\n"
+        "\t}"
+    )
+    release_new = (
+        "\t\tif ( is_array( $lock ) && ! empty( $lock['name'] ) ) {\n"
+        "\t\t\tself::read_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', (string) $lock['name'] ) );\n"
+        "\t\t}\n"
+        "\t\tif ( is_array( $lock ) && ! empty( $lock['stock_lock'] ) && is_array( $lock['stock_lock'] ) ) {\n"
+        "\t\t\tself::release_named_lock( $lock['stock_lock'] );\n"
+        "\t\t}\n"
+        "\t}"
+    )
+    if "'stock_lock'" not in db_text:  # already carried by a newer canonical ERP head
+        if db_text.count(day_lock_old) != 1 or db_text.count(release_old) != 1:
+            raise BuildError("The canonical stock lock anchors changed; refusing a partial stock-lock patch.")
+        db_text = db_text.replace(day_lock_old, day_lock_new).replace(release_old, release_new)
+        db_class.write_text(db_text, encoding="utf-8")
+
     # Wholesale must be a real Customer Master / AR workflow. Keep the canonical
     # source immutable and add invoice/payment subledger, derived settlement status,
     # and idempotent request replay in this deterministic installer overlay.
@@ -1736,6 +1782,9 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         packaged_rest_app = built.read(archive_path("includes/rest/class-rest-app.php")).decode("utf-8", errors="replace")
         if "'/app/brand/logo'" not in packaged_rest_app or "Stockland_Brand::payload()" not in packaged_rest_app:
             raise BuildError("Packaged ERP settings API does not expose the editable company identity.")
+        packaged_db = built.read(archive_path("includes/class-stockland-db.php")).decode("utf-8", errors="replace")
+        if "'stock_lock'" not in packaged_db or "'stock_' . (int) $location_id" not in packaged_db:
+            raise BuildError("Packaged ERP is missing the location-wide stock availability lock.")
         packaged_worker = built.read(archive_path("includes/cli/stockland-erp-worker.php")).decode("utf-8", errors="replace")
         for marker in ("PHP_SAPI", "STOCKLAND_WP_PATH", "wp-load.php", "Stockland_Server_Automation::cli_worker"):
             if marker not in packaged_worker:
