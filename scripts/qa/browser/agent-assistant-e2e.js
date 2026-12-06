@@ -134,7 +134,7 @@ const sendMessage = async (page, value) => {
             chain.push(n.tagName + '#' + n.id + '.' + String(n.className).slice(0, 30) + ' disp=' + s.display + ' vis=' + s.visibility + ' op=' + s.opacity + ' pos=' + s.position + ' hidden=' + n.hidden);
           }
           const top = document.elementFromPoint(Math.max(0, r.x + r.width / 2), Math.max(0, r.y + r.height / 2));
-          return JSON.stringify({ rect: [r.x, r.y, r.width, r.height], disp: cs.display, vis: cs.visibility, pos: cs.position, anim: cs.animationName, trans: cs.transitionDuration, top: top && (top.tagName + '#' + top.id), cssLoaded: !!document.querySelector('#stockland-agent-panel-css'), vp: [innerWidth, innerHeight], chain });
+          return JSON.stringify({ rect: [r.x, r.y, r.width, r.height], disp: cs.display, vis: cs.visibility, pos: cs.position, anim: cs.animationName, trans: cs.transitionDuration, top: top && (top.tagName + '#' + top.id + '.' + String(top.className).slice(0, 60) + ' z=' + getComputedStyle(top).zIndex + ' pos=' + getComputedStyle(top).position + ' html=' + top.outerHTML.slice(0, 160)), cssLoaded: !!document.querySelector('#stockland-agent-panel-css'), vp: [innerWidth, innerHeight], chain });
         });
         await page.screenshot({ path: path.join(OUT, 'launcher-not-clickable.png') });
         throw new Error('launcher not clickable: ' + diag);
