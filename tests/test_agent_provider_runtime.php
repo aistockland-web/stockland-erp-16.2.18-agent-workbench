@@ -36,7 +36,7 @@ function wp_remote_retrieve_body( $response ) { return (string) ( $response['bod
 interface Stockland_Agent_Provider_Interface {
 	public function capabilities();
 	public function run( $history, $tools, $instructions, $attachments = array() );
-	public function create_realtime_session( $tools, $instructions );
+	public function create_realtime_session( $tools, $instructions, $offer_sdp = '' );
 }
 require_once __DIR__ . '/../integration/stockland-agent-bridge/class-stockland-agent-provider-store.php';
 require_once __DIR__ . '/../integration/stockland-agent-bridge/class-stockland-agent-openrouter-provider.php';
