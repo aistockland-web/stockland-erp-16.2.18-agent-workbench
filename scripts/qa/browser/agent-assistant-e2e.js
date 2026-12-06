@@ -45,7 +45,7 @@ async function step(name, fn) {
     console.log('PASS: ' + name);
     return true;
   } catch (error) {
-    const detail = String(error.message || error).split('\n').slice(0, 6).join(' | ');
+    const detail = String(error.message || error).split('\n').slice(0, 12).join(' | ');
     results.push({ name, ok: false, err: detail });
     console.log('FAIL: ' + name + ' :: ' + detail);
     return false;
@@ -120,7 +120,25 @@ const sendMessage = async (page, value) => {
     if (!loginOk) throw new Error('Browser E2E stopped because authentication or standalone assistant mounting failed.');
 
     await step('Floating launcher opens the injected assistant panel', async () => {
-      await page.click('#slAgentLauncher');
+      try {
+        await page.click('#slAgentLauncher', { timeout: 8000 });
+      } catch (clickError) {
+        const diag = await page.evaluate(() => {
+          const el = document.querySelector('#slAgentLauncher');
+          if (!el) return 'launcher missing';
+          const r = el.getBoundingClientRect();
+          const cs = getComputedStyle(el);
+          const chain = [];
+          for (let n = el; n && chain.length < 8; n = n.parentElement) {
+            const s = getComputedStyle(n);
+            chain.push(n.tagName + '#' + n.id + '.' + String(n.className).slice(0, 30) + ' disp=' + s.display + ' vis=' + s.visibility + ' op=' + s.opacity + ' pos=' + s.position + ' hidden=' + n.hidden);
+          }
+          const top = document.elementFromPoint(Math.max(0, r.x + r.width / 2), Math.max(0, r.y + r.height / 2));
+          return JSON.stringify({ rect: [r.x, r.y, r.width, r.height], disp: cs.display, vis: cs.visibility, pos: cs.position, anim: cs.animationName, trans: cs.transitionDuration, top: top && (top.tagName + '#' + top.id), cssLoaded: !!document.querySelector('#stockland-agent-panel-css'), vp: [innerWidth, innerHeight], chain });
+        });
+        await page.screenshot({ path: path.join(OUT, 'launcher-not-clickable.png') });
+        throw new Error('launcher not clickable: ' + diag);
+      }
       await page.waitForSelector('#slAgentPanel', { state: 'visible', timeout: 10000 });
       const assets = await page.evaluate(() => ({
         style: !!document.querySelector('#stockland-agent-panel-css'),
