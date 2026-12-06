@@ -486,7 +486,7 @@
       if (ui.enabled) ui.enabled.checked = settingValue(settings, 'enabled', '') === '1' || !!settings.ready;
       if (ui.acknowledge) ui.acknowledge.checked = !!settings.data_handling_acknowledged;
       const activeAdapter = String(settings.adapter_id || settingValue(settings, 'adapter', 'openai_responses'));
-      const keyPresent = !!(settings.api_key && settings.api_key.set);
+      const keyPresent = activeAdapter === 'openai_responses' && !!(settings.api_key && settings.api_key.set);
       const ready = !!settings.ready && activeAdapter === 'openai_responses';
       const recordedAudio = !!(settings.modalities && settings.modalities.recorded_audio);
       const liveVoice = !!(settings.modalities && settings.modalities.live_voice);
@@ -511,7 +511,7 @@
       return;
     }
     const key = ui.key ? ui.key.value.trim() : '';
-    const keyAlreadySaved = !!(runtimeProviderSettings && runtimeProviderSettings.api_key && runtimeProviderSettings.api_key.set);
+    const keyAlreadySaved = !!(runtimeProviderSettings && runtimeProviderSettings.adapter_id === 'openai_responses' && runtimeProviderSettings.api_key && runtimeProviderSettings.api_key.set);
     if (ui.enabled && ui.enabled.checked && !key && !keyAlreadySaved) {
       ui.message.textContent = 'Enter the OpenAI API key, or configure it as a server environment secret, before enabling this provider.';
       return;
