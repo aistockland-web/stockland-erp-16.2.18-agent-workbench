@@ -47,6 +47,8 @@ class Stockland_Developer_Agent_Admin {
 			'data-configuration-url' => esc_url( rest_url( self::NS . '/configuration/agents' ) ),
 			'data-providers-url' => esc_url( rest_url( self::NS . '/configuration/providers' ) ),
 			'data-provider-test-url' => esc_url( rest_url( self::NS . '/configuration/providers/test' ) ),
+			'data-runtime-provider-url' => esc_url( rest_url( self::NS . '/configuration/runtime-provider' ) ),
+			'data-runtime-provider-test-url' => esc_url( rest_url( self::NS . '/configuration/runtime-provider/test' ) ),
 			'data-registry-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry' ) ),
 			'data-registry-preview-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry/preview' ) ),
 			'data-registry-rollback-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry/rollback' ) ),
@@ -213,6 +215,15 @@ class Stockland_Developer_Agent_Admin {
 			'callback' => array( $this, 'test_provider_connection' ),
 			'permission_callback' => array( $this, 'admin_permission' ),
 		) );
+		register_rest_route( self::NS, '/configuration/runtime-provider', array(
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'get_runtime_provider_configuration' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'save_runtime_provider_configuration' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+		) );
+		register_rest_route( self::NS, '/configuration/runtime-provider/test', array(
+			'methods' => WP_REST_Server::CREATABLE,
+			'callback' => array( $this, 'test_runtime_provider_connection' ),
+			'permission_callback' => array( $this, 'admin_permission' ),
+		) );
 		register_rest_route( self::NS, '/developer/callback', array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'runner_callback' ), 'permission_callback' => '__return_true' ) );
 	}
 
@@ -247,6 +258,81 @@ class Stockland_Developer_Agent_Admin {
 		}
 		$result = Stockland_Agent_Provider_Store::test_connection( $agent_id );
 		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
+	}
+
+
+	/** Return the primary provider configuration without exposing its API key or ciphertext. */
+	public function get_runtime_provider_configuration() {
+		return rest_ensure_response( Stockland_Agent_Provider_Config::settings_view() );
+	}
+
+	/** Save the encrypted primary provider and modality models from the Owner workspace. */
+	public function save_runtime_provider_configuration( WP_REST_Request $request ) {
+		if ( ! is_ssl() ) {
+			return new WP_Error( 'stockland_provider_https_required', 'Provider credentials can only be saved over HTTPS.', array( 'status' => 400 ) );
+		}
+		$body = $request->get_json_params();
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( 'stockland_provider_settings_invalid', 'Submit a valid provider configuration object.', array( 'status' => 400 ) );
+		}
+		if ( empty( $body['data_handling_acknowledged'] ) ) {
+			return new WP_Error( 'stockland_provider_data_ack_required', 'Confirm that selected prompts, attachments and requested ERP results may be sent to the external provider.', array( 'status' => 400 ) );
+		}
+		if ( ! in_array( sanitize_key( (string) ( $body['adapter'] ?? '' ) ), array( 'openai_responses', 'openrouter', 'ollama_local' ), true ) ) {
+			return new WP_Error( 'stockland_provider_adapter_invalid', 'Choose an installed Stockland provider adapter.', array( 'status' => 400 ) );
+		}
+		$result = Stockland_Agent_Provider_Config::save_settings( $body );
+		return is_wp_error( $result ) ? $result : rest_ensure_response( array(
+			'configuration' => $result,
+			'message' => 'Provider settings are saved. API credentials remain encrypted on the ERP server and are never returned to the browser.',
+		) );
+	}
+
+	/** Test a harmless text request only; no Stockland records or tool results leave the ERP. */
+	public function test_runtime_provider_connection() {
+		if ( ! Stockland_Agent_Provider_Config::ready() ) {
+			return new WP_Error( 'stockland_provider_not_ready', 'Save and enable a provider, model and server credential first.', array( 'status' => 503 ) );
+		}
+		if ( 'openai_responses' !== Stockland_Agent_Provider_Config::adapter_id() ) {
+			return new WP_Error( 'stockland_provider_text_test_unsupported', 'Use the selected provider-specific connection test for this adapter.', array( 'status' => 400 ) );
+		}
+		$payload = array(
+			'model' => Stockland_Agent_Provider_Config::model(),
+			'input' => array(
+				array(
+					'role' => 'user',
+					'content' => array( array( 'type' => 'input_text', 'text' => 'Reply with STOCKLAND_PROVIDER_CONNECTION_OK.' ) ),
+				),
+			),
+			'store' => false,
+			'max_output_tokens' => 32,
+		);
+		$response = Stockland_Agent_Provider_Config::remote_post(
+			Stockland_Agent_Provider_Config::endpoint(),
+			array(
+				'timeout' => 20,
+				'headers' => array(
+					'Authorization' => 'Bearer ' . Stockland_Agent_Provider_Config::api_key(),
+					'Content-Type' => 'application/json',
+				),
+				'body' => wp_json_encode( $payload ),
+			)
+		);
+		if ( is_wp_error( $response ) ) {
+			return new WP_Error( 'stockland_provider_connection_failed', 'The ERP server could not reach the selected model provider.', array( 'status' => 502 ) );
+		}
+		$status = (int) wp_remote_retrieve_response_code( $response );
+		$data = json_decode( wp_remote_retrieve_body( $response ), true );
+		if ( $status < 200 || $status >= 300 || ! is_array( $data ) || empty( $data['id'] ) ) {
+			return new WP_Error( 'stockland_provider_connection_rejected', 'The model provider rejected the harmless connection test. Check the endpoint, model and key.', array( 'status' => 502 ) );
+		}
+		return rest_ensure_response( array(
+			'passed' => true,
+			'model' => Stockland_Agent_Provider_Config::model(),
+			'recorded_audio' => '' !== Stockland_Agent_Provider_Config::transcription_endpoint(),
+			'live_voice' => Stockland_Agent_Provider_Config::realtime_ready(),
+			'message' => 'The provider accepted a harmless Responses request. Recorded-audio transcription and live voice are separately capability-gated.',
+		) );
 	}
 
 	public function admin_permission() {
