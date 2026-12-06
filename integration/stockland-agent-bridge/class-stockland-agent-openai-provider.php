@@ -280,7 +280,8 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 			array(
 				'timeout'     => self::RESPONSE_TIMEOUT,
 				'redirection' => 0,
-			'reject_unsafe_urls' => true,
+			// Only the Owner-selected local Ollama adapter may use its loopback address; every other provider keeps the SSRF block.
+			'reject_unsafe_urls' => ! ( 'ollama_local' === Stockland_Agent_Provider_Config::adapter_id() && in_array( (string) wp_parse_url( $endpoint, PHP_URL_HOST ), array( '127.0.0.1', 'localhost', '[::1]', '::1' ), true ) ),
 				'headers'     => array(
 					'Authorization' => 'Bearer ' . $key,
 					'Content-Type'  => 'application/json',
