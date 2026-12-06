@@ -323,6 +323,45 @@ class Stockland_Agent_Provider_Config {
 		return $allowed ? esc_url_raw( $url ) : '';
 	}
 
+
+	/**
+	 * Send provider requests through the ERP's server-owned destination policy.
+	 * Remote providers use WordPress safe HTTP validation and cannot redirect;
+	 * only the exact local Ollama endpoint may use plain HTTP.
+	 *
+	 * @param string $url  Configured provider endpoint.
+	 * @param array  $args WordPress HTTP request arguments.
+	 * @return array|WP_Error
+	 */
+	public static function remote_post( $url, $args = array() ) {
+		$url = trim( (string) $url );
+		$is_openrouter = 'openrouter' === self::adapter_id()
+			&& 'https://openrouter.ai/api/v1/chat/completions' === $url;
+		if ( '' === $url || ( '' === self::safe_endpoint( $url ) && ! $is_openrouter ) ) {
+			return new WP_Error( 'stockland_provider_destination_rejected', 'The provider destination is not an approved endpoint.', array( 'status' => 400 ) );
+		}
+
+		$args = is_array( $args ) ? $args : array();
+		$args['redirection'] = 0;
+		$parts = wp_parse_url( $url );
+		$host = is_array( $parts ) ? strtolower( rtrim( (string) ( $parts['host'] ?? '' ), '.' ) ) : '';
+		$is_local_ollama = 'ollama_local' === self::adapter_id()
+			&& is_array( $parts )
+			&& 'http' === strtolower( (string) ( $parts['scheme'] ?? '' ) )
+			&& in_array( $host, array( '127.0.0.1', 'localhost', '::1' ), true )
+			&& isset( $parts['port'] ) && 11434 === (int) $parts['port']
+			&& isset( $parts['path'] ) && preg_match( '#^/v1/responses/?$#', (string) $parts['path'] );
+
+		if ( $is_local_ollama ) {
+			return wp_remote_post( $url, $args );
+		}
+		if ( ! function_exists( 'wp_safe_remote_post' ) ) {
+			return new WP_Error( 'stockland_provider_safe_http_unavailable', 'Safe remote HTTP validation is unavailable on this server.', array( 'status' => 503 ) );
+		}
+		$args['reject_unsafe_urls'] = true;
+		return wp_safe_remote_post( $url, $args );
+	}
+
 	public static function ready() {
 		if ( 'openrouter' === self::adapter_id() ) {
 			return class_exists( 'Stockland_Agent_Provider_Store' ) && Stockland_Agent_Provider_Store::ready();
