@@ -68,7 +68,7 @@ def main() -> None:
         require("user_can( $wp_user_id, 'stockland_view_all_branches' )" not in roles,
                 "shared branch visibility no longer trusts broad WordPress capability")
         cli_after = (root / "includes/class-stockland-cli.php").read_text(encoding="utf-8")
-        require(" * --user=<id>" not in cli_after, "duplicate command-specific WP-CLI option documentation is removed")
+        require("\n * --user=<id>\n" not in cli_after, "duplicate command-specific WP-CLI option documentation is removed")
         require("Usage: wp stockland import-commit <job_id> --user=<id>" in cli_after,
                 "global WP-CLI --user usage remains documented")
         app_after = (root / "assets/app.js").read_text(encoding="utf-8")
