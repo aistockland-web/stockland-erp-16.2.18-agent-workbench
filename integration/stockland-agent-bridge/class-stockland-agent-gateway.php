@@ -222,6 +222,7 @@ class Stockland_Agent_Gateway {
 				'permission_callback' => array( $this, 'permission' ),
 				'args'                => array(
 					'agent_id' => array( 'type' => 'string', 'required' => false, 'maxLength' => 48, 'sanitize_callback' => 'sanitize_key' ),
+					'sdp' => array( 'type' => 'string', 'required' => true, 'maxLength' => 50000 ),
 				),
 			)
 		);
@@ -1269,13 +1270,17 @@ class Stockland_Agent_Gateway {
 		return $tools;
 	}
 
-	/** Create a short-lived voice session with the same authorized ERP tool list. */
+	/** Establish a Realtime WebRTC session through the server without exposing the provider key. */
 	public function voice_session( WP_REST_Request $request ) {
 		if ( ! $this->provider_ready() || ! Stockland_Agent_Provider_Config::realtime_ready() ) {
 			return new WP_Error( 'stockland_agent_voice_unavailable', 'Live voice is not enabled for the selected provider/model.', array( 'status' => 503 ) );
 		}
 		if ( ! $this->consume_rate_limit() ) {
 			return new WP_Error( 'stockland_agent_rate_limited', 'Voice session limit reached. Wait briefly before retrying.', array( 'status' => 429 ) );
+		}
+		$offer_sdp = (string) $request->get_param( 'sdp' );
+		if ( '' === trim( $offer_sdp ) || strlen( $offer_sdp ) > 50000 || 0 !== strpos( trim( $offer_sdp ), 'v=' ) ) {
+			return new WP_Error( 'stockland_agent_voice_offer_invalid', 'A valid browser WebRTC offer is required.', array( 'status' => 400 ) );
 		}
 		$agent_id = sanitize_key( (string) $request->get_param( 'agent_id' ) );
 		if ( '' === $agent_id ) { $agent_id = 'stockland_general_runtime'; }
@@ -1287,15 +1292,13 @@ class Stockland_Agent_Gateway {
 		if ( is_wp_error( $provider ) || ! method_exists( $provider, 'create_realtime_session' ) ) {
 			return new WP_Error( 'stockland_agent_voice_adapter_unavailable', 'The selected provider has no Realtime voice adapter.', array( 'status' => 503 ) );
 		}
-		$result = $provider->create_realtime_session( $this->tools_for_agent( $agent ), $this->instructions( $agent ) );
+		$result = $provider->create_realtime_session( $this->tools_for_agent( $agent ), $this->instructions( $agent ), $offer_sdp );
 		if ( is_wp_error( $result ) ) { return $result; }
 		return rest_ensure_response(
 			array(
 				'agent_id' => $agent['id'],
-				'ephemeral_key' => $result['ephemeral_key'],
 				'model' => $result['model'],
-				'calls_endpoint' => $result['calls_endpoint'],
-				'expires_at' => $result['expires_at'],
+				'answer_sdp' => $result['answer_sdp'],
 			)
 		);
 	}
