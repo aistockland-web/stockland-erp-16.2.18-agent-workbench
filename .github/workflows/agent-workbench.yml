@@ -162,7 +162,17 @@ jobs:
 
       - name: Check every JavaScript file in the built plugin
         if: steps.source.outputs.ready == 'true'
-        run: find build/integrated-output/stockland-erp-agent -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "Node runtime: $(node --version)"
+          while IFS= read -r -d '' js_file; do
+            if ! node --check "$js_file"; then
+              echo "::error file=$js_file::The built ERP JavaScript asset failed Node syntax validation."
+              exit 1
+            fi
+            echo "PASS: $js_file"
+          done < <(find build/integrated-output/stockland-erp-agent -type f -name '*.js' -print0)
 
       - name: Write exact candidate provenance README
         if: steps.source.outputs.ready == 'true' && steps.integrated-build.outcome == 'success'
