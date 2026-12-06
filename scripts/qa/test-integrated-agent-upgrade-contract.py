@@ -99,6 +99,7 @@ require("audit chain verification could not complete because the audit log read 
 require("inventory_variant_" in builder_text and "acquire_named_lock" in builder_text and "rebuild_balance_for_variant" in builder_text, "inventory ledger appends and rebuilds serialize by immutable product variant")
 require("seen_minor" in builder_text and "at most two decimal places" in builder_text and "idempotency_key_required" in builder_text, "requisition line quantities are validated and exact-decimal/idempotent")
 require("Payroll run lock/read failed." in builder_text and "FOR UPDATE" in builder_text and "'PENDING' !== (string) $i['status']" in builder_text, "payroll batch creation and recipient outcomes are transactionally serialized and immutable")
+require("Could not verify recipient outcomes before calculating the payout batch state." in builder_text, "payroll recipient outcome reads fail closed when the database query fails")
 require("public function get_registered_capability_names()" in builder_text and "$gateway->get_registered_capability_names()" in builder_text, "Developer Agent uses a public gateway registry interface")
 require("public static function remote_post(" in builder_text and "wp_safe_remote_post( $url, $args )" in builder_text, "installer builder verifies the shared safe provider transport in the packaged product")
 require("Packaged OpenAI Responses, transcription and Realtime calls must use the centralized safe provider transport." in builder_text, "package build rejects raw OpenAI network calls")
