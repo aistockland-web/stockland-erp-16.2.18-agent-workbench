@@ -52,6 +52,8 @@ export STOCKLAND_DISPOSABLE_SITE=yes
 export STOCKLAND_AGENT_BRIDGE_SECRET="stockland-disposable-bridge-secret-32-characters"
 # Isolated random key for document-library tests; never reused outside this disposable CI job.
 export STOCKLAND_AGENT_DOCUMENT_KEY="$(php -r 'echo bin2hex(random_bytes(32));')"
+# Enable the disposable Ollama vision capability so the browser fixture can exercise camera/image intake.
+export STOCKLAND_OLLAMA_VISION_ENABLED=1
 
 # Install and initialize the exact Owner-verified 16.2.18 plugin before upgrading it.
 wp plugin install "$BASELINE_ERP_INSTALLER_ZIP" --path="$WP_PATH" --activate
@@ -88,6 +90,7 @@ export STOCKLAND_QA_HTTP_BASE_URL="http://127.0.0.1:8080"
 php -S 127.0.0.1:8080 -t "$WP_PATH" "$WP_PATH/router.php" > "$WP_PATH/http-server.log" 2>&1 &
 SERVER_PID=$!
 cleanup() {
+  if [[ -n "${PLAYWRIGHT_DIR:-}" && -d "$PLAYWRIGHT_DIR" ]]; then rm -rf "$PLAYWRIGHT_DIR"; fi
   kill "$SERVER_PID" 2>/dev/null || true
   wait "$SERVER_PID" 2>/dev/null || true
   if [[ -f "$WP_PATH/http-server.log" ]]; then
@@ -133,12 +136,10 @@ echo "PASS: mock provider configured\n";
 ' --path="$WP_PATH"
 # Playwright 1.57 lacks a native build for the newest runner image; use its closest supported platform.
 export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE="${PLAYWRIGHT_HOST_PLATFORM_OVERRIDE:-ubuntu24.04-x64}"
-if [[ ! -d /tmp/stockland-playwright/node_modules/playwright ]]; then
-  npm install --prefix /tmp/stockland-playwright --no-save --ignore-scripts playwright@1.57.0
-fi
-/tmp/stockland-playwright/node_modules/.bin/playwright install --with-deps chromium
-STOCKLAND_QA_BROWSER_OUT="${RUNNER_TEMP:-/tmp}/stockland-browser-e2e" \
-NODE_PATH=/tmp/stockland-playwright/node_modules \
+PLAYWRIGHT_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/stockland-playwright.XXXXXX")"
+npm install --prefix "$PLAYWRIGHT_DIR" --no-save --no-audit --no-fund --ignore-scripts playwright@1.57.0
+"$PLAYWRIGHT_DIR/node_modules/.bin/playwright" install --with-deps chromium
+NODE_PATH="$PLAYWRIGHT_DIR/node_modules" \
 node "$GITHUB_WORKSPACE/scripts/qa/browser/agent-assistant-e2e.js"
 
 # Run the canonical 16.2.18 business regression suite against the integrated plugin.
