@@ -309,6 +309,98 @@ try{applySlTheme(localStorage.getItem('stockland_erp_theme')||'sapphire',false)}
     }
 
 
+def apply_release_scope_and_frontend_hardening(plugin_root: Path) -> dict:
+    """Apply additive production-scope and frontend syntax fixes to the copied ERP only."""
+    patch_specs = [
+        ("includes/class-stockland-roles.php",
+         "if ( in_array( $profile['role'], array( 'owner', 'management', 'auditor' ), true ) || user_can( $wp_user_id, 'stockland_view_all_branches' ) ) {",
+         "if ( in_array( $profile['role'], array( 'owner', 'management', 'auditor' ), true ) ) {", 1),
+        ("includes/rest/class-rest-controller.php",
+         "if ( current_user_can( 'stockland_view_all_branches' ) ) {",
+         "if ( Stockland_Authority::company_scope( $user_id ) ) {", 1),
+        ("includes/rest/class-rest-app.php",
+         "current_user_can( 'stockland_view_all_branches' )",
+         "Stockland_Authority::company_scope()", 13, 3),
+        ("includes/rest/class-rest-transfers.php",
+         "current_user_can( 'stockland_view_all_branches' )",
+         "Stockland_Authority::company_scope()", 3, 1),
+        ("includes/rest/class-rest-sales.php",
+         "current_user_can( 'stockland_view_all_branches' )",
+         "Stockland_Authority::company_scope()", 1),
+    ]
+    changed_files = {}
+    for spec in patch_specs:
+        relative, old_text, new_text, expected_count = spec[:4]
+        expected_existing = spec[4] if len(spec) == 5 else 0
+        path = plugin_root / relative
+        if not path.is_file():
+            raise BuildError(f"Branch-scope hardening requires source file: {relative}")
+        source = path.read_text(encoding="utf-8")
+        old_count, new_count = source.count(old_text), source.count(new_text)
+        final_expected = expected_existing + expected_count
+        if old_count == expected_count and new_count == expected_existing:
+            source = source.replace(old_text, new_text)
+            path.write_text(source, encoding="utf-8")
+        elif old_count == 0 and new_count == final_expected:
+            pass
+        else:
+            raise BuildError(
+                f"Branch-scope source anchor mismatch in {relative}: "
+                f"expected old={expected_count} and pre-existing={expected_existing}, "
+                f"or already-patched total={final_expected}; found old={old_count}, patched={new_count}."
+            )
+        changed_files[relative] = expected_count
+
+    cli_path = plugin_root / "includes/class-stockland-cli.php"
+    if not cli_path.is_file():
+        raise BuildError("The Stockland WP-CLI registration source is missing.")
+    cli_text = cli_path.read_text(encoding="utf-8")
+    duplicate_global_option = (
+        "\t\t * --user=<id>\n"
+        "\t\t * : ERP user acting as the releasing authority (Branch Manager for Daily POS, Management for Product Master).\n"
+        "\t\t *\n"
+    )
+    if cli_text.count(duplicate_global_option) == 1:
+        cli_path.write_text(cli_text.replace(duplicate_global_option, "", 1), encoding="utf-8")
+    elif cli_text.count(duplicate_global_option) != 0:
+        raise BuildError("WP-CLI duplicate --user option documentation is ambiguous; refusing a partial edit.")
+
+    app_path = plugin_root / "assets/app.js"
+    if not app_path.is_file():
+        raise BuildError("The ERP application JavaScript bundle is missing.")
+    app_text = app_path.read_text(encoding="utf-8")
+    broken_logo_alt = """alt="${esc(state.boot.settings.business_name||'Company logo')}">"""
+    fixed_logo_alt = '''alt="'+esc(state.boot.settings.business_name||'Company logo')+'">'''
+    broken_count = app_text.count(broken_logo_alt)
+    if broken_count == 3 and app_text.count(fixed_logo_alt) == 0:
+        app_text = app_text.replace(broken_logo_alt, fixed_logo_alt)
+        app_path.write_text(app_text, encoding="utf-8")
+        logo_markup_status = "PATCHED_ALL_THREE_FINAL_INTERPOLATIONS"
+    elif broken_count == 0 and app_text.count(fixed_logo_alt) == 3:
+        logo_markup_status = "ALL_THREE_FINAL_INTERPOLATIONS_ALREADY_NORMALIZED"
+    else:
+        raise BuildError(
+            "Expected exactly three final dynamic logo alt attributes; "
+            f"found broken={broken_count}, corrected={app_text.count(fixed_logo_alt)}."
+        )
+    try:
+        node = subprocess.run(
+            ["node", "--check", str(app_path)], check=False, text=True,
+            capture_output=True, timeout=30,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        raise BuildError(f"Cannot verify the corrected ERP JavaScript with Node.js: {exc}") from exc
+    if node.returncode != 0:
+        raise BuildError("Corrected ERP assets/app.js does not parse: " + (node.stderr.strip() or node.stdout.strip()))
+    return {
+        "status": "PASS",
+        "scope": "additive_integrated_plugin_copy",
+        "branch_scope_files": changed_files,
+        "wp_cli_duplicate_global_user_option": "REMOVED_FROM_COMMAND_OPTIONS; GLOBAL_WP_CLI_OPTION_RETAINED",
+        "erp_frontend_logo_markup": logo_markup_status,
+        "erp_frontend_node_syntax": "PASS",
+    }
+
 def build_sbom(root: Path) -> dict:
     packages = []
     lockfiles = [
@@ -1500,6 +1592,9 @@ finally{reset.disabled=false;reset.removeAttribute('aria-busy')}
         if syntax.returncode != 0:
             raise BuildError("The patched ERP app.js is not valid JavaScript: " + syntax.stderr.strip()[:600])
 
+    # Harden ERP branch authority and the complete copied frontend after all UI overlays.
+    release_scope_hardening = apply_release_scope_and_frontend_hardening(plugin_out)
+
     app_css = plugin_out / "assets/app.css"
     app_min_css = plugin_out / "assets/app.min.css"
     css_root = plugin_out / "assets/css"
@@ -2036,6 +2131,11 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "workspace_theme_ui": workspace_theme_ui.get("status", "FAIL"),
         "standalone_agent_mount": standalone_agent_mount.get("status", "FAIL"),
         "standalone_agent_realtime_csp": standalone_agent_mount.get("realtime_csp", "FAIL"),
+        "release_scope_hardening": release_scope_hardening.get("status", "FAIL"),
+        "branch_scope_hardening": release_scope_hardening.get("branch_scope_files", {}),
+        "wp_cli_duplicate_user_option": release_scope_hardening.get("wp_cli_duplicate_global_user_option", "FAIL"),
+        "erp_frontend_logo_markup": release_scope_hardening.get("erp_frontend_logo_markup", "FAIL"),
+        "erp_frontend_node_syntax": release_scope_hardening.get("erp_frontend_node_syntax", "FAIL"),
         "provider_adapter": "OPENROUTER_FREE_TEXT_AND_ERP_TOOL_CALLING",
         "provider_api_key_included": False,
         "five_specialist_model_assignments": "CONFIGURABLE_PER_AGENT; OWNER_KEY_REQUIRED_FOR_LIVE_CALLS",
