@@ -53,6 +53,18 @@ class AgentRealtimeVoiceContracts(unittest.TestCase):
         self.assertNotIn("session.ephemeral_key", panel)
         self.assertIn("waitForIceGatheringComplete", panel)
 
+
+    def test_realtime_errors_release_microphone_and_camera_tracks(self):
+        panel = source("integration/stockland-agent-bridge/assets/agent-panel.js")
+        browser = source("scripts/qa/browser/agent-assistant-e2e.js")
+        self.assertIn("function terminateLiveVoice(message)", panel)
+        self.assertIn("if (captureStream) releaseCaptureStream();", panel)
+        self.assertIn("terminateLiveVoice(message);", panel)
+        self.assertIn("terminateLiveVoice('The live voice network connection failed.", panel)
+        self.assertIn("window.__stocklandQaRealtimeDataChannel.send", browser)
+        self.assertIn("tracks.every(track => track.readyState === 'ended')", browser)
+        self.assertIn("/Voice error/i.test", browser)
+
     def test_remote_provider_http_is_redirect_and_ssrf_restricted(self):
         config = source("integration/stockland-agent-bridge/class-stockland-agent-provider-config.php")
         self.assertIn("$args['redirection'] = 0;", config)
