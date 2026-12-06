@@ -32,6 +32,7 @@ developer_workflow = (ROOT / ".github/workflows/developer-agent.yml").read_text(
 developer_runner = (ROOT / "scripts/developer-agent/run_task.py").read_text(encoding="utf-8")
 distribution_verifier = (ROOT / "scripts/qa/verify-committed-distribution.py").read_text(encoding="utf-8")
 developer_admin = (ROOT / "integration/stockland-agent-bridge/class-stockland-developer-agent-admin.php").read_text(encoding="utf-8")
+payroll_e2e = (ROOT / "scripts/qa/business-e2e/s16_payroll_cycle.php").read_text(encoding="utf-8")
 
 owner_reference = config.get("owner_protected_reference", {})
 source_input_repository = config.get("input_repository", "")
@@ -199,6 +200,139 @@ for token, message in [
     ("current_user_can( 'stockland_manage_settings' )", "automation status is restricted to settings administrators"),
 ]:
     require(token in automation, message)
+
+require("def apply_business_integrity_hardening(plugin_root: Path) -> dict:" in builder_text, "installer builder carries the guarded real ERP business-integrity transformation")
+require("business_integrity_hardening = apply_business_integrity_hardening(plugin_out)" in builder_text, "business-integrity fixes are applied to the exact immutable ERP installer during package assembly")
+require('"business_integrity_hardening": business_integrity_hardening' in builder_text, "business-integrity evidence is recorded in the package manifest")
+require("audit chain verification could not complete because the audit log read failed" in builder_text.lower(), "audit verification fails closed on database read errors")
+require("inventory_variant_" in builder_text and "acquire_named_lock" in builder_text and "rebuild_balance_for_variant" in builder_text, "inventory ledger appends and rebuilds serialize by immutable product variant")
+require("seen_minor" in builder_text and "at most two decimal places" in builder_text and "idempotency_key_required" in builder_text, "requisition line quantities are validated and exact-decimal/idempotent")
+require("Payroll run lock/read failed." in builder_text and "FOR UPDATE" in builder_text and "'PENDING' !== (string) $i['status']" in builder_text, "payroll batch creation and recipient outcomes are transactionally serialized and immutable")
+require("Could not verify recipient outcomes before calculating the payout batch state." in builder_text, "payroll recipient outcome reads fail closed when the database query fails")
+require("public function get_registered_capability_names()" in builder_text and "$gateway->get_registered_capability_names()" in builder_text, "Developer Agent uses a public gateway registry interface")
+require("public static function remote_post(" in builder_text and "wp_safe_remote_post( $url, $args )" in builder_text, "installer builder verifies the shared safe provider transport in the packaged product")
+require("Packaged OpenAI Responses, transcription and Realtime calls must use the centralized safe provider transport." in builder_text, "package build rejects raw OpenAI network calls")
+require("Packaged OpenRouter calls must use the centralized safe provider transport." in builder_text, "package build rejects raw OpenRouter network calls")
+require("SYNTHETIC DATA ONLY" in payroll_e2e and "NOT Ethiopian law" in payroll_e2e, "payroll E2E test data is clearly isolated from Ethiopian statutory rules")
+require("pending_retry" in payroll_e2e and "cannot re-instruct recipients while first-batch outcomes are still PENDING" in payroll_e2e, "payroll E2E covers pending payout exclusion from retry batches")
+require("recorded FAILED recipient outcome cannot be overwritten" in payroll_e2e, "payroll E2E covers immutable recorded payout outcomes")
+for packaged_marker in (
+    'packaged_audit = built.read(archive_path("includes/class-stockland-audit.php"))',
+    'packaged_ledger = built.read(archive_path("includes/class-stockland-ledger.php"))',
+    'packaged_requisition = built.read(archive_path("includes/class-stockland-requisition-service.php"))',
+    'packaged_payroll = built.read(archive_path("includes/rest/class-rest-hr-payroll-cycle.php"))',
+):
+    require(packaged_marker in builder_text, "built installer verifies its packaged ERP audit, ledger, requisition and payroll services: " + packaged_marker)
+
+require('"provider_enabled_by_default": False' in builder_text, "provider stays disabled until Owner configures it")
+require('"secrets_included": False' in builder_text, "no secrets are bundled")
+require('"business_posting_by_agent": False' in builder_text, "operational agents cannot post business transactions")
+require('"class-stockland-agent-provider-interface.php"' in builder_text, "integrated builder overlays the provider-neutral contract")
+require('"class-stockland-agent-attachment-intake.php"' in builder_text, "integrated builder overlays multimodal request intake")
+require('"class-stockland-agent-capability-rate-limiter.php": plugin_out / "includes/class-stockland-agent-capability-rate-limiter.php"' in builder_text, "integrated installer copies the atomic per-capability rate limiter into the existing ERP plugin")
+require('archive_path("includes/class-stockland-agent-capability-rate-limiter.php")' in builder_text, "integrated ZIP requires the per-capability rate limiter file")
+rate_limiter = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-capability-rate-limiter.php").read_text(encoding="utf-8")
+require("INSERT IGNORE INTO {$table}" in rate_limiter and "hit_count < %d" in rate_limiter and "The tool was not executed" in rate_limiter, "packaged rate limits use an atomic MySQL counter and fail closed")
+require('ROOT / "config/providers.json"' in builder_text and 'includes/providers.json' in builder_text, "integrated installer packages the replaceable provider manifest")
+require('"voice_session" in gateway and "voice_tool" in gateway', "live voice session and server-side tool callback routes are integrated")
+require('"Stockland_Agent_Attachment_Intake::receive" in gateway', "chat requests integrate authenticated file intake")
+require('"generic_sql_or_crud": False' in builder_text, "no generic SQL/CRUD capability is bundled")
+
+sop_source = (ROOT / "integration/stockland-agent-bridge/class-rest-sop-library.php").read_text(encoding="utf-8")
+sop_manifest_source = json.loads((ROOT / "integration/stockland-agent-bridge/resources/erp-sops/manifest.json").read_text(encoding="utf-8"))
+sop_ui_source = (ROOT / "integration/stockland-agent-bridge/assets/sop-library-ui.js").read_text(encoding="utf-8")
+sop_css_source = (ROOT / "integration/stockland-agent-bridge/assets/sop-library.css").read_text(encoding="utf-8")
+require('sop_ui_path = bridge / "assets/sop-library-ui.js"' in builder_text and 'sop_css_path = bridge / "assets/sop-library.css"' in builder_text, "integrated builder consumes the dedicated SOP UI and responsive stylesheet overlays")
+for marker in ("function hrlcSopLibrary(d)", "async function openStocklandSopEditor", "async function openStocklandSopHistory", "function bindSopLibrary", "Publish approved revision", "Version history", "Document language"):
+    require(marker in sop_ui_source, "SOP screen provides searchable, editable, multilingual and versioned actions: " + marker)
+for marker in ("#hrPage .sl-sop-row{", ".sl-sop-editor{", ".sl-sop-history{", "@media(max-width:760px)", "@media(max-width:480px)"):
+    require(marker in sop_css_source, "SOP screen has responsive UI styling: " + marker)
+require('out+=hrlcSopLibrary(d);' in builder_text and "api16('/hr/sops')" in builder_text and "bindSopLibrary()" in builder_text, "integrated builder mounts, loads and binds the SOP catalogue in the existing HR screen")
+require('sop_ui_anchor = "function bind(){"' in builder_text and "app_js_text = app_js_text.replace(sop_ui_anchor, sop_ui_text" in builder_text, "SOP UI overlay is mounted once into the existing ERP app shell")
+require("sop_ui_helpers" not in builder_text and "sop_library_ui =" not in builder_text and "sop_handlers =" not in builder_text, "one SOP UI implementation owns the catalogue, editor and history handlers")
+
+require('"class-rest-sop-library.php": plugin_out / "includes/rest/class-rest-sop-library.php"' in builder_text, "integrated builder overlays the complete HR SOP document lifecycle API")
+css_source_read = builder_text.index('final_module_text = final_css_module.read_text(encoding="utf-8")')
+sop_css_append = builder_text.index('if sop_css_marker not in final_module_text:')
+brand_css_append = builder_text.index('if brand_css_marker not in final_module_text:')
+require(css_source_read < sop_css_append < brand_css_append, "ordered CSS source is initialized before SOP and branding style overlays")
+require('alt=\"\\${esc(state.boot.settings.business_name||\'Company logo\')}' not in builder_text, "editable logo alt text is evaluated as a JavaScript template expression")
+require('"resources/erp-sops/manifest.json"' in builder_text and 'plugin_out / "resources/erp-sops/manifest.json"' in builder_text, "integrated builder carries the explicit approved SOP manifest")
+for marker in ("public function sop_content(", "public function sop_history(", "public function revise_sop(", "public function download_sop(", "Stockland_HR_Private_Vault::store_content(", "Stockland_Audit::log("):
+    require(marker in sop_source, "SOP service implements the authorized, encrypted and audited lifecycle: " + marker)
+require(sop_manifest_source.get("status") == "APPROVED" and sop_manifest_source.get("owner_approval", {}).get("status") == "APPROVED" and len(sop_manifest_source.get("documents", [])) == 24, "SOP overlay manifest declares 24 Owner-approved baseline procedures")
+require("v1.0-DRAFT/not effective" not in sop_manifest_source.get("approval_note", ""), "SOP manifest does not contradict its Owner-approved status")
+require("'stockland_sop_version_exists'" in sop_source and "next version number.', 400 );" in sop_source, "duplicate SOP version labels are rejected by the documented validation contract")
+require('packaged_sop_library = built.read(archive_path("includes/rest/class-rest-sop-library.php"))' in builder_text and 'packaged_sop_manifest = json.loads' in builder_text, "installer build verifies the SOP API and approved manifest inside the final ZIP")
+
+brand_source = (ROOT / "integration/stockland-agent-bridge/class-stockland-brand.php").read_text(encoding="utf-8")
+require('"class-stockland-brand.php": plugin_out / "includes/class-stockland-brand.php"' in builder_text, "integrated builder copies the editable company identity class")
+require('archive_path("includes/class-stockland-brand.php")' in builder_text and 'required.add(archive_path("includes/class-stockland-brand.php"))' in builder_text, "integrated installer requires the company identity class in its final archive")
+require('brand_include = "require_once STOCKLAND_PLUGIN_DIR . \'includes/class-stockland-brand.php\';"' in builder_text, "company identity class is loaded before the ERP frontend")
+require("function filter_bootstrap_response" in brand_source and "rest_post_dispatch" in brand_source, "company identity is added to the authenticated ERP bootstrap")
+require("function store_logo" in brand_source and "MAX_LOGO_BYTES" in brand_source and "wp_check_filetype_and_ext" in brand_source, "logo upload verifies actual image type and enforces a strict size bound")
+require("function save_setting" in brand_source and "'business_name' => 120" in brand_source and "'brand_short_name' => 24" in brand_source and "'tagline' => 180" in brand_source, "brand persistence allowlists keys and bounds lengths")
+require("brand_logo_upload" in builder_text and "brand_logo_reset" in builder_text and "current_user_can( 'stockland_manage_settings' )" in builder_text, "logo upload/reset routes require the native ERP settings permission")
+require("'brand_short_name' === $k ? 24" in builder_text and "'tagline' === $k ? 180" in builder_text, "ERP settings API enforces company identity field-specific length limits")
+require("brandLogoUpload" in builder_text and "brandLogoReset" in builder_text and "bindBrandLogo" in builder_text, "ERP Settings UI provides working logo upload and reset actions")
+require("Stockland_Brand::product_name()" in builder_text and "Stockland_Brand::logo_url()" in builder_text and "Stockland_Brand::payload()" in builder_text, "branding flows through the login, ERP frontend, PWA and bootstrap")
+require('"14-table-holders-legacy-colors.css"' in builder_text and "ordered_css_chunks" in builder_text, "branding styles are stored in an ordered CSS source module")
+require("write_text(app_css, rebuilt_app_css)" in builder_text and "write_text(app_min_css, normalize_css(rebuilt_app_css))" in builder_text, "compiled and minified CSS are rebuilt deterministically from ordered source modules")
+
+
+# Exercise the ZIP path guard directly without needing an installed WordPress site.
+spec = importlib.util.spec_from_file_location("integrated_builder", ROOT / "scripts/build/build-integrated-agent-upgrade.py")
+module = importlib.util.module_from_spec(spec)
+assert spec and spec.loader
+spec.loader.exec_module(module)
+for allowed in ["stockland-erp-app/stockland-inventory.php", "includes/rest/class-rest-app.php", "assets/app.js"]:
+    require(module.safe_archive_name(allowed), f"safe archive path accepted: {allowed}")
+for rejected in ["../stockland-inventory.php", "/etc/passwd", "C:/Windows/file", "stockland\\..\\escape.php", ""]:
+    require(not module.safe_archive_name(rejected), f"unsafe archive path rejected: {rejected!r}")
+
+
+
+automation_class = ROOT / "integration/stockland-agent-bridge/class-stockland-server-automation.php"
+automation = automation_class.read_text(encoding="utf-8")
+capacity_source = ROOT / "integration/stockland-agent-bridge/class-stockland-capacity.php"
+require(not capacity_source.exists(), "historical full/standard/compact capacity profile source is removed from active integration")
+require("Stockland_Capacity" not in automation and "class-stockland-capacity.php" not in automation, "native automation has no fixed-capacity profile dependency")
+for token, message in [
+    ("class Stockland_Server_Automation", "native PHP server automation class is present"),
+    ("add_action( 'init', array( __CLASS__, 'request_tick' ), 99 )", "native due-work runner is registered on legitimate requests"),
+    ("private static function has_due_work", "request runner checks for due jobs before execution"),
+    ("SELECT 1 FROM", "due-work check reads only queue-job presence"),
+    ("REQUEST_DRIVEN_DUE_WORK_QUEUE", "automation state identifies request-driven due-work execution"),
+    ("external_scheduler_required", "an external scheduler is not required by the ERP"),
+    ("execution_waits_for_next_request_when_idle", "idle work waits for the next legitimate request"),
+    ("LOCK_TTL = 300", "scheduler uses a renewable expiring atomic worker lock"),
+    ("DEFAULT_JOB_LEASE_SECONDS = 420", "durable jobs receive a bounded renewable default lease"),
+    ("private static function renew_tick_lock", "queue tick lock renewal is fenced to the current worker"),
+    ("public static function renew_job_lease", "job lease renewal is fenced to its current lease token"),
+    ("'renew_lease' => static function", "trusted task handlers receive an explicit lease heartbeat callback"),
+    ("ON DUPLICATE KEY UPDATE option_value=IF", "scheduler lock acquisition is an atomic conditional MySQL upsert"),
+    ("AND option_value=%s", "scheduler releases only its own matching lock token"),
+    ("MAX_EVENTS = 100", "observability event ring is bounded separately from durable jobs"),
+    ("stockland_agent_jobs", "automation jobs use a durable MySQL table"),
+    ("stockland_agent_trigger_nonces", "signed trigger replay protection has a persistent nonce table"),
+    ("public static function enqueue_task", "code-owned handlers can enqueue durable tasks"),
+    ("private static function claim_job", "worker leases due jobs atomically"),
+    ("private static function finish_job", "worker stores completion and retry state"),
+    ("stockland_server_automation_execution_budget_ratio", "execution budget is derived from the active PHP execution window"),
+    ("stockland_server_automation_memory_reserve_ratio", "worker derives memory reserve from actual PHP memory headroom"),
+    ("hash_hmac( 'sha256'", "external trigger authenticates its timestamp, nonce and request body"),
+    ("stockland_server_automation_tick", "scheduler invokes only code-registered PHP tick listeners"),
+    ("stockland_server_automation_event_", "business events are delivered to internal PHP listeners"),
+    ("daily_pos_staged", "Daily POS staging event is allow-listed"),
+    ("daily_pos_released", "verified Daily POS release event is allow-listed"),
+    ("product_master_staged", "Product Master staging event is allow-listed"),
+    ("product_master_imported", "committed Product Master event is allow-listed"),
+    ("'/system/server-automation'", "read-only server automation status endpoint is registered"),
+    ("'/system/server-automation/trigger'", "signed server automation trigger is registered"),
+    ("current_user_can( 'stockland_manage_settings' )", "automation status is restricted to settings administrators"),
+]:
+    require(token in automation, message)
+
 
 require("wp_remote_get(" not in automation and "wp_remote_post(" not in automation, "scheduler does not create self-HTTP or remote requests")
 require("curl_exec(" not in automation and "shell_exec(" not in automation and "exec(" not in automation, "scheduler does not invoke shell commands")

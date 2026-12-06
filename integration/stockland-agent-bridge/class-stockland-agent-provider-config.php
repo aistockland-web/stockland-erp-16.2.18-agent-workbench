@@ -111,6 +111,13 @@ class Stockland_Agent_Provider_Config {
 			'hint'   => '' !== $key && 'stockland-local-runtime-no-key' !== $key ? '…' . substr( $key, -4 ) : '',
 			'source' => $key_locked ? 'server' : ( ! empty( $stored['api_key_sealed'] ) ? 'settings' : 'none' ),
 		);
+		$view['data_handling_acknowledged'] = ! empty( $stored['data_handling_acknowledged'] );
+		$is_openai = 'openai_responses' === self::adapter_id();
+		$view['adapter_id'] = self::adapter_id();
+		$view['modalities'] = array(
+			'recorded_audio' => $is_openai && self::ready() && '' !== self::transcription_endpoint(),
+			'live_voice' => $is_openai && self::realtime_ready(),
+		);
 		$view['adapters'] = array_keys( (array) apply_filters( 'stockland_agent_provider_adapters', array( 'openai_responses' => 1, 'ollama_local' => 1, 'openrouter' => 1 ) ) );
 		$view['ready']    = self::ready();
 		return $view;
@@ -143,6 +150,9 @@ class Stockland_Agent_Provider_Config {
 		}
 		if ( array_key_exists( 'enabled', $input ) ) {
 			$next['enabled'] = filter_var( $input['enabled'], FILTER_VALIDATE_BOOLEAN ) ? '1' : '0';
+		}
+		if ( array_key_exists( 'data_handling_acknowledged', $input ) ) {
+			$next['data_handling_acknowledged'] = filter_var( $input['data_handling_acknowledged'], FILTER_VALIDATE_BOOLEAN ) ? 1 : 0;
 		}
 		if ( array_key_exists( 'allowed_hosts', $input ) ) {
 			$hosts = array();
@@ -323,6 +333,48 @@ class Stockland_Agent_Provider_Config {
 		return $allowed ? esc_url_raw( $url ) : '';
 	}
 
+
+	/**
+	 * Send a request only to an Owner-approved HTTPS provider endpoint.
+	 * Redirects are disabled and WordPress revalidates the destination at request time.
+	 *
+	 * @param string $url Configured provider endpoint.
+	 * @param array  $args HTTP arguments.
+	 * @return array|WP_Error
+	 */
+	public static function remote_post( $url, $args = array() ) {
+		$url = trim( (string) $url );
+		$is_openrouter = 'openrouter' === self::adapter_id()
+			&& 'https://openrouter.ai/api/v1/chat/completions' === $url;
+		$url = self::safe_endpoint( $url );
+		if ( '' === $url && ! $is_openrouter ) {
+			return new WP_Error( 'stockland_provider_destination_rejected', 'The provider destination is not an approved endpoint.', array( 'status' => 400 ) );
+		}
+		if ( $is_openrouter ) {
+			// This exact vendor endpoint is fixed in code and is not user-configurable.
+			$url = esc_url_raw( 'https://openrouter.ai/api/v1/chat/completions' );
+		}
+		$args = is_array( $args ) ? $args : array();
+		$args['redirection'] = 0;
+		$parts = wp_parse_url( $url );
+		$host = is_array( $parts ) ? strtolower( rtrim( (string) ( $parts['host'] ?? '' ), '.' ) ) : '';
+		$is_local_ollama = 'ollama_local' === self::adapter_id()
+			&& is_array( $parts )
+			&& 'http' === strtolower( (string) ( $parts['scheme'] ?? '' ) )
+			&& in_array( $host, array( '127.0.0.1', 'localhost', '::1' ), true )
+			&& isset( $parts['port'] ) && 11434 === (int) $parts['port']
+			&& isset( $parts['path'] ) && preg_match( '#^/v1/responses/?$#', (string) $parts['path'] );
+		if ( $is_local_ollama ) {
+			// This exact loopback exception is scoped to the Owner-selected local adapter.
+			unset( $args['reject_unsafe_urls'] );
+			return wp_remote_post( $url, $args );
+		}
+		$args['reject_unsafe_urls'] = true;
+		if ( ! function_exists( 'wp_safe_remote_post' ) ) {
+			return new WP_Error( 'stockland_provider_safe_http_unavailable', 'Safe remote HTTP validation is unavailable on this server.', array( 'status' => 503 ) );
+		}
+		return wp_safe_remote_post( $url, $args );
+	}
 	public static function ready() {
 		if ( 'openrouter' === self::adapter_id() ) {
 			return class_exists( 'Stockland_Agent_Provider_Store' ) && Stockland_Agent_Provider_Store::ready();
@@ -352,7 +404,6 @@ class Stockland_Agent_Provider_Config {
 	public static function realtime_ready() {
 		return self::ready() && self::realtime_supported()
 			&& '' !== self::realtime_model()
-			&& '' !== self::realtime_secret_endpoint()
 			&& '' !== self::realtime_calls_endpoint();
 	}
 

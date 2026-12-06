@@ -28,14 +28,14 @@ interface Stockland_Agent_Provider_Interface {
 	public function run( $history, $tools, $instructions, $attachments = array() );
 
 	/**
-	 * Create a short-lived browser Realtime session through this adapter.
+	 * Establish browser Realtime voice through the ERP server using an SDP offer/answer.
 	 *
 	 * Implementations that do not support live voice return a WP_Error and
 	 * declare realtime_audio_input=false/speech_output=false in capabilities().
 	 *
 	 * @param array  $tools Authorized Stockland tools for the signed-in actor.
 	 * @param string $instructions Server-owned agent instructions.
-	 * @return array|WP_Error Normalized ephemeral_key/model/calls_endpoint/expires_at contract.
+	 * @return array|WP_Error Normalized server-mediated answer_sdp/model contract.
 	 */
-	public function create_realtime_session( $tools, $instructions );
+	public function create_realtime_session( $tools, $instructions, $offer_sdp = '' );
 }

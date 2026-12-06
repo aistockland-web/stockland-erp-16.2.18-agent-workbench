@@ -47,6 +47,8 @@ class Stockland_Developer_Agent_Admin {
 			'data-configuration-url' => esc_url( rest_url( self::NS . '/configuration/agents' ) ),
 			'data-providers-url' => esc_url( rest_url( self::NS . '/configuration/providers' ) ),
 			'data-provider-test-url' => esc_url( rest_url( self::NS . '/configuration/providers/test' ) ),
+			'data-runtime-provider-url' => esc_url( rest_url( self::NS . '/configuration/runtime-provider' ) ),
+			'data-runtime-provider-test-url' => esc_url( rest_url( self::NS . '/configuration/runtime-provider/test' ) ),
 			'data-registry-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry' ) ),
 			'data-registry-preview-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry/preview' ) ),
 			'data-registry-rollback-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry/rollback' ) ),
@@ -111,6 +113,31 @@ class Stockland_Developer_Agent_Admin {
 						</div>
 						<p class="description">Free-model availability and quotas can change. This adapter is text plus guarded ERP function calling; it does not claim image, document, audio, live voice or video support. Keep the existing multimodal provider adapter available when those modalities are required.</p>
 						<span id="slAgentProviderMessage" aria-live="polite"></span>
+					</section>
+					<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentRuntimeProviderConfig">
+						<h4>Multimodal provider for the floating inbox</h4>
+						<p class="description">Configure the OpenAI Responses and Realtime adapter used by the shared floating inbox. This enables recorded-audio transcription and live speech-to-speech when the server confirms that each configured model and endpoint is available. Your key is encrypted on this ERP server and is never returned to the browser.</p>
+						<div id="slAgentRuntimeProviderStatus" class="sl-agent-provider-status" role="status" aria-live="polite">Loading multimodal provider settings…</div>
+						<div class="sl-agent-provider-key">
+							<label for="slAgentRuntimeProviderApiKey"><strong>OpenAI API key</strong></label>
+							<input type="password" id="slAgentRuntimeProviderApiKey" autocomplete="new-password" spellcheck="false" placeholder="Paste the server provider key; leave blank to keep the saved key">
+							<small>The key is sent only to the authenticated ERP server. It is encrypted at rest and never sent to browser JavaScript, agent prompts or the provider configuration response.</small>
+						</div>
+						<div class="sl-agent-provider-models">
+							<label><strong>Responses API endpoint</strong><input type="url" id="slAgentRuntimeProviderEndpoint" value="https://api.openai.com/v1/responses" autocomplete="off" spellcheck="false"></label>
+							<label><strong>Allowed provider hostnames</strong><input type="text" id="slAgentRuntimeProviderHosts" value="api.openai.com" autocomplete="off" spellcheck="false"></label>
+							<label><strong>Responses model</strong><input type="text" id="slAgentRuntimeProviderModel" maxlength="120" placeholder="Enter a model available to this API key" autocomplete="off" spellcheck="false"></label>
+							<label><strong>Recorded-audio transcription model</strong><input type="text" id="slAgentRuntimeTranscriptionModel" value="gpt-transcribe" maxlength="120" autocomplete="off" spellcheck="false"></label>
+							<label><strong>Live voice Realtime model</strong><input type="text" id="slAgentRuntimeRealtimeModel" value="gpt-realtime-2.1" maxlength="120" autocomplete="off" spellcheck="false"></label>
+						</div>
+						<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentRuntimeProviderEnabled"> Enable the OpenAI multimodal provider as the active Agent runtime.</label>
+						<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentRuntimeProviderDataAck"> I understand that prompts, selected attachments, audio recordings and requested ERP results may be sent to OpenAI for processing. I have reviewed the provider terms and will only submit data permitted by Stockland policy.</label>
+						<div class="sl-agent-registry-toolbar">
+							<button type="button" class="sl-admin-agent-primary" id="slAgentRuntimeProviderSave">Save multimodal provider</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentRuntimeProviderTest" disabled>Test provider connection</button>
+						</div>
+						<p class="description">Recorded audio uses the Audio Transcriptions API. Live voice uses the Realtime WebRTC call path through the ERP server, keeping the API key server-side. Camera/video controls remain independently gated by the selected provider's declared image and video support.</p>
+						<span id="slAgentRuntimeProviderMessage" aria-live="polite"></span>
 					</section>
 					<section class="sl-admin-agent-card sl-agent-registry-card">
 						<h4>Complete replaceable agent registry · v2</h4>
@@ -213,6 +240,15 @@ class Stockland_Developer_Agent_Admin {
 			'callback' => array( $this, 'test_provider_connection' ),
 			'permission_callback' => array( $this, 'admin_permission' ),
 		) );
+		register_rest_route( self::NS, '/configuration/runtime-provider', array(
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'get_runtime_provider_configuration' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'save_runtime_provider_configuration' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+		) );
+		register_rest_route( self::NS, '/configuration/runtime-provider/test', array(
+			'methods' => WP_REST_Server::CREATABLE,
+			'callback' => array( $this, 'test_runtime_provider_connection' ),
+			'permission_callback' => array( $this, 'admin_permission' ),
+		) );
 		register_rest_route( self::NS, '/developer/callback', array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'runner_callback' ), 'permission_callback' => '__return_true' ) );
 	}
 
@@ -247,6 +283,81 @@ class Stockland_Developer_Agent_Admin {
 		}
 		$result = Stockland_Agent_Provider_Store::test_connection( $agent_id );
 		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
+	}
+
+
+	/** Return the primary provider configuration without exposing its API key or ciphertext. */
+	public function get_runtime_provider_configuration() {
+		return rest_ensure_response( Stockland_Agent_Provider_Config::settings_view() );
+	}
+
+	/** Save the encrypted primary provider and modality models from the Owner workspace. */
+	public function save_runtime_provider_configuration( WP_REST_Request $request ) {
+		if ( ! is_ssl() ) {
+			return new WP_Error( 'stockland_provider_https_required', 'Provider credentials can only be saved over HTTPS.', array( 'status' => 400 ) );
+		}
+		$body = $request->get_json_params();
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( 'stockland_provider_settings_invalid', 'Submit a valid provider configuration object.', array( 'status' => 400 ) );
+		}
+		if ( empty( $body['data_handling_acknowledged'] ) ) {
+			return new WP_Error( 'stockland_provider_data_ack_required', 'Confirm that selected prompts, attachments and requested ERP results may be sent to the external provider.', array( 'status' => 400 ) );
+		}
+		if ( ! in_array( sanitize_key( (string) ( $body['adapter'] ?? '' ) ), array( 'openai_responses', 'openrouter', 'ollama_local' ), true ) ) {
+			return new WP_Error( 'stockland_provider_adapter_invalid', 'Choose an installed Stockland provider adapter.', array( 'status' => 400 ) );
+		}
+		$result = Stockland_Agent_Provider_Config::save_settings( $body );
+		return is_wp_error( $result ) ? $result : rest_ensure_response( array(
+			'configuration' => $result,
+			'message' => 'Provider settings are saved. API credentials remain encrypted on the ERP server and are never returned to the browser.',
+		) );
+	}
+
+	/** Test a harmless text request only; no Stockland records or tool results leave the ERP. */
+	public function test_runtime_provider_connection() {
+		if ( ! Stockland_Agent_Provider_Config::ready() ) {
+			return new WP_Error( 'stockland_provider_not_ready', 'Save and enable a provider, model and server credential first.', array( 'status' => 503 ) );
+		}
+		if ( 'openai_responses' !== Stockland_Agent_Provider_Config::adapter_id() ) {
+			return new WP_Error( 'stockland_provider_text_test_unsupported', 'Use the selected provider-specific connection test for this adapter.', array( 'status' => 400 ) );
+		}
+		$payload = array(
+			'model' => Stockland_Agent_Provider_Config::model(),
+			'input' => array(
+				array(
+					'role' => 'user',
+					'content' => array( array( 'type' => 'input_text', 'text' => 'Reply with STOCKLAND_PROVIDER_CONNECTION_OK.' ) ),
+				),
+			),
+			'store' => false,
+			'max_output_tokens' => 32,
+		);
+		$response = Stockland_Agent_Provider_Config::remote_post(
+			Stockland_Agent_Provider_Config::endpoint(),
+			array(
+				'timeout' => 20,
+				'headers' => array(
+					'Authorization' => 'Bearer ' . Stockland_Agent_Provider_Config::api_key(),
+					'Content-Type' => 'application/json',
+				),
+				'body' => wp_json_encode( $payload ),
+			)
+		);
+		if ( is_wp_error( $response ) ) {
+			return new WP_Error( 'stockland_provider_connection_failed', 'The ERP server could not reach the selected model provider.', array( 'status' => 502 ) );
+		}
+		$status = (int) wp_remote_retrieve_response_code( $response );
+		$data = json_decode( wp_remote_retrieve_body( $response ), true );
+		if ( $status < 200 || $status >= 300 || ! is_array( $data ) || empty( $data['id'] ) ) {
+			return new WP_Error( 'stockland_provider_connection_rejected', 'The model provider rejected the harmless connection test. Check the endpoint, model and key.', array( 'status' => 502 ) );
+		}
+		return rest_ensure_response( array(
+			'passed' => true,
+			'model' => Stockland_Agent_Provider_Config::model(),
+			'recorded_audio' => '' !== Stockland_Agent_Provider_Config::transcription_endpoint(),
+			'live_voice' => Stockland_Agent_Provider_Config::realtime_ready(),
+			'message' => 'The provider accepted a harmless Responses request. Recorded-audio transcription and live voice are separately capability-gated.',
+		) );
 	}
 
 	public function admin_permission() {
@@ -586,7 +697,7 @@ class Stockland_Developer_Agent_Admin {
 	private function registered_capability_names() {
 		if ( class_exists( 'Stockland_Agent_Gateway' ) ) {
 			$gateway = new Stockland_Agent_Gateway();
-			return $gateway->registered_capability_names();
+			return $gateway->get_registered_capability_names();
 		}
 		return array();
 	}

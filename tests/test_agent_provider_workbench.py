@@ -94,6 +94,20 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertIn("public static function save( $input, $user_id )", self.store)
         self.assertIn("public static function test_connection(", self.store)
 
+    def test_all_cloud_provider_requests_use_one_safe_redirect_free_transport(self):
+        self.assertIn("public static function remote_post( $url, $args = array() )", self.provider_config)
+        self.assertIn("$url = self::safe_endpoint( $url )", self.provider_config)
+        self.assertIn("wp_safe_remote_post( $url, $args )", self.provider_config)
+        self.assertIn("$args['redirection'] = 0", self.provider_config)
+        self.assertIn("$args['reject_unsafe_urls'] = true", self.provider_config)
+        self.assertIn("'stockland_provider_destination_rejected'", self.provider_config)
+        self.assertIn("'stockland_provider_safe_http_unavailable'", self.provider_config)
+        self.assertIn("'https://openrouter.ai/api/v1/chat/completions' === $url", self.provider_config)
+        self.assertEqual(3, self.openai.count("Stockland_Agent_Provider_Config::remote_post("))
+        self.assertNotIn("wp_remote_post(", self.openai)
+        self.assertEqual(1, self.adapter.count("Stockland_Agent_Provider_Config::remote_post("))
+        self.assertNotIn("wp_remote_post(", self.adapter)
+
     def test_each_chat_uses_agent_model_and_same_permissioned_erp_gateway(self):
         self.assertIn("'openrouter' => 'Stockland_Agent_OpenRouter_Provider'", self.provider_config)
         self.assertIn("make_adapter( $this, $agent )", self.gateway)

@@ -24,8 +24,8 @@
     '<div class="sl-agent-item-actions"><button id="slAgentAskItem" type="button">Ask Agent about item</button><button id="slAgentPrintLabel" type="button">Print label</button></div>',
     '<div id="slAgentLabelPrintArea" class="sl-agent-label-print-area"><div class="sl-agent-label-copy"><strong id="slAgentLabelName"></strong><small id="slAgentLabelMeta"></small><svg id="slAgentBarcode" role="img" aria-label="Code 128 ERP SKU barcode"></svg><div id="slAgentQr" class="sl-agent-qr" aria-label="ERP SKU QR code"></div><small id="slAgentLabelSku"></small></div></div>',
     '</div></div></details>',
-    '<div id="slAgentProductImport" class="sl-agent-pos-upload" hidden><strong>Product Master catalogue preview</strong><p>Use the native XLSX Product Master parser. This prepares a row-level preview only; it does not create or update products.</p><form id="slAgentProductForm"><label for="slAgentProductFile">Product Master workbook (.xlsx)</label><input id="slAgentProductFile" name="file" type="file" accept=".xlsx" required><button id="slAgentProductSubmit" type="submit">Validate Product Master workbook</button></form></div>',
-    '<div id="slAgentPosUpload" class="sl-agent-pos-upload" hidden><strong>Daily third-party POS sales preview</strong><p>Uses the native Daily POS CSV/XLSX staging and reconciliation parser. It does not release or post sales; the assigned Branch Manager remains the final and sole release approver.</p><form id="slAgentPosForm"><label for="slAgentBusinessDate">Business date</label><input id="slAgentBusinessDate" name="business_date" type="date" required><label for="slAgentPOSBranch">Branch location</label><select id="slAgentPOSBranch" name="branch_location_id" required><option value="">Choose authorized branch…</option></select><label for="slAgentPosFile">Daily POS file (.csv / .xlsx)</label><input id="slAgentPosFile" name="file" type="file" accept=".csv,.xlsx" required><button id="slAgentPosSubmit" type="submit">Upload and create preview</button></form></div>',
+    '<details id="slAgentProductImport" class="sl-agent-pos-upload sl-agent-import-panel" hidden><summary>Product Master import preview</summary><p>Use the native XLSX Product Master parser. This prepares a row-level preview only; it does not create or update products.</p><form id="slAgentProductForm"><label for="slAgentProductFile">Product Master workbook (.xlsx)</label><input id="slAgentProductFile" name="file" type="file" accept=".xlsx" required><button id="slAgentProductSubmit" type="submit">Validate Product Master workbook</button></form></details>',
+    '<details id="slAgentPosUpload" class="sl-agent-pos-upload sl-agent-import-panel" hidden><summary>Daily POS file preview</summary><p>Uses the native Daily POS CSV/XLSX staging and reconciliation parser. It does not release or post sales; the assigned Branch Manager remains the final and sole release approver.</p><form id="slAgentPosForm"><label for="slAgentBusinessDate">Business date</label><input id="slAgentBusinessDate" name="business_date" type="date" required><label for="slAgentPOSBranch">Branch location</label><select id="slAgentPOSBranch" name="branch_location_id" required><option value="">Choose authorized branch…</option></select><label for="slAgentPosFile">Daily POS file (.csv / .xlsx)</label><input id="slAgentPosFile" name="file" type="file" accept=".csv,.xlsx" required><button id="slAgentPosSubmit" type="submit">Upload and create preview</button></form></details>',
     '<div id="slAgentDraftList" class="sl-agent-drafts" hidden></div>',
     '<div id="slAgentMediaCapture" class="sl-agent-media-capture" hidden><video id="slAgentMediaPreview" playsinline muted hidden></video><canvas id="slAgentMediaCanvas" hidden></canvas><div id="slAgentMediaStatus" role="status"></div><div class="sl-agent-media-actions"><button id="slAgentTakePhoto" type="button" hidden>Capture photo</button><button id="slAgentRecordAudio" type="button">Record audio</button><button id="slAgentRecordVideo" type="button">Record video</button><button id="slAgentStopRecording" type="button" hidden>Stop recording</button><button id="slAgentStopMedia" type="button" hidden>Stop camera</button></div></div>',
     '<div id="slAgentMessages" class="sl-agent-messages" aria-live="polite"></div>',
@@ -37,6 +37,8 @@
   ].join('').replace(/Stockland Agent/g, brandName + ' Agent').replace(/ERP workflow/g, brandName + ' workflow');
   document.body.appendChild(root);
 
+  // Plain-permalink sites expose REST as index.php?rest_route=/..., so a query string must be joined with '&'.
+  const withQuery = (url, query) => String(url) + (String(url).indexOf('?') === -1 ? '?' : '&') + query;
   const launcher = root.querySelector('#slAgentLauncher');
   const panel = root.querySelector('#slAgentPanel');
   const status = root.querySelector('#slAgentStatus');
@@ -123,6 +125,7 @@
   let voiceAudio = null;
   let voiceToolBusy = false;
   let voiceActive = false;
+  let liveVoiceAvailable = false;
   let voiceAgentId = '';
   let liveCameraFrameTimer = null;
   let liveCameraFrameGeneration = 0;
@@ -719,7 +722,7 @@
       voiceAudio = null;
     }
     voiceStartButton.hidden = false;
-    voiceStartButton.disabled = false;
+    voiceStartButton.disabled = !liveVoiceAvailable;
     agentSelect.disabled = agentSelect.options.length < 2;
     voiceStopButton.hidden = true;
     status.textContent = 'Voice session ended. Text chat remains available.';
@@ -794,9 +797,28 @@
     }
   }
 
+  function waitForIceGatheringComplete(peer, timeoutMs) {
+    if (!peer || 'complete' === peer.iceGatheringState) return Promise.resolve(true);
+    return new Promise(resolve => {
+      let finished = false;
+      const finish = value => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        peer.removeEventListener('icegatheringstatechange', onState);
+        resolve(value);
+      };
+      const onState = () => {
+        if ('complete' === peer.iceGatheringState) finish(true);
+      };
+      const timer = setTimeout(() => finish('complete' === peer.iceGatheringState), timeoutMs || 8000);
+      peer.addEventListener('icegatheringstatechange', onState);
+    });
+  }
+
   async function startLiveVoice() {
-    if (!config.voice_session || !config.voice_tool) {
-      addMessage('assistant', 'Live voice endpoints are not configured in this ERP build.');
+    if (!config.voice_session || !liveVoiceAvailable) {
+      addMessage('assistant', 'Live voice is not configured for the selected provider/model. Text chat and recorded audio remain available where enabled.');
       return;
     }
     if (!window.isSecureContext || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
@@ -810,19 +832,8 @@
     const requestedAgentId = agentSelect.value || 'stockland_general_runtime';
     agentSelect.disabled = true;
     voiceStartButton.disabled = true;
-    status.textContent = 'Creating secure live voice session…';
+    status.textContent = 'Requesting microphone access and preparing a secure WebRTC offer…';
     try {
-      const tokenResponse = await fetch(config.voice_session, {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce },
-        body: JSON.stringify({ agent_id: requestedAgentId })
-      });
-      const session = await tokenResponse.json();
-      if (!tokenResponse.ok || !session.ephemeral_key || !session.calls_endpoint) {
-        throw new Error(session.message || 'The ERP could not create a live voice session.');
-      }
-      voiceAgentId = String(session.agent_id || requestedAgentId);
       voicePeer = new RTCPeerConnection();
       voiceAudio = document.createElement('audio');
       voiceAudio.autoplay = true;
@@ -830,7 +841,16 @@
       voiceAudio.hidden = true;
       document.body.appendChild(voiceAudio);
       voicePeer.ontrack = event => {
-        if (event.streams && event.streams[0]) voiceAudio.srcObject = event.streams[0];
+        if (event.streams && event.streams[0]) {
+          voiceAudio.srcObject = event.streams[0];
+          voiceAudio.play().catch(() => addMessage('assistant', 'Voice is connected. Tap the page once if your browser blocks automatic audio playback.'));
+        }
+      };
+      voicePeer.onconnectionstatechange = () => {
+        if (voicePeer && 'failed' === voicePeer.connectionState) {
+          addMessage('assistant', 'The live voice network connection failed. Restart voice or use recorded audio.');
+          stopLiveVoice();
+        }
       };
       voiceStream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
       voiceStream.getAudioTracks().forEach(track => voicePeer.addTrack(track, voiceStream));
@@ -839,19 +859,30 @@
       voiceChannel.addEventListener('open', function () { if (voiceActive && 'live' === mediaRecordingType && captureStream) startLiveCameraFrameStream(); });
       const offer = await voicePeer.createOffer();
       await voicePeer.setLocalDescription(offer);
-      const answerResponse = await fetch(session.calls_endpoint, {
+      const iceReady = await waitForIceGatheringComplete(voicePeer, 8000);
+      const localSdp = voicePeer.localDescription && voicePeer.localDescription.sdp ? voicePeer.localDescription.sdp : '';
+      if (!iceReady || !localSdp || localSdp.length > 50000) {
+        throw new Error('The browser could not finish gathering a valid WebRTC network offer. Check the network and try again.');
+      }
+      status.textContent = 'Establishing the encrypted voice session through the Stockland ERP server…';
+      const answerResponse = await fetch(config.voice_session, {
         method: 'POST',
-        headers: { 'Authorization': 'Bearer ' + session.ephemeral_key, 'Content-Type': 'application/sdp' },
-        body: offer.sdp
+        credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': config.nonce },
+        body: JSON.stringify({ agent_id: requestedAgentId, sdp: localSdp })
       });
-      if (!answerResponse.ok) throw new Error('Realtime voice handshake failed with status ' + answerResponse.status + '.');
-      await voicePeer.setRemoteDescription({ type: 'answer', sdp: await answerResponse.text() });
+      const session = await answerResponse.json();
+      if (!answerResponse.ok || !session.answer_sdp || String(session.answer_sdp).indexOf('v=') !== 0) {
+        throw new Error(session.message || 'The ERP server could not establish the Realtime voice session.');
+      }
+      voiceAgentId = String(session.agent_id || requestedAgentId);
+      await voicePeer.setRemoteDescription({ type: 'answer', sdp: session.answer_sdp });
       voiceActive = true;
       if ('live' === mediaRecordingType && captureStream && voiceChannel && 'open' === voiceChannel.readyState) startLiveCameraFrameStream();
       voiceStartButton.hidden = true;
       voiceStopButton.hidden = false;
       status.textContent = 'Live voice connected. Speak naturally; you can interrupt the assistant.';
-      addMessage('assistant', 'Live voice is connected. Your microphone is active; press Stop voice to end the session.');
+      addMessage('assistant', 'Live voice is connected. Your microphone is active; press Stop voice to end the session. The provider API key remains on the ERP server.');
     } catch (error) {
       await stopLiveVoice();
       addMessage('assistant', error.message || 'Live voice could not connect.');
@@ -873,7 +904,7 @@
     scanButton.disabled = true;
     scanStatus.textContent = source === 'camera' ? 'Resolving scanned code in Product Master…' : 'Resolving item…';
     try {
-      const response = await fetch(config.item_resolve + '?code=' + encodeURIComponent(code), {
+      const response = await fetch(withQuery(config.item_resolve, 'code=' + encodeURIComponent(code)), {
         credentials: 'same-origin',
         headers: { 'X-WP-Nonce': config.nonce }
       });
@@ -1236,7 +1267,7 @@
     const oldHeight = messages.scrollHeight;
     const oldTop = messages.scrollTop;
     try {
-      const url = config.conversation_messages + encodeURIComponent(conversationId) + '/messages?before_id=' + encodeURIComponent(historyCursor) + '&per_page=100';
+      const url = withQuery(config.conversation_messages + encodeURIComponent(conversationId) + '/messages', 'before_id=' + encodeURIComponent(historyCursor) + '&per_page=100');
       const response = await fetch(url, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.message || 'Older conversation messages could not be loaded.');
@@ -1266,7 +1297,7 @@
     draftsPanel.hidden = false;
     draftsPanel.textContent = 'Loading saved conversations…';
     try {
-      const response = await fetch(config.conversation_list + '?page=1&per_page=50', {
+      const response = await fetch(withQuery(config.conversation_list, 'page=1&per_page=50'), {
         credentials: 'same-origin',
         headers: { 'X-WP-Nonce': config.nonce }
       });
@@ -1291,7 +1322,7 @@
         open.addEventListener('click', async function () {
           open.disabled = true;
           try {
-            const url = config.conversation_messages + encodeURIComponent(item.conversation_id) + '/messages?per_page=100';
+            const url = withQuery(config.conversation_messages + encodeURIComponent(item.conversation_id) + '/messages', 'per_page=100');
             const response = await fetch(url, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } });
             const payload = await response.json();
             if (!response.ok) throw new Error(payload.message || 'Conversation history could not be loaded.');
@@ -1638,7 +1669,7 @@
     }
     documentResults.textContent = 'Searching your authorized documents…';
     try {
-      const url = config.document_search + '?q=' + encodeURIComponent(term) + '&limit=10';
+      const url = withQuery(config.document_search, 'q=' + encodeURIComponent(term) + '&limit=10');
       const response = await fetch(url, { credentials: 'same-origin', headers: { 'X-WP-Nonce': config.nonce } });
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.message || 'Document search could not be completed.');
@@ -1815,7 +1846,8 @@
     });
     if (registry.selected_agent_id) agentSelect.value = registry.selected_agent_id;
     agentSelect.disabled = agentSelect.options.length < 2;
-    voiceStartButton.disabled = !state.available || !state.modalities || !state.modalities.live_voice;
+    liveVoiceAvailable = !!state.available && !!state.modalities && !!state.modalities.live_voice;
+    voiceStartButton.disabled = !liveVoiceAvailable;
     if (liveCameraButton) liveCameraButton.disabled = !state.available || !state.modalities || !state.modalities.live_camera_frames;
     if (liveCameraButton && liveCameraButton.disabled) liveCameraButton.title = 'Live camera streaming requires a configured Realtime image-capable provider; camera photos remain available.';
     if (photoButton) photoButton.disabled = !state.available || !state.modalities || !state.modalities.image;

@@ -26,9 +26,7 @@ stockland_registry_assert( $owner_id > 0, 'synthetic Owner profile from the role
 wp_set_current_user( $owner_id );
 
 $gateway = new Stockland_Agent_Gateway();
-$known_method = new ReflectionMethod( 'Stockland_Agent_Gateway', 'registered_capability_names' );
-$known_method->setAccessible( true );
-$known = $known_method->invoke( $gateway );
+$known = $gateway->get_registered_capability_names();
 stockland_registry_assert( in_array( 'stockland_product_search', $known, true ) && in_array( 'stockland_inventory_get_stock', $known, true ), 'registry validation uses the actual live Gateway capability catalogue' );
 
 $current = Stockland_Agent_Registry_Store::load( $known );

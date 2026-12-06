@@ -50,7 +50,7 @@ $secret = 'sk-test-QA-0123456789abcdef';
 $view   = Stockland_Agent_Provider_Config::save_settings(
 	array(
 		'adapter'  => 'openai_responses',
-		'endpoint' => 'https://api.example.com/v1/responses',
+		'endpoint' => 'https://api.openai.com/v1/responses',
 		'model'    => 'qa-model-1',
 		'api_key'  => $secret,
 		'enabled'  => true,
@@ -64,8 +64,37 @@ $raw = (string) wp_json_encode( get_option( Stockland_Agent_Provider_Config::OPT
 stockland_provider_assert( false === strpos( $raw, $secret ), 'the API key is not stored in plain text' );
 stockland_provider_assert( Stockland_Agent_Provider_Config::api_key() === $secret, 'the adapter receives the decrypted key' );
 stockland_provider_assert( 'qa-model-1' === Stockland_Agent_Provider_Config::model(), 'the saved model drives the adapter' );
-stockland_provider_assert( 'https://api.example.com/v1/responses' === Stockland_Agent_Provider_Config::endpoint(), 'the saved endpoint passes the host allow-list' );
+stockland_provider_assert( 'https://api.openai.com/v1/responses' === Stockland_Agent_Provider_Config::endpoint(), 'the saved endpoint passes the host allow-list' );
 stockland_provider_assert( Stockland_Agent_Provider_Config::ready(), 'provider is ready after the Owner saves endpoint, model, key and enable' );
+
+$transport_calls = array();
+add_filter(
+	'pre_http_request',
+	static function ( $preempt, $args, $url ) use ( &$transport_calls ) {
+		$transport_calls[] = array( 'url' => $url, 'args' => $args );
+		return array(
+			'headers' => array( 'content-type' => 'application/json' ),
+			'body' => wp_json_encode( array( 'id' => 'stockland-provider-transport-test' ) ),
+			'response' => array( 'code' => 200, 'message' => 'OK' ),
+			'cookies' => array(),
+			'filename' => null,
+		);
+	},
+	10,
+	3
+);
+$transport_response = Stockland_Agent_Provider_Config::remote_post(
+	Stockland_Agent_Provider_Config::endpoint(),
+	array( 'redirection' => 5, 'headers' => array( 'Content-Type' => 'application/json' ), 'body' => '{}' )
+);
+stockland_provider_assert( ! is_wp_error( $transport_response ) && 200 === (int) wp_remote_retrieve_response_code( $transport_response ), 'approved provider endpoint responds through the centralized safe transport' );
+stockland_provider_assert( 1 === count( $transport_calls ) && 'https://api.openai.com/v1/responses' === $transport_calls[0]['url'], 'safe transport reaches only the saved approved endpoint' );
+stockland_provider_assert( 0 === (int) ( $transport_calls[0]['args']['redirection'] ?? -1 ), 'safe transport forcibly disables redirects even if a caller asks for them' );
+stockland_provider_assert( true === ( $transport_calls[0]['args']['reject_unsafe_urls'] ?? false ), 'safe transport requests WordPress unsafe-URL rejection' );
+$blocked = Stockland_Agent_Provider_Config::remote_post( 'https://attacker.invalid/v1/responses', array() );
+stockland_provider_assert( is_wp_error( $blocked ) && 'stockland_provider_destination_rejected' === $blocked->get_error_code(), 'unapproved provider destinations are refused before HTTP dispatch' );
+stockland_provider_assert( 1 === count( $transport_calls ), 'a rejected destination never reaches the HTTP transport' );
+remove_all_filters( 'pre_http_request' );
 
 $view = Stockland_Agent_Provider_Config::save_settings( array( 'model' => 'qa-model-2' ) );
 stockland_provider_assert( Stockland_Agent_Provider_Config::api_key() === $secret, 'saving without a key keeps the stored key' );

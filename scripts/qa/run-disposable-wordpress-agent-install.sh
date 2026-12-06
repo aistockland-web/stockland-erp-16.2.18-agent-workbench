@@ -52,6 +52,8 @@ export STOCKLAND_DISPOSABLE_SITE=yes
 export STOCKLAND_AGENT_BRIDGE_SECRET="stockland-disposable-bridge-secret-32-characters"
 # Isolated random key for document-library tests; never reused outside this disposable CI job.
 export STOCKLAND_AGENT_DOCUMENT_KEY="$(php -r 'echo bin2hex(random_bytes(32));')"
+# Enable the disposable Ollama vision capability so the browser fixture can exercise camera/image intake.
+export STOCKLAND_OLLAMA_VISION_ENABLED=1
 
 # Install and initialize the exact Owner-verified 16.2.18 plugin before upgrading it.
 wp plugin install "$BASELINE_ERP_INSTALLER_ZIP" --path="$WP_PATH" --activate
@@ -88,6 +90,7 @@ export STOCKLAND_QA_HTTP_BASE_URL="http://127.0.0.1:8080"
 php -S 127.0.0.1:8080 -t "$WP_PATH" "$WP_PATH/router.php" > "$WP_PATH/http-server.log" 2>&1 &
 SERVER_PID=$!
 cleanup() {
+  if [[ -n "${PLAYWRIGHT_DIR:-}" && -d "$PLAYWRIGHT_DIR" ]]; then rm -rf "$PLAYWRIGHT_DIR"; fi
   kill "$SERVER_PID" 2>/dev/null || true
   wait "$SERVER_PID" 2>/dev/null || true
   if [[ -f "$WP_PATH/http-server.log" ]]; then
@@ -123,6 +126,100 @@ wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-memory-mcp-observability-i
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-document-library-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-provider-settings-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-stock-lock-integration.php" --path="$WP_PATH"
+
+# The registry integration suite deliberately ends with a synthetic warehouse-e2e profile.
+# Restore the five shipped specialists before exercising the browser against the default Owner inbox.
+wp eval '
+delete_option( Stockland_Agent_Registry_Store::REGISTRY_OPTION );
+delete_option( Stockland_Agent_Registry_Store::HISTORY_OPTION );
+$gateway = new Stockland_Agent_Gateway();
+$registry = Stockland_Agent_Registry_Store::load( $gateway->get_registered_capability_names() );
+$expected = array( "product-master", "warehouse-inventory", "retail-pos", "procurement-receiving", "management-intelligence" );
+$actual = is_array( $registry ) ? array_map( static function ( $profile ) { return (string) ( $profile["id"] ?? "" ); }, (array) ( $registry["profiles"] ?? array() ) ) : array();
+sort( $expected );
+sort( $actual );
+if ( is_wp_error( $registry ) || $actual !== $expected ) {
+    fwrite( STDERR, "FAIL: could not restore the five default Stockland specialists for browser acceptance\\n" );
+    exit( 1 );
+}
+echo "PASS: restored five default Stockland specialists for browser acceptance\\n";
+' --path="$WP_PATH"
+
+# Browser and audio E2E: route OpenAI provider calls to a deterministic local fixture.
+# This mu-plugin is installed only in the disposable WordPress site.
+mkdir -p "$WP_PATH/wp-content/mu-plugins"
+cat > "$WP_PATH/wp-content/mu-plugins/stockland-qa-provider-mock.php" <<'PHP'
+<?php
+if ( ! defined( 'ABSPATH' ) ) { exit; }
+add_filter(
+    'pre_http_request',
+    static function ( $pre, $args, $url ) {
+        $host = strtolower( (string) wp_parse_url( (string) $url, PHP_URL_HOST ) );
+        $path = (string) wp_parse_url( (string) $url, PHP_URL_PATH );
+        if ( 'api.openai.com' !== $host ) {
+            return $pre;
+        }
+        $response = static function ( $body, $status = 200 ) {
+            return array(
+                'headers' => array( 'content-type' => 'application/json' ),
+                'body' => wp_json_encode( $body ),
+                'response' => array( 'code' => $status, 'message' => 200 === $status ? 'OK' : 'Created' ),
+                'cookies' => array(),
+                'filename' => null,
+            );
+        };
+        if ( '/v1/audio/transcriptions' === $path ) {
+            return $response( array( 'text' => 'QA_AUDIO_TRANSCRIPT' ) );
+        }
+        if ( '/v1/realtime/calls' === $path ) {
+            return array(
+                'headers' => array( 'content-type' => 'application/sdp' ),
+                'body' => "v=0\r\no=stockland-qa 1 1 IN IP4 127.0.0.1\r\ns=Stockland QA Answer\r\nt=0 0\r\n",
+                'response' => array( 'code' => 201, 'message' => 'Created' ),
+                'cookies' => array(),
+                'filename' => null,
+            );
+        }
+        if ( '/v1/responses' === $path ) {
+            $forward_args = is_array( $args ) ? $args : array();
+            unset( $forward_args['reject_unsafe_urls'] );
+            $forward_args['redirection'] = 0;
+            return wp_remote_post( 'http://127.0.0.1:11434/v1/responses', $forward_args );
+        }
+        return $pre;
+    },
+    10,
+    3
+);
+PHP
+
+wp eval '
+delete_option( Stockland_Agent_Provider_Config::OPTION );
+$r = Stockland_Agent_Provider_Config::save_settings( array(
+    "adapter" => "openai_responses",
+    "endpoint" => "https://api.openai.com/v1/responses",
+    "allowed_hosts" => "api.openai.com",
+    "model" => "qa-responses-model",
+    "transcription_model" => "gpt-transcribe",
+    "realtime_model" => "gpt-realtime-2.1",
+    "api_key" => "sk-test-stockland-browser-e2e-only-not-a-real-key",
+    "enabled" => true,
+    "data_handling_acknowledged" => true
+) );
+if ( is_wp_error( $r ) || ! Stockland_Agent_Provider_Config::ready() || ! Stockland_Agent_Provider_Config::realtime_ready() ) {
+    fwrite( STDERR, "FAIL: " . ( is_wp_error( $r ) ? $r->get_error_message() : "multimodal mock provider did not become ready" ) . PHP_EOL );
+    exit( 1 );
+}
+echo "PASS: isolated OpenAI Responses, recorded-audio and Realtime provider fixture configured\\n";
+' --path="$WP_PATH"
+wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-realtime-voice-integration.php" --path="$WP_PATH"
+# Playwright 1.57 lacks a native build for the newest runner image; use its closest supported platform.
+export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE="${PLAYWRIGHT_HOST_PLATFORM_OVERRIDE:-ubuntu24.04-x64}"
+PLAYWRIGHT_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/stockland-playwright.XXXXXX")"
+npm install --prefix "$PLAYWRIGHT_DIR" --no-save --no-audit --no-fund --ignore-scripts playwright@1.57.0
+"$PLAYWRIGHT_DIR/node_modules/.bin/playwright" install --with-deps chromium
+NODE_PATH="$PLAYWRIGHT_DIR/node_modules" \
+node "$GITHUB_WORKSPACE/scripts/qa/browser/agent-assistant-e2e.js"
 
 # Run the canonical 16.2.18 business regression suite against the integrated plugin.
 # This is the exact delivery-source E2E suite, with a workbench-pinned port-compatible

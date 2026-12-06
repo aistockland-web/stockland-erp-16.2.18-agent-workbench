@@ -233,7 +233,7 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 		$body .= 'Content-Type: ' . $mime . "\r\n\r\n" . $bytes . "\r\n";
 		$body .= '--' . $boundary . "--\r\n";
 
-		$response = wp_remote_post(
+		$response = Stockland_Agent_Provider_Config::remote_post(
 			$endpoint,
 			array(
 				'timeout'     => self::TRANSCRIPTION_TIMEOUT,
@@ -275,12 +275,13 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 				'strict'      => true,
 			);
 		}
-		$response = wp_remote_post(
+		$response = Stockland_Agent_Provider_Config::remote_post(
 			$endpoint,
 			array(
 				'timeout'     => self::RESPONSE_TIMEOUT,
 				'redirection' => 0,
-			'reject_unsafe_urls' => true,
+			// Only the Owner-selected local Ollama adapter may use its loopback address; every other provider keeps the SSRF block.
+			'reject_unsafe_urls' => ! ( 'ollama_local' === Stockland_Agent_Provider_Config::adapter_id() && in_array( (string) wp_parse_url( $endpoint, PHP_URL_HOST ), array( '127.0.0.1', 'localhost', '[::1]', '::1' ), true ) ),
 				'headers'     => array(
 					'Authorization' => 'Bearer ' . $key,
 					'Content-Type'  => 'application/json',
@@ -309,10 +310,18 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 		return $body;
 	}
 
-	/** Mint an ephemeral Realtime session key and attach only allowed ERP tools. */
-	public function create_realtime_session( $tools, $instructions ) {
+	
+	/**
+	 * Create a WebRTC Realtime call through the server-side unified interface.
+	 * The long-lived provider key never leaves the ERP server; only SDP is returned.
+	 */
+	public function create_realtime_session( $tools, $instructions, $offer_sdp = '' ) {
 		if ( ! Stockland_Agent_Provider_Config::realtime_ready() ) {
 			return new WP_Error( 'stockland_agent_realtime_unconfigured', 'Live voice is not enabled for the selected provider/model.', array( 'status' => 503 ) );
+		}
+		$offer_sdp = trim( (string) $offer_sdp );
+		if ( '' === $offer_sdp || strlen( $offer_sdp ) > 50000 || 0 !== strpos( $offer_sdp, 'v=' ) ) {
+			return new WP_Error( 'stockland_agent_realtime_offer_invalid', 'The browser WebRTC offer is invalid or exceeds the allowed size.', array( 'status' => 400 ) );
 		}
 		$functions = array();
 		foreach ( (array) $tools as $tool ) {
@@ -326,49 +335,47 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 			);
 		}
 		$session = array(
-			'session' => array(
-				'type' => 'realtime',
-				'model' => Stockland_Agent_Provider_Config::realtime_model(),
-				'instructions' => (string) $instructions,
-				'audio' => array(
-					'output' => array( 'voice' => 'marin' ),
-				),
-				'tools' => $functions,
-				'tool_choice' => 'auto',
-			),
+			'type' => 'realtime',
+			'model' => Stockland_Agent_Provider_Config::realtime_model(),
+			'instructions' => (string) $instructions,
+			'audio' => array( 'output' => array( 'voice' => 'marin' ) ),
+			'tools' => $functions,
+			'tool_choice' => 'auto',
 		);
+		$boundary = '----StocklandRealtime' . wp_generate_password( 24, false, false );
+		$body  = '--' . $boundary . "\r\n";
+		$body .= 'Content-Disposition: form-data; name="sdp"' . "\r\n";
+		$body .= 'Content-Type: application/sdp' . "\r\n\r\n";
+		$body .= $offer_sdp . "\r\n";
+		$body .= '--' . $boundary . "\r\n";
+		$body .= 'Content-Disposition: form-data; name="session"' . "\r\n";
+		$body .= 'Content-Type: application/json' . "\r\n\r\n";
+		$body .= wp_json_encode( $session ) . "\r\n";
+		$body .= '--' . $boundary . "--\r\n";
 		$safety_identifier = substr( hash_hmac( 'sha256', 'stockland-user:' . get_current_user_id(), wp_salt( 'auth' ) ), 0, 64 );
-		$response = wp_remote_post(
-			Stockland_Agent_Provider_Config::realtime_secret_endpoint(),
+		$response = Stockland_Agent_Provider_Config::remote_post(
+			Stockland_Agent_Provider_Config::realtime_calls_endpoint(),
 			array(
-				'timeout' => 15,
-				'redirection' => 0,
-			'reject_unsafe_urls' => true,
+				'timeout' => 30,
 				'headers' => array(
 					'Authorization' => 'Bearer ' . Stockland_Agent_Provider_Config::api_key(),
-					'Content-Type' => 'application/json',
+					'Content-Type' => 'multipart/form-data; boundary=' . $boundary,
 					'OpenAI-Safety-Identifier' => $safety_identifier,
 				),
-				'body' => wp_json_encode( $session ),
+				'body' => $body,
 			)
 		);
 		if ( is_wp_error( $response ) ) {
-			return new WP_Error( 'stockland_agent_realtime_session_failed', 'A live voice session could not be created.', array( 'status' => 502 ) );
+			return new WP_Error( 'stockland_agent_realtime_session_failed', 'The ERP server could not establish the provider WebRTC session.', array( 'status' => 502 ) );
 		}
 		$status = (int) wp_remote_retrieve_response_code( $response );
-		$data = json_decode( wp_remote_retrieve_body( $response ), true );
-		$secret = '';
-		if ( is_array( $data ) ) {
-			$secret = (string) ( $data['value'] ?? $data['client_secret']['value'] ?? '' );
-		}
-		if ( $status < 200 || $status >= 300 || '' === $secret ) {
-			return new WP_Error( 'stockland_agent_realtime_session_rejected', 'The configured provider rejected the live voice session.', array( 'status' => 502 ) );
+		$answer_sdp = trim( (string) wp_remote_retrieve_body( $response ) );
+		if ( $status < 200 || $status >= 300 || ! preg_match( '/^v=0\\r?\\n/m', $answer_sdp ) ) {
+			return new WP_Error( 'stockland_agent_realtime_session_rejected', 'The configured provider rejected the live voice WebRTC offer.', array( 'status' => 502 ) );
 		}
 		return array(
-			'ephemeral_key' => $secret,
+			'answer_sdp' => $answer_sdp,
 			'model' => Stockland_Agent_Provider_Config::realtime_model(),
-			'calls_endpoint' => Stockland_Agent_Provider_Config::realtime_calls_endpoint(),
-			'expires_at' => isset( $data['expires_at'] ) ? absint( $data['expires_at'] ) : null,
 		);
 	}
 

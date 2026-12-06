@@ -40,7 +40,24 @@ class Stockland_Brand {
 			return $v;
 		}
 		$n = self::name();
-		return function_exists( 'mb_substr' ) ? mb_substr( $n, 0, 16 ) : substr( $n, 0, 16 );
+		$len = function_exists( 'mb_strlen' ) ? mb_strlen( $n ) : strlen( $n );
+		if ( $len <= 16 ) {
+			return $n;
+		}
+		// Shorten on a word boundary ("Stockland Ethiopia" becomes "Stockland"), never mid-word.
+		$short = '';
+		foreach ( preg_split( '/\s+/', $n ) as $word ) {
+			$next = '' === $short ? $word : $short . ' ' . $word;
+			$nlen = function_exists( 'mb_strlen' ) ? mb_strlen( $next ) : strlen( $next );
+			if ( $nlen > 16 ) {
+				break;
+			}
+			$short = $next;
+		}
+		if ( '' === $short ) {
+			$short = function_exists( 'mb_substr' ) ? mb_substr( $n, 0, 16 ) : substr( $n, 0, 16 );
+		}
+		return $short;
 	}
 
 	/**

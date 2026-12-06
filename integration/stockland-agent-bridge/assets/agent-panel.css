@@ -7,6 +7,9 @@
 .sl-agent-actions button{border:1px solid #d2dce8;background:#fff;border-radius:8px;padding:6px 7px;cursor:pointer;font-size:12px}
 .sl-agent-status{padding:8px 14px;font-size:12px;color:#64748b;border-bottom:1px solid #eef1f5}
 .sl-agent-pos-upload{padding:10px 12px;border-bottom:1px solid #e5eaf0;background:#fbfcfe;max-height:190px;overflow:auto}
+.sl-agent-import-panel>summary{cursor:pointer;padding:2px 0;font-size:12px;font-weight:700;color:#24364b;list-style-position:inside}
+.sl-agent-import-panel[open]>summary{margin-bottom:8px}
+.sl-agent-import-panel[open]{max-height:240px}
 .sl-agent-pos-upload[hidden],.sl-agent-drafts[hidden]{display:none}
 .sl-agent-pos-upload p{margin:4px 0 8px;font-size:12px;color:#64748b;line-height:1.4}
 .sl-agent-pos-upload form{display:grid;grid-template-columns:1fr;gap:5px}
@@ -28,7 +31,9 @@
 .sl-agent-notice{margin:0;padding:0 12px 10px;color:#64748b;font-size:11px}
 @media(max-width:560px){.sl-agent-launcher{right:10px;bottom:10px}.sl-agent-panel{right:8px;bottom:66px;width:calc(100vw - 16px);height:calc(100dvh - 82px);max-height:760px}.sl-agent-header{flex-wrap:wrap}}
 
-.sl-agent-device-tools{border-bottom:1px solid #e1e7ef;background:#fbfcfe;max-height:380px;overflow:auto}
+.sl-agent-device-tools{position:relative;z-index:2;flex:0 0 auto;border-bottom:1px solid #e1e7ef;background:#fbfcfe;max-height:380px;overflow:auto}
+.sl-agent-import-panel{position:relative;z-index:0;flex:0 0 auto;min-width:0}
+.sl-agent-import-panel>summary{position:relative;z-index:0}
 .sl-agent-device-tools>summary{cursor:pointer;padding:10px 13px;font-size:13px;font-weight:700;color:#24364b}
 .sl-agent-device-inner{padding:0 12px 12px}
 .sl-agent-scan-actions,.sl-agent-item-actions{display:flex;gap:7px;flex-wrap:wrap}
@@ -196,3 +201,6 @@
 #slAgentRoot button{min-height:36px}
 #slAgentRoot select{min-height:36px;min-width:84px}
 #slAgentClose{min-width:36px}
+
+/* The standalone ERP shell is a fixed full-screen layer at z-index 2147483000; keep the assistant above it, but below ERP dialogs (2147483002+). */
+.sl-agent-launcher,.sl-agent-panel{z-index:2147483001}

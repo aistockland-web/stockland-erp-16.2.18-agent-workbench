@@ -155,7 +155,7 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 			$payload['tools'] = $tools;
 			$payload['tool_choice'] = 'auto';
 		}
-		$response = wp_remote_post( self::ENDPOINT, array(
+		$response = Stockland_Agent_Provider_Config::remote_post( self::ENDPOINT, array(
 			'timeout' => 45,
 			'redirection' => 0,
 			'reject_unsafe_urls' => true,
@@ -191,7 +191,7 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 		return trim( implode( "\n", $parts ) );
 	}
 
-	public function create_realtime_session( $tools, $instructions ) {
+	public function create_realtime_session( $tools, $instructions, $offer_sdp = '' ) {
 		return new WP_Error( 'stockland_openrouter_realtime_unsupported', 'The selected OpenRouter free-tier model adapter currently supports text and ERP function calling, not live voice or camera streaming.', array( 'status' => 503 ) );
 	}
 }

@@ -8,6 +8,8 @@
     configurationUrl: workbench.dataset.configurationUrl || '',
     providerConfigUrl: workbench.dataset.providersUrl || '',
     providerTestUrl: workbench.dataset.providerTestUrl || '',
+    runtimeProviderUrl: workbench.dataset.runtimeProviderUrl || '',
+    runtimeProviderTestUrl: workbench.dataset.runtimeProviderTestUrl || '',
     registryUrl: workbench.dataset.registryUrl || '',
     registryPreviewUrl: workbench.dataset.registryPreviewUrl || '',
     registryRollbackUrl: workbench.dataset.registryRollbackUrl || '',
@@ -444,6 +446,129 @@
     loadProviderConfiguration();
   }
 
+
+  let runtimeProviderSettings = null;
+
+  function runtimeProviderElements() {
+    return {
+      status: document.getElementById('slAgentRuntimeProviderStatus'),
+      key: document.getElementById('slAgentRuntimeProviderApiKey'),
+      endpoint: document.getElementById('slAgentRuntimeProviderEndpoint'),
+      hosts: document.getElementById('slAgentRuntimeProviderHosts'),
+      model: document.getElementById('slAgentRuntimeProviderModel'),
+      transcription: document.getElementById('slAgentRuntimeTranscriptionModel'),
+      realtime: document.getElementById('slAgentRuntimeRealtimeModel'),
+      enabled: document.getElementById('slAgentRuntimeProviderEnabled'),
+      acknowledge: document.getElementById('slAgentRuntimeProviderDataAck'),
+      save: document.getElementById('slAgentRuntimeProviderSave'),
+      test: document.getElementById('slAgentRuntimeProviderTest'),
+      message: document.getElementById('slAgentRuntimeProviderMessage')
+    };
+  }
+
+  function settingValue(settings, key, fallback) {
+    const field = settings && settings[key];
+    return field && typeof field.value === 'string' && field.value !== '' ? field.value : fallback;
+  }
+
+  async function loadRuntimeProviderConfiguration() {
+    const ui = runtimeProviderElements();
+    if (!ui.status || !cfg.runtimeProviderUrl) return;
+    ui.status.textContent = 'Loading encrypted multimodal provider status…';
+    try {
+      const settings = await api(cfg.runtimeProviderUrl);
+      runtimeProviderSettings = settings;
+      if (ui.endpoint) ui.endpoint.value = settingValue(settings, 'endpoint', 'https://api.openai.com/v1/responses');
+      if (ui.hosts) ui.hosts.value = settingValue(settings, 'allowed_hosts', 'api.openai.com');
+      if (ui.model) ui.model.value = settingValue(settings, 'model', '');
+      if (ui.transcription) ui.transcription.value = settingValue(settings, 'transcription_model', 'gpt-transcribe');
+      if (ui.realtime) ui.realtime.value = settingValue(settings, 'realtime_model', 'gpt-realtime-2.1');
+      if (ui.enabled) ui.enabled.checked = settingValue(settings, 'enabled', '') === '1' || !!settings.ready;
+      if (ui.acknowledge) ui.acknowledge.checked = !!settings.data_handling_acknowledged;
+      const activeAdapter = String(settings.adapter_id || settingValue(settings, 'adapter', 'openai_responses'));
+      const keyPresent = !!(settings.api_key && settings.api_key.set);
+      const ready = !!settings.ready && activeAdapter === 'openai_responses';
+      const recordedAudio = !!(settings.modalities && settings.modalities.recorded_audio);
+      const liveVoice = !!(settings.modalities && settings.modalities.live_voice);
+      ui.status.className = 'sl-agent-provider-status ' + (ready ? 'is-ready' : 'is-blocked');
+      ui.status.textContent = 'Active adapter: ' + activeAdapter + ' · API credential: ' + (keyPresent ? 'saved on server' : 'not configured') +
+        ' · Recorded audio: ' + (recordedAudio ? 'configured' : 'not ready') +
+        ' · Live voice: ' + (liveVoice ? 'configured' : 'not ready') +
+        (ready ? ' · The floating inbox will enable only provider-declared modalities.' : ' · Enable and save an OpenAI Responses provider, a model and a server credential to activate audio features.');
+      if (ui.test) ui.test.disabled = !ready || !cfg.runtimeProviderTestUrl;
+    } catch (error) {
+      ui.status.className = 'sl-agent-provider-status is-blocked';
+      ui.status.textContent = error.message || 'Multimodal provider settings could not be loaded.';
+      if (ui.test) ui.test.disabled = true;
+    }
+  }
+
+  async function saveRuntimeProviderConfiguration() {
+    const ui = runtimeProviderElements();
+    if (!ui.save || !ui.message || !cfg.runtimeProviderUrl) return;
+    if (!ui.acknowledge || !ui.acknowledge.checked) {
+      ui.message.textContent = 'Confirm the provider data-handling notice before enabling external processing.';
+      return;
+    }
+    const key = ui.key ? ui.key.value.trim() : '';
+    const keyAlreadySaved = !!(runtimeProviderSettings && runtimeProviderSettings.api_key && runtimeProviderSettings.api_key.set);
+    if (ui.enabled && ui.enabled.checked && !key && !keyAlreadySaved) {
+      ui.message.textContent = 'Enter the OpenAI API key, or configure it as a server environment secret, before enabling this provider.';
+      return;
+    }
+    const body = {
+      adapter: 'openai_responses',
+      endpoint: ui.endpoint ? ui.endpoint.value.trim() : '',
+      allowed_hosts: ui.hosts ? ui.hosts.value.trim() : 'api.openai.com',
+      model: ui.model ? ui.model.value.trim() : '',
+      transcription_model: ui.transcription ? ui.transcription.value.trim() : 'gpt-transcribe',
+      realtime_model: ui.realtime ? ui.realtime.value.trim() : 'gpt-realtime-2.1',
+      enabled: !!(ui.enabled && ui.enabled.checked),
+      data_handling_acknowledged: true
+    };
+    if (key) body.api_key = key;
+    ui.save.disabled = true;
+    if (ui.test) ui.test.disabled = true;
+    ui.message.textContent = 'Encrypting provider credential and saving the Responses, transcription and Realtime model settings on the ERP server…';
+    try {
+      const result = await api(cfg.runtimeProviderUrl, 'POST', body);
+      if (ui.key) ui.key.value = '';
+      await loadRuntimeProviderConfiguration();
+      ui.message.textContent = (result.message || 'Provider settings saved.') + (result.configuration && result.configuration.ready ? ' The selected provider is ready.' : ' The settings were saved; complete any missing model or credential fields before use.');
+    } catch (error) {
+      ui.message.textContent = error.message || 'Multimodal provider settings could not be saved.';
+    } finally {
+      ui.save.disabled = false;
+    }
+  }
+
+  async function testRuntimeProviderConnection() {
+    const ui = runtimeProviderElements();
+    if (!ui.test || !ui.message || !cfg.runtimeProviderTestUrl) return;
+    ui.test.disabled = true;
+    ui.message.textContent = 'Sending a harmless connection prompt from the ERP server. No Stockland business records or tools are included…';
+    try {
+      const result = await api(cfg.runtimeProviderTestUrl, 'POST', {});
+      ui.message.textContent = 'PASS · ' + String(result.model || 'Configured model') +
+        ' · Recorded audio: ' + (result.recorded_audio ? 'available' : 'not available') +
+        ' · Live voice: ' + (result.live_voice ? 'available' : 'not available') +
+        ' · ' + String(result.message || 'Provider connection verified.');
+      await loadRuntimeProviderConfiguration();
+    } catch (error) {
+      ui.message.textContent = error.message || 'Provider connection test did not pass.';
+    } finally {
+      ui.test.disabled = !(runtimeProviderSettings && runtimeProviderSettings.ready);
+    }
+  }
+
+  function setupRuntimeProviderConfiguration() {
+    const ui = runtimeProviderElements();
+    if (!ui.status) return;
+    if (ui.save) ui.save.addEventListener('click', saveRuntimeProviderConfiguration);
+    if (ui.test) ui.test.addEventListener('click', testRuntimeProviderConnection);
+    loadRuntimeProviderConfiguration();
+  }
+
   async function loadAgents() {
     const host = document.getElementById('slAgentList');
     if (!host) return;
@@ -466,6 +591,7 @@
   }
   function setupConfiguration() {
     setupProviderConfiguration();
+    setupRuntimeProviderConfiguration();
     bindRegistryControls();
     const editor = document.getElementById('slAgentDefinition');
     if (!editor) return;
@@ -549,6 +675,7 @@
     if (view === 'configuration') {
       loadAgents();
       loadProviderConfiguration();
+      loadRuntimeProviderConfiguration();
     }
     else if (view === 'observability') loadObservability();
     else loadTasks();
