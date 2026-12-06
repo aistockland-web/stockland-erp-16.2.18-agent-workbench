@@ -2373,6 +2373,7 @@ class Stockland_Agent_Gateway {
 				'product_preview' => esc_url_raw( rest_url( self::NS . '/imports/products/preview' ) ),
 				'daily_sales_preview' => esc_url_raw( rest_url( self::NS . '/imports/daily-sales/preview' ) ),
 				'nonce'         => wp_create_nonce( 'wp_rest' ),
+				'brand_name'    => class_exists( 'Stockland_Brand' ) ? Stockland_Brand::short_name() : 'Stockland',
 				'attachment_limits' => Stockland_Agent_Attachment_Intake::limits(),
 				'version'       => '0.3.0',
 			)
