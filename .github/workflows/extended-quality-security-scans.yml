@@ -106,6 +106,7 @@ jobs:
       - name: Scan all reachable Git history for secrets
         run: |
           /tmp/gitleaks-bin/gitleaks git \
+            --config .gitleaks.toml \
             --redact \
             --report-format sarif \
             --report-path gitleaks.sarif \
