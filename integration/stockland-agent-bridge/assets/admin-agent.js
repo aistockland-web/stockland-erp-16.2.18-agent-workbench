@@ -482,8 +482,10 @@
         acknowledged: true,
         returnUrl: returnUrl.toString()
       }));
+      const callbackUrl = new URL(returnUrl.toString());
+      callbackUrl.searchParams.set('state', state);
       const authorizationUrl = new URL('https://openrouter.ai/auth');
-      authorizationUrl.searchParams.set('callback_url', returnUrl.toString());
+      authorizationUrl.searchParams.set('callback_url', callbackUrl.toString());
       authorizationUrl.searchParams.set('code_challenge', challenge);
       authorizationUrl.searchParams.set('code_challenge_method', 'S256');
       if (ui.message) ui.message.textContent = 'Redirecting to OpenRouter for secure account authorization…';
@@ -506,10 +508,10 @@
     let pending = null;
     try {
       pending = JSON.parse(window.sessionStorage.getItem(OPENROUTER_OAUTH_SESSION_KEY) || 'null');
+      window.sessionStorage.removeItem(OPENROUTER_OAUTH_SESSION_KEY);
     } catch (_) {
       pending = null;
     }
-    window.sessionStorage.removeItem(OPENROUTER_OAUTH_SESSION_KEY);
     ['code', 'state', 'error', 'error_description'].forEach(name => currentUrl.searchParams.delete(name));
     window.history.replaceState({}, document.title, currentUrl.pathname + currentUrl.search + currentUrl.hash);
 
