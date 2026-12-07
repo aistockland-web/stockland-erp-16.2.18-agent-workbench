@@ -71,7 +71,8 @@ jobs:
       - name: Install and verify Node dependencies
         run: |
           set -euo pipefail
-          npm install --ignore-scripts --no-audit --no-fund
+          test -s package-lock.json
+          npm ci --ignore-scripts --no-audit --no-fund
           npm audit --audit-level=high
           npm run build:devices
           npm test --prefix runtime/core
