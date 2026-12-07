@@ -22,8 +22,8 @@
 | PHP and JavaScript syntax | Integrated installer build | Every PHP file in the packaged plugin is linted; packaged JavaScript files are checked by Node. |
 | ERP integration and upgrade QA | Integrated installer build | Disposable WordPress ERP upgrade tests on MariaDB 10.11 and MySQL 8.0, with PHP 8.3 and 8.4 coverage and the repository's agent/business E2E suites. |
 | SPDX SBOM | Integrated installer build | Syft generates an SPDX 2.3 JSON inventory from the exact integrated installer ZIP. The SBOM and its SHA-256 are attached to the tested candidate and published with the package. |
-| Signed provenance and SBOM attestations | Successful push build on main | GitHub actions/attest signs the installer provenance and an SPDX SBOM attestation using Sigstore. The signing job verifies both attestations using GitHub CLI. |
-| Artifact publication verification | Trusted publisher workflow | The publisher checks installer/SBOM checksums and both attestations before copying the tested kit to dist/. |
+| Signed provenance and SBOM attestations | Successful push build on main | A dedicated job in the same integrated-installer workflow signs installer provenance and the SPDX SBOM attestation using Sigstore, then verifies both with GitHub CLI. |
+| Artifact publication verification | Same-run main build workflow | A dependent least-privilege job checks installer/SBOM checksums and both attestations from the same workflow run before publishing the tested kit to dist/. No workflow_run cross-workflow trigger is used. |
 | Published-package Codespaces check | Pushes that change dist/** on main | Runs the disposable WordPress/ERP bootstrap against the actual published integrated ZIP; it does not connect to production. |
 
 ### PHP analysis coverage
