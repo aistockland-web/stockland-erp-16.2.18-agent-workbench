@@ -12,6 +12,18 @@ updates:
       - dependencies
       - security
 
+  - package-ecosystem: npm
+    directory: "/intake/reference/cloudflare-worker/stockland-agent-runtime"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "03:25"
+      timezone: Africa/Addis_Ababa
+    open-pull-requests-limit: 5
+    labels:
+      - dependencies
+      - security
+
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
