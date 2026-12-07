@@ -7,8 +7,10 @@
 
 ## 1. Verify the build and open the app
 
-- Confirm build/verification/codespaces-setup.json has integrated_agent_upgrade_built: true and integrated_upgrade_installed_and_agent_tests_passed: true.
-- Record the integrated_upgrade_sha256 from that receipt.
+- Confirm build/verification/codespaces-setup.json reports `integrated_agent_upgrade_installed: true` and `integrated_agent_install_smoke_test: "PASS"`. The integrated archive is built and tested by the exact CI run recorded in the release receipt; Codespaces installs that published archive and does not rebuild it.
+- Record `integrated_agent_upgrade_sha256` from the Codespaces receipt and compare it byte-for-byte with the published `dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256`. A mismatch means the preview is not testing the current published package.
+- Record the source/master installer SHA-256 separately from the integrated-upgrade SHA-256; they identify two different archives.
+- Record the exact Workbench commit from the published release receipt (`workbench_tested_commit`) and the Codespaces workflow run ID. Do not substitute the Codespaces workflow's own PR commit for the tested package commit.
 - Open private forwarded port 8080, sign in with the disposable login in build/verification/wp-qa-login.txt, and open the ERP page.
 - Confirm the app is running under the original stockland-erp-app plugin and displays product version 16.2.18.
 - Check there are no browser console errors, broken asset requests, endless spinners or blank workspaces.
@@ -63,3 +65,29 @@ Use the seeded QA locations, products and synthetic users.
 Record the Codespaces receipt SHA, browser family/version, viewport sizes, role tested, feature tested, expected result, observed result and any reproducible console/network error. Keep screenshots from the disposable QA environment only. Do not copy real production identifiers, employee data, provider secrets or customer information into the evidence.
 
 **Acceptance boundary:** Passing the Codespaces automation plus this manual browser checklist supports the next Owner release decision. It is not a production installation, production data migration, real payment run, statutory payroll approval, live device certification or disaster-recovery sign-off.
+
+
+## 7. Owner acceptance record (complete in the disposable Codespace)
+
+Copy this record into the release evidence before accepting the package:
+
+| Field | Recorded value |
+|---|---|
+| Integrated installer filename | STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip |
+| Integrated installer SHA-256 | |
+| Published release receipt SHA-256 | |
+| Workbench tested commit | |
+| CI build run URL | |
+| Codespaces validation run URL and artifact ID | |
+| Codespaces disposable MariaDB version | |
+| Browser name/version and OS | |
+| Viewports tested (desktop/tablet/phone) | |
+| ERP roles exercised | |
+| Core business workflow outcomes | |
+| Agent inbox, voice/audio, camera and document outcomes | |
+| Provider test outcome (provider/model only; never record key) | |
+| Screenshots/log links | |
+| Overall result (PASS / FAIL / BLOCKED / NOT RUN) | |
+| Owner and date | |
+
+Do not mark Owner acceptance PASS until the integrated SHA in the receipt matches the published sidecar, the browser checklist has been executed in the actual Owner-opened Codespace, and every failed or blocked item is recorded.
