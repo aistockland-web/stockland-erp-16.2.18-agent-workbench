@@ -429,7 +429,7 @@ jobs:
           import json
           from pathlib import Path
           sbom = json.loads(Path("STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.SBOM.spdx.json").read_text(encoding="utf-8"))
-          if not isinstance(sbom, dict) or sbom.get("spdxVersion") not in ("SPDX-2.3", "SPDX-3.0"):
+          if not isinstance(sbom, dict) or sbom.get("spdxVersion") != "SPDX-2.3":
               raise SystemExit("The SPDX SBOM is missing a supported SPDX version.")
           receipt = json.loads(Path("STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json").read_text(encoding="utf-8"))
           evidence = receipt.get("software_bill_of_materials", {})
