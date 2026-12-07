@@ -83,13 +83,8 @@ jobs:
       - name: Install root device bundle from the committed dependency lock
         run: |
           set -euo pipefail
-          if [[ -s package-lock.json ]]; then
-            npm ci --ignore-scripts --no-fund
-          else
-            npm install --package-lock-only --ignore-scripts --no-fund
-            test -s package-lock.json
-            npm ci --ignore-scripts --no-fund
-          fi
+          test -s package-lock.json
+          npm ci --ignore-scripts --no-fund
       - name: Audit root dependencies
         run: npm audit --audit-level=high
       - name: Bundle camera, barcode and QR assets
