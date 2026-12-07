@@ -161,12 +161,22 @@ EOF
 chmod 600 "$ROOT/build/verification/wp-qa-login.txt"
 
 OVERLAY_SHA256="$OVERLAY_SHA256" python3 - <<'PY'
+import hashlib
 import json
 import os
 from pathlib import Path
 
 root = Path.cwd()
 source = json.loads((root / "config/codespaces-source.json").read_text(encoding="utf-8"))
+overlay_receipt_path = root / "dist/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json"
+if not overlay_receipt_path.is_file():
+    raise SystemExit("FAIL: published integrated release receipt is missing")
+overlay_receipt_bytes = overlay_receipt_path.read_bytes()
+overlay_receipt = json.loads(overlay_receipt_bytes)
+if overlay_receipt.get("distribution_sha256") != os.environ["OVERLAY_SHA256"]:
+    raise SystemExit("FAIL: published integrated installer SHA does not match its release receipt")
+if not overlay_receipt.get("workbench_tested_commit") or not overlay_receipt.get("ci_run_url"):
+    raise SystemExit("FAIL: published release receipt does not identify the tested commit and CI run")
 receipt = {
     "status": "PASS",
     "purpose": "disposable_codespaces_preview_only",
@@ -176,6 +186,11 @@ receipt = {
     "release_tag": source["release_tag"],
     "installer_file": source["installer_file"],
     "installer_sha256": source["sha256"],
+    "master_installer_sha256": source["sha256"],
+    "integrated_agent_upgrade_tested_commit": overlay_receipt["workbench_tested_commit"],
+    "integrated_agent_upgrade_build_run_id": overlay_receipt["ci_run_id"],
+    "integrated_agent_upgrade_build_run_url": overlay_receipt["ci_run_url"],
+    "integrated_agent_upgrade_release_receipt_sha256": hashlib.sha256(overlay_receipt_bytes).hexdigest(),
     "database": "MariaDB 10.11 disposable Docker volume",
     "wordpress_preview_port": 8080,
     "production_data_accessed": False,
