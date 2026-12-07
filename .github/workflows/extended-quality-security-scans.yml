@@ -67,7 +67,7 @@ jobs:
 
       - name: Retain workflow and shell audit evidence
         if: always()
-        uses: actions/upload-artifact@430ecab0aa2c1c0f530cce6f6f2bc7e748b9a6d # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: stockland-workflow-shell-quality
           path: zizmor.sarif
@@ -114,7 +114,7 @@ jobs:
 
       - name: Retain Gitleaks report
         if: always()
-        uses: actions/upload-artifact@430ecab0aa2c1c0f530cce6f6f2bc7e748b9a6d # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: stockland-gitleaks-secret-scan
           path: gitleaks.sarif
@@ -153,7 +153,7 @@ jobs:
 
       - name: Retain Trivy report
         if: always()
-        uses: actions/upload-artifact@430ecab0aa2c1c0f530cce6f6f2bc7e748b9a6d # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: stockland-trivy-filesystem-scan
           path: trivy.sarif
@@ -205,7 +205,7 @@ jobs:
 
       - name: Retain Scorecard report
         if: always()
-        uses: actions/upload-artifact@430ecab0aa2c1c0f530cce6f6f2bc7e748b9a6d # v7.0.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: stockland-openssf-scorecard
           path: scorecard.sarif
