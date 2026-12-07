@@ -44,7 +44,8 @@ echo "=== Verify canonical master installer hash, ZIP integrity and per-file man
 python3 scripts/qa/verify-codespaces-installer.py "$SOURCE_ZIP"
 
 echo "=== Prepare the Node 22 device asset build ==="
-npm install --ignore-scripts --no-audit --no-fund
+test -s "$ROOT/package-lock.json"
+npm ci --ignore-scripts --no-audit --no-fund
 npm audit --audit-level=high
 npm run build:devices
 
