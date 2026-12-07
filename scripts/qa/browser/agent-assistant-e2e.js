@@ -211,8 +211,12 @@ const sendMessage = async (page, value) => {
     });
 
     await step('All four ERP themes recolor full workspace surfaces and persist the selected theme', async () => {
+      await page.click('#slProfileBtn');
+      await page.waitForSelector('#slProfileMenu #slThemeBtn', { state: 'visible', timeout: 10000 });
+      await page.click('#slProfileMenu #slThemeBtn');
+      const pickerStarted = page.waitForSelector('#slThemePicker', { state: 'visible', timeout: 10000 });
+      await pickerStarted;
       await page.evaluate(() => {
-        if (typeof window.openThemePicker !== 'function') throw new Error('ERP theme picker function is missing.');
         const app = document.querySelector('#stockland-app');
         if (!app) throw new Error('Standalone ERP app root is missing.');
         const fixture = document.createElement('div');

@@ -123,6 +123,10 @@ body .sl-overlay .sl-payroll-editor .sl-payroll-summary-card{
 /* Full-surface theme coverage for legacy hard-coded ERP component selectors.
  * These exact selectors are part of the 16.2.18 markup and must track palette tokens.
  */
+#stockland-app .sl-sidebar{
+ background-color:var(--sl-navy)!important;
+ background-image:linear-gradient(180deg,rgba(7,20,42,.93) 0%,rgba(7,20,42,.82) 48%,rgba(7,20,42,.94) 100%)!important;
+}
 #stockland-app .sl-hero,#stockland-app .sl-hero-modern{
  background:linear-gradient(135deg,var(--sl-navy),var(--sl-navy-2))!important;
 }
