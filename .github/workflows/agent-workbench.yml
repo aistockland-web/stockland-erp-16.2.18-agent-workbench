@@ -113,11 +113,13 @@ jobs:
           unzip -tq "$INSTALLER"
           PRODUCT_SOURCE_SHA="$(git log -1 --format=%H -- "$INSTALLER")"
           [[ "$PRODUCT_SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
-          echo "BASE_SOURCE_REPOSITORY=$INPUT_REPOSITORY" >> "$GITHUB_ENV"
-          echo "BASE_SOURCE_PATH=$INSTALLER" >> "$GITHUB_ENV"
-          echo "BASE_SOURCE_BRANCH=$PRODUCT_BRANCH" >> "$GITHUB_ENV"
-          echo "BASE_SOURCE_COMMIT=$PRODUCT_SOURCE_SHA" >> "$GITHUB_ENV"
-          echo "BASE_INSTALLER_SHA=$BASE_INSTALLER_SHA" >> "$GITHUB_ENV"
+          {
+            echo "BASE_SOURCE_REPOSITORY=$INPUT_REPOSITORY"
+            echo "BASE_SOURCE_PATH=$INSTALLER"
+            echo "BASE_SOURCE_BRANCH=$PRODUCT_BRANCH"
+            echo "BASE_SOURCE_COMMIT=$PRODUCT_SOURCE_SHA"
+            echo "BASE_INSTALLER_SHA=$BASE_INSTALLER_SHA"
+          } >> "$GITHUB_ENV"
           echo "ready=true" >> "$GITHUB_OUTPUT"
           {
             echo "## Immutable Stockland ERP 16.2.18 repository installer: PASS"
@@ -388,11 +390,13 @@ jobs:
           if [[ "$SOURCE_READY" == "true" && "$BUILD_OUTCOME" == "success" ]]; then
             (cd build/integrated-output && sha256sum -c STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256)
             CANDIDATE_SHA256="$(sha256sum build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip | awk '{print $1}')"
-            echo "Fresh integrated candidate: SHA-256 ${CANDIDATE_SHA256}." >> "$GITHUB_STEP_SUMMARY"
-            echo "The candidate itself passed immutable-source provenance, manifest, inventory, ZIP CRC, PHP lint, source/security tests and disposable MariaDB/MySQL upgrade tests." >> "$GITHUB_STEP_SUMMARY"
-            echo "The exact installer has an SPDX JSON software bill of materials with a separately recorded SHA-256." >> "$GITHUB_STEP_SUMMARY"
-            echo "The verified candidate is uploaded as STOCKLAND_ERP_16.2.18_TESTED_CANDIDATE. Main-branch publication is handled by the separate trusted publisher workflow." >> "$GITHUB_STEP_SUMMARY"
-            echo "The verified candidate passed package, source, security-contract and disposable-database acceptance. Target-browser, device and live-site installation are Owner-controlled release actions outside this CI build." >> "$GITHUB_STEP_SUMMARY"
+            {
+              echo "Fresh integrated candidate: SHA-256 ${CANDIDATE_SHA256}."
+              echo "The candidate itself passed immutable-source provenance, manifest, inventory, ZIP CRC, PHP lint, source/security tests and disposable MariaDB/MySQL upgrade tests."
+              echo "The exact installer has an SPDX JSON software bill of materials with a separately recorded SHA-256."
+              echo "The verified candidate is uploaded as STOCKLAND_ERP_16.2.18_TESTED_CANDIDATE. Main-branch publication is handled by the separate trusted publisher workflow."
+              echo "The verified candidate passed package, source, security-contract and disposable-database acceptance. Target-browser, device and live-site installation are Owner-controlled release actions outside this CI build."
+            } >> "$GITHUB_STEP_SUMMARY"
           else
             echo "Integrated candidate build or immutable source verification did not complete successfully." >> "$GITHUB_STEP_SUMMARY"
             exit 1
