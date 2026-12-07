@@ -217,6 +217,9 @@ body .sl-overlay .sl-payroll-editor .sl-payroll-summary-card{
 }
 
 /* Dialogs and global overlays are mounted outside #stockland-app. */
+body .sl-overlay .sl-drawer{
+ background:var(--sl-panel)!important;border-color:var(--sl-line)!important;color:var(--sl-text)!important;
+}
 .sl-modal>div,.sl-command,.sl-drawer,.sl-overlay .sl-alert-drawer,.sl-theme-panel{
  background:var(--sl-panel)!important;border-color:var(--sl-line)!important;color:var(--sl-text)!important;
 }

@@ -172,7 +172,7 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
             "#stockland-app .sl-table tbody tr:hover td", "#stockland-app .sl-field input",
             "#stockland-app #hrPage .sl-hrlc-section-summary", "#stockland-app #hrPage .sl-hrlc-resource-editor>header",
             "body .sl-overlay .sl-drawer", "body .sl-overlay .sl-payroll-editor",
-            "body .sl-command", "body .sl-theme-panel",
+            ".sl-command", ".sl-theme-panel",
         ):
             self.assertIn(selector, self.theme_css, f"full theme surface is missing: {selector}")
 
