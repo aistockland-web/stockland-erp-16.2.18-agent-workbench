@@ -228,6 +228,9 @@ NODE_PATH="$PLAYWRIGHT_DIR/node_modules" \
 node "$GITHUB_WORKSPACE/scripts/qa/browser/load-test.js"
 NODE_PATH="$PLAYWRIGHT_DIR/node_modules" STOCKLAND_QA_ROLE_USERS_FILE="$ROLE_USERS_FILE" \
 node "$GITHUB_WORKSPACE/scripts/qa/browser/role-crawl-e2e.js"
+# Five specialist example agents, each with an assigned job, run as every ERP role against a scripted agent brain.
+NODE_PATH="$PLAYWRIGHT_DIR/node_modules" STOCKLAND_QA_ROLE_USERS_FILE="$ROLE_USERS_FILE" \
+node "$GITHUB_WORKSPACE/scripts/qa/browser/agent-role-jobs-e2e.js"
 
 # Run the canonical 16.2.18 business regression suite against the integrated plugin.
 # This is the exact delivery-source E2E suite, with a workbench-pinned port-compatible
