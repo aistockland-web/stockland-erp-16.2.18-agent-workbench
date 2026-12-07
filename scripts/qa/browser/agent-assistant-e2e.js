@@ -179,6 +179,112 @@ const sendMessage = async (page, value) => {
     });
     if (!loginOk) throw new Error('Browser E2E stopped because authentication or standalone assistant mounting failed.');
 
+    await step('Owner Agent Configuration Room opens from the ERP header and exposes five replaceable free-model assignments', async () => {
+      const launcher = page.locator('#slOpenAgentConfigurationMain');
+      await launcher.waitFor({ state: 'visible', timeout: 15000 });
+      await launcher.click();
+      await page.waitForFunction(() => {
+        const room = document.querySelector('#slAdminAgentWorkbench');
+        return !!room && !room.hidden;
+      }, null, { timeout: 10000 });
+      await page.click('#slAdminAgentWorkbench [data-agent-tab="configuration"]');
+      await page.waitForFunction(() => {
+        const view = document.querySelector('#slAdminAgentWorkbench [data-agent-view="configuration"]');
+        return !!view && !view.hidden;
+      }, null, { timeout: 10000 });
+      const room = await page.evaluate(() => ({
+        providerCard: !!document.querySelector('#slAdminAgentWorkbench #slAgentProviderConfig'),
+        modelAssignments: Array.from(document.querySelectorAll('#slAdminAgentWorkbench [data-agent-model]')).map(input => ({ id: input.dataset.agentModel, value: input.value })),
+        replaceRegistry: !!document.querySelector('#slAdminAgentWorkbench #slAgentRegistryReplace'),
+        importRegistry: !!document.querySelector('#slAdminAgentWorkbench #slAgentRegistryImportButton')
+      }));
+      const expected = ['product-master','warehouse-inventory','retail-pos','procurement-receiving','management-intelligence'];
+      if (!room.providerCard || room.modelAssignments.length !== 5 || expected.some(id => !room.modelAssignments.some(model => model.id === id))) {
+        throw new Error('Agent Configuration Room did not expose all five per-agent free-model assignments: ' + JSON.stringify(room));
+      }
+      if (room.modelAssignments.some(model => model.value !== 'openrouter/free')) {
+        throw new Error('The five replaceable agents do not start from the free model router: ' + JSON.stringify(room.modelAssignments));
+      }
+      if (!room.replaceRegistry || !room.importRegistry) throw new Error('The Codex-replaceable registry import/replace controls are missing.');
+      await page.click('#slAdminAgentClose');
+      await page.waitForFunction(() => document.querySelector('#slAdminAgentWorkbench')?.hidden === true, null, { timeout: 10000 });
+    });
+
+    await step('All four ERP themes recolor full workspace surfaces and persist the selected theme', async () => {
+      await page.evaluate(() => {
+        if (typeof window.openThemePicker !== 'function') throw new Error('ERP theme picker function is missing.');
+        const app = document.querySelector('#stockland-app');
+        if (!app) throw new Error('Standalone ERP app root is missing.');
+        const fixture = document.createElement('div');
+        fixture.id = 'stockland-theme-e2e-fixture';
+        fixture.innerHTML = '<div class="sl-sidebar"></div><div class="sl-main"></div><div class="sl-card"></div><div class="sl-block-head"></div><table class="sl-table"><tbody><tr><td>odd</td></tr><tr><td id="stockland-theme-even-cell">even</td></tr></tbody></table><div class="sl-field"><input id="stockland-theme-field" value="theme"></div><section id="hrPage"><section class="sl-hrlc-section" id="stockland-theme-hr"></section></section>';
+        fixture.style.cssText = 'position:fixed;left:-10000px;top:0;width:600px;height:auto;pointer-events:none;z-index:-1';
+        app.appendChild(fixture);
+        const overlay = document.createElement('div');
+        overlay.id = 'stockland-theme-dialog-fixture';
+        overlay.className = 'sl-overlay';
+        overlay.style.cssText = 'position:fixed;left:-10000px;top:0;width:400px;height:400px';
+        overlay.innerHTML = '<section class="sl-drawer" id="stockland-theme-drawer"></section>';
+        document.body.appendChild(overlay);
+        window.openThemePicker();
+      });
+      await page.waitForSelector('#slThemePicker [data-sl-theme-choice="orange"]', { state: 'visible', timeout: 10000 });
+      const expected = {
+        sapphire: { canvas: '#edf2fa', navy: '#0b1730', paper: '#ffffff', panelSoft: '#edf3fd', field: '#ffffff', surfaceSoft: '#edf3fd', panel: '#fbfdff', accent: '#295ff3' },
+        orange: { canvas: '#f7efe7', navy: '#2b190e', paper: '#fffdf9', panelSoft: '#f8ebdf', field: '#fffefd', surfaceSoft: '#f8ebdf', panel: '#fffaf5', accent: '#df741b' },
+        purple: { canvas: '#f1edf8', navy: '#211532', paper: '#fffefe', panelSoft: '#f2edff', field: '#ffffff', surfaceSoft: '#f2edff', panel: '#fdfaff', accent: '#8053d7' },
+        leaf: { canvas: '#edf5ef', navy: '#102b1c', paper: '#fcfffd', panelSoft: '#eaf7ef', field: '#ffffff', surfaceSoft: '#eaf7ef', panel: '#f7fcf8', accent: '#25834d' }
+      };
+      const toRgb = hex => {
+        const value = hex.replace('#','');
+        return 'rgb(' + [0,2,4].map(i => parseInt(value.slice(i,i+2),16)).join(', ') + ')';
+      };
+      for (const palette of ['sapphire','orange','purple','leaf']) {
+        await page.click('#slThemePicker [data-sl-theme-choice="' + palette + '"]');
+        const measured = await page.evaluate(() => {
+          const q = selector => getComputedStyle(document.querySelector(selector));
+          const root = getComputedStyle(document.documentElement);
+          const css = name => root.getPropertyValue(name).trim();
+          return {
+            theme: document.documentElement.getAttribute('data-sl-theme'),
+            saved: localStorage.getItem('stockland_erp_theme'),
+            canvas: q('#stockland-app .sl-main').backgroundColor,
+            navy: q('#stockland-theme-e2e-fixture .sl-sidebar').backgroundColor,
+            paper: q('#stockland-theme-e2e-fixture .sl-card').backgroundColor,
+            panelSoft: q('#stockland-theme-e2e-fixture .sl-block-head').backgroundColor,
+            surfaceSoft: q('#stockland-theme-even-cell').backgroundColor,
+            field: q('#stockland-theme-field').backgroundColor,
+            panel: q('#stockland-theme-drawer').backgroundColor,
+            hr: q('#stockland-theme-hr').backgroundColor,
+            accent: css('--sl-cobalt')
+          };
+        });
+        const target = expected[palette];
+        const checks = {
+          theme: palette,
+          saved: palette,
+          canvas: toRgb(target.canvas),
+          navy: toRgb(target.navy),
+          paper: toRgb(target.paper),
+          panelSoft: toRgb(target.panelSoft),
+          surfaceSoft: toRgb(target.surfaceSoft),
+          field: toRgb(target.field),
+          panel: toRgb(target.panel),
+          hr: toRgb(target.paper),
+          accent: target.accent
+        };
+        for (const [key, value] of Object.entries(checks)) {
+          if (measured[key] !== value) throw new Error(palette + ' did not apply ' + key + ' across the ERP workspace. Expected ' + value + ', received ' + measured[key]);
+        }
+      }
+      await page.click('#slThemePicker [data-sl-theme-choice="sapphire"]');
+      await page.click('#slThemeClose');
+      await page.evaluate(() => {
+        document.querySelector('#stockland-theme-e2e-fixture')?.remove();
+        document.querySelector('#stockland-theme-dialog-fixture')?.remove();
+      });
+    });
+
     await step('Floating launcher opens the injected assistant panel', async () => {
       try {
         await page.click('#slAgentLauncher', { timeout: 8000 });

@@ -167,9 +167,12 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         for selector in (
             "#stockland-app .sl-sidebar", "#stockland-app .sl-top",
             "#stockland-app .sl-panel", "#stockland-app .sl-card",
-            "#stockland-app .sl-table thead th", "#stockland-app .sl-table tbody tr:nth-child(even)",
-            "#stockland-app .sl-field input", "#stockland-app select",
-            "body .sl-overlay .sl-payroll-editor",
+            "#stockland-app .sl-block-head", "#stockland-app .sl-hero",
+            "#stockland-app .sl-table th", "#stockland-app .sl-table tbody tr:nth-child(even) td",
+            "#stockland-app .sl-table tbody tr:hover td", "#stockland-app .sl-field input",
+            "#stockland-app #hrPage .sl-hrlc-section-summary", "#stockland-app #hrPage .sl-hrlc-resource-editor>header",
+            "body .sl-overlay .sl-drawer", "body .sl-overlay .sl-payroll-editor",
+            "body .sl-command", "body .sl-theme-panel",
         ):
             self.assertIn(selector, self.theme_css, f"full theme surface is missing: {selector}")
 
@@ -212,6 +215,16 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
             self.assertIn("wp_enqueue_style(", patched_frontend)
             self.assertIn("stockland-theme-overrides.css", patched_frontend)
             self.assertIn("assets/stockland-theme-overrides.css", patched_frontend)
+
+    def test_browser_e2e_checks_real_theme_surfaces_and_owner_room_entry(self):
+        browser = (ROOT / "scripts/qa/browser/agent-assistant-e2e.js").read_text(encoding="utf-8")
+        self.assertIn("Owner Agent Configuration Room opens from the ERP header", browser)
+        self.assertIn("data-agent-model", browser)
+        self.assertIn("openrouter/free", browser)
+        self.assertIn("All four ERP themes recolor full workspace surfaces", browser)
+        self.assertIn("stockland-theme-even-cell", browser)
+        self.assertIn("stockland-theme-drawer", browser)
+        self.assertIn("localStorage.getItem('stockland_erp_theme')", browser)
 
     def test_admin_css_contains_visible_launcher_and_provider_controls(self):
         self.assertIn(".sl-agent-provider-models", self.admin_css)
