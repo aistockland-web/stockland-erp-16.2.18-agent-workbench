@@ -1,0 +1,4 @@
+.env
+CREDENTIALS.txt
+artifacts/
+ps.txt
