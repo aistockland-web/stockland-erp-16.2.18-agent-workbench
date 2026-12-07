@@ -48,8 +48,18 @@ for (const [role, login] of Object.entries(roles.users)) accounts[role] = { logi
         const sel = '#sl-nav [data-view="' + view + '"]';
         let nav = page.locator(sel).filter({ visible: true }).first();
         if (!(await nav.count())) {
-          const group = page.locator('#sl-nav .sl-nav-group-toggle[aria-expanded="false"]');
-          for (let i = 0; i < await group.count(); i++) await group.nth(i).click({ timeout: 2000 }).catch(() => {});
+          // Open exactly the group that owns this view (groups collapse unless they hold the active view).
+          const key = await page.evaluate(v => {
+            const el = document.querySelector('#sl-nav [data-view="' + v + '"]');
+            for (let n = el; n && n.id !== 'sl-nav'; n = n.parentElement) {
+              if (n.id) {
+                const t = document.querySelector('#sl-nav [aria-controls="' + n.id + '"]');
+                if (t) return t.getAttribute('data-nav-toggle');
+              }
+            }
+            return null;
+          }, view);
+          if (key) await page.locator('#sl-nav [data-nav-toggle="' + key + '"]').click({ timeout: 3000 }).catch(() => {});
           nav = page.locator(sel).filter({ visible: true }).first();
         }
         await nav.click({ timeout: 8000 });
