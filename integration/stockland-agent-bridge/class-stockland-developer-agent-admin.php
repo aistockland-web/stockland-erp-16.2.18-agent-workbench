@@ -39,8 +39,8 @@ class Stockland_Developer_Agent_Admin {
 			return;
 		}
 		$plugin_file = dirname( __DIR__ ) . '/stockland-inventory.php';
-		$css_url = add_query_arg( 'ver', '0.3.0', plugins_url( 'assets/admin-agent.css', $plugin_file ) );
-		$js_url = add_query_arg( 'ver', '0.3.0', plugins_url( 'assets/admin-agent.js', $plugin_file ) );
+		$css_url = add_query_arg( 'ver', '0.3.1', plugins_url( 'assets/admin-agent.css', $plugin_file ) );
+		$js_url = add_query_arg( 'ver', '0.3.1', plugins_url( 'assets/admin-agent.js', $plugin_file ) );
 		$attributes = array(
 			'data-status-url' => esc_url( rest_url( self::NS . '/developer/status' ) ),
 			'data-tasks-url' => esc_url( rest_url( self::NS . '/developer/tasks' ) ),
@@ -94,6 +94,10 @@ class Stockland_Developer_Agent_Admin {
 						<h4>Live AI provider and five specialist models</h4>
 						<p class="description">Connect the first replaceable free-tier provider. Each Stockland specialist has its own model assignment while the ERP keeps the same guarded tools, roles, branch scope and audit trail.</p>
 						<div class="sl-agent-provider-status" id="slAgentProviderStatus" role="status" aria-live="polite">Loading provider configuration…</div>
+						<div class="sl-agent-provider-links" aria-label="OpenRouter account connection">
+							<a class="sl-agent-provider-link" href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">Open OpenRouter API keys ↗</a>
+							<a class="sl-agent-provider-link" href="https://openrouter.ai/developers" target="_blank" rel="noopener noreferrer">Open OpenRouter developer setup ↗</a>
+						</div>
 						<div class="sl-agent-provider-key">
 							<label for="slAgentProviderApiKey"><strong>OpenRouter API key</strong></label>
 							<input type="password" id="slAgentProviderApiKey" autocomplete="new-password" spellcheck="false" placeholder="Paste your OpenRouter key; saved encrypted on the ERP server">
@@ -108,6 +112,7 @@ class Stockland_Developer_Agent_Admin {
 						</div>
 						<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentProviderDataAck"> I understand that prompts and any ERP tool results requested by an agent are sent to the selected external model provider. I will use synthetic data for initial tests and only send confidential Stockland data when its provider data-handling terms have been approved.</label>
 						<div class="sl-agent-registry-toolbar">
+							<button type="button" class="sl-admin-agent-primary" id="slAgentProviderConnect">Connect OpenRouter account</button>
 							<button type="button" class="sl-admin-agent-primary" id="slAgentProviderSave">Save provider and model assignments</button>
 							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderTest" disabled>Test all 5 model assignments</button>
 						</div>
@@ -122,6 +127,7 @@ class Stockland_Developer_Agent_Admin {
 							<label for="slAgentRuntimeProviderApiKey"><strong>OpenAI API key</strong></label>
 							<input type="password" id="slAgentRuntimeProviderApiKey" autocomplete="new-password" spellcheck="false" placeholder="Paste the server provider key; leave blank to keep the saved key">
 							<small>The key is sent only to the authenticated ERP server. It is encrypted at rest and never sent to browser JavaScript, agent prompts or the provider configuration response.</small>
+							<a class="sl-agent-provider-link" href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">Open OpenAI API keys ↗</a>
 						</div>
 						<div class="sl-agent-provider-models">
 							<label><strong>Responses API endpoint</strong><input type="url" id="slAgentRuntimeProviderEndpoint" value="https://api.openai.com/v1/responses" autocomplete="off" spellcheck="false"></label>
@@ -138,6 +144,17 @@ class Stockland_Developer_Agent_Admin {
 						</div>
 						<p class="description">Recorded audio uses the Audio Transcriptions API. Live voice uses the Realtime WebRTC call path through the ERP server, keeping the API key server-side. Camera/video controls remain independently gated by the selected provider's declared image and video support.</p>
 						<span id="slAgentRuntimeProviderMessage" aria-live="polite"></span>
+					</section>
+					<section class="sl-admin-agent-card sl-agent-provider-card" id="slGoogleWorkspaceSetup">
+						<h4>Gmail and Google Drive connection setup</h4>
+						<p class="description">Open the official Google Cloud setup pages for the Gmail API, Drive API and OAuth web-client credentials. These are setup destinations, not a connected account: the Gmail approved-label and Drive approved-folder OAuth callbacks and sync jobs must be installed and verified in the ERP before either source can show Connected.</p>
+						<div class="sl-agent-provider-links" aria-label="Google Workspace setup links">
+							<a class="sl-agent-provider-link" href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener noreferrer">Open Gmail API setup ↗</a>
+							<a class="sl-agent-provider-link" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">Open Google Drive API setup ↗</a>
+							<a class="sl-agent-provider-link" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Open Google OAuth credentials ↗</a>
+							<a class="sl-agent-provider-link" href="https://developers.google.com/identity/protocols/oauth2/web-server" target="_blank" rel="noopener noreferrer">Google server-side OAuth guide ↗</a>
+						</div>
+						<p class="description">Current ERP connector state: Not connected. Opening these links does not grant access to Gmail or Drive and does not enable document ingestion.</p>
 					</section>
 					<section class="sl-admin-agent-card sl-agent-registry-card">
 						<h4>Complete replaceable agent registry · v2</h4>
