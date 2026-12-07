@@ -80,6 +80,10 @@ require("https://openrouter.ai/api/v1/auth/keys" in panel and "credentials: 'omi
 require("sessionStorage" in panel and "state !== pending.state" in panel, "OAuth callback verifies a same-tab one-time state before exchanging the authorization code")
 require("saveProviderConfiguration()" in panel and "api_key: apiKey" in panel, "the returned provider key is passed only to the existing encrypted ERP save route")
 require(".sl-agent-provider-links" in admin_css and "#slAgentProviderConnect" in admin_css, "provider redirect controls have visible responsive styling")
+require('id="slGoogleWorkspaceSetup"' in admin, "the Owner workspace exposes Google Workspace setup destinations")
+require('href="https://console.cloud.google.com/apis/library/gmail.googleapis.com"' in admin and 'href="https://console.cloud.google.com/apis/library/drive.googleapis.com"' in admin, "Gmail and Drive API setup links use the official Google Cloud API library")
+require('href="https://console.cloud.google.com/apis/credentials"' in admin and 'href="https://developers.google.com/identity/protocols/oauth2/web-server"' in admin, "Google OAuth setup links lead to official Google credentials and server-side OAuth guidance")
+require("Current ERP connector state: Not connected" in admin, "Google setup links never claim that OAuth or document sync is already connected")
 require(".sl-agent-provider-card" in admin_css, "provider controls have dedicated responsive product styling")
 
 # Integration tests cover encrypted storage, key omission, redirect disabling,
