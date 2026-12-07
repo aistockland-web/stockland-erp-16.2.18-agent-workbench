@@ -184,7 +184,7 @@ class Stockland_Developer_Agent_Admin {
 	}
 
 	public function render_developer_page() {
-		if ( ! current_user_can( 'manage_options' ) ) { wp_die( esc_html__( 'You are not allowed to access the Stockland Developer Agent.', 'stockland-erp' ), '', array( 'response' => 403 ) ); }
+		if ( ! $this->can_manage_agent_workbench() ) { wp_die( esc_html__( 'You are not allowed to access the Stockland Developer Agent.', 'stockland-erp' ), '', array( 'response' => 403 ) ); }
 		echo '<div class="wrap sl-admin-agent"><h1>Stockland ERP Developer Agent</h1>';
 		echo '<p class="description">Describe a change to the existing ERP. The Developer Agent inspects the workbench, implements code in an isolated branch, runs the build and tests, and returns an upgrade package and review link.</p>';
 		echo '<div class="sl-admin-agent-status" id="slDevStatus" role="status">Checking developer runner configuration…</div>';
@@ -199,7 +199,7 @@ class Stockland_Developer_Agent_Admin {
 	}
 
 	public function render_configuration_page() {
-		if ( ! current_user_can( 'manage_options' ) ) { wp_die( esc_html__( 'You are not allowed to access the Agent Configuration Room.', 'stockland-erp' ), '', array( 'response' => 403 ) ); }
+		if ( ! $this->can_manage_agent_workbench() ) { wp_die( esc_html__( 'You are not allowed to access the Agent Configuration Room.', 'stockland-erp' ), '', array( 'response' => 403 ) ); }
 		echo '<div class="wrap sl-admin-agent"><h1>Stockland Agent Configuration Room</h1>';
 		echo '<p class="description">Create operational specialist definitions using validated JSON. Agents can use only capabilities already implemented and registered by Stockland ERP.</p>';
 		echo '<section class="sl-admin-agent-card"><h2>Agent definition</h2>';
