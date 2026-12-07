@@ -1,7 +1,7 @@
 # Stockland ERP 16.2.18 integrated installer
 
 Archive file: STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
-Archive SHA-256: b78afb3f0c25e895699d60f0d5899933b66494a9be6061d5cf8f6b8ead6684e7
+Archive SHA-256: d1fbee5c66a0e7ae8dddbf1c72c64125a2767ef41cc3e600479658ebefa62ce7
 ERP base installer repository: aistockland-web/stockland-erp-16.2.18-agent-workbench
 ERP base installer path: installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
 ERP base installer branch: main
@@ -9,7 +9,7 @@ ERP base installer commit: d895285921900a25b4999da78c1d27ef80f4bd3b
 ERP base installer SHA-256: 22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6
 Workbench code source repository: aistockland-web/stockland-erp-16.2.18-agent-workbench
 Workbench code source branch: main
-Workbench code source commit: 67f24cb3d6db9ab927958034e82cb9e732232173
+Workbench code source commit: cb5fd77d6ea25506494061c6d1aff345c1186e08
 
 This is one additive integrated upgrade to the existing Stockland Ethiopia ERP 16.2.18 product. It preserves the original ERP release manifest and source lineage. The five operational specialists and Agent Workbench technology layer are included in this same installer. Company name, short name, tagline and logo remain editable in ERP Settings.
 
