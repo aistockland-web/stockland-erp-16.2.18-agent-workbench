@@ -1,6 +1,10 @@
 name: Stockland Agent Workbench Codespaces configuration
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "dist/**"
   pull_request:
     branches: [main]
     paths:
