@@ -1189,6 +1189,7 @@ class Stockland_Agent_Gateway {
 			$result = $provider->run( $history, $tools, $instructions, $attachments );
 		} catch ( Throwable $error ) {
 			Stockland_Agent_Observability::record( $this->active_request_id, 'chat', $user_id, $agent['id'], '', 'failed', (int) round( ( microtime( true ) - $turn_started ) * 1000 ), 'provider_error' );
+			error_log( 'Stockland agent provider failure: ' . get_class( $error ) . ': ' . substr( preg_replace( '/[\r\n]+/', ' ', $error->getMessage() ), 0, 200 ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Server-side diagnostic; messages are fixed strings without credentials.
 			$this->active_agent = null;
 			$this->active_request_id = '';
 			return new WP_Error( 'stockland_agent_provider_error', 'The provider could not complete the request. No ERP transaction was posted.', array( 'status' => 502 ) );
