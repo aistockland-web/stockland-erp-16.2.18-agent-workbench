@@ -1,0 +1,89 @@
+name: Standalone plugin one-click install
+
+# Proves the published integrated ZIP installs and activates ALONE on a brand-new WordPress
+# (Plugins > Add New > Upload), with no base installer installed first.
+
+on:
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "dist/**"
+      - ".github/workflows/standalone-plugin-install.yml"
+  push:
+    branches: ["main"]
+    paths:
+      - "dist/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  fresh-install:
+    name: Fresh WordPress · only the integrated ZIP
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      mariadb:
+        image: mariadb:10.11
+        env:
+          MARIADB_ROOT_PASSWORD: root
+          MARIADB_DATABASE: wordpress
+        ports:
+          - 3307:3306
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check the runner PHP
+        run: |
+          php -v
+          php -r 'exit(version_compare(PHP_VERSION, "8.3", ">=") && extension_loaded("mysqli") && extension_loaded("mbstring") && extension_loaded("curl") ? 0 : 1);'
+      - name: Verify the published ZIP checksum
+        run: |
+          cd dist
+          sha256sum -c STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+      - name: Install WP-CLI
+        run: |
+          curl --fail --silent --show-error --location \
+            https://raw.githubusercontent.com/wp-cli/builds/gh-pages/phar/wp-cli.phar \
+            --output "$RUNNER_TEMP/wp-cli.phar"
+          chmod +x "$RUNNER_TEMP/wp-cli.phar"
+          sudo mv "$RUNNER_TEMP/wp-cli.phar" /usr/local/bin/wp
+      - name: Fresh WordPress, then upload-install only the integrated ZIP
+        env:
+          WP_PATH: ${{ runner.temp }}/fresh-wp
+        run: |
+          set -euo pipefail
+          mkdir -p "$WP_PATH"
+          wp core download --path="$WP_PATH" --force
+          wp config create --path="$WP_PATH" --dbname=wordpress --dbuser=root --dbpass=root --dbhost=127.0.0.1:3307 --skip-check --force
+          wp core install --path="$WP_PATH" --url=http://127.0.0.1:8081 --title="Fresh install" \
+            --admin_user=fresh_owner --admin_password="$(openssl rand -hex 16)" --admin_email=fresh@example.invalid --skip-email
+          # The one-click path: nothing else installed beforehand.
+          wp plugin list --path="$WP_PATH" --field=name | grep -qx stockland-erp-app && { echo "plugin unexpectedly preinstalled" >&2; exit 1; } || true
+          wp plugin install "$GITHUB_WORKSPACE/dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip" --path="$WP_PATH" --activate
+          wp plugin is-active stockland-erp-app --path="$WP_PATH"
+          wp eval 'echo class_exists("Stockland_Agent_Gateway") ? "gateway-ok\n" : "gateway-missing\n";' --path="$WP_PATH" | tee gw.txt
+          grep -q gateway-ok gw.txt
+          test -f "$WP_PATH/wp-content/plugins/stockland-erp-app/includes/cli/stockland-erp-worker.php"
+          echo "WP_PATH=$WP_PATH" >> "$GITHUB_ENV"
+      - name: Serve the site and check the ERP loads
+        run: |
+          set -euo pipefail
+          (cd "$WP_PATH" && STOCKLAND_AGENT_BRIDGE_SECRET=standalone-ci-bridge-secret-32-characters php -S 127.0.0.1:8081 >server.log 2>&1 &)
+          for _ in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:8081/wp-login.php && break; sleep 1; done
+          curl -fsS http://127.0.0.1:8081/wp-login.php -o /dev/null
+          curl -fsS "http://127.0.0.1:8081/?stockland_erp=1" | tee erp.html | grep -qi stockland
+          ! grep -Ei 'fatal error|parse error|uncaught' erp.html
+          curl -fsS "http://127.0.0.1:8081/index.php?rest_route=/" | grep -qi stockland
+      - name: Server log on failure
+        if: failure()
+        run: cat "$WP_PATH/server.log" 2>/dev/null || true
+      - name: Deactivate and reactivate cleanly
+        run: |
+          wp plugin deactivate stockland-erp-app --path="$WP_PATH"
+          wp plugin activate stockland-erp-app --path="$WP_PATH"
