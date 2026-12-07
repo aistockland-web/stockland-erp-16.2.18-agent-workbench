@@ -57,22 +57,32 @@ class AgentCapabilityGuardContracts(unittest.TestCase):
 
     def test_php_matrix_tests_the_fresh_candidate_without_pr_write_permissions(self):
         workflow = WORKFLOW_FILE.read_text(encoding="utf-8")
-        self.assertNotIn("contents: write", workflow, "PR build/test job must not receive repository write permission")
-        self.assertNotIn("actions: write", workflow, "PR build/test job must not receive workflow-dispatch permission")
-        self.assertNotIn("gh workflow run", workflow, "PR build/test must not dispatch privileged workflows")
-        self.assertNotIn("git push", workflow, "PR build/test must not push a reconciled package")
+        self.assertIn("permissions:\\n  contents: read", workflow)
+        self.assertNotIn("actions: write", workflow, "the installer workflow must not dispatch another privileged workflow")
+        self.assertNotIn("gh workflow run", workflow, "the installer workflow must not dispatch a second publisher")
+        self.assertNotIn("workflow_run:", workflow, "the installer and publisher must stay in one trusted workflow run")
         build_archive = "${{ github.workspace }}/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip"
+        build_and_test = workflow.split("  attest-tested-installer:", 1)[0]
+        self.assertNotIn("contents: write", build_and_test, "PR build/test and matrix jobs must be read-only")
+        self.assertNotIn("git push", build_and_test, "PR build/test must not push a reconciled package")
         self.assertEqual(2, workflow.count(f"INTEGRATED_UPGRADE_ZIP: {build_archive}"), "both MariaDB and MySQL E2E tests use the exact fresh build")
         for engine in ("MariaDB 10.11", "MySQL 8.0"):
             section = workflow.split(f"- name: Upgrade exact ERP 16.2.18 baseline on {engine}", 1)[1].split("run: bash scripts/qa/run-disposable-wordpress-agent-install.sh", 1)[0]
             self.assertIn("INTEGRATED_UPGRADE_ZIP:", section)
             self.assertIn(build_archive, section, f"{engine} must install the freshly built candidate")
 
-        publisher = (WORKFLOW_FILE.parent / "publish-integrated-installer.yml").read_text(encoding="utf-8")
-        self.assertIn("workflow_run:", publisher)
-        self.assertIn("conclusion == 'success'", publisher)
-        self.assertIn("head_branch == 'main'", publisher)
-        self.assertIn("contents: write", publisher, "write permission is isolated to the trusted main publisher")
+        attestation = workflow.split("  attest-tested-installer:", 1)[1].split("  publish-tested-installer:", 1)[0]
+        self.assertIn("needs: integrated-build-and-test", attestation)
+        self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main'", attestation)
+        self.assertIn("attestations: write", attestation)
+        publisher = workflow.split("  publish-tested-installer:", 1)[1]
+        self.assertIn("needs: attest-tested-installer", publisher)
+        self.assertIn("if: github.event_name == 'push' && github.ref == 'refs/heads/main'", publisher)
+        self.assertIn("contents: write", publisher, "only the trusted main publisher may update dist/")
+        self.assertIn("attestations: read", publisher, "publisher must verify signed provenance before release")
+        self.assertIn("gh attestation verify", publisher)
+        self.assertIn("persist-credentials: false", publisher)
+        self.assertIn("git push origin HEAD:main", publisher)
         self.assertNotIn("pull_request:", publisher, "the publisher cannot be invoked by a pull-request event")
 
     def test_audit_stores_metadata_only_and_finalizes_existing_start_row(self):
