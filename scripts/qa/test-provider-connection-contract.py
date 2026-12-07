@@ -76,6 +76,8 @@ require('id="slAgentProviderConnect"' in admin, "the Owner screen renders a live
 require('href="https://openrouter.ai/settings/keys"' in admin and 'href="https://platform.openai.com/api-keys"' in admin, "provider cards include direct official key-management redirects")
 require('target="_blank" rel="noopener noreferrer"' in admin, "external provider links open safely in a separate tab")
 require("https://openrouter.ai/auth" in panel and "code_challenge_method" in panel and "code_verifier" in panel, "OpenRouter account connection uses its documented PKCE authorization redirect")
+require("callbackUrl.searchParams.set('state', state)" in panel and "state !== pending.state" in panel, "the one-time CSRF state is carried in and checked against the OAuth callback")
+require("window.crypto.subtle.digest('SHA-256'" in panel and "replace(/\\\\+/g" in panel, "PKCE challenge uses SHA-256 and URL-safe base64 encoding")
 require("https://openrouter.ai/api/v1/auth/keys" in panel and "credentials: 'omit'" in panel, "OAuth code exchange omits ERP cookies and uses the PKCE verifier")
 require("sessionStorage" in panel and "state !== pending.state" in panel, "OAuth callback verifies a same-tab one-time state before exchanging the authorization code")
 require("saveProviderConfiguration()" in panel and "api_key: apiKey" in panel, "the returned provider key is passed only to the existing encrypted ERP save route")
