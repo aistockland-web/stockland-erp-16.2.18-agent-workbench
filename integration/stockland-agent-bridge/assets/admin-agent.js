@@ -499,6 +499,7 @@
     const code = currentUrl.searchParams.get('code');
     const state = currentUrl.searchParams.get('state');
     const providerError = currentUrl.searchParams.get('error');
+    const providerErrorDescription = currentUrl.searchParams.get('error_description');
     if (!code && !state && !providerError) return;
 
     const ui = providerElements();
@@ -513,7 +514,7 @@
     window.history.replaceState({}, document.title, currentUrl.pathname + currentUrl.search + currentUrl.hash);
 
     if (providerError) {
-      if (ui.message) ui.message.textContent = 'OpenRouter authorization was not completed: ' + String(currentUrl.searchParams.get('error_description') || providerError).slice(0, 240);
+      if (ui.message) ui.message.textContent = 'OpenRouter authorization was not completed: ' + String(providerErrorDescription || providerError).slice(0, 240);
       return;
     }
     if (!pending || !pending.state || !pending.verifier || !state || state !== pending.state || !code || pending.acknowledged !== true) {
