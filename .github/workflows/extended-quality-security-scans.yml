@@ -5,6 +5,8 @@ on:
     branches: [main]
   push:
     branches: [main]
+    paths-ignore:
+      - "dist/**"
   schedule:
     - cron: "41 3 * * 1"
   workflow_dispatch:
@@ -103,7 +105,12 @@ jobs:
 
       - name: Scan all reachable Git history for secrets
         run: |
-          /tmp/gitleaks-bin/gitleaks git             --redact             --report-format sarif             --report-path gitleaks.sarif             --exit-code 1             .
+          /tmp/gitleaks-bin/gitleaks git \
+            --redact \
+            --report-format sarif \
+            --report-path gitleaks.sarif \
+            --exit-code 1 \
+            .
 
       - name: Upload Gitleaks findings to GitHub code scanning
         if: ${{ always() && hashFiles('gitleaks.sarif') != '' }}
@@ -142,7 +149,15 @@ jobs:
 
       - name: Scan source, lockfiles, secrets and Dev Container configuration
         run: |
-          trivy fs             --scanners vuln,misconfig,secret             --severity HIGH,CRITICAL             --ignore-unfixed             --exit-code 1             --format sarif             --output trivy.sarif             --skip-dirs .git,node_modules,build,dist             .
+          trivy fs \
+            --scanners vuln,misconfig,secret \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            --format sarif \
+            --output trivy.sarif \
+            --skip-dirs .git,node_modules,build,dist \
+            .
 
       - name: Upload Trivy findings to GitHub code scanning
         if: ${{ always() && hashFiles('trivy.sarif') != '' }}
