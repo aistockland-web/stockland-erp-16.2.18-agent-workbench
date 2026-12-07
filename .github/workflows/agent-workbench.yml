@@ -264,6 +264,15 @@ jobs:
           WP_DB_HOST: 127.0.0.1:3308
         run: bash scripts/qa/run-disposable-wordpress-agent-install.sh
 
+      - name: Upload browser screenshots, role crawl and load-test receipts
+        if: always() && steps.source.outputs.ready == 'true' && matrix.php == '8.3'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: stockland-browser-acceptance-evidence-${{ github.run_id }}-php-${{ matrix.php }}
+          path: build/release-evidence/browser-evidence/**
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Record exact tested distribution receipt
         if: steps.source.outputs.ready == 'true' && (github.event_name != 'pull_request' || matrix.php == '8.3')
         env:
