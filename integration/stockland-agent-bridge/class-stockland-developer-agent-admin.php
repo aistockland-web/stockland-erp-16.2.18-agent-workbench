@@ -145,6 +145,17 @@ class Stockland_Developer_Agent_Admin {
 						<p class="description">Recorded audio uses the Audio Transcriptions API. Live voice uses the Realtime WebRTC call path through the ERP server, keeping the API key server-side. Camera/video controls remain independently gated by the selected provider's declared image and video support.</p>
 						<span id="slAgentRuntimeProviderMessage" aria-live="polite"></span>
 					</section>
+					<section class="sl-admin-agent-card sl-agent-provider-card" id="slGoogleWorkspaceSetup">
+						<h4>Gmail and Google Drive connection setup</h4>
+						<p class="description">Open the official Google Cloud setup pages for the Gmail API, Drive API and OAuth web-client credentials. These are setup destinations, not a connected account: the Gmail approved-label and Drive approved-folder OAuth callbacks and sync jobs must be installed and verified in the ERP before either source can show Connected.</p>
+						<div class="sl-agent-provider-links" aria-label="Google Workspace setup links">
+							<a class="sl-agent-provider-link" href="https://console.cloud.google.com/apis/library/gmail.googleapis.com" target="_blank" rel="noopener noreferrer">Open Gmail API setup ↗</a>
+							<a class="sl-agent-provider-link" href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noopener noreferrer">Open Google Drive API setup ↗</a>
+							<a class="sl-agent-provider-link" href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener noreferrer">Open Google OAuth credentials ↗</a>
+							<a class="sl-agent-provider-link" href="https://developers.google.com/identity/protocols/oauth2/web-server" target="_blank" rel="noopener noreferrer">Google server-side OAuth guide ↗</a>
+						</div>
+						<p class="description">Current ERP connector state: Not connected. Opening these links does not grant access to Gmail or Drive and does not enable document ingestion.</p>
+					</section>
 					<section class="sl-admin-agent-card sl-agent-registry-card">
 						<h4>Complete replaceable agent registry · v2</h4>
 						<p class="description">Export the current configuration, let Codex prepare a replacement JSON, import it here, preview the exact changes, then replace the complete set or restore an earlier revision.</p>
