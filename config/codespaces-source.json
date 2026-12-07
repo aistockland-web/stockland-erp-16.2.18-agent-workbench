@@ -2,7 +2,7 @@
   "schema_version": "1.0.0",
   "product": "Stockland Ethiopia ERP",
   "application_version": "16.2.18",
-  "purpose": "Codespaces disposable preview of the canonical released master installer; not a production deployment and not a replacement for the workbench overlay build input.",
+  "purpose": "Disposable Codespaces preview that installs the canonical Stockland ERP 16.2.18 base and the verified integrated Agent Workbench distribution. Never a production deployment or a separate ERP.",
   "source_repository": "aistockland-web/Erp-version-16.1.89",
   "source_branch": "delivery/stockland-full-erp-completion-2026-11-11",
   "source_commit": "bc8074c224b3bd200b3dddaf63b5f491545f2289",
