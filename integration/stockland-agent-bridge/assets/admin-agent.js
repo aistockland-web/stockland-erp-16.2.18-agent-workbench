@@ -458,7 +458,7 @@
       if (ui.message) ui.message.textContent = 'Confirm the external provider data-handling notice before connecting an account.';
       return;
     }
-    if (!window.crypto || !window.crypto.subtle || !window.sessionStorage) {
+    if (!window.crypto || !window.crypto.subtle) {
       if (ui.message) ui.message.textContent = 'Secure browser storage and Web Crypto are required for the protected OpenRouter connection. Open the ERP over HTTPS and try again.';
       return;
     }
