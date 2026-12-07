@@ -124,26 +124,31 @@
 A feature is operational only when its required test rows have actual PASS evidence for the exact commit and build. A file existing, a green syntax check, a proposed design or a draft PR is not business-workflow acceptance.
 
 
-## F. Native server-side scheduler and triggers — 16.2.18 / InfinityFree
+## F. Native server-side scheduler, triggers and durable automation
+
+The ERP is deployed as one integrated application. Scheduling, event triggers and queued work must use the ERP's server-side runtime and its configured capacity. Do not impose hosting-provider-specific memory ceilings, external cron dependencies, Oracle/Cloudflare/n8n requirements, or browser-timer substitutes.
 
 | ID | Test | Expected |
 |---|---|---|
-| S01 | Request-driven scheduler | Runs inside a real WordPress/PHP request; no resident process or self-request |
-| S02 | Due interval | A tick is eligible after 900 seconds; a quiet site delays it until the next legitimate request |
-| S03 | No external cron | No Oracle VM, Docker cron, n8n schedule, Cloudflare Cron Trigger, external web-cron or WP-Cron loopback dependency |
-| S04 | No browser automation timer | Scheduler/tick invocation is server-side PHP, not JavaScript `setInterval`/`setTimeout` |
-| S05 | Concurrent requests | Atomic option lock prevents two scheduler ticks from executing concurrently; expired lock can be recovered safely |
-| S06 | Memory guard | PHP memory limit and peak are measured; housekeeping skips when peak reaches 82% of a finite limit; limits are never raised |
-| S07 | Daily POS chunk | Import controller remains at 50 rows per request |
-| S08 | Product Master chunk | Import controller remains at 100 rows per request |
-| S09 | Daily POS staging trigger | Internal event is emitted only after the Daily POS staging transaction commits |
-| S10 | Daily POS release trigger | Event is emitted only when the existing Branch Manager-authorized commit path verifies `POSTED` |
-| S11 | Product Master staging/commit triggers | Separate events after their respective staging/commit database work; never create physical stock from catalog data |
-| S12 | Event metadata budget | Event ring stores no more than 25 small job/location/type/status entries; no attachments or business payloads |
-| S13 | Event listener failure | Listener/metadata failure cannot reverse or misreport an already committed ERP transaction |
-| S14 | No autonomous posting | Scheduler/events cannot release POS, commit Product Master, receive PO, move stock, journal, finalize payroll, pay or payout |
-| S15 | Backup honesty | Oracle backup loop is reference-only; automated unattended `mysqldump` is not claimed on InfinityFree free hosting |
-| S16 | Gmail/n8n honesty | Gmail polling and n8n workflow are reference-only; Daily POS uses the existing ERP upload/staging/reconciliation/Branch Manager release flow |
-| S17 | Reference separation | Oracle and Cloudflare source snapshots are in `intake/reference/` and absent from the integrated plugin ZIP |
+| S01 | Server-side scheduler registration | Named jobs and schedules are registered in the ERP runtime with explicit owner, scope, cadence and enabled state |
+| S02 | Due-job dispatch | A due job is dispatched by the server-side scheduler/worker; missed ticks are safely recovered without duplicate execution |
+| S03 | Durable queue persistence | Job state, attempts, lease, idempotency key and result survive PHP request termination and worker restart |
+| S04 | Concurrent workers | Atomic claim/lease prevents two workers from applying the same material task; expired leases recover safely |
+| S05 | Retry/backoff/dead-letter | Transient failures retry within bounded policy; exhausted work is visible for reconciliation and never silently dropped |
+| S06 | ERP event triggers | Domain events are emitted only after the originating transaction commits and include stable event IDs and aggregate references |
+| S07 | POS staging trigger | Daily POS staging may enqueue validation/reconciliation work; Branch Manager release remains the only authorized posting path |
+| S08 | POS release trigger | A release event is emitted only after the existing Branch Manager-authorized commit path verifies POSTED |
+| S09 | Product Master triggers | Catalog staging/commit events remain separate from Receiving/New Arrival and cannot create physical stock movements |
+| S10 | Receiving and warehouse triggers | Receiving, put-away and transfer automation calls existing domain services and respects location scope and approvals |
+| S11 | Event ordering and replay | Duplicate, delayed and out-of-order events are detected; replay is idempotent and auditable |
+| S12 | Queue observability | Authorized users can inspect queued/running/retry/completed/failed states without seeing secrets or private document contents |
+| S13 | Worker/provider outage | Work remains durable, ERP transactions remain usable, and the UI reports queued/degraded state rather than false success |
+| S14 | Payload minimization | Queue metadata stores IDs, type, scope, timestamps and bounded status; large files remain in protected object storage |
+| S15 | Approval boundary | Automation may read, analyze and draft; material stock, finance, POS release, procurement receipt, payroll and payout actions retain the existing human approval gates |
+| S16 | Capability enforcement | Operational agents and workers call typed Laravel/ERP domain services; no arbitrary SQL, shell, unrestricted CRUD or self-approval |
+| S17 | Capacity measurement | Worker concurrency, queue latency, throughput, memory and failure rate are measured against the actual deployment capacity; no arbitrary host-specific limit is hard-coded |
+| S18 | Backup and recovery | Queue/outbox state and business database restore consistently; recovery reconciles in-flight work without duplicate posting |
+| S19 | Privacy and tenancy | Tenant, branch, role and HR scope are re-evaluated at execution time; revoked access cannot be reused by queued work |
+| S20 | Scheduler/worker shutdown | Graceful stop releases leases or records checkpoint state; restart resumes without losing or duplicating material work |
 
-Test status must be recorded against the exact branch commit. Source-code presence or a static contract assertion does not prove live-host request timing, memory behavior, actual backup restoration or business workflow acceptance.
+A source-code presence check is not proof of a working scheduler. Each execution must record the exact commit, queue/worker configuration, job IDs, observed state transitions, retry behavior and resulting business audit references.

@@ -5,7 +5,10 @@
  * is enabled and has an accessible name. Read-only: it never submits forms or presses action buttons.
  */
 const fs = require('fs');
+const path = require('path');
 const { chromium } = require('playwright');
+const OUT = process.env.STOCKLAND_QA_EVIDENCE_DIR;
+if (OUT) fs.mkdirSync(OUT, { recursive: true, mode: 0o700 });
 const BASE = process.env.STOCKLAND_QA_HTTP_BASE_URL || 'http://127.0.0.1:8080';
 const usersFile = process.env.STOCKLAND_QA_ROLE_USERS_FILE;
 const roles = JSON.parse(fs.readFileSync(usersFile, 'utf8'));
@@ -36,6 +39,7 @@ for (const [role, login] of Object.entries(roles.users)) accounts[role] = { logi
       await page.fill('.sl-login-form input[name="pwd"]', acct.pass);
       await Promise.all([page.waitForNavigation({ waitUntil: 'domcontentloaded' }), page.click('.sl-login-form button[name="stockland_login"]')]);
       await page.waitForSelector('#sl-nav .sl-nav-item', { timeout: 30000 });
+      if (OUT) await page.screenshot({ path: path.join(OUT, 'role-' + role + '-dashboard.png'), fullPage: true });
     } catch (e) {
       failures.push(role + ': could not sign in or reach the ERP shell: ' + String(e.message).split('\n')[0]);
       await context.close();
@@ -83,6 +87,11 @@ for (const [role, login] of Object.entries(roles.users)) accounts[role] = { logi
     await context.close();
   }
   await browser.close();
+  if (OUT) fs.writeFileSync(path.join(OUT, 'role-crawl-results.json'), JSON.stringify({
+    roles: summary,
+    failures,
+    status: failures.length ? 'FAIL' : 'PASS'
+  }, null, 2), { mode: 0o600 });
   console.log(summary.join('\n'));
   if (failures.length) { console.log('\nCRAWL FAILURES:\n- ' + failures.join('\n- ')); process.exit(1); }
   console.log('PASS: role crawl found no dead, unnamed or erroring controls across ' + summary.length + ' roles');

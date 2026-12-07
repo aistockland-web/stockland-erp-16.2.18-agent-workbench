@@ -122,3 +122,5 @@ The Oracle, n8n and Cloudflare examples under `deploy/` and `intake/reference/` 
 - Do not overwrite the immutable release ZIP, rewrite its checksum or claim a new integrated upgrade until its exact-source pipeline and acceptance evidence exist.
 
 See [the Codespaces setup and verification runbook](docs/engineering/CODESPACES_AGENT_WORKBENCH_SETUP_2026-12-03.md) for the complete setup path.
+
+See [GitHub quality, security and release evidence](docs/security/GITHUB_QUALITY_SECURITY_AND_RELEASE_EVIDENCE.md) for the scanner inventory, SPDX SBOM, signed installer attestations, verification commands and Owner-level GitHub security settings.

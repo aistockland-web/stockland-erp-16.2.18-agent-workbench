@@ -1,4 +1,5 @@
-FROM php:8.3-cli-bookworm
+# PHP 8.3.37 Bookworm multi-platform image index (immutable manifest digest).
+FROM php:8.3.37-cli-bookworm@sha256:dcb6bd34ca43159ef201f6f4281d8a79d3bff468136000e9880b9c808cbf6bd4
 
 USER root
 RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
@@ -14,7 +15,8 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
     && visudo -cf /etc/sudoers.d/vscode \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=composer:2 /usr/bin/composer /usr/local/bin/composer
+# Composer 2.11.3 multi-platform image index (immutable manifest digest).
+COPY --from=composer:2.11.3@sha256:0049ce90b432795bf413a738b073963ada1a689e1a8708104684baafe94586ec /usr/bin/composer /usr/local/bin/composer
 
 USER vscode
 WORKDIR /workspaces/stockland-erp-16.2.18-agent-workbench
