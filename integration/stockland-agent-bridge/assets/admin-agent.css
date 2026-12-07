@@ -91,3 +91,13 @@ body.sl-admin-agent-open{overflow:hidden}
 .sl-agent-provider-card #slAgentProviderMessage{display:block;min-height:20px;margin-top:8px;color:#52647d;font-size:12px;line-height:1.5;white-space:pre-line}
 .sl-agent-provider-card button:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:650px){.sl-agent-provider-models{grid-template-columns:minmax(0,1fr)}}
+
+
+/* Real provider account redirects and secure connection actions. */
+.sl-agent-provider-links{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.sl-agent-provider-link{display:inline-flex;align-items:center;min-height:34px;padding:7px 11px;border:1px solid #cbd8e8;border-radius:8px;background:#f7faff;color:#174b91;font-size:12px;font-weight:750;text-decoration:none}
+.sl-agent-provider-link:hover{background:#eaf2ff;border-color:#8fb5ed;color:#123d78;text-decoration:underline}
+.sl-agent-provider-link:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+#slAgentProviderConnect{border-color:#174b91;background:#174b91}
+#slAgentProviderConnect:hover{background:#123d78}
+@media(max-width:650px){.sl-agent-provider-links{display:grid;grid-template-columns:minmax(0,1fr)}.sl-agent-provider-link{justify-content:center}}
