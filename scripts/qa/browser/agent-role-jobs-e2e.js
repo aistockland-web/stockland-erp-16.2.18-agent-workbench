@@ -44,19 +44,19 @@ const NAME_TO_AGENT = {
 };
 
 function fillArgs(schema, sku) {
-  const out = {};
+  const out = new Map();
   const props = (schema && schema.properties) || {};
   for (const [key, def] of Object.entries(props)) {
     const type = Array.isArray(def.type) ? def.type.filter(t => t !== 'null')[0] : def.type;
-    if (key === 'sku') out[key] = sku;
-    else if (key === 'q') out[key] = 'a';
-    else if (def.enum) out[key] = def.enum[0];
-    else if (type === 'integer') out[key] = def.minimum || 1;
-    else if (type === 'string') out[key] = Array.isArray(def.type) && def.type.includes('null') ? null : 'a';
-    else if (type === 'array') out[key] = [];
-    else out[key] = null;
+    if (key === 'sku') out.set(key, sku);
+    else if (key === 'q') out.set(key, 'a');
+    else if (def.enum) out.set(key, def.enum[0]);
+    else if (type === 'integer') out.set(key, def.minimum || 1);
+    else if (type === 'string') out.set(key, Array.isArray(def.type) && def.type.includes('null') ? null : 'a');
+    else if (type === 'array') out.set(key, []);
+    else out.set(key, null);
   }
-  return out;
+  return Object.fromEntries(out);
 }
 
 const brainLog = [];
