@@ -5,6 +5,7 @@ on:
     branches: [main]
     paths:
       - ".devcontainer/**"
+      - "dist/**"
       - "config/codespaces-source.json"
       - "scripts/qa/bootstrap-codespace.sh"
       - "scripts/qa/verify-codespaces-installer.py"

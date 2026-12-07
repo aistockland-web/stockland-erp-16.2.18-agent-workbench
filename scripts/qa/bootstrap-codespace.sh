@@ -12,6 +12,10 @@ SOURCE_NAME="$(python3 -c "import json; print(json.load(open('$SOURCE_CONFIG', e
 SOURCE_URL="$(python3 -c "import json; print(json.load(open('$SOURCE_CONFIG', encoding='utf-8'))['download_url'])")"
 SOURCE_ZIP="$ROOT/build/source/$SOURCE_NAME"
 WPCLI_ZIP="/workbench/build/source/$SOURCE_NAME"
+OVERLAY_NAME="STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip"
+OVERLAY_ZIP="$ROOT/dist/$OVERLAY_NAME"
+OVERLAY_CHECKSUM="$ROOT/dist/$OVERLAY_NAME.sha256"
+WPCLI_OVERLAY_ZIP="/workbench/dist/$OVERLAY_NAME"
 
 echo "=== Stockland ERP 16.2.18 Agent Workbench Codespaces setup ==="
 test -f "$ROOT/.devcontainer/.env" || {
@@ -111,6 +115,24 @@ echo "=== Install the exact canonical 16.2.18 master installer into the disposab
 wpq plugin install "$WPCLI_ZIP" --force --activate
 wpq eval-file /workbench/scripts/qa/complete-baseline-disposable.php
 wpq eval-file /workbench/scripts/qa/verify-baseline-disposable.php
+
+echo "=== Verify and install the integrated Stockland ERP 16.2.18 Agent Workbench upgrade ==="
+test -s "$OVERLAY_ZIP" || {
+  echo "The committed integrated Agent Workbench installer is missing: $OVERLAY_ZIP" >&2
+  exit 6
+}
+test -s "$OVERLAY_CHECKSUM" || {
+  echo "The integrated Agent Workbench checksum file is missing: $OVERLAY_CHECKSUM" >&2
+  exit 6
+}
+(
+  cd "$ROOT/dist"
+  sha256sum -c "$OVERLAY_NAME.sha256"
+  unzip -tq "$OVERLAY_NAME"
+)
+OVERLAY_SHA256="$(sha256sum "$OVERLAY_ZIP" | awk '{print $1}')"
+wpq plugin install "$WPCLI_OVERLAY_ZIP" --force --activate
+wpq eval-file /workbench/scripts/qa/verify-agent-plugin-install.php
 wpq option update permalink_structure '/%postname%/'
 wpq rewrite flush
 
@@ -137,8 +159,9 @@ It is not a Stockland production account or credential.
 EOF
 chmod 600 "$ROOT/build/verification/wp-qa-login.txt"
 
-python3 - <<'PY'
+OVERLAY_SHA256="$OVERLAY_SHA256" python3 - <<'PY'
 import json
+import os
 from pathlib import Path
 
 root = Path.cwd()
@@ -157,6 +180,10 @@ receipt = {
     "production_data_accessed": False,
     "production_credentials_used": False,
     "integrated_agent_upgrade_built": False,
+    "integrated_agent_upgrade_installed": True,
+    "integrated_agent_upgrade_file": "STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip",
+    "integrated_agent_upgrade_sha256": os.environ["OVERLAY_SHA256"],
+    "integrated_agent_install_smoke_test": "PASS",
 }
 out = root / "build/verification/codespaces-setup.json"
 out.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
