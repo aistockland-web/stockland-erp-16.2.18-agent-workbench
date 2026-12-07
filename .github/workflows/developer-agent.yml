@@ -23,13 +23,15 @@ on:
         required: true
         type: string
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 concurrency:
   group: "stockland-developer-${{ inputs.task_id }}"
   cancel-in-progress: false
 jobs:
   develop:
+    permissions:
+      contents: write
+      pull-requests: write
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
