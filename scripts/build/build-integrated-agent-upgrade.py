@@ -1174,6 +1174,33 @@ def main() -> int:
         db_text = db_text.replace(day_lock_old, day_lock_new).replace(release_old, release_new)
         db_class.write_text(db_text, encoding="utf-8")
 
+    # Concurrent identical journal posts: the UNIQUE (source_type, source_id) key makes the loser's insert fail,
+    # but an exact replay is idempotent success. Re-read the winner and return its id instead of failing.
+    accounting_class = plugin_out / "includes/class-stockland-accounting.php"
+    accounting_text = accounting_class.read_text(encoding="utf-8")
+    journal_catch_old = (
+        "\t\t\t\tStockland_DB::execute_query( 'ROLLBACK' );\n"
+        "\t\t\t}\n"
+        "\t\t\treturn false;\n"
+        "\t\t}\n"
+        "\t}\n"
+    )
+    journal_catch_new = (
+        "\t\t\t\tStockland_DB::execute_query( 'ROLLBACK' );\n"
+        "\t\t\t}\n"
+        "\t\t\t$winner = Stockland_DB::read_row( $wpdb->prepare( 'SELECT id,journal_date,status FROM %i WHERE source_type=%s AND source_id=%s LIMIT 1', Stockland_DB::table( 'gl_journals' ), $source_type, $source_id ), ARRAY_A );\n"
+        "\t\t\tif ( $winner && self::existing_journal_matches( $winner, $date, $lines ) ) {\n"
+        "\t\t\t\treturn (int) $winner['id'];\n"
+        "\t\t\t}\n"
+        "\t\t\treturn false;\n"
+        "\t\t}\n"
+        "\t}\n"
+    )
+    if "$winner = Stockland_DB::read_row" not in accounting_text:
+        if accounting_text.count(journal_catch_old) != 1:
+            raise BuildError("The post_journal failure-path anchor changed; refusing a partial idempotency patch.")
+        accounting_class.write_text(accounting_text.replace(journal_catch_old, journal_catch_new), encoding="utf-8")
+
     # Wholesale must be a real Customer Master / AR workflow. Keep the canonical
     # source immutable and add invoice/payment subledger, derived settlement status,
     # and idempotent request replay in this deterministic installer overlay.
@@ -2432,6 +2459,9 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         packaged_db = built.read(archive_path("includes/class-stockland-db.php")).decode("utf-8", errors="replace")
         if "'stock_lock'" not in packaged_db or "'stock_' . (int) $location_id" not in packaged_db:
             raise BuildError("Packaged ERP is missing the location-wide stock availability lock.")
+        packaged_accounting = built.read(archive_path("includes/class-stockland-accounting.php")).decode("utf-8", errors="replace")
+        if "$winner = Stockland_DB::read_row" not in packaged_accounting:
+            raise BuildError("Packaged ERP journal posting does not treat a concurrent identical replay as idempotent success.")
         packaged_worker = built.read(archive_path("includes/cli/stockland-erp-worker.php")).decode("utf-8", errors="replace")
         for marker in ("PHP_SAPI", "STOCKLAND_WP_PATH", "wp-load.php", "Stockland_Server_Automation::cli_worker"):
             if marker not in packaged_worker:
