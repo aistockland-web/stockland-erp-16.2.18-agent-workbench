@@ -27,6 +27,9 @@ if ! command -v wp >/dev/null 2>&1; then
 fi
 
 DB_SUFFIX="$(printf "%s" "$WP_DB_HOST-$WP_DB_NAME" | tr -c "A-Za-z0-9" "-")"
+QA_EVIDENCE_ROOT="${STOCKLAND_QA_EVIDENCE_DIR:-$GITHUB_WORKSPACE/build/release-evidence/browser-evidence}"
+export STOCKLAND_QA_EVIDENCE_DIR="$QA_EVIDENCE_ROOT/db-$DB_SUFFIX"
+mkdir -p "$STOCKLAND_QA_EVIDENCE_DIR"
 WP_PATH="$RUNNER_TEMP/stockland-wp-$DB_SUFFIX"
 mkdir -p "$WP_PATH"
 wp core download --path="$WP_PATH" --skip-content --force
