@@ -318,7 +318,7 @@ class Stockland_Developer_Agent_Admin {
 		if ( ! Stockland_Agent_Provider_Config::ready() ) {
 			return new WP_Error( 'stockland_provider_not_ready', 'Save and enable a provider, model and server credential first.', array( 'status' => 503 ) );
 		}
-		if ( 'openai_responses' !== Stockland_Agent_Provider_Config::adapter_id() ) {
+		if ( ! in_array( Stockland_Agent_Provider_Config::adapter_id(), array( 'openai_responses', 'ollama_local' ), true ) ) {
 			return new WP_Error( 'stockland_provider_text_test_unsupported', 'Use the selected provider-specific connection test for this adapter.', array( 'status' => 400 ) );
 		}
 		$payload = array(
@@ -336,9 +336,11 @@ class Stockland_Developer_Agent_Admin {
 			Stockland_Agent_Provider_Config::endpoint(),
 			array(
 				'timeout' => 20,
-				'headers' => array(
-					'Authorization' => 'Bearer ' . Stockland_Agent_Provider_Config::api_key(),
-					'Content-Type' => 'application/json',
+				'headers' => array_filter(
+					array(
+						'Authorization' => '' !== (string) Stockland_Agent_Provider_Config::api_key() ? 'Bearer ' . Stockland_Agent_Provider_Config::api_key() : '',
+						'Content-Type' => 'application/json',
+					)
 				),
 				'body' => wp_json_encode( $payload ),
 			)
@@ -348,7 +350,7 @@ class Stockland_Developer_Agent_Admin {
 		}
 		$status = (int) wp_remote_retrieve_response_code( $response );
 		$data = json_decode( wp_remote_retrieve_body( $response ), true );
-		if ( $status < 200 || $status >= 300 || ! is_array( $data ) || empty( $data['id'] ) ) {
+		if ( $status < 200 || $status >= 300 || ! is_array( $data ) || ( empty( $data['id'] ) && empty( $data['output'] ) ) ) {
 			return new WP_Error( 'stockland_provider_connection_rejected', 'The model provider rejected the harmless connection test. Check the endpoint, model and key.', array( 'status' => 502 ) );
 		}
 		return rest_ensure_response( array(

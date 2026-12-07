@@ -227,6 +227,17 @@ const sendMessage = async (page, value) => {
       if (!renderedMessages.includes('QA-MOCK-REPLY')) throw new Error('mock response was not rendered');
     });
 
+    await step('Owner provider connection test reaches the configured provider', async () => {
+      const before = providerRequests.length;
+      const result = await page.evaluate(async () => {
+        const url = window.StocklandAgentConfig.endpoint.replace('/chat', '/configuration/runtime-provider/test');
+        const r = await fetch(url, { method: 'POST', credentials: 'same-origin', headers: { 'X-WP-Nonce': window.StocklandApp.nonce, 'Content-Type': 'application/json' }, body: '{}' });
+        return { status: r.status, body: await r.json().catch(() => ({})) };
+      });
+      if (result.status !== 200 || result.body.passed !== true) throw new Error('connection test failed: ' + result.status + ' ' + JSON.stringify(result.body).slice(0, 200));
+      if (providerRequests.length <= before) throw new Error('connection test never reached the provider');
+    });
+
     await step('All five specialist agents can receive a safe read-only activity', async () => {
       const agentIds = await page.locator('#slAgentSelect option').evaluateAll(options => options.map(option => option.value).filter(Boolean));
       const requiredAgents = [
