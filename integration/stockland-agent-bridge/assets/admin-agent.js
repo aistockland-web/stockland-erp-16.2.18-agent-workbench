@@ -438,12 +438,131 @@
     }
   }
 
+  const OPENROUTER_OAUTH_SESSION_KEY = 'stockland.openrouter.oauth.v1';
+
+  function base64Url(bytes) {
+    let binary = '';
+    bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+    return btoa(binary).replace(/\\+/g, '-').replace(/\\//g, '_').replace(/=+$/g, '');
+  }
+
+  function randomUrlSafe(length) {
+    const bytes = new Uint8Array(length);
+    window.crypto.getRandomValues(bytes);
+    return base64Url(bytes);
+  }
+
+  async function connectOpenRouterAccount() {
+    const ui = providerElements();
+    if (!ui.acknowledge || !ui.acknowledge.checked) {
+      if (ui.message) ui.message.textContent = 'Confirm the external provider data-handling notice before connecting an account.';
+      return;
+    }
+    if (!window.crypto || !window.crypto.subtle || !window.sessionStorage) {
+      if (ui.message) ui.message.textContent = 'Secure browser storage and Web Crypto are required for the protected OpenRouter connection. Open the ERP over HTTPS and try again.';
+      return;
+    }
+    const connectButton = document.getElementById('slAgentProviderConnect');
+    if (connectButton) connectButton.disabled = true;
+    try {
+      const verifier = randomUrlSafe(32);
+      const state = randomUrlSafe(32);
+      const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+      const challenge = base64Url(new Uint8Array(digest));
+      const returnUrl = new URL(window.location.href);
+      returnUrl.searchParams.delete('code');
+      returnUrl.searchParams.delete('state');
+      returnUrl.searchParams.delete('error');
+      returnUrl.searchParams.delete('error_description');
+      returnUrl.hash = '';
+      window.sessionStorage.setItem(OPENROUTER_OAUTH_SESSION_KEY, JSON.stringify({
+        state,
+        verifier,
+        models: readSpecialistModels(),
+        acknowledged: true,
+        returnUrl: returnUrl.toString()
+      }));
+      const authorizationUrl = new URL('https://openrouter.ai/auth');
+      authorizationUrl.searchParams.set('callback_url', returnUrl.toString());
+      authorizationUrl.searchParams.set('code_challenge', challenge);
+      authorizationUrl.searchParams.set('code_challenge_method', 'S256');
+      if (ui.message) ui.message.textContent = 'Redirecting to OpenRouter for secure account authorization…';
+      window.location.assign(authorizationUrl.toString());
+    } catch (error) {
+      if (connectButton) connectButton.disabled = false;
+      if (ui.message) ui.message.textContent = error.message || 'The OpenRouter authorization redirect could not be started.';
+    }
+  }
+
+  async function completeOpenRouterAccountConnection() {
+    const currentUrl = new URL(window.location.href);
+    const code = currentUrl.searchParams.get('code');
+    const state = currentUrl.searchParams.get('state');
+    const providerError = currentUrl.searchParams.get('error');
+    if (!code && !state && !providerError) return;
+
+    const ui = providerElements();
+    let pending = null;
+    try {
+      pending = JSON.parse(window.sessionStorage.getItem(OPENROUTER_OAUTH_SESSION_KEY) || 'null');
+    } catch (_) {
+      pending = null;
+    }
+    window.sessionStorage.removeItem(OPENROUTER_OAUTH_SESSION_KEY);
+    ['code', 'state', 'error', 'error_description'].forEach(name => currentUrl.searchParams.delete(name));
+    window.history.replaceState({}, document.title, currentUrl.pathname + currentUrl.search + currentUrl.hash);
+
+    if (providerError) {
+      if (ui.message) ui.message.textContent = 'OpenRouter authorization was not completed: ' + String(currentUrl.searchParams.get('error_description') || providerError).slice(0, 240);
+      return;
+    }
+    if (!pending || !pending.state || !pending.verifier || !state || state !== pending.state || !code || pending.acknowledged !== true) {
+      if (ui.message) ui.message.textContent = 'The OpenRouter return could not be verified. Start the account connection again from this ERP screen.';
+      return;
+    }
+
+    if (ui.acknowledge) ui.acknowledge.checked = true;
+    if (pending.models && typeof pending.models === 'object') {
+      document.querySelectorAll('[data-agent-model]').forEach(input => {
+        const id = input.getAttribute('data-agent-model');
+        if (Object.prototype.hasOwnProperty.call(pending.models, id)) input.value = String(pending.models[id]);
+      });
+    }
+    if (ui.message) ui.message.textContent = 'Exchanging the one-time authorization code with OpenRouter…';
+    try {
+      const response = await fetch('https://openrouter.ai/api/v1/auth/keys', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        credentials: 'omit',
+        redirect: 'error',
+        body: JSON.stringify({
+          code,
+          code_verifier: pending.verifier,
+          code_challenge_method: 'S256'
+        })
+      });
+      const payload = await response.json();
+      const key = payload && typeof payload.key === 'string' ? payload.key : '';
+      if (!response.ok || !key) {
+        throw new Error((payload && payload.message) || 'OpenRouter did not return an API key for this authorization.');
+      }
+      if (ui.key) ui.key.value = key;
+      await saveProviderConfiguration();
+      if (ui.key) ui.key.value = '';
+    } catch (error) {
+      if (ui.key) ui.key.value = '';
+      if (ui.message) ui.message.textContent = error.message || 'OpenRouter account authorization could not be completed. You can still use the API-key setup link.';
+    }
+  }
+
   function setupProviderConfiguration() {
     const ui = providerElements();
     if (!ui.status) return;
+    const connectButton = document.getElementById('slAgentProviderConnect');
+    if (connectButton) connectButton.addEventListener('click', connectOpenRouterAccount);
     if (ui.save) ui.save.addEventListener('click', saveProviderConfiguration);
     if (ui.test) ui.test.addEventListener('click', testProviderConnection);
-    loadProviderConfiguration();
+    loadProviderConfiguration().then(completeOpenRouterAccountConnection).catch(() => {});
   }
 
 
