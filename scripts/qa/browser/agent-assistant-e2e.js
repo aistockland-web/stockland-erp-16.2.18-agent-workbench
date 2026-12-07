@@ -13,7 +13,8 @@ const BASE = process.env.STOCKLAND_QA_HTTP_BASE_URL || 'http://127.0.0.1:8080';
 const USER = process.env.STOCKLAND_QA_USER || 'stockland_qa_owner';
 const PASS = process.env.STOCKLAND_QA_PASS || 'Stockland-Disposable-QA-Only-16.2.18';
 const MOCK_PORT = Number(process.env.STOCKLAND_QA_MOCK_PORT || 11434);
-const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'stockland-browser-e2e-'));
+const OUT = process.env.STOCKLAND_QA_EVIDENCE_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'stockland-browser-e2e-'));
+fs.mkdirSync(OUT, { recursive: true, mode: 0o700 });
 
 const providerRequests = [];
 const mock = http.createServer((req, res) => {
