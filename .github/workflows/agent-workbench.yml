@@ -459,3 +459,88 @@ jobs:
           gh attestation verify "$ARCHIVE" --repo "$GITHUB_REPOSITORY"
           gh attestation verify "$ARCHIVE" --repo "$GITHUB_REPOSITORY" --predicate-type https://spdx.dev/Document/v2.3
           echo "PASS: GitHub CLI verified provenance and SPDX SBOM attestations for the exact installer." >> "$GITHUB_STEP_SUMMARY"
+
+  publish-tested-installer:
+    name: Verify attestations and publish tested installer to main
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: attest-tested-installer
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+      attestations: read
+    steps:
+      - name: Check out the current main branch without persisting credentials
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Download the exact candidate from this successful build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: STOCKLAND_ERP_16.2.18_TESTED_CANDIDATE
+          path: build/tested-candidate
+
+      - name: Verify artifact identity, source provenance and signed attestations
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TESTED_HEAD_SHA: ${{ github.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd build/tested-candidate
+          ARCHIVE="STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip"
+          SBOM="STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.SBOM.spdx.json"
+          sha256sum -c "$ARCHIVE.sha256"
+          sha256sum -c "$SBOM.sha256"
+          unzip -tq "$ARCHIVE"
+          gh attestation verify "$ARCHIVE" --repo "$GITHUB_REPOSITORY"
+          gh attestation verify "$ARCHIVE" --repo "$GITHUB_REPOSITORY" --predicate-type https://spdx.dev/Document/v2.3
+          cd "$GITHUB_WORKSPACE"
+          git merge-base --is-ancestor "$TESTED_HEAD_SHA" HEAD
+          git diff --quiet "$TESTED_HEAD_SHA" HEAD -- integration config agent runtime scripts/build intake
+          SOURCE_COMMIT="$(git log -1 --format=%H -- installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip)"
+          SOURCE_SHA="$(python3 -c 'import json; print(json.load(open("config/source-package.json", encoding="utf-8"))["expected_sha256"])')"
+          python3 scripts/qa/verify-committed-distribution.py \
+            --archive build/tested-candidate/"$ARCHIVE" \
+            --checksum build/tested-candidate/"$ARCHIVE.sha256" \
+            --source-installer installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip \
+            --readme build/tested-candidate/README.md \
+            --expected-source-commit "$SOURCE_COMMIT" \
+            --expected-source-branch main \
+            --expected-source-installer-sha256 "$SOURCE_SHA" \
+            --workbench-commit "$TESTED_HEAD_SHA" \
+            --receipt-out build/tested-candidate/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT_VERIFIED.json
+          echo "PASS: tested source, installer digest, SPDX digest and both signed attestations match this workflow run." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish the tested installer, receipt and SPDX SBOM
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp build/tested-candidate/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip dist/
+          cp build/tested-candidate/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256 dist/
+          cp build/tested-candidate/README.md dist/README.md
+          cp build/tested-candidate/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json dist/
+          cp build/tested-candidate/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.SBOM.spdx.json dist/
+          cp build/tested-candidate/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.SBOM.spdx.json.sha256 dist/
+          git add dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip \
+                  dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256 \
+                  dist/README.md \
+                  dist/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json \
+                  dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.SBOM.spdx.json \
+                  dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.SBOM.spdx.json.sha256
+          if ! git diff --cached --quiet; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "build: publish tested Stockland ERP 16.2.18 installer"
+            gh auth setup-git
+            git push origin HEAD:main
+          else
+            echo "The exact tested and attested installer kit is already current on main."
+          fi
