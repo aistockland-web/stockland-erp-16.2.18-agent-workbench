@@ -18,6 +18,7 @@ jobs:
     permissions:
       contents: write
       actions: read
+      attestations: read
     steps:
       - name: Check out the current main branch
         uses: actions/checkout@v7
@@ -53,6 +54,9 @@ jobs:
           PY
           (cd build/tested-candidate && sha256sum -c STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256)
           unzip -tq build/tested-candidate/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+          (cd build/tested-candidate && sha256sum -c STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.SBOM.spdx.json.sha256)
+          GH_TOKEN="${{ github.token }}" gh attestation verify build/tested-candidate/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip --repo "${GITHUB_REPOSITORY}"
+          GH_TOKEN="${{ github.token }}" gh attestation verify build/tested-candidate/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip --repo "${GITHUB_REPOSITORY}" --predicate-type https://spdx.dev/Document/v2.3
           SOURCE_COMMIT="$(git log -1 --format=%H -- installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip)"
           SOURCE_SHA="$(python3 -c 'import json; print(json.load(open("config/source-package.json", encoding="utf-8"))["expected_sha256"])')"
           python3 scripts/qa/verify-committed-distribution.py \
@@ -74,14 +78,18 @@ jobs:
           cp build/tested-candidate/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256 dist/
           cp build/tested-candidate/README.md dist/README.md
           cp build/tested-candidate/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json dist/
+          cp build/tested-candidate/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.SBOM.spdx.json dist/
+          cp build/tested-candidate/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.SBOM.spdx.json.sha256 dist/
           git add dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip \
                   dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256 \
                   dist/README.md \
-                  dist/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json
+                  dist/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json \
+                  dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.SBOM.spdx.json \
+                  dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.SBOM.spdx.json.sha256
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "build: publish tested Stockland ERP 16.2.18 installer [skip ci]"
+            git commit -m "build: publish tested Stockland ERP 16.2.18 installer"
             git push origin HEAD:main
           else
             echo "The exact tested installer kit is already current on main."
