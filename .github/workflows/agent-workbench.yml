@@ -146,7 +146,7 @@ jobs:
         if: steps.source.outputs.ready == 'true'
         id: integrated-build
         env:
-          STOCKLAND_OVERLAY_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          STOCKLAND_OVERLAY_HEAD_SHA: ${{ github.sha }}
         run: |
           python3 scripts/build/build-integrated-agent-upgrade.py \
             --installer "installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" \
@@ -202,7 +202,7 @@ jobs:
       - name: Write exact candidate provenance README
         if: steps.source.outputs.ready == 'true' && steps.integrated-build.outcome == 'success'
         env:
-          STOCKLAND_OVERLAY_HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          STOCKLAND_OVERLAY_HEAD_SHA: ${{ github.sha }}
           STOCKLAND_OVERLAY_BRANCH: ${{ github.event.pull_request.head.ref || github.ref_name }}
         run: |
           set -euo pipefail
