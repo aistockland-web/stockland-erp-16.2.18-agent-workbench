@@ -224,10 +224,10 @@ node "$GITHUB_WORKSPACE/scripts/qa/browser/agent-assistant-e2e.js"
 # Every ERP role: sign in, open every navigation view, check controls; then a measured load run.
 ROLE_USERS_FILE="$(mktemp "${RUNNER_TEMP:-/tmp}/stockland-role-users.XXXXXX")"
 STOCKLAND_QA_ROLE_USERS_FILE="$ROLE_USERS_FILE" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/seed-browser-role-users.php" --path="$WP_PATH"
-NODE_PATH="$PLAYWRIGHT_DIR/node_modules" STOCKLAND_QA_ROLE_USERS_FILE="$ROLE_USERS_FILE" \
-node "$GITHUB_WORKSPACE/scripts/qa/browser/role-crawl-e2e.js"
 NODE_PATH="$PLAYWRIGHT_DIR/node_modules" \
 node "$GITHUB_WORKSPACE/scripts/qa/browser/load-test.js"
+NODE_PATH="$PLAYWRIGHT_DIR/node_modules" STOCKLAND_QA_ROLE_USERS_FILE="$ROLE_USERS_FILE" \
+node "$GITHUB_WORKSPACE/scripts/qa/browser/role-crawl-e2e.js"
 
 # Run the canonical 16.2.18 business regression suite against the integrated plugin.
 # This is the exact delivery-source E2E suite, with a workbench-pinned port-compatible

@@ -45,10 +45,12 @@ for (const [role, login] of Object.entries(roles.users)) accounts[role] = { logi
     let buttons = 0;
     for (const view of views) {
       try {
-        const nav = page.locator('#sl-nav [data-view="' + view + '"]').first();
-        if (!(await nav.isVisible())) {
+        const sel = '#sl-nav [data-view="' + view + '"]';
+        let nav = page.locator(sel).filter({ visible: true }).first();
+        if (!(await nav.count())) {
           const group = page.locator('#sl-nav .sl-nav-group-toggle[aria-expanded="false"]');
           for (let i = 0; i < await group.count(); i++) await group.nth(i).click({ timeout: 2000 }).catch(() => {});
+          nav = page.locator(sel).filter({ visible: true }).first();
         }
         await nav.click({ timeout: 8000 });
         await page.waitForTimeout(700);
@@ -62,7 +64,7 @@ for (const [role, login] of Object.entries(roles.users)) accounts[role] = { logi
         const text = (await page.locator('#sl-content').innerText()).slice(0, 4000);
         if (/Cannot read properties|undefined|\[object Object\]|NaN/.test(text)) failures.push(role + '/' + view + ': page shows a raw script/data value');
       } catch (e) {
-        failures.push(role + '/' + view + ': ' + String(e.message).split('\n')[0]);
+        failures.push(role + '/' + view + ': ' + String(e.message).split('\n').slice(0, 6).join(' | ').slice(0, 500));
       }
     }
     if (errors.length) failures.push(role + ': script errors: ' + errors.slice(0, 2).join(' | '));
