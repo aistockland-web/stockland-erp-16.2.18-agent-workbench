@@ -27,6 +27,14 @@ const JOBS = {
   'procurement-receiving': { jobs: ['stockland_supplier_search', 'stockland_purchase_orders_list'], probe: 'stockland_pos_list_import_jobs', roles: ['owner', 'management', 'warehouse_manager'] },
   'management-intelligence': { jobs: ['stockland_management_dashboard'], probe: 'stockland_inventory_get_stock', roles: ['owner', 'management', 'auditor'] }
 };
+const ALL = ['owner', 'management', 'branch_manager', 'sales_employee', 'warehouse_employee', 'warehouse_manager', 'auditor'];
+const TOOL_ROLES = {
+  stockland_product_search: ALL,
+  stockland_pos_list_import_jobs: ['branch_manager', 'sales_employee'],
+  stockland_supplier_search: ['owner', 'management'],
+  stockland_purchase_orders_list: ['owner', 'management', 'warehouse_manager'],
+  stockland_management_dashboard: ['owner', 'management']
+};
 const NAME_TO_AGENT = {
   'Product Master Specialist': 'product-master',
   'Warehouse and Inventory Specialist': 'warehouse-inventory',
@@ -138,8 +146,14 @@ const mock = http.createServer((req, res) => {
         if (e.status === 'awaiting_confirmation') continue;
         if (e.status !== 'success' && !/inventory_get_stock/.test(e.name)) failures.push(role + '/' + agentId + ': job tool ' + e.name + ' was ' + e.status);
       }
-      const jobEvents = events.filter(e => spec.jobs.includes(e.name));
-      if (!jobEvents.length && spec.jobs.some(t => !/inventory_get_stock/.test(t))) failures.push(role + '/' + agentId + ': no assigned job tool ran for an entitled role');
+      // ERP authority (not the registry list) decides which job tools a role may use; others stay brief-only.
+      for (const tool of spec.jobs) {
+        if (/inventory_get_stock/.test(tool)) continue;
+        const should = TOOL_ROLES[tool].includes(role);
+        const ran = events.some(e => e.name === tool && e.status === 'success');
+        if (should && !ran) failures.push(role + '/' + agentId + ': entitled job tool ' + tool + ' did not succeed');
+        if (!should && ran) failures.push(role + '/' + agentId + ': ' + tool + ' succeeded for a role the ERP does not authorise');
+      }
       if (/"posted"|transaction was posted/i.test(JSON.stringify(result.json.reply || ''))) failures.push(role + '/' + agentId + ': reply claims a posted transaction');
     }
     await context.close();
