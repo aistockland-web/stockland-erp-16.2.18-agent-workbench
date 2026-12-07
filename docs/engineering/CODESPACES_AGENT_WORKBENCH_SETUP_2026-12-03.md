@@ -1,85 +1,79 @@
 # Stockland ERP 16.2.18 — Agent Workbench Codespaces setup
 
 **Repository:** `aistockland-web/stockland-erp-16.2.18-agent-workbench`  
-**Workspace branch:** `codespaces/agent-workbench-2026-12-03`  
+**Branch:** `main`  
 **Application:** Stockland Ethiopia ERP 16.2.18  
-**Scope:** disposable engineering and QA only
+**Purpose:** disposable engineering and integrated-agent QA preview
 
-## Step 1 — create the Codespace
+## Create the Codespace
 
-Open:
+Open the repository on GitHub:
 
-https://github.com/codespaces/new?repo=aistockland-web%2Fstockland-erp-16.2.18-agent-workbench&ref=codespaces%2Fagent-workbench-2026-12-03
+https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench
 
-Select the configured 2-core / 8-GB machine when available. Codespaces reads `.devcontainer/devcontainer.json`, builds the PHP 8.3 workspace and starts the private Docker Compose services.
+Choose **Code → Codespaces → Create codespace on main**. Use the repository's `.devcontainer/devcontainer.json` configuration. It does not pin a fixed CPU or memory profile; GitHub Codespaces determines the available machine options for your account.
 
-Before Compose starts, `.devcontainer/initialize-host.sh` creates random local-only values in `.devcontainer/.env`:
-- QA database password and database-root password;
-- disposable WordPress QA administrator password;
-- disposable agent bridge signing secret.
+The container initialization script creates random, local-only QA credentials in `.devcontainer/.env`, permission-restricts the file, and keeps it out of Git. Never copy those credentials into commits, issues, screenshots or shared logs.
 
-The file is chmod 0600 and ignored by Git. It never prints credential values. Do not copy values into commits, issues, screenshots or shared logs.
+## What the bootstrap installs
 
-## Step 2 — open the configured ERP preview
-
-The Dev Container runs:
+When the Dev Container opens, it runs:
 
 ```bash
 bash scripts/qa/bootstrap-codespace.sh
 ```
 
-The bootstrap:
-1. validates the Docker Compose definition and starts the isolated services;
-2. downloads the exact master installer from the canonical 16.2.18 release if not already cached;
-3. checks the published SHA-256, byte size, ZIP CRC, embedded application version, canonical source commit, 128-file manifest and every per-file SHA-256;
-4. installs root device-kit dependencies and builds the existing camera/barcode/QR bundle;
-5. runs the workbench static/security/contract suite and provider-neutral worker tests;
-6. installs the optional local Codex CLI when available;
-7. initializes the disposable WordPress site, installs the exact master installer, and runs the guarded 49-key baseline checks;
-8. writes a local QA login file and setup receipt under the gitignored `build/verification/` directory.
+The bootstrap performs the following work in the isolated Compose environment:
 
-Open the Codespaces **Ports** panel and open **8080**. Port visibility is configured as private. The local login is in `build/verification/wp-qa-login.txt`; the setup record is `build/verification/codespaces-setup.json`.
+1. Starts or reuses the dedicated MariaDB, WordPress, WP-CLI and workspace services.
+2. Downloads the pinned Stockland ERP 16.2.18 master installer when it is not already cached, then verifies its SHA-256, archive integrity and embedded file manifest.
+3. Installs the master ERP into the disposable WordPress site and runs the baseline database checks.
+4. Verifies the committed `dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip` against its SHA-256 file and ZIP integrity.
+5. Installs that integrated upgrade over the same disposable ERP plugin and runs `scripts/qa/verify-agent-plugin-install.php` to check the operational and developer agent planes, required REST routes and default provider-safe permissions.
+6. Builds the device asset bundle and runs the workbench static, security-contract and provider-neutral worker tests.
+7. Writes a non-secret setup receipt to `build/verification/codespaces-setup.json` and a permission-restricted QA login file to `build/verification/wp-qa-login.txt`.
 
-## Environment
+The receipt records the integrated package checksum and the successful installation smoke test. It does not claim that a new installer was built or that production was deployed.
+
+## Open the ERP preview
+
+Open the Codespaces **Ports** panel and select port **8080**. The port is configured as private. The generated QA username and password are stored locally in:
+
+```
+build/verification/wp-qa-login.txt
+```
+
+The page is a disposable local WordPress/ERP environment. It is not the live Stockland site and does not contain live company data.
+
+## Technology in the workspace
 
 | Component | Configuration |
 |---|---|
-| Codespaces folder | `/workspaces/stockland-erp-16.2.18-agent-workbench` |
-| PHP | 8.3 CLI with mysqli, PDO MySQL, cURL, DOM/XML, GD, intl, mbstring, ZIP and OPcache |
-| Node | 22 |
+| PHP | 8.3 with MySQL, cURL, XML/DOM, GD, intl, mbstring and ZIP extensions |
+| Node.js | 22 |
 | Python | 3.12 |
-| Composer | Composer 2 |
-| GitHub | GitHub CLI and GitHub Pull Requests/Actions extensions |
-| Containers | Docker Compose, Docker-outside-of-Docker |
-| Local database | MariaDB 10.11, not exposed on a forwarded host port |
-| WordPress | PHP 8.3 Apache, private forwarded port 8080 |
-| Persistent local QA state | Docker-managed named volumes, outside repository source paths |
-| Codex | Optional local Codex CLI with project-local multi-agent configuration |
+| Database | MariaDB 10.11 in a private Docker-managed volume |
+| Web application | WordPress PHP 8.3 Apache |
+| WordPress preview | Private forwarded port 8080 |
+| Containers | Docker Compose and Docker-outside-of-Docker |
+| Engineering tools | GitHub CLI and configured editor extensions |
+| Codex CLI | Optional; sign-in remains an explicit local action |
 
-PHP 8.4 and MySQL 8.0 integration coverage remain in GitHub Actions. This keeps the interactive Codespace within the selected two-core profile.
+PHP 8.4 and MySQL 8.0 coverage are performed separately in GitHub Actions. The Codespaces environment is for interactive engineering and owner/operator preview checks, not for limiting the ERP's production runtime capacity.
 
-## Pinned preview installer
+## Audio, camera and external provider checks
 
-The Codespaces preview is pinned to:
+The integrated floating assistant can expose only the modalities supported by the Owner-configured provider and model. CI tests use local/mock provider fixtures; they do not contain a real provider credential. For a live provider check in Codespaces, configure an authorized test provider in the ERP's Agent Configuration Room using a test credential stored server-side, not in source files.
 
-- Release: https://github.com/aistockland-web/Erp-version-16.1.89/releases/tag/stockland-erp-16.2.18-build-bc8074c224b3
-- Source commit: `bc8074c224b3bd200b3dddaf63b5f491545f2289`
-- Installer SHA-256: `cc534f7f5a02fc57432fabfac2fe264b7b27df60b10df55a75e4f64ffe98285d`
-- Installer size: 2,316,009 bytes
-- Embedded manifest: 128 payload file hashes
+Browser microphone and camera testing requires a secure browser context and explicit browser permission. Test with synthetic/non-production data only. A successful Codespaces startup does not, by itself, prove a real external provider account or a physical device has been commissioned.
 
-The installer file is downloaded to `build/source/`; its generated copy and all QA artifacts are gitignored. The source release ZIP is never modified.
+## Safety boundaries
 
-**Important package distinction:** this is the canonical master installer for a disposable local preview. It is not an integrated agent upgrade package. The existing main-branch integrated builder still references the separate historical development snapshot in `config/source-package.json`; source adoption for integrated upgrades must be reconciled and tested as its own exact-source change. This Codespaces setup does not claim to build or publish a new integrated agent installer.
-
-## Safety
-
-- Never connect this Codespace to the live production database or production WordPress site.
-- Never import production SQL, employee/payroll files, customer/supplier records, real stock ledgers, payments or backups.
-- Never use production passwords, WordPress salts, provider API keys or repository credentials in QA.
-- MariaDB and WordPress storage use Docker-managed QA volumes; do not mount `runtime/` or a production backup into them.
-- The baseline QA scripts accept only the original CI database identity (`wordpress` at loopback) or the explicit Codespaces identity (`stockland_qa` at `db:3306`) with both disposable markers set. Other database names/hosts are refused.
-- Codespaces is not the ERP runtime, a production deployment, a provider activation or a business approval.
+- Do not connect this Codespace to the live production database or WordPress site.
+- Do not import production SQL, payroll/employee files, customers, suppliers, stock ledgers, payments or backups.
+- Do not use production passwords, WordPress salts, provider secrets or customer data.
+- Keep generated credentials and all build/QA receipts out of Git.
+- The Codespaces preview is not a production deployment or a business approval.
 
 ## Useful commands
 
@@ -89,10 +83,8 @@ git rev-parse HEAD
 php -v
 node -v
 python3 --version
-composer --version
 bash scripts/qa/run-static-tests.sh
 npm test --prefix runtime/core
-python3 scripts/qa/verify-codespaces-installer.py build/source/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
+sha256sum -c dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+unzip -tq dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
 ```
-
-Codex sign-in is performed interactively by the Owner. Do not put an API key or Codex session files in the repository.
