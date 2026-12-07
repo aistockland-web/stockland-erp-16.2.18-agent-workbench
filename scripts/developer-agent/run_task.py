@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Isolated Stockland ERP Developer Agent runner for GitHub Actions."""
 from __future__ import annotations
-import hashlib, hmac, http.client, ipaddress, json, os, socket, ssl, subprocess, sys, time, uuid
+import base64, hashlib, hmac, http.client, ipaddress, json, os, socket, ssl, subprocess, sys, time, uuid
 from urllib.parse import parse_qs, unquote, urlsplit
 from pathlib import Path
 
@@ -433,7 +433,15 @@ def main():
     sidecar=package.with_name(package.name+".sha256")
     if not sidecar.is_file() or digest not in sidecar.read_text(encoding="utf-8"):
         raise RuntimeError("Integrated upgrade checksum sidecar is missing or does not match.")
-    push=command(["git","push","origin",branch],300)
+    # Send the short-lived Actions token only to this git process. No credential
+    # is persisted in .git/config or written into the task branch or build artifact.
+    if not GITHUB_TOKEN:
+        raise RuntimeError("The Developer Agent GitHub token is unavailable for the isolated task-branch push.")
+    git_push_env = sanitized_environment()
+    git_push_env["GIT_CONFIG_COUNT"] = "1"
+    git_push_env["GIT_CONFIG_KEY_0"] = "http.https://github.com/.extraheader"
+    git_push_env["GIT_CONFIG_VALUE_0"] = "AUTHORIZATION: basic " + base64.b64encode(("x-access-token:" + GITHUB_TOKEN).encode("utf-8")).decode("ascii")
+    push=command(["git","push","origin",branch],300,env=git_push_env)
     if push["exit_code"]: raise RuntimeError("Git push failed: "+push["stderr"][-2000:])
     body={"title":"Stockland Developer Agent implementation","head":branch,"base":BASE_REF,"draft":True,"body":"## Implementation\n\n"+final[:4500]+"\n\n## Verification\n- Integrated 16.2.18 build/static/package/PHP lint: PASS against Owner artifact 14764621822\n- Integrated upgrade SHA-256: "+digest+"\n- Source installer hash rechecked by the overlay build.\n\nSource artifact 14764621822 was hash-verified; the original source ZIP was read-only. Isolated task branch; no production database was accessed. Review the distinct additive upgrade artifact before installation."}
     pr=safe_https_post(
