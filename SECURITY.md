@@ -10,7 +10,7 @@ The workbench repository is an engineering and packaging repository. The ERP rem
 
 Please do not publish an unpatched vulnerability, exploit details, credentials, personal data, or production records in a public issue or pull request.
 
-Use GitHub's **Report a vulnerability** / private vulnerability reporting facility on this repository when it is available. Include:
+Use the repository's [GitHub private vulnerability report form](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/security/advisories/new) when private vulnerability reporting is enabled by the Owner under **Settings → Code security and analysis**. Include:
 
 - The affected version, commit, file or endpoint.
 - A concise impact statement and the trust boundary involved.
