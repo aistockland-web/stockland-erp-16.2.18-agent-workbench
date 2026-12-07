@@ -57,7 +57,7 @@ class AgentCapabilityGuardContracts(unittest.TestCase):
 
     def test_php_matrix_tests_the_fresh_candidate_without_pr_write_permissions(self):
         workflow = WORKFLOW_FILE.read_text(encoding="utf-8")
-        self.assertIn("permissions:\\n  contents: read", workflow)
+        self.assertIn("permissions:\n  contents: read", workflow)
         self.assertNotIn("actions: write", workflow, "the installer workflow must not dispatch another privileged workflow")
         self.assertNotIn("gh workflow run", workflow, "the installer workflow must not dispatch a second publisher")
         self.assertNotIn("workflow_run:", workflow, "the installer and publisher must stay in one trusted workflow run")
