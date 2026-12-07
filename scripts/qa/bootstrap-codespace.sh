@@ -185,7 +185,6 @@ receipt = {
     "integrated_agent_upgrade_sha256": os.environ["OVERLAY_SHA256"],
     "integrated_agent_install_smoke_test": "PASS",
 }
-os.environ["OVERLAY_SHA256"] = os.environ.get("OVERLAY_SHA256", "")
 out = root / "build/verification/codespaces-setup.json"
 out.write_text(json.dumps(receipt, indent=2) + "\n", encoding="utf-8")
 print("PASS disposable Codespaces preview receipt created:", out.relative_to(root))
