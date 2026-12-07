@@ -72,6 +72,14 @@ require('id="slAgentProviderApiKey"' in admin and 'id="slAgentProviderTest"' in 
 require('id="slAgentRuntimeProviderApiKey"' in admin and 'id="slAgentRuntimeProviderTest"' in admin, "the multimodal provider UI has a write-only credential field and test control")
 require("cfg.providerConfigUrl" in panel and "cfg.providerTestUrl" in panel and "testProviderConnection()" in panel, "the specialist UI calls its authenticated save and test routes")
 require("cfg.runtimeProviderTestUrl" in panel and "testRuntimeProviderConnection()" in panel, "the multimodal UI calls its authenticated connection-test route")
+require('id="slAgentProviderConnect"' in admin, "the Owner screen renders a live OpenRouter account connection control")
+require('href="https://openrouter.ai/settings/keys"' in admin and 'href="https://platform.openai.com/api-keys"' in admin, "provider cards include direct official key-management redirects")
+require('target="_blank" rel="noopener noreferrer"' in admin, "external provider links open safely in a separate tab")
+require("https://openrouter.ai/auth" in panel and "code_challenge_method" in panel and "code_verifier" in panel, "OpenRouter account connection uses its documented PKCE authorization redirect")
+require("https://openrouter.ai/api/v1/auth/keys" in panel and "credentials: 'omit'" in panel, "OAuth code exchange omits ERP cookies and uses the PKCE verifier")
+require("sessionStorage" in panel and "state !== pending.state" in panel, "OAuth callback verifies a same-tab one-time state before exchanging the authorization code")
+require("saveProviderConfiguration()" in panel and "api_key: apiKey" in panel, "the returned provider key is passed only to the existing encrypted ERP save route")
+require(".sl-agent-provider-links" in admin_css and "#slAgentProviderConnect" in admin_css, "provider redirect controls have visible responsive styling")
 require(".sl-agent-provider-card" in admin_css, "provider controls have dedicated responsive product styling")
 
 # Integration tests cover encrypted storage, key omission, redirect disabling,
