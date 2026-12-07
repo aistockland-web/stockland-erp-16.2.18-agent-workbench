@@ -87,7 +87,7 @@ require __DIR__ . '/index.php';
 PHP
 
 export STOCKLAND_QA_HTTP_BASE_URL="http://127.0.0.1:8080"
-php -S 127.0.0.1:8080 -t "$WP_PATH" "$WP_PATH/router.php" > "$WP_PATH/http-server.log" 2>&1 &
+PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-4}" php -S 127.0.0.1:8080 -t "$WP_PATH" "$WP_PATH/router.php" > "$WP_PATH/http-server.log" 2>&1 &
 SERVER_PID=$!
 cleanup() {
   if [[ -n "${PLAYWRIGHT_DIR:-}" && -d "$PLAYWRIGHT_DIR" ]]; then rm -rf "$PLAYWRIGHT_DIR"; fi
@@ -220,6 +220,14 @@ npm install --prefix "$PLAYWRIGHT_DIR" --no-save --no-audit --no-fund --ignore-s
 "$PLAYWRIGHT_DIR/node_modules/.bin/playwright" install --with-deps chromium
 NODE_PATH="$PLAYWRIGHT_DIR/node_modules" \
 node "$GITHUB_WORKSPACE/scripts/qa/browser/agent-assistant-e2e.js"
+
+# Every ERP role: sign in, open every navigation view, check controls; then a measured load run.
+ROLE_USERS_FILE="$(mktemp "${RUNNER_TEMP:-/tmp}/stockland-role-users.XXXXXX")"
+STOCKLAND_QA_ROLE_USERS_FILE="$ROLE_USERS_FILE" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/seed-browser-role-users.php" --path="$WP_PATH"
+NODE_PATH="$PLAYWRIGHT_DIR/node_modules" STOCKLAND_QA_ROLE_USERS_FILE="$ROLE_USERS_FILE" \
+node "$GITHUB_WORKSPACE/scripts/qa/browser/role-crawl-e2e.js"
+NODE_PATH="$PLAYWRIGHT_DIR/node_modules" \
+node "$GITHUB_WORKSPACE/scripts/qa/browser/load-test.js"
 
 # Run the canonical 16.2.18 business regression suite against the integrated plugin.
 # This is the exact delivery-source E2E suite, with a workbench-pinned port-compatible
