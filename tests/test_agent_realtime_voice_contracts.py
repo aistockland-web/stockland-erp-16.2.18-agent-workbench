@@ -64,6 +64,7 @@ class AgentRealtimeVoiceContracts(unittest.TestCase):
         browser = source("scripts/qa/browser/agent-assistant-e2e.js")
         runner = source("scripts/qa/run-disposable-wordpress-agent-install.sh")
         integration = source("scripts/qa/test-agent-realtime-voice-integration.php")
+        panel = source("integration/stockland-agent-bridge/assets/agent-panel.js")
         self.assertIn("Recorded audio is captured, uploaded, transcribed and sent to the model", browser)
         self.assertIn("the live camera did not deliver at least three sequential JPEG frames", browser)
         self.assertIn("return frames.length >= 3", browser)
