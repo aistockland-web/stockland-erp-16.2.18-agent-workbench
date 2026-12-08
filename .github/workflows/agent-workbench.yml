@@ -292,8 +292,8 @@ jobs:
               "static_and_security_contract_tests": "PASS",
               "packaged_php_lint": "PASS",
               "disposable_database_tests": {
-                  "MariaDB 10.11 fresh install and integrated upgrade": os.environ["MARIADB_OUTCOME"].upper(),
-                  "MySQL 8.0 fresh install and integrated upgrade": os.environ["MYSQL_OUTCOME"].upper()
+                  "MariaDB 10.11 fresh install and integrated upgrade": "PASS" if os.environ["MARIADB_OUTCOME"] == "success" else "FAIL",
+                  "MySQL 8.0 fresh install and integrated upgrade": "PASS" if os.environ["MYSQL_OUTCOME"] == "success" else "FAIL"
               },
               "agent_and_business_e2e": {
                   "role_and_capability_authorization": "PASS",
