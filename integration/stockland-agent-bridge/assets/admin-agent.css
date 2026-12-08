@@ -91,3 +91,17 @@ body.sl-admin-agent-open{overflow:hidden}
 .sl-agent-provider-card #slAgentProviderMessage{display:block;min-height:20px;margin-top:8px;color:#52647d;font-size:12px;line-height:1.5;white-space:pre-line}
 .sl-agent-provider-card button:disabled{opacity:.5;cursor:not-allowed}
 @media(max-width:650px){.sl-agent-provider-models{grid-template-columns:minmax(0,1fr)}}
+
+
+/* Frontend header launcher and provider-account actions. */
+#stockland-app .sl-top-center{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
+#stockland-app .sl-agent-room-header-button{display:inline-flex!important;align-items:center;justify-content:center;flex:0 1 auto;min-height:36px;max-width:190px;margin:0 4px;padding:7px 10px;border:1px solid var(--sl-accent-border,#bfd4fa)!important;border-radius:999px;background:var(--sl-accent-soft,#eaf3ff)!important;color:var(--sl-cobalt,#295ff3)!important;font:800 11px/1.2 Inter,ui-sans-serif,system-ui,sans-serif;white-space:normal;text-align:center;cursor:pointer;box-shadow:0 1px 3px rgba(15,35,66,.07)}
+#stockland-app .sl-agent-room-header-button:hover{background:var(--sl-panel-soft,#edf3fd)!important;border-color:var(--sl-cobalt,#295ff3)!important}
+@media(max-width:620px){#stockland-app .sl-top-center{gap:4px}#stockland-app .sl-agent-room-header-button{max-width:112px;min-height:34px;margin:0 2px;padding:5px 6px;font-size:9px}}
+.sl-agent-provider-links{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+.sl-agent-provider-link{display:inline-flex;align-items:center;min-height:36px;padding:8px 12px;border:1px solid #cbd8e8;border-radius:9px;background:#f7faff;color:#174b91;font-size:12px;font-weight:750;text-decoration:none}
+.sl-agent-provider-link:hover{background:#eaf2ff;border-color:#8fb5ed;color:#123d78;text-decoration:underline}
+.sl-agent-provider-link:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
+#slAgentProviderConnect{border-color:#174b91;background:#174b91}
+#slAgentProviderConnect:hover{background:#123d78}
+@media(max-width:650px){.sl-agent-provider-links{display:grid;grid-template-columns:minmax(0,1fr)}.sl-agent-provider-link{justify-content:center}}
