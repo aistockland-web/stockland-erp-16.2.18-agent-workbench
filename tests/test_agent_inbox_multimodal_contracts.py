@@ -42,6 +42,10 @@ class AgentInboxMultimodalContracts(unittest.TestCase):
         self.assertIn("sl-agent-attachment-card-actions", JS)
         self.assertIn("sl-agent-attachment-card-head", JS)
 
+    def test_opening_tools_drawer_closes_the_plus_menu_before_overlaying_composer(self):
+        self.assertIn("const toolsMenu = root.querySelector('#slAgentToolsMenu');", JS)
+        self.assertIn("if (toolsMenu) toolsMenu.open = false;", JS)
+
     def test_media_capture_actions_open_the_tools_drawer_before_starting_capture(self):
         start = JS.index("function launchCapture(mode)")
         end = JS.index("photoButton.addEventListener", start)

@@ -42,6 +42,15 @@ class StocklandWorkspaceThemeTests(unittest.TestCase):
         self.assertIn('array(),', enqueue)
         self.assertNotIn("'stockland-app'", enqueue)
 
+    def test_theme_stylesheet_is_linked_on_standalone_document_route(self):
+        anchor = '''<link rel="stylesheet" href="<?php echo esc_url( self::asset_url( $css ) ); ?>">'''
+        theme_link = '''<link rel="stylesheet" href="<?php echo esc_url( self::asset_url( 'assets/stockland-theme-overrides.css' ) ); ?>">'''
+        self.assertIn("standalone_css_anchor =", BUILDER)
+        self.assertIn("standalone_theme_link =", BUILDER)
+        self.assertIn("frontend.replace(standalone_css_anchor, standalone_css_anchor", BUILDER)
+        self.assertIn(anchor, BUILDER)
+        self.assertIn(theme_link, BUILDER)
+
     def test_four_palette_tokens_are_applied_to_the_full_workspace(self):
         self.assertIn("#stockland-app .sl-main,#stockland-app .sl-content{background:var(--sl-bg)!important}", THEME_CSS)
         self.assertIn("#stockland-app .sl-sidebar{background:linear-gradient", THEME_CSS)

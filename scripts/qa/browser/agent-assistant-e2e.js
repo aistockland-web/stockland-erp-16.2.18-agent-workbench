@@ -41,6 +41,7 @@ const mock = http.createServer((req, res) => {
 });
 
 const results = [];
+let activePage = null;
 async function step(name, fn) {
   try {
     await fn();
@@ -51,6 +52,17 @@ async function step(name, fn) {
     const detail = String(error.message || error).split('\n').slice(0, 12).join(' | ');
     results.push({ name, ok: false, err: detail });
     console.log('FAIL: ' + name + ' :: ' + detail);
+    if (activePage) {
+      await activePage.evaluate(() => {
+        const clickVisible = id => { const el = document.getElementById(id); if (el && !el.hidden) el.click(); };
+        try { clickVisible('slAgentVoiceStop'); } catch (_) {}
+        try { clickVisible('slAgentStopRecording'); } catch (_) {}
+        try { clickVisible('slAgentStopMedia'); } catch (_) {}
+        try { clickVisible('slAgentToolsClose'); } catch (_) {}
+        const menu = document.getElementById('slAgentToolsMenu');
+        if (menu) menu.open = false;
+      }).catch(() => {});
+    }
     return false;
   }
 }
@@ -68,11 +80,24 @@ const sendMessage = async (page, value) => {
   await waitForAssistantReply(page);
 };
 
-const openToolsDrawer = async (page) => {
+const closeToolsDrawerIfOpen = async (page) => {
   const drawer = page.locator('#slAgentToolsDrawer');
-  if (await drawer.isVisible()) return;
+  if (await drawer.isVisible()) {
+    await page.click('#slAgentToolsClose');
+    await page.waitForSelector('#slAgentToolsDrawer', { state: 'hidden', timeout: 5000 });
+  }
+  const menu = page.locator('#slAgentToolsMenu');
+  if (await menu.evaluate(element => element.open)) await page.click('#slAgentToolsToggle');
+};
+const openToolsMenu = async (page) => {
+  await closeToolsDrawerIfOpen(page);
   const menu = page.locator('#slAgentToolsMenu');
   if (!(await menu.evaluate(element => element.open))) await page.click('#slAgentToolsToggle');
+  await page.waitForSelector('#slAgentToolsMenu[open] .sl-agent-tools-menu-items', { state: 'visible', timeout: 5000 });
+};
+const openToolsDrawer = async (page) => {
+  await closeToolsDrawerIfOpen(page);
+  await openToolsMenu(page);
   await page.click('#slAgentOpenTools');
   await page.waitForSelector('#slAgentToolsDrawer:not([hidden])', { state: 'visible', timeout: 5000 });
 };
@@ -110,6 +135,7 @@ const waitForMediaTools = async (page) => {
       permissions: ['microphone', 'camera']
     });
     const page = await context.newPage();
+    activePage = page;
     let voiceSessionRequestSeen = false;
     await page.route(/stockland-agent\/v1\/voice\/session/, async route => {
       const request = route.request().postDataJSON();
@@ -329,6 +355,7 @@ const waitForMediaTools = async (page) => {
           const root = getComputedStyle(document.documentElement);
           const css = name => root.getPropertyValue(name).trim();
           return {
+            themeStylesheetLoaded: Array.from(document.styleSheets).some(sheet => sheet.href && sheet.href.includes('stockland-theme-overrides.css')),
             theme: document.documentElement.getAttribute('data-sl-theme'),
             saved: localStorage.getItem('stockland_erp_theme'),
             canvas: q('#stockland-app .sl-main').backgroundColor,
@@ -344,6 +371,7 @@ const waitForMediaTools = async (page) => {
         });
         const target = expected[palette];
         const checks = {
+          themeStylesheetLoaded: true,
           theme: palette,
           saved: palette,
           canvas: toRgb(target.canvas),
@@ -471,7 +499,7 @@ const waitForMediaTools = async (page) => {
 
     await step('Recorded audio is captured, uploaded, transcribed and sent to the model', async () => {
       const audioButton = page.locator('#slAgentAudio');
-      await page.click('#slAgentToolsToggle');
+      await openToolsMenu(page);
       if (await audioButton.isDisabled()) throw new Error('recorded-audio control is disabled despite the configured transcription provider');
       const beforeProvider = providerRequests.length;
       const beforeChat = chatRequests.length;
@@ -481,6 +509,7 @@ const waitForMediaTools = async (page) => {
       await page.waitForTimeout(1400);
       await page.click('#slAgentStopRecording');
       await page.waitForFunction(() => /stockland-audio-/.test(document.querySelector('#slAgentAttachmentTray')?.innerText || ''), null, { timeout: 15000 });
+      await closeToolsDrawerIfOpen(page);
       await sendMessage(page, 'Transcribe this recorded QA audio and answer with its transcript.');
       if (chatRequests.length <= beforeChat || !/stockland-audio-/.test(chatRequests[chatRequests.length - 1])) {
         throw new Error('recorded audio file was not included in the authenticated ERP chat upload');
@@ -503,7 +532,7 @@ const waitForMediaTools = async (page) => {
 
     await step('Camera snapshot capture attaches a new image', async () => {
       const photo = page.locator('#slAgentPhoto');
-      await page.click('#slAgentToolsToggle');
+      await openToolsMenu(page);
       if (await photo.isDisabled()) throw new Error('configured QA vision capability did not enable camera photo');
       await photo.click();
       await waitForMediaTools(page);
@@ -518,6 +547,7 @@ const waitForMediaTools = async (page) => {
         null,
         { timeout: 15000 }
       );
+      await closeToolsDrawerIfOpen(page);
     });
 
     await step('Recorded audio and live voice controls reflect configured provider capabilities', async () => {
@@ -560,7 +590,7 @@ const waitForMediaTools = async (page) => {
       if (audioTracks < 1) throw new Error('the remote WebRTC audio track did not reach the floating inbox');
 
       const liveCamera = page.locator('#slAgentLiveCamera');
-      await page.click('#slAgentToolsToggle');
+      await openToolsMenu(page);
       if (await liveCamera.isDisabled()) {
         throw new Error('the configured Realtime image-capable model did not enable live camera frame streaming');
       }
@@ -599,6 +629,7 @@ const waitForMediaTools = async (page) => {
         if (window.__stocklandQaRealtimePeer) window.__stocklandQaRealtimePeer.close();
         if (window.__stocklandQaRealtimeAudioContext) window.__stocklandQaRealtimeAudioContext.close();
       });
+      await closeToolsDrawerIfOpen(page);
 
       // Exercise a second session with both microphone and camera active, then
       // inject a provider error and require every capture track to be released.
@@ -608,7 +639,7 @@ const waitForMediaTools = async (page) => {
         null,
         { timeout: 25000 }
       );
-      await page.click('#slAgentToolsToggle');
+      await openToolsMenu(page);
       await page.locator('#slAgentLiveCamera').click();
       await page.waitForFunction(() => {
         const video = document.querySelector('#slAgentMediaPreview');

@@ -1297,6 +1297,8 @@
     panel.appendChild(toolsDrawer);
 
     openToolsDrawer = function (focusClose) {
+      const toolsMenu = root.querySelector('#slAgentToolsMenu');
+      if (toolsMenu) toolsMenu.open = false;
       toolsDrawer.hidden = false;
       root.classList.add('sl-agent-tools-open');
       const launcherButton = root.querySelector('#slAgentOpenTools');
