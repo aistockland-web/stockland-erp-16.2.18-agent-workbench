@@ -134,6 +134,14 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertIn("Credential saved", self.admin_js)
         self.assertNotIn("Connected · OpenRouter free models", self.admin_js)
 
+    def test_owner_room_visibility_uses_the_active_stockland_erp_profile(self):
+        self.assertIn("Stockland_Authority::is_owner()", self.admin)
+        self.assertIn("const ASSET_VERSION", self.admin)
+        self.assertIn("self::ASSET_VERSION", self.admin)
+        self.assertIn("data-stockland-agent-room-launcher", self.admin_js)
+        self.assertIn("const topBar = appRoot && appRoot.querySelector('.sl-top');", self.admin_js)
+        self.assertIn("const observer = new MutationObserver(addProfileLaunchers);", self.admin_js)
+
     def test_admin_ui_handles_unreadable_responses_and_skips_hidden_polling(self):
         self.assertIn("unreadable response", self.admin_js)
         self.assertIn("activeWorkbenchView === 'developer'", self.admin_js)
@@ -145,8 +153,28 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
             self.assertIn(f'data-sl-theme="{palette}"', self.theme_css)
         self.assertIn("slThemeOptions.find(item=>item.id===requested)", self.builder)
         self.assertNotIn("const palette=slThemeOptions[0]", self.builder)
-        for token in ("--sl-bg", "--sl-canvas", "--sl-panel-soft", "--sl-cobalt", "--sl-cobalt-2", "--sl-teal", "--sl-navy", "--sl-accent", "--sl-accent-soft", "--sl-info-soft"):
-            self.assertIn(token, self.theme_css)
+        full_surface_tokens = (
+            "--sl-bg", "--sl-canvas", "--sl-paper", "--sl-panel", "--sl-panel-soft",
+            "--sl-field-bg", "--sl-surface", "--sl-ink", "--sl-text", "--sl-muted",
+            "--sl-line", "--sl-line-strong", "--sl-cobalt", "--sl-cobalt-2",
+            "--sl-teal", "--sl-navy", "--sl-accent", "--sl-accent-soft", "--sl-info-soft",
+        )
+        for palette in ("sapphire", "orange", "purple", "leaf"):
+            marker = f'html[data-sl-theme="{palette}"],body[data-sl-theme="{palette}"]'
+            block = self.theme_css.split(marker, 1)[1].split("}", 1)[0]
+            for token in full_surface_tokens:
+                self.assertIn(token, block, f"{palette} must override the full workspace token {token}")
+        for selector in (
+            "#stockland-app .sl-sidebar", "#stockland-app .sl-top",
+            "#stockland-app .sl-panel", "#stockland-app .sl-card",
+            "#stockland-app .sl-block-head", "#stockland-app .sl-hero",
+            "#stockland-app .sl-table th", "#stockland-app .sl-table tbody tr:nth-child(even) td",
+            "#stockland-app .sl-table tbody tr:hover td", "#stockland-app .sl-field input",
+            "#stockland-app #hrPage .sl-hrlc-section-summary", "#stockland-app #hrPage .sl-hrlc-resource-editor>header",
+            "body .sl-overlay .sl-drawer", "body .sl-overlay .sl-payroll-editor",
+            ".sl-command", ".sl-theme-panel",
+        ):
+            self.assertIn(selector, self.theme_css, f"full theme surface is missing: {selector}")
 
     def test_builder_enqueues_and_precaches_the_theme_css(self):
         self.assertIn("assets/stockland-theme-overrides.css", self.builder)
@@ -187,6 +215,16 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
             self.assertIn("wp_enqueue_style(", patched_frontend)
             self.assertIn("stockland-theme-overrides.css", patched_frontend)
             self.assertIn("assets/stockland-theme-overrides.css", patched_frontend)
+
+    def test_browser_e2e_checks_real_theme_surfaces_and_owner_room_entry(self):
+        browser = (ROOT / "scripts/qa/browser/agent-assistant-e2e.js").read_text(encoding="utf-8")
+        self.assertIn("Owner Agent Configuration Room opens from the ERP header", browser)
+        self.assertIn("data-agent-model", browser)
+        self.assertIn("openrouter/free", browser)
+        self.assertIn("All four ERP themes recolor full workspace surfaces", browser)
+        self.assertIn("stockland-theme-even-cell", browser)
+        self.assertIn("stockland-theme-drawer", browser)
+        self.assertIn("localStorage.getItem('stockland_erp_theme')", browser)
 
     def test_admin_css_contains_visible_launcher_and_provider_controls(self):
         self.assertIn(".sl-agent-provider-models", self.admin_css)
