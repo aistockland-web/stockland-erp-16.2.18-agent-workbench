@@ -283,9 +283,9 @@ try{applySlTheme(localStorage.getItem('stockland_erp_theme')||'sapphire',false)}
     standalone_theme_link = '''<link rel="stylesheet" href="<?php echo esc_url( self::asset_url( 'assets/stockland-theme-overrides.css' ) ); ?>">'''
     if standalone_theme_link not in frontend:
         if frontend.count(standalone_css_anchor) == 1:
-            frontend = frontend.replace(standalone_css_anchor, standalone_css_anchor + "\\n\\t\\t" + standalone_theme_link, 1)
+            frontend = frontend.replace(standalone_css_anchor, standalone_css_anchor + "\n\t\t" + standalone_theme_link, 1)
         elif frontend.count("</head>") == 1:
-            frontend = frontend.replace("</head>", standalone_theme_link + "\\n</head>", 1)
+            frontend = frontend.replace("</head>", standalone_theme_link + "\n</head>", 1)
         elif "<html" in frontend.lower() or "<head" in frontend.lower():
             raise BuildError("The standalone ERP document head changed; cannot load the workspace theme palette safely.")
 
