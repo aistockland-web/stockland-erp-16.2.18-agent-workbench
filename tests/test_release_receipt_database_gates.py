@@ -60,7 +60,7 @@ class ReleaseReceiptDatabaseGateTests(unittest.TestCase):
             self.assertIn("steps.mysql_upgrade.outcome == 'success'", block)
 
     def test_final_build_disposition_withholds_candidate_on_any_db_failure(self):
-        disposition = step_block("Record exact build disposition", "Record exact build disposition")
+        disposition = WORKFLOW[WORKFLOW.find("- name: Record exact build disposition"):]
         self.assertIn('MARIADB_OUTCOME: ${{ steps.mariadb_upgrade.outcome }}', disposition)
         self.assertIn('MYSQL_OUTCOME: ${{ steps.mysql_upgrade.outcome }}', disposition)
         self.assertIn('"$MARIADB_OUTCOME" != "success"', disposition)
