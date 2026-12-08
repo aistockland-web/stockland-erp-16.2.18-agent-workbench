@@ -215,6 +215,65 @@ const openToolsDrawer = async (page) => {
         throw new Error('The five replaceable agents do not start from the free model router: ' + JSON.stringify(room.modelAssignments));
       }
       if (!room.replaceRegistry || !room.importRegistry) throw new Error('The Codex-replaceable registry import/replace controls are missing.');
+      await page.click('#slAdminAgentWorkbench [data-agent-tab="developer"]');
+      await page.waitForFunction(() => {
+        const view = document.querySelector('#slAdminAgentWorkbench [data-agent-view="developer"]');
+        return !!view && !view.hidden;
+      }, null, { timeout: 10000 });
+      const developerConnection = await page.evaluate(async () => {
+        const workbench = document.querySelector('#slAdminAgentWorkbench');
+        const view = workbench && workbench.querySelector('[data-agent-view="developer"]');
+        const token = document.getElementById('slDevGitHubToken');
+        const connect = document.getElementById('slDevConnect');
+        const test = document.getElementById('slDevConnectionTest');
+        const connectionStatus = document.getElementById('slDevConnectionStatus');
+        const submit = document.getElementById('slDevSubmit');
+        if (!workbench || !workbench.dataset.connectionUrl || !workbench.dataset.nonce) {
+          throw new Error('The ERP did not publish its authenticated Developer Agent connection route.');
+        }
+        const response = await fetch(workbench.dataset.connectionUrl, {
+          method: 'GET',
+          credentials: 'same-origin',
+          headers: { 'X-WP-Nonce': workbench.dataset.nonce, Accept: 'application/json' }
+        });
+        const payload = await response.json();
+        const forbidden = [
+          'github_token', 'api_key', 'callback_secret',
+          'github_token_encrypted', 'callback_secret_encrypted'
+        ].filter(key => Object.prototype.hasOwnProperty.call(payload, key));
+        return {
+          viewVisible: !!view && !view.hidden,
+          tokenFieldIsPassword: !!token && token.type === 'password',
+          tokenFieldEmpty: !!token && token.value === '',
+          connectButton: !!connect,
+          testButton: !!test,
+          taskButton: !!submit,
+          statusVisible: !!connectionStatus && connectionStatus.textContent.length > 0,
+          routeStatus: response.status,
+          hasAvailability: typeof payload.available === 'boolean',
+          hasSeparateConnectionStates:
+            typeof payload.github_connected === 'boolean' &&
+            typeof payload.provider_connected === 'boolean' &&
+            typeof payload.provider_key_synced === 'boolean' &&
+            typeof payload.callback_secret_synced === 'boolean',
+          forbiddenResponseFields: forbidden
+        };
+      });
+      if (
+        !developerConnection.viewVisible ||
+        !developerConnection.tokenFieldIsPassword ||
+        !developerConnection.tokenFieldEmpty ||
+        !developerConnection.connectButton ||
+        !developerConnection.testButton ||
+        !developerConnection.taskButton ||
+        !developerConnection.statusVisible ||
+        developerConnection.routeStatus !== 200 ||
+        !developerConnection.hasAvailability ||
+        !developerConnection.hasSeparateConnectionStates ||
+        developerConnection.forbiddenResponseFields.length
+      ) {
+        throw new Error('The in-product Developer Agent connection screen or protected connection-state route is incomplete: ' + JSON.stringify(developerConnection));
+      }
       await page.click('#slAdminAgentClose');
       await page.waitForFunction(() => document.querySelector('#slAdminAgentWorkbench')?.hidden === true, null, { timeout: 10000 });
     });
