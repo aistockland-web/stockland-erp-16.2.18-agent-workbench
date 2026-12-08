@@ -253,6 +253,7 @@ jobs:
           WP_DB_USER: root
           WP_DB_PASSWORD: root
           WP_DB_HOST: 127.0.0.1:3307
+          STOCKLAND_QA_EVIDENCE_DIR: ${{ github.workspace }}/build/release-evidence/browser/php-${{ matrix.php }}/mariadb
         run: bash scripts/qa/run-disposable-wordpress-agent-install.sh
 
       - name: Upgrade exact ERP 16.2.18 baseline on MySQL 8.0
@@ -265,7 +266,19 @@ jobs:
           WP_DB_USER: root
           WP_DB_PASSWORD: root
           WP_DB_HOST: 127.0.0.1:3308
+          STOCKLAND_QA_EVIDENCE_DIR: ${{ github.workspace }}/build/release-evidence/browser/php-${{ matrix.php }}/mysql
         run: bash scripts/qa/run-disposable-wordpress-agent-install.sh
+
+      - name: Upload disposable browser and business E2E evidence
+        if: always() && steps.source.outputs.ready == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: STOCKLAND_ERP_16.2.18_E2E_EVIDENCE_PHP_${{ matrix.php }}
+          path: |
+            build/release-evidence/browser/**
+            build/release-evidence/js-syntax-report.txt
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Record exact tested distribution receipt
         if: >-
