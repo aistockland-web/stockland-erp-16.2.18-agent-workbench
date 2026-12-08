@@ -173,6 +173,14 @@
     if (mediaRecorder && 'recording' === mediaRecorder.state) stopRecording();
     else if (captureStream) releaseCaptureStream();
     panel.hidden = true;
+    // Closing always restores the compact state so a later open cannot inherit a full-screen overlay.
+    panel.classList.remove('is-expanded');
+    const expand = root.querySelector('#slAgentExpand');
+    if (expand) {
+      expand.setAttribute('aria-pressed', 'false');
+      expand.setAttribute('aria-label', 'Expand agent window');
+      expand.textContent = '⤢';
+    }
     launcher.setAttribute('aria-expanded', 'false');
     launcher.focus();
   }

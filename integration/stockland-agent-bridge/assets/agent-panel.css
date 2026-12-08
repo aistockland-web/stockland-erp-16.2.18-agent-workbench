@@ -279,3 +279,6 @@ body.sl-admin-agent-open .sl-agent-launcher,body.sl-admin-agent-open .sl-agent-p
   height:auto;max-height:none;min-height:260px
  }
 }
+
+/* Expanded is a true full-viewport state; do not inherit the compact panel max-height. */
+.sl-agent-panel.is-expanded{max-height:none!important;max-height:100dvh!important}
