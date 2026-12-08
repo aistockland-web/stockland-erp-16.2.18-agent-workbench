@@ -229,14 +229,14 @@
 }
 body.sl-admin-agent-open .sl-agent-launcher,body.sl-admin-agent-open .sl-agent-panel{display:none!important}
 
-/* Stable bands: tools/extras keep a readable height instead of being squeezed, chat takes what is left. */
-.sl-agent-top{flex:0 1 auto;min-height:48px;max-height:132px}
-.sl-agent-extras{flex:0 1 auto;min-height:48px;max-height:104px}
-.sl-agent-panel>.sl-agent-messages{flex:1 1 0;min-height:56px}
+/* Simple, robust layout: the window scrolls as one; header and composer stay pinned; nothing is clipped inside nested scrollers. */
+.sl-agent-panel{overflow-x:hidden;overflow-y:auto}
+.sl-agent-panel>.sl-agent-header{position:sticky;top:0;z-index:3;background:#f5f8fc}
+.sl-agent-panel>.sl-agent-form{position:sticky;bottom:0;z-index:3;background:#fff}
+.sl-agent-top,.sl-agent-extras{flex:0 0 auto;max-height:none;overflow:visible}
+.sl-agent-panel>.sl-agent-messages{flex:1 0 auto;min-height:110px;overflow:auto}
 .sl-agent-composer-tools{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
 .sl-agent-composer-tools>*{flex:0 0 auto;white-space:nowrap}
-.sl-agent-panel.is-expanded .sl-agent-top{max-height:min(300px,34%)}
-.sl-agent-panel.is-expanded .sl-agent-extras{max-height:min(260px,28%)}
 /* On phones the open window leaves the ERP top bar (menu, search, user card) reachable; Expand goes full screen. */
 @media(max-width:560px){
  .sl-agent-panel:not(.is-expanded){height:calc(100dvh - 66px - var(--sl-agent-top-clear,72px));max-height:calc(100dvh - 66px - var(--sl-agent-top-clear,72px));min-height:300px}
