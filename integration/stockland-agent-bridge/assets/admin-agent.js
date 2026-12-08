@@ -4,6 +4,8 @@
   if (!workbench) return;
   const cfg = {
     statusUrl: workbench.dataset.statusUrl || '',
+    developerConnectionUrl: workbench.dataset.connectionUrl || '',
+    developerConnectionTestUrl: workbench.dataset.connectionTestUrl || '',
     tasksUrl: workbench.dataset.tasksUrl || '',
     configurationUrl: workbench.dataset.configurationUrl || '',
     providerConfigUrl: workbench.dataset.providersUrl || '',
@@ -18,7 +20,7 @@
     repository: workbench.dataset.repository || '',
     baseRef: workbench.dataset.baseRef || ''
   };
-  if (!cfg.statusUrl || !cfg.tasksUrl || !cfg.configurationUrl || !cfg.nonce) return;
+  if (!cfg.statusUrl || !cfg.developerConnectionUrl || !cfg.developerConnectionTestUrl || !cfg.tasksUrl || !cfg.configurationUrl || !cfg.nonce) return;
   const FOCUSABLE_SELECTOR = 'a[href],area[href],input:not([type="hidden"]):not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled]),[contenteditable="true"],[tabindex]:not([tabindex="-1"])';
   let lastFocusedElement = null;
   async function api(url, method, body) {
@@ -76,16 +78,88 @@
     if (!host) return;
     try { renderTasks(await api(cfg.tasksUrl)); } catch (error) { host.textContent = error.message; }
   }
+  async function refreshDeveloperStatus() {
+    const statusHost = document.getElementById('slDevStatus');
+    if (!statusHost) return null;
+    const status = await api(cfg.statusUrl);
+    statusHost.className = 'sl-admin-agent-status ' + (status.available ? 'is-ready' : 'is-blocked');
+    statusHost.textContent = status.message + ' Repository: ' + status.repository + ' · Base: ' + status.base_ref;
+    const submit = document.getElementById('slDevSubmit');
+    if (submit) submit.disabled = !status.available;
+    return status;
+  }
+  async function loadDeveloperConnection() {
+    const host = document.getElementById('slDevConnectionStatus');
+    if (!host) return null;
+    const state = await api(cfg.developerConnectionUrl);
+    const marks = [
+      'GitHub ' + (state.github_connected ? 'connected' : 'not connected'),
+      'OpenRouter ' + (state.provider_connected ? 'connected' : 'not connected'),
+      'Runner secrets ' + (state.provider_key_synced && state.callback_secret_synced ? 'synchronized' : 'not synchronized')
+    ];
+    host.textContent = marks.join(' · ') + (state.synced_at ? ' · Last sync: ' + state.synced_at + ' UTC' : '') + '. ' + (state.message || '');
+    const model = document.getElementById('slDevProviderModel');
+    if (model && !model.dataset.edited) model.value = state.provider_model || 'openrouter/free';
+    const test = document.getElementById('slDevConnectionTest');
+    if (test) test.disabled = !state.available;
+    return state;
+  }
   async function setupDeveloper() {
     const statusHost = document.getElementById('slDevStatus');
     if (!statusHost) return;
+    const connectionMessage = document.getElementById('slDevConnectionMessage');
+    const connect = document.getElementById('slDevConnect');
+    const testConnection = document.getElementById('slDevConnectionTest');
+    const tokenInput = document.getElementById('slDevGitHubToken');
+    const modelInput = document.getElementById('slDevProviderModel');
+    if (modelInput) modelInput.addEventListener('input', () => { modelInput.dataset.edited = '1'; });
     try {
-      const status = await api(cfg.statusUrl);
-      statusHost.className = 'sl-admin-agent-status ' + (status.available ? 'is-ready' : 'is-blocked');
-      statusHost.textContent = status.message + ' Repository: ' + status.repository + ' · Base: ' + status.base_ref;
+      await loadDeveloperConnection();
+      await refreshDeveloperStatus();
     } catch (error) {
-      statusHost.className = 'sl-admin-agent-status is-blocked'; statusHost.textContent = error.message;
+      statusHost.className = 'sl-admin-agent-status is-blocked';
+      statusHost.textContent = error.message;
+      if (connectionMessage) connectionMessage.textContent = error.message;
     }
+    if (connect) connect.addEventListener('click', async function () {
+      const githubToken = tokenInput ? tokenInput.value.trim() : '';
+      const providerModel = modelInput ? modelInput.value.trim() : 'openrouter/free';
+      if (!githubToken && connect.dataset.githubConnected !== '1') {
+        if (connectionMessage) connectionMessage.textContent = 'Enter the repository-scoped GitHub token to establish the first connection.';
+        return;
+      }
+      connect.disabled = true;
+      if (connectionMessage) connectionMessage.textContent = 'Validating GitHub access, encrypting credentials and synchronizing the isolated runner…';
+      try {
+        const result = await api(cfg.developerConnectionUrl, 'POST', {
+          github_token: githubToken,
+          provider_model: providerModel
+        });
+        if (connectionMessage) connectionMessage.textContent = result.message || 'Developer Agent connection synchronized.';
+        if (tokenInput) tokenInput.value = '';
+        if (modelInput) delete modelInput.dataset.edited;
+        await loadDeveloperConnection();
+        await refreshDeveloperStatus();
+      } catch (error) {
+        if (connectionMessage) connectionMessage.textContent = error.message;
+      } finally {
+        if (tokenInput) tokenInput.value = '';
+        connect.disabled = false;
+      }
+    });
+    if (testConnection) testConnection.addEventListener('click', async function () {
+      testConnection.disabled = true;
+      if (connectionMessage) connectionMessage.textContent = 'Checking the connected GitHub workflow…';
+      try {
+        const result = await api(cfg.developerConnectionTestUrl, 'POST', {});
+        if (connectionMessage) connectionMessage.textContent = result.message || 'Developer Agent connection test passed.';
+        await refreshDeveloperStatus();
+      } catch (error) {
+        if (connectionMessage) connectionMessage.textContent = error.message;
+      } finally {
+        testConnection.disabled = false;
+      }
+    });
     const submit = document.getElementById('slDevSubmit');
     const message = document.getElementById('slDevSubmitStatus');
     if (submit) submit.addEventListener('click', async function () {
@@ -99,7 +173,10 @@
         document.getElementById('slDevRequest').value = '';
         await loadTasks();
       } catch (error) { message.textContent = error.message; }
-      finally { submit.disabled = false; }
+      finally {
+        try { const state = await refreshDeveloperStatus(); submit.disabled = !state || !state.available; }
+        catch (_error) { submit.disabled = true; }
+      }
     });
     const refresh = document.getElementById('slDevRefresh');
     if (refresh) refresh.addEventListener('click', loadTasks);
