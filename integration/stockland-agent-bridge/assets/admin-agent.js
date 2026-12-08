@@ -92,6 +92,8 @@
     const host = document.getElementById('slDevConnectionStatus');
     if (!host) return null;
     const state = await api(cfg.developerConnectionUrl);
+    const connectControl = document.getElementById('slDevConnect');
+    if (connectControl) connectControl.dataset.githubConnected = state.github_connected ? '1' : '0';
     const marks = [
       'GitHub ' + (state.github_connected ? 'connected' : 'not connected'),
       'OpenRouter ' + (state.provider_connected ? 'connected' : 'not connected'),
@@ -112,6 +114,9 @@
     const testConnection = document.getElementById('slDevConnectionTest');
     const tokenInput = document.getElementById('slDevGitHubToken');
     const modelInput = document.getElementById('slDevProviderModel');
+    const taskSubmit = document.getElementById('slDevSubmit');
+    if (taskSubmit) taskSubmit.disabled = true;
+    if (testConnection) testConnection.disabled = true;
     if (modelInput) modelInput.addEventListener('input', () => { modelInput.dataset.edited = '1'; });
     try {
       await loadDeveloperConnection();
