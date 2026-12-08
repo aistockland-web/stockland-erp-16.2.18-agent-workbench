@@ -1,0 +1,52 @@
+"""Regression checks for the integrated four-palette ERP workspace theme layer."""
+from pathlib import Path
+import unittest
+
+ROOT = Path(__file__).resolve().parents[1]
+THEME_CSS = (ROOT / "integration/stockland-agent-bridge/assets/stockland-theme-overrides.css").read_text(encoding="utf-8")
+BUILDER = (ROOT / "scripts/build/build-integrated-agent-upgrade.py").read_text(encoding="utf-8")
+BROWSER_E2E = (ROOT / "scripts/qa/browser/agent-assistant-e2e.js").read_text(encoding="utf-8")
+
+PALETTES = {
+    "sapphire": ("#edf2fa", "#f5f8fd", "#295ff3"),
+    "orange": ("#f7efe7", "#fff8f1", "#df741b"),
+    "purple": ("#f1edf8", "#faf7ff", "#8053d7"),
+    "leaf": ("#edf5ef", "#f7fbf8", "#25834d"),
+}
+
+
+class StocklandWorkspaceThemeTests(unittest.TestCase):
+    def test_all_four_palettes_override_legacy_body_theme_tokens(self):
+        for palette, (background, canvas, accent) in PALETTES.items():
+            selector = f'html[data-sl-theme="{palette}"] body[data-sl-theme="{palette}"]'
+            self.assertIn(selector, THEME_CSS, f"{palette} must outrank the legacy body[data-sl-theme] selector")
+            start = THEME_CSS.index(selector)
+            end = THEME_CSS.index("}", start)
+            block = THEME_CSS[start:end]
+            self.assertIn(f"--sl-bg:{background}", block)
+            self.assertIn(f"--sl-canvas:{canvas}", block)
+            self.assertIn(f"--sl-cobalt:{accent}", block)
+
+    def test_theme_builder_applies_the_requested_palette_not_first_option(self):
+        self.assertIn("slThemeOptions.find(item=>item.id===requested)", BUILDER)
+        for palette in PALETTES:
+            self.assertIn(f"id:'{palette}'", BUILDER)
+        self.assertIn("apply_stockland_workspace_themes(plugin_out)", BUILDER)
+
+    def test_four_palette_tokens_are_applied_to_the_full_workspace(self):
+        self.assertIn("#stockland-app .sl-main,#stockland-app .sl-content{background:var(--sl-bg)!important}", THEME_CSS)
+        self.assertIn("#stockland-app .sl-sidebar{background:linear-gradient", THEME_CSS)
+        self.assertIn("#stockland-app input:not([type=\"checkbox\"])", THEME_CSS)
+        self.assertIn("#stockland-app .sl-table thead th", THEME_CSS)
+        self.assertIn("body .sl-overlay", THEME_CSS)
+
+    def test_failed_theme_assertion_always_closes_modal_and_restores_sapphire(self):
+        self.assertIn("try {\n      await page.evaluate(() => {", BROWSER_E2E)
+        self.assertIn("} finally {", BROWSER_E2E)
+        self.assertIn("document.getElementById('slThemePicker')?.remove()", BROWSER_E2E)
+        self.assertIn("document.body.setAttribute('data-sl-theme', 'sapphire')", BROWSER_E2E)
+        self.assertIn("localStorage.setItem('stockland_erp_theme', 'sapphire')", BROWSER_E2E)
+
+
+if __name__ == "__main__":
+    unittest.main()
