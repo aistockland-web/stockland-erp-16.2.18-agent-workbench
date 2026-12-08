@@ -105,3 +105,19 @@ body.sl-admin-agent-open{overflow:hidden}
 #slAgentProviderConnect{border-color:#174b91;background:#174b91}
 #slAgentProviderConnect:hover{background:#123d78}
 @media(max-width:650px){.sl-agent-provider-links{display:grid;grid-template-columns:minmax(0,1fr)}.sl-agent-provider-link{justify-content:center}}
+
+
+/* Developer Agent connection is part of the ERP Owner workbench, not WordPress settings. */
+.sl-dev-connection-card{display:grid;gap:10px;border:1px solid #dbe5f0;border-radius:14px;background:linear-gradient(145deg,#fff,#f7faff)}
+.sl-dev-connection-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.sl-dev-connection-heading h4{margin:0 0 5px}
+.sl-dev-connection-heading .description{margin:0}
+.sl-dev-connection-mark{display:grid;place-items:center;width:38px;height:38px;flex:0 0 38px;border-radius:12px;background:#eaf2fb;color:#24578d;font-size:20px;font-weight:800}
+.sl-dev-connection-card>label{display:block;margin-top:3px;color:#20344d}
+.sl-dev-connection-card>input{display:block;width:100%;min-height:42px;box-sizing:border-box;padding:9px 11px;border:1px solid #ccd8e6;border-radius:9px;background:#fff;color:#172b43;font:inherit}
+.sl-dev-connection-card>input:focus{outline:3px solid rgba(49,116,184,.18);border-color:#3478bd}
+.sl-dev-connection-card>small{display:block;color:#5b6e84;line-height:1.5}
+.sl-dev-connection-status{padding:10px 12px;border-radius:9px;background:#f1f5fa;color:#30465e;line-height:1.55}
+.sl-dev-connection-actions{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
+.sl-dev-connection-actions button:disabled{opacity:.55;cursor:not-allowed}
+@media(max-width:640px){.sl-dev-connection-actions{display:grid;grid-template-columns:1fr}.sl-dev-connection-actions button{width:100%}}
