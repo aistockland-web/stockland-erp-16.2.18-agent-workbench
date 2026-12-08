@@ -708,13 +708,19 @@
     }
   }
 
-  photoButton.addEventListener('click', function () { startCapture('photo'); });
-  liveCameraButton.addEventListener('click', function () { startCapture('live'); });
-  audioButton.addEventListener('click', function () { startCapture('audio'); });
-  videoButton.addEventListener('click', function () { startCapture('video'); });
+  // Capture controls live in the ERP tools drawer. Open it from the plus menu so
+  // the active recording/camera session always has visible Stop and Capture controls.
+  function launchCapture(mode) {
+    openToolsDrawer(false);
+    startCapture(mode);
+  }
+  photoButton.addEventListener('click', function () { launchCapture('photo'); });
+  liveCameraButton.addEventListener('click', function () { launchCapture('live'); });
+  audioButton.addEventListener('click', function () { launchCapture('audio'); });
+  videoButton.addEventListener('click', function () { launchCapture('video'); });
   takePhotoButton.addEventListener('click', capturePhoto);
-  recordAudioButton.addEventListener('click', function () { startCapture('audio'); });
-  recordVideoButton.addEventListener('click', function () { startCapture('video'); });
+  recordAudioButton.addEventListener('click', function () { launchCapture('audio'); });
+  recordVideoButton.addEventListener('click', function () { launchCapture('video'); });
   stopRecordingButton.addEventListener('click', stopRecording);
   stopMediaButton.addEventListener('click', stopRecording);
 

@@ -317,3 +317,20 @@ body.sl-admin-agent-open .sl-agent-launcher,body.sl-admin-agent-open .sl-agent-p
  #slAgentRoot .sl-agent-tools-drawer{left:6px;right:6px;bottom:calc(70px + env(safe-area-inset-bottom,0px));max-height:min(62%,460px);padding:0 8px 8px}
  #slAgentRoot .sl-agent-tools-drawer-close{width:40px;height:40px;min-width:40px;min-height:40px}
 }
+
+
+/* Mobile header rows are explicit: the title/chrome occupy row one and all actions wrap below. */
+@media(max-width:560px){
+ #slAgentRoot .sl-agent-header{
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;
+ }
+ #slAgentRoot .sl-agent-header .sl-agent-title{flex:1 1 0;min-width:0}
+ #slAgentRoot .sl-agent-header .sl-agent-chrome{flex:0 0 auto}
+ #slAgentRoot .sl-agent-header .sl-agent-actions{
+  display:flex;flex:1 1 100%;width:100%;min-width:0;flex-wrap:wrap;align-items:center;
+  justify-content:flex-start;overflow:visible;gap:6px;padding-bottom:0;
+ }
+ #slAgentRoot .sl-agent-header .sl-agent-actions>*{
+  position:relative;z-index:1;flex:0 1 auto;min-width:0;max-width:100%;
+ }
+}

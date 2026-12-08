@@ -73,6 +73,13 @@ const openToolsDrawer = async (page) => {
   await page.click('#slAgentOpenTools');
   await page.waitForSelector('#slAgentToolsDrawer:not([hidden])', { state: 'visible', timeout: 5000 });
 };
+const waitForMediaTools = async (page) => {
+  await page.waitForFunction(() => {
+    const drawer = document.querySelector('#slAgentToolsDrawer');
+    const media = document.querySelector('#slAgentMediaCapture');
+    return !!drawer && !drawer.hidden && !!media && !media.hidden && drawer.contains(media);
+  }, null, { timeout: 5000 });
+};
 
 (async () => {
   const fixtures = path.join(OUT, 'fixtures');
@@ -466,6 +473,7 @@ const openToolsDrawer = async (page) => {
       const beforeProvider = providerRequests.length;
       const beforeChat = chatRequests.length;
       await audioButton.click();
+      await waitForMediaTools(page);
       await page.waitForSelector('#slAgentStopRecording', { state: 'visible', timeout: 12000 });
       await page.waitForTimeout(1400);
       await page.click('#slAgentStopRecording');
@@ -495,6 +503,7 @@ const openToolsDrawer = async (page) => {
       await page.click('#slAgentToolsToggle');
       if (await photo.isDisabled()) throw new Error('configured QA vision capability did not enable camera photo');
       await photo.click();
+      await waitForMediaTools(page);
       await page.waitForSelector('#slAgentTakePhoto', { state: 'visible', timeout: 15000 });
       await page.waitForFunction(() => {
         const video = document.querySelector('#slAgentMediaPreview');
@@ -553,6 +562,7 @@ const openToolsDrawer = async (page) => {
         throw new Error('the configured Realtime image-capable model did not enable live camera frame streaming');
       }
       await liveCamera.click();
+      await waitForMediaTools(page);
       await page.waitForFunction(() => {
         const video = document.querySelector('#slAgentMediaPreview');
         return !!video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;

@@ -270,7 +270,7 @@ try{applySlTheme(localStorage.getItem('stockland_erp_theme')||'sapphire',false)}
     style_enqueue = """wp_enqueue_style(
             'stockland-theme-overrides',
             self::asset_url( 'assets/stockland-theme-overrides.css' ),
-            array( 'stockland-app' ),
+            array(),
             self::asset_version( 'assets/stockland-theme-overrides.css' )
         );
         """

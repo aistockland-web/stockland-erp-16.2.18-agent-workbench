@@ -33,6 +33,15 @@ class StocklandWorkspaceThemeTests(unittest.TestCase):
             self.assertIn(f"id:'{palette}'", BUILDER)
         self.assertIn("apply_stockland_workspace_themes(plugin_out)", BUILDER)
 
+    def test_theme_stylesheet_is_enqueued_without_a_script_handle_dependency(self):
+        start = BUILDER.index('style_enqueue = """wp_enqueue_style(')
+        block_start = BUILDER.index('"""', start) + 3
+        block_end = BUILDER.index('"""', block_start)
+        enqueue = BUILDER[block_start:block_end]
+        self.assertIn("'stockland-theme-overrides'", enqueue)
+        self.assertIn('array(),', enqueue)
+        self.assertNotIn("'stockland-app'", enqueue)
+
     def test_four_palette_tokens_are_applied_to_the_full_workspace(self):
         self.assertIn("#stockland-app .sl-main,#stockland-app .sl-content{background:var(--sl-bg)!important}", THEME_CSS)
         self.assertIn("#stockland-app .sl-sidebar{background:linear-gradient", THEME_CSS)
