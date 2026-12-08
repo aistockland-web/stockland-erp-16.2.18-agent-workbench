@@ -6,6 +6,7 @@ ROOT = Path(__file__).resolve().parents[1]
 ADMIN = (ROOT / "integration/stockland-agent-bridge/class-stockland-developer-agent-admin.php").read_text(encoding="utf-8")
 UI = (ROOT / "integration/stockland-agent-bridge/assets/admin-agent.js").read_text(encoding="utf-8")
 WORKFLOW = (ROOT / ".github/workflows/developer-agent.yml").read_text(encoding="utf-8")
+GUIDE = (ROOT / "docs/operations/developer-agent-setup.md").read_text(encoding="utf-8")
 
 
 class DeveloperAgentConnectionContracts(unittest.TestCase):
@@ -78,6 +79,15 @@ class DeveloperAgentConnectionContracts(unittest.TestCase):
         self.assertIn("api(cfg.developerConnectionUrl, 'POST'", UI)
         self.assertIn("api(cfg.developerConnectionTestUrl, 'POST'", UI)
         self.assertIn("connectControl.dataset.githubConnected", UI)
+
+    def test_owner_setup_guide_uses_in_product_configuration_not_manual_secrets(self):
+        self.assertIn("Connect and sync", GUIDE)
+        self.assertIn("Actions: read and write", GUIDE)
+        self.assertIn("Secrets: read and write", GUIDE)
+        self.assertIn("Variables: read and write", GUIDE)
+        self.assertIn("STOCKLAND_DEVELOPER_PROVIDER_API_KEY", GUIDE)
+        self.assertIn("Routine first-time setup no longer requires manual server configuration", GUIDE)
+        self.assertNotIn("Set these as server environment variables or constants in `wp-config.php`", GUIDE)
 
     def test_public_connection_state_does_not_return_credential_values(self):
         start = ADMIN.index("private function developer_connection_state()")
