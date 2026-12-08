@@ -232,12 +232,12 @@ body.sl-admin-agent-open .sl-agent-launcher,body.sl-admin-agent-open .sl-agent-p
 /* Stable bands: tools/extras keep a readable height instead of being squeezed, chat takes what is left. */
 .sl-agent-top{flex:0 0 auto;max-height:132px}
 .sl-agent-extras{flex:0 0 auto;max-height:104px}
-.sl-agent-panel>.sl-agent-messages{flex:1 1 0;min-height:96px}
+.sl-agent-panel>.sl-agent-messages{flex:1 1 0;min-height:72px}
 .sl-agent-composer-tools{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
 .sl-agent-composer-tools>*{flex:0 0 auto;white-space:nowrap}
 .sl-agent-panel.is-expanded .sl-agent-top{max-height:min(300px,34%)}
 .sl-agent-panel.is-expanded .sl-agent-extras{max-height:min(260px,28%)}
 /* On phones the open window leaves the ERP top bar (menu, search, user card) reachable; Expand goes full screen. */
 @media(max-width:560px){
- .sl-agent-panel:not(.is-expanded){height:calc(100dvh - 66px - 124px);max-height:calc(100dvh - 66px - 124px);min-height:300px}
+ .sl-agent-panel:not(.is-expanded){height:calc(100dvh - 66px - 72px);max-height:calc(100dvh - 66px - 72px);min-height:300px}
 }
