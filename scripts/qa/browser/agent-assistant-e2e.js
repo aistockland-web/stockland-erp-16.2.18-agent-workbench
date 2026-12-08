@@ -328,6 +328,10 @@ const waitForMediaTools = async (page) => {
         fixture.id = 'stockland-theme-e2e-fixture';
         fixture.innerHTML = '<div class="sl-sidebar"></div><div class="sl-main"></div><div class="sl-card"></div><div class="sl-block-head"></div><table class="sl-table"><tbody><tr><td>odd</td></tr><tr><td id="stockland-theme-even-cell">even</td></tr></tbody></table><div class="sl-field"><input id="stockland-theme-field" value="theme"></div><section id="hrPage"><section class="sl-hrlc-section" id="stockland-theme-hr"></section></section>';
         fixture.style.cssText = 'position:fixed;left:-10000px;top:0;width:600px;height:auto;pointer-events:none;z-index:-1';
+        // Base controls fade backgrounds over 150 ms; measure the settled palette, not a mid-transition frame.
+        const settle = document.createElement('style');
+        settle.textContent = '#stockland-theme-e2e-fixture,#stockland-theme-e2e-fixture *{transition:none!important}';
+        fixture.appendChild(settle);
         app.appendChild(fixture);
         const overlay = document.createElement('div');
         overlay.id = 'stockland-theme-dialog-fixture';
