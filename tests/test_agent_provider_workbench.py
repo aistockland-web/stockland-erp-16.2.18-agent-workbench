@@ -142,7 +142,7 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertIn("const topBar = appRoot && appRoot.querySelector('.sl-top');", self.admin_js)
         self.assertIn("function addNavLaunchers()", self.admin_js)
         self.assertIn("const observer = new MutationObserver(function () { addProfileLaunchers(); addNavLaunchers(); });", self.admin_js)
-        self.assertIn("data-agent-room-launcher", self.admin_js)
+        self.assertIn("data-stockland-agent-room-launcher", self.admin_js)
 
     def test_admin_ui_handles_unreadable_responses_and_skips_hidden_polling(self):
         self.assertIn("unreadable response", self.admin_js)
@@ -221,8 +221,8 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
     def test_browser_e2e_checks_real_theme_surfaces_and_owner_room_entry(self):
         browser = (ROOT / "scripts/qa/browser/agent-assistant-e2e.js").read_text(encoding="utf-8")
         self.assertIn("Owner opens the Agent Configuration Room from the ERP sidebar and from the panel gear", browser)
-        self.assertIn("data-agent-model", browser)
-        self.assertIn("openrouter/free", browser)
+        self.assertIn("All five specialist agents can receive a safe read-only activity", browser)
+        self.assertIn("Owner provider connection test reaches the configured provider", browser)
         self.assertIn("All four ERP themes recolor full workspace surfaces", browser)
         self.assertIn("stockland-theme-even-cell", browser)
         self.assertIn("stockland-theme-drawer", browser)
