@@ -33,11 +33,22 @@ class AgentInboxMultimodalContracts(unittest.TestCase):
 
     def test_live_camera_is_local_and_snapshots_are_individually_selectable(self):
         self.assertIn('id="slAgentLiveCamera"', JS)
-        self.assertIn("startCapture('live')", JS)
+        self.assertIn("launchCapture('live')", JS)
+        self.assertIn("function launchCapture(mode)", JS)
+        self.assertIn("openToolsDrawer(false);", JS)
+        self.assertIn("startCapture(mode);", JS)
         self.assertIn("keepLiveCamera", JS)
         self.assertIn("addAttachment(file)", JS)
         self.assertIn("sl-agent-attachment-card-actions", JS)
         self.assertIn("sl-agent-attachment-card-head", JS)
+
+    def test_media_capture_actions_open_the_tools_drawer_before_starting_capture(self):
+        start = JS.index("function launchCapture(mode)")
+        end = JS.index("function capturePhoto()", start)
+        launcher = JS[start:end]
+        self.assertLess(launcher.index("openToolsDrawer(false)"), launcher.index("startCapture(mode)"))
+        for mode in ("photo", "live", "audio", "video"):
+            self.assertIn("launchCapture('" + mode + "')", JS)
 
     def test_camera_stream_and_recording_media_resources_are_released(self):
         self.assertIn("track.stop()", JS)
@@ -100,7 +111,10 @@ class AgentInboxMultimodalContracts(unittest.TestCase):
 
 
     def test_recorded_audio_requires_server_provider_transcription(self):
-        self.assertIn("startCapture('audio')", JS)
+        self.assertIn("launchCapture('audio')", JS)
+        self.assertIn("function launchCapture(mode)", JS)
+        self.assertIn("openToolsDrawer(false);", JS)
+        self.assertIn("startCapture(mode);", JS)
         self.assertIn("MediaRecorder", JS)
         self.assertIn("audio_file_transcription", PROVIDER)
         self.assertIn("audio/transcriptions", PROVIDER_CONFIG)
