@@ -173,9 +173,10 @@
     if (mediaRecorder && 'recording' === mediaRecorder.state) stopRecording();
     else if (captureStream) releaseCaptureStream();
     panel.hidden = true;
-    const toolsDrawer = root.querySelector('#slAgentToolsDrawer');
-    if (toolsDrawer) toolsDrawer.hidden = true;
-    root.classList.remove('sl-agent-tools-open');
+    const toolsMenu = root.querySelector('#slAgentToolsMenu');
+    if (toolsMenu) toolsMenu.open = false;
+    if (toolsDrawer && !toolsDrawer.hidden) closeToolsDrawer();
+    else root.classList.remove('sl-agent-tools-open');
     // Closing always restores the compact state so a later open cannot inherit a full-screen overlay.
     panel.classList.remove('is-expanded');
     const expand = root.querySelector('#slAgentExpand');
@@ -1363,6 +1364,12 @@
       if (toolsDrawer && !toolsDrawer.hidden) {
         event.preventDefault();
         closeToolsDrawer();
+        return;
+      }
+      const toolsMenu = root.querySelector('#slAgentToolsMenu');
+      if (toolsMenu && toolsMenu.open) {
+        event.preventDefault();
+        toolsMenu.open = false;
         return;
       }
       event.preventDefault();

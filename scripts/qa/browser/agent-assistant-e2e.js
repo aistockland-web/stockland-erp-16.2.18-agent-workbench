@@ -697,6 +697,49 @@ const openToolsDrawer = async (page) => {
       await page.screenshot({ path: path.join(OUT, 'panel-phone.png') });
     });
 
+    await step('Closing and reopening the assistant resets tool menu state; Escape closes the menu first', async () => {
+      await page.setViewportSize({ width: 390, height: 780 });
+      await page.click('#slAgentLauncher');
+      await page.waitForSelector('#slAgentPanel:visible', { timeout: 5000 });
+
+      await page.click('#slAgentToolsToggle');
+      await page.waitForSelector('#slAgentToolsMenu[open]', { timeout: 5000 });
+      await page.click('#slAgentClose');
+      await page.click('#slAgentLauncher');
+      let state = await page.evaluate(() => ({
+        menuOpen: !!document.getElementById('slAgentToolsMenu')?.open,
+        drawerVisible: !document.getElementById('slAgentToolsDrawer')?.hidden,
+        drawerExpanded: document.getElementById('slAgentOpenTools')?.getAttribute('aria-expanded')
+      }));
+      if (state.menuOpen || state.drawerVisible || state.drawerExpanded === 'true') {
+        throw new Error('reopening the assistant inherited stale plus-menu or tools-drawer state: ' + JSON.stringify(state));
+      }
+
+      await page.click('#slAgentToolsToggle');
+      await page.keyboard.press('Escape');
+      state = await page.evaluate(() => ({
+        panelVisible: !document.getElementById('slAgentPanel').hidden,
+        menuOpen: !!document.getElementById('slAgentToolsMenu')?.open
+      }));
+      if (!state.panelVisible || state.menuOpen) {
+        throw new Error('Escape should close the plus menu before closing the assistant: ' + JSON.stringify(state));
+      }
+
+      await page.click('#slAgentToolsToggle');
+      await page.click('#slAgentOpenTools');
+      await page.waitForSelector('#slAgentToolsDrawer:not([hidden])', { timeout: 5000 });
+      await page.click('#slAgentClose');
+      await page.click('#slAgentLauncher');
+      state = await page.evaluate(() => ({
+        drawerVisible: !document.getElementById('slAgentToolsDrawer')?.hidden,
+        drawerExpanded: document.getElementById('slAgentOpenTools')?.getAttribute('aria-expanded')
+      }));
+      if (state.drawerVisible || state.drawerExpanded === 'true') {
+        throw new Error('reopening the assistant inherited a stale ERP tools drawer state: ' + JSON.stringify(state));
+      }
+      await page.click('#slAgentClose');
+    });
+
     await step('Owner opens the Agent Configuration Room from the ERP sidebar and from the panel gear', async () => {
       // Reset the preceding mobile expand test before testing independent launch paths.
       if (await page.locator('#slAgentPanel').isVisible()) {
