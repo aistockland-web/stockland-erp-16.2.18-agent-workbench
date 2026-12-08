@@ -50,6 +50,9 @@ class DeveloperAgentConnectionContracts(unittest.TestCase):
     def test_developer_agent_reuses_the_existing_encrypted_openrouter_account(self):
         self.assertIn("Stockland_Agent_Provider_Store::configured()", ADMIN)
         self.assertIn("Stockland_Agent_Provider_Store::api_key()", ADMIN)
+        self.assertIn("stockland_developer_model_not_free", ADMIN)
+        self.assertIn("openrouter/free", ADMIN)
+        self.assertIn(":free", ADMIN)
         self.assertIn("provider_key_fingerprint", ADMIN)
         self.assertIn("provider_key_synced", ADMIN)
 
