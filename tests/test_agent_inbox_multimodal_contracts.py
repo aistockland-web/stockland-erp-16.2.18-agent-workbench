@@ -44,7 +44,7 @@ class AgentInboxMultimodalContracts(unittest.TestCase):
 
     def test_media_capture_actions_open_the_tools_drawer_before_starting_capture(self):
         start = JS.index("function launchCapture(mode)")
-        end = JS.index("function capturePhoto()", start)
+        end = JS.index("photoButton.addEventListener", start)
         launcher = JS[start:end]
         self.assertLess(launcher.index("openToolsDrawer(false)"), launcher.index("startCapture(mode)"))
         for mode in ("photo", "live", "audio", "video"):
