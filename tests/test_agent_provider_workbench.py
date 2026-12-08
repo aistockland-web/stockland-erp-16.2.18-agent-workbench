@@ -218,6 +218,37 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
             self.assertIn("stockland-theme-overrides.css", patched_frontend)
             self.assertIn("assets/stockland-theme-overrides.css", patched_frontend)
 
+    def test_theme_patcher_injects_palette_css_after_the_standalone_app_stylesheet(self):
+        spec = importlib.util.spec_from_file_location("stockland_integrated_builder", BUILDER)
+        module = importlib.util.module_from_spec(spec)
+        assert spec.loader is not None
+        spec.loader.exec_module(module)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "assets").mkdir()
+            (root / "includes").mkdir()
+            (root / "assets/app.js").write_text(
+                "const slThemeOptions=[{id:'sapphire',name:'Stockland Sapphire',desc:'Official navy + cobalt',color:'#295ff3',navy:'#0b1730'}];\\n"
+                "function applySlTheme(theme,notify=false){const palette=slThemeOptions[0];const allowed=palette.id;document.body.setAttribute('data-sl-theme',allowed);document.documentElement.setAttribute('data-sl-theme',allowed);document.querySelectorAll('meta[name=\\\"theme-color\\\"]').forEach(m=>m.setAttribute('content',palette.color));try{localStorage.setItem('stockland_erp_theme',allowed)}catch(_e){}if(notify)toast('Appearance updated: '+palette.name)}\\n"
+                "try{applySlTheme(localStorage.getItem('stockland_erp_theme')||'sapphire',false)}catch(_e){applySlTheme('sapphire',false)}\\n"
+                "function openThemePicker(){}",
+                encoding="utf-8",
+            )
+            (root / "assets/stockland-theme-overrides.css").write_text('html[data-sl-theme=\\\"sapphire\\\"]{--sl-cobalt:#295ff3}', encoding="utf-8")
+            css_link = '''<link rel="stylesheet" href="<?php echo esc_url( self::asset_url( $css ) ); ?>">'''
+            frontend = (
+                '<html><head>\\n' + css_link + '\\n</head>\\n<body></body></html>\\n' +
+                "wp_enqueue_script( 'stockland-app', self::asset_url( 'assets/app.js' ), array(), self::asset_version( 'assets/app.js' ), true );\\n" +
+                "$assets = array( self::asset_url( 'assets/app.min.css' ), );\\n" +
+                "$cache_ver = self::asset_version( 'assets/app.min.css' ) . '-' . self::asset_version( 'assets/pwa.js' );"
+            )
+            (root / "includes/class-stockland-frontend.php").write_text(frontend, encoding="utf-8")
+            module.apply_stockland_workspace_themes(root)
+            patched = (root / "includes/class-stockland-frontend.php").read_text(encoding="utf-8")
+            theme_link = '''<link rel="stylesheet" href="<?php echo esc_url( self::asset_url( 'assets/stockland-theme-overrides.css' ) ); ?>">'''
+            self.assertIn(css_link + "\\n\\t\\t" + theme_link, patched)
+            self.assertEqual(1, patched.count(theme_link))
+
     def test_browser_e2e_covers_agent_runtime_tools_and_owner_room_entry(self):
         browser = (ROOT / "scripts/qa/browser/agent-assistant-e2e.js").read_text(encoding="utf-8")
         self.assertIn("Owner opens the Agent Configuration Room from the ERP sidebar and from the panel gear", browser)

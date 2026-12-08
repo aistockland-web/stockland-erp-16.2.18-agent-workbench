@@ -282,9 +282,12 @@ try{applySlTheme(localStorage.getItem('stockland_erp_theme')||'sapphire',false)}
     standalone_css_anchor = '''<link rel="stylesheet" href="<?php echo esc_url( self::asset_url( $css ) ); ?>">'''
     standalone_theme_link = '''<link rel="stylesheet" href="<?php echo esc_url( self::asset_url( 'assets/stockland-theme-overrides.css' ) ); ?>">'''
     if standalone_theme_link not in frontend:
-        if frontend.count(standalone_css_anchor) != 1:
-            raise BuildError("The standalone ERP document stylesheet anchor changed; cannot load the workspace theme palette.")
-        frontend = frontend.replace(standalone_css_anchor, standalone_css_anchor + "\\n\\t\\t" + standalone_theme_link, 1)
+        if frontend.count(standalone_css_anchor) == 1:
+            frontend = frontend.replace(standalone_css_anchor, standalone_css_anchor + "\\n\\t\\t" + standalone_theme_link, 1)
+        elif frontend.count("</head>") == 1:
+            frontend = frontend.replace("</head>", standalone_theme_link + "\\n</head>", 1)
+        elif "<html" in frontend.lower() or "<head" in frontend.lower():
+            raise BuildError("The standalone ERP document head changed; cannot load the workspace theme palette safely.")
 
     pwa_asset_anchor = "self::asset_url( 'assets/app.min.css' ),"
     if "assets/stockland-theme-overrides.css" not in frontend[frontend.find("$assets"):frontend.find("$cache_ver")]:
