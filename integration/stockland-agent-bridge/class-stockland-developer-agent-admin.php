@@ -22,15 +22,17 @@ class Stockland_Developer_Agent_Admin {
 	const REPOSITORY = 'aistockland-web/stockland-erp-16.2.18-agent-workbench';
 	const BASE_REF = 'main';
 	const TASK_LIMIT = 50;
+	const ASSET_VERSION = '16.2.18-agent-room-2026.12.08.2';
 
 	public function boot() {
 		add_action( 'stockland_erp_frontend_footer', array( $this, 'render_frontend_workbench' ), 20 );
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
 	}
 
-	/** True only for the Stockland Owner or a WordPress platform administrator. */
+	/** Use the active Stockland ERP Owner profile as the business authority source. */
 	private function can_manage_agent_workbench() {
-		return current_user_can( 'stockland_owner' ) || current_user_can( 'manage_options' );
+		$erp_owner = class_exists( 'Stockland_Authority' ) && Stockland_Authority::is_owner();
+		return $erp_owner || current_user_can( 'manage_options' );
 	}
 
 	/** Render the Owner workbench in the standalone Stockland ERP frontend. */
@@ -39,8 +41,8 @@ class Stockland_Developer_Agent_Admin {
 			return;
 		}
 		$plugin_file = dirname( __DIR__ ) . '/stockland-inventory.php';
-		$css_url = add_query_arg( 'ver', '0.3.0', plugins_url( 'assets/admin-agent.css', $plugin_file ) );
-		$js_url = add_query_arg( 'ver', '0.3.0', plugins_url( 'assets/admin-agent.js', $plugin_file ) );
+		$css_url = add_query_arg( 'ver', self::ASSET_VERSION, plugins_url( 'assets/admin-agent.css', $plugin_file ) );
+		$js_url = add_query_arg( 'ver', self::ASSET_VERSION, plugins_url( 'assets/admin-agent.js', $plugin_file ) );
 		$attributes = array(
 			'data-status-url' => esc_url( rest_url( self::NS . '/developer/status' ) ),
 			'data-tasks-url' => esc_url( rest_url( self::NS . '/developer/tasks' ) ),
