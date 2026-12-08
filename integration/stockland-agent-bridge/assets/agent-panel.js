@@ -154,7 +154,15 @@
     messages.scrollTop = messages.scrollHeight;
   }
 
+  // Keep the ERP top bar (menu, search, user card) clear of the window on phones, measured from the real layout.
+  function syncTopClear() {
+    const avatar = document.getElementById('slProfileBtn');
+    const bottom = avatar ? Math.ceil(avatar.getBoundingClientRect().bottom) : 0;
+    panel.style.setProperty('--sl-agent-top-clear', Math.min(Math.max(bottom + 10, 64), 220) + 'px');
+  }
+  window.addEventListener('resize', syncTopClear);
   function openPanel() {
+    syncTopClear();
     panel.hidden = false;
     launcher.setAttribute('aria-expanded', 'true');
     input.focus();
