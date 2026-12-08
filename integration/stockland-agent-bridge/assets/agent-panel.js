@@ -1297,12 +1297,7 @@
     fix.addEventListener('click', function () { if (document.getElementById('slAdminAgentWorkbench')) openConfigurationRoom(); });
     last.appendChild(fix);
   }).observe(messages, { childList: true });
-  // On phones the ERP user card / menus must never sit behind the assistant: step aside when they are used.
-  document.addEventListener('click', function (event) {
-    if (panel.hidden || !window.matchMedia || !window.matchMedia('(max-width:560px)').matches) return;
-    const target = event.target;
-    if (target && target.closest && target.closest('#slProfileBtn,.sl-profile-trigger') && !target.closest('#slAgentRoot')) closePanel();
-  }, true);
+  // Compact positioning keeps the ERP user card independently reachable; do not steal its click.
   document.addEventListener('keydown', function (event) {
     if ('Escape' === event.key && !panel.hidden) {
       event.preventDefault();

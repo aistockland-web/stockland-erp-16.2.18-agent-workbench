@@ -606,8 +606,16 @@ const sendMessage = async (page, value) => {
         throw new Error('the open assistant overlaps the ERP user card: ' + JSON.stringify(clearance));
       }
       await page.click('#slProfileBtn');
-      await page.waitForSelector('#slAgentPanel', { state: 'hidden', timeout: 5000 });
       await page.waitForSelector('#slProfileMenu:not([hidden])', { timeout: 5000 });
+      const menuWithAssistantOpen = await page.evaluate(() => ({
+        menuVisible: !document.getElementById('slProfileMenu').hidden,
+        assistantVisible: !document.getElementById('slAgentPanel').hidden
+      }));
+      if (!menuWithAssistantOpen.menuVisible || !menuWithAssistantOpen.assistantVisible) {
+        throw new Error('the profile menu must remain usable alongside the floating assistant');
+      }
+      await page.click('#slProfileBtn');
+      await page.waitForSelector('#slProfileMenu[hidden]', { timeout: 5000 });
       const views = await page.evaluate(() => { const m = document.getElementById('slProfileMenu'); return m ? Array.from(m.querySelectorAll('[data-profile-view]')).map(b => b.getAttribute('data-profile-view')) : null; });
       if (!views) throw new Error('profile menu is missing');
       for (const view of views) {
@@ -620,6 +628,8 @@ const sendMessage = async (page, value) => {
         const filled = await page.evaluate(() => (document.getElementById('sl-content') || document.body).innerText.trim().length > 20);
         if (!filled) throw new Error('profile menu item "' + view + '" left the screen empty');
       }
+      await page.click('#slAgentClose');
+      await page.waitForSelector('#slAgentPanel', { state: 'hidden', timeout: 5000 });
     });
 
     await step('No uncaught browser JavaScript errors', async () => {
