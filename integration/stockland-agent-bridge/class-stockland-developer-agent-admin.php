@@ -22,15 +22,17 @@ class Stockland_Developer_Agent_Admin {
 	const REPOSITORY = 'aistockland-web/stockland-erp-16.2.18-agent-workbench';
 	const BASE_REF = 'main';
 	const TASK_LIMIT = 50;
+	const ASSET_VERSION = '16.2.18-agent-room-2026.12.08.1';
 
 	public function boot() {
 		add_action( 'stockland_erp_frontend_footer', array( $this, 'render_frontend_workbench' ), 20 );
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
 	}
 
-	/** True only for the Stockland Owner or a WordPress platform administrator. */
+	/** Use the active Stockland ERP Owner profile as the business authority source. */
 	private function can_manage_agent_workbench() {
-		return current_user_can( 'stockland_owner' ) || current_user_can( 'manage_options' );
+		$erp_owner = class_exists( 'Stockland_Authority' ) && Stockland_Authority::is_owner();
+		return $erp_owner || current_user_can( 'manage_options' );
 	}
 
 	/** Render the Owner workbench in the standalone Stockland ERP frontend. */
@@ -39,8 +41,8 @@ class Stockland_Developer_Agent_Admin {
 			return;
 		}
 		$plugin_file = dirname( __DIR__ ) . '/stockland-inventory.php';
-		$css_url = add_query_arg( 'ver', '0.3.0', plugins_url( 'assets/admin-agent.css', $plugin_file ) );
-		$js_url = add_query_arg( 'ver', '0.3.0', plugins_url( 'assets/admin-agent.js', $plugin_file ) );
+		$css_url = add_query_arg( 'ver', self::ASSET_VERSION, plugins_url( 'assets/admin-agent.css', $plugin_file ) );
+		$js_url = add_query_arg( 'ver', self::ASSET_VERSION, plugins_url( 'assets/admin-agent.js', $plugin_file ) );
 		$attributes = array(
 			'data-status-url' => esc_url( rest_url( self::NS . '/developer/status' ) ),
 			'data-tasks-url' => esc_url( rest_url( self::NS . '/developer/tasks' ) ),
@@ -182,7 +184,7 @@ class Stockland_Developer_Agent_Admin {
 	}
 
 	public function render_developer_page() {
-		if ( ! current_user_can( 'manage_options' ) ) { wp_die( esc_html__( 'You are not allowed to access the Stockland Developer Agent.', 'stockland-erp' ), '', array( 'response' => 403 ) ); }
+		if ( ! $this->can_manage_agent_workbench() ) { wp_die( esc_html__( 'You are not allowed to access the Stockland Developer Agent.', 'stockland-erp' ), '', array( 'response' => 403 ) ); }
 		echo '<div class="wrap sl-admin-agent"><h1>Stockland ERP Developer Agent</h1>';
 		echo '<p class="description">Describe a change to the existing ERP. The Developer Agent inspects the workbench, implements code in an isolated branch, runs the build and tests, and returns an upgrade package and review link.</p>';
 		echo '<div class="sl-admin-agent-status" id="slDevStatus" role="status">Checking developer runner configuration…</div>';
@@ -197,7 +199,7 @@ class Stockland_Developer_Agent_Admin {
 	}
 
 	public function render_configuration_page() {
-		if ( ! current_user_can( 'manage_options' ) ) { wp_die( esc_html__( 'You are not allowed to access the Agent Configuration Room.', 'stockland-erp' ), '', array( 'response' => 403 ) ); }
+		if ( ! $this->can_manage_agent_workbench() ) { wp_die( esc_html__( 'You are not allowed to access the Agent Configuration Room.', 'stockland-erp' ), '', array( 'response' => 403 ) ); }
 		echo '<div class="wrap sl-admin-agent"><h1>Stockland Agent Configuration Room</h1>';
 		echo '<p class="description">Create operational specialist definitions using validated JSON. Agents can use only capabilities already implemented and registered by Stockland ERP.</p>';
 		echo '<section class="sl-admin-agent-card"><h2>Agent definition</h2>';

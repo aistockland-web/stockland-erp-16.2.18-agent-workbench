@@ -65,16 +65,22 @@ body.sl-admin-agent-open{overflow:hidden}
 
 
 /* Visible Owner launcher in the standalone Stockland ERP application header. */
+#stockland-app .sl-top-center{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
 #stockland-app .sl-agent-room-header-button{
-  display:inline-flex;align-items:center;justify-content:center;min-height:34px;
-  margin:0 8px;padding:7px 11px;border:1px solid rgba(53,105,176,.24);
-  border-radius:999px;background:#eef4ff;color:#174b91;font:750 12px/1.2 Inter,ui-sans-serif,system-ui,sans-serif;
-  white-space:nowrap;cursor:pointer;box-shadow:0 1px 3px rgba(15,35,66,.07)
+  display:inline-flex!important;align-items:center;justify-content:center;flex:0 1 auto;
+  min-height:36px;max-width:190px;margin:0 4px;padding:7px 10px;
+  border:1px solid var(--sl-accent-border,#bfd4fa)!important;border-radius:999px;
+  background:var(--sl-accent-soft,#eaf3ff)!important;color:var(--sl-cobalt,#295ff3)!important;
+  font:800 11px/1.2 Inter,ui-sans-serif,system-ui,sans-serif;white-space:normal;
+  text-align:center;cursor:pointer;box-shadow:0 1px 3px rgba(15,35,66,.07)
 }
-#stockland-app .sl-agent-room-header-button:hover{background:#dfeaff;border-color:#8fb5ed}
-#stockland-app .sl-agent-room-header-button:focus-visible{outline:3px solid #2563eb;outline-offset:2px}
-@media(max-width:900px){#stockland-app .sl-agent-room-header-button{font-size:11px;padding:6px 8px}}
-@media(max-width:620px){#stockland-app .sl-agent-room-header-button{max-width:94px;white-space:normal;min-height:34px}}
+#stockland-app .sl-agent-room-header-button:hover{background:var(--sl-panel-soft,#edf3fd)!important;border-color:var(--sl-cobalt,#295ff3)!important}
+#stockland-app .sl-agent-room-header-button:focus-visible{outline:3px solid var(--sl-cobalt,#295ff3);outline-offset:2px}
+@media(max-width:900px){#stockland-app .sl-agent-room-header-button{font-size:10px;padding:6px 8px;max-width:150px}}
+@media(max-width:620px){
+ #stockland-app .sl-top-center{gap:4px}
+ #stockland-app .sl-agent-room-header-button{max-width:112px;min-height:34px;margin:0 2px;padding:5px 6px;font-size:9px}
+}
 
 .sl-agent-provider-card .sl-agent-provider-status{padding:10px 12px;margin:10px 0;border-left:4px solid #b7791f;border-radius:8px;background:#fff8e7;color:#684514;font-size:13px;line-height:1.5}
 .sl-agent-provider-card .sl-agent-provider-status.is-ready{border-color:#16834a;background:#eaf7f0;color:#155a38}

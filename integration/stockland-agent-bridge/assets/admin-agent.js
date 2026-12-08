@@ -701,14 +701,23 @@
   }
 
   function addProfileLaunchers() {
-    const headerHost = document.querySelector('#stockland-app .sl-top-center') || document.querySelector('#stockland-app .sl-user');
+    const appRoot = document.getElementById('stockland-app');
+    const topBar = appRoot && appRoot.querySelector('.sl-top');
+    const headerHost = appRoot && (
+      appRoot.querySelector('.sl-top-center') ||
+      appRoot.querySelector('.sl-user') ||
+      topBar
+    );
     if (headerHost && !document.getElementById('slOpenAgentConfigurationMain')) {
       const headerButton = node('button', 'sl-agent-room-header-button', 'AI Agents & Configuration');
       headerButton.id = 'slOpenAgentConfigurationMain';
       headerButton.type = 'button';
       headerButton.setAttribute('aria-label', 'Open the Stockland AI Agent Configuration Room');
+      headerButton.setAttribute('data-stockland-agent-room-launcher', 'header');
       headerButton.addEventListener('click', () => openWorkbench('configuration', headerButton));
-      headerHost.append(headerButton);
+      const userArea = topBar && topBar.querySelector('.sl-user');
+      if (headerHost === topBar && userArea) topBar.insertBefore(headerButton, userArea);
+      else headerHost.append(headerButton);
     }
     const menu = document.getElementById('slProfileMenu');
     if (!menu) return;
