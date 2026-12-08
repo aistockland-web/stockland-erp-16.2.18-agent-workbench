@@ -218,15 +218,14 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
             self.assertIn("stockland-theme-overrides.css", patched_frontend)
             self.assertIn("assets/stockland-theme-overrides.css", patched_frontend)
 
-    def test_browser_e2e_checks_real_theme_surfaces_and_owner_room_entry(self):
+    def test_browser_e2e_covers_agent_runtime_tools_and_owner_room_entry(self):
         browser = (ROOT / "scripts/qa/browser/agent-assistant-e2e.js").read_text(encoding="utf-8")
         self.assertIn("Owner opens the Agent Configuration Room from the ERP sidebar and from the panel gear", browser)
         self.assertIn("All five specialist agents can receive a safe read-only activity", browser)
         self.assertIn("Owner provider connection test reaches the configured provider", browser)
-        self.assertIn("All four ERP themes recolor full workspace surfaces", browser)
-        self.assertIn("stockland-theme-even-cell", browser)
-        self.assertIn("stockland-theme-drawer", browser)
-        self.assertIn("localStorage.getItem('stockland_erp_theme')", browser)
+        self.assertIn("slAgentToolsDrawer", browser)
+        self.assertIn("Floating inbox fits a narrow phone viewport with every control reachable", browser)
+        self.assertIn("No uncaught browser JavaScript errors", browser)
 
     def test_admin_css_contains_visible_launcher_and_provider_controls(self):
         self.assertIn(".sl-agent-provider-models", self.admin_css)
