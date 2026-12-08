@@ -526,7 +526,7 @@ class Stockland_Developer_Agent_Admin {
 		$provider_key = class_exists( 'Stockland_Agent_Provider_Store' ) && Stockland_Agent_Provider_Store::configured()
 			? trim( (string) Stockland_Agent_Provider_Store::api_key() )
 			: '';
-		$host = strtolower( rtrim( (string) wp_parse_url( rest_url( self::NS . '/developer/callback' ), PHP_URL_HOST ), '.' ) );
+		$host = $this->developer_callback_host();
 		$provider_matches = '' !== $provider_key && ! empty( $stored['provider_key_fingerprint'] )
 			&& hash_equals( (string) $stored['provider_key_fingerprint'], hash( 'sha256', $provider_key ) );
 		$host_matches = '' !== $host && ! empty( $stored['callback_host'] )
@@ -557,7 +557,11 @@ class Stockland_Developer_Agent_Admin {
 	}
 
 	private function developer_callback_host() {
-		return strtolower( rtrim( (string) wp_parse_url( rest_url( self::NS . '/developer/callback' ), PHP_URL_HOST ), '.' ) );
+		$url = rest_url( self::NS . '/developer/callback' );
+		$scheme = strtolower( (string) wp_parse_url( $url, PHP_URL_SCHEME ) );
+		return 'https' === $scheme
+			? strtolower( rtrim( (string) wp_parse_url( $url, PHP_URL_HOST ), '.' ) )
+			: '';
 	}
 
 	private function connection_encryption_key() {
