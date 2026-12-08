@@ -204,3 +204,136 @@
 
 /* The standalone ERP shell is a fixed full-screen layer at z-index 2147483000; keep the assistant above it, but below ERP dialogs (2147483002+). */
 .sl-agent-launcher,.sl-agent-panel{z-index:2147483001}
+
+
+/* Reliable panel layout: header and composer never collapse; tools and extras scroll in their own bands. */
+.sl-agent-panel{display:flex;flex-direction:column;min-height:0}
+.sl-agent-panel>*{flex:0 0 auto;min-width:0}
+.sl-agent-header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 8px;padding:10px 12px}
+.sl-agent-title{min-width:0}
+.sl-agent-chrome{display:flex;gap:6px}
+.sl-agent-chrome button{width:38px;height:38px;border:1px solid #d2dce8;background:#fff;border-radius:10px;font-size:18px;line-height:1;cursor:pointer;padding:0}
+.sl-agent-chrome button[hidden]{display:none}
+.sl-agent-header .sl-agent-actions{grid-column:1/-1;display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+.sl-agent-header .sl-agent-actions>*{flex:0 0 auto;white-space:nowrap}
+.sl-agent-header .sl-agent-actions button{min-height:34px}
+.sl-agent-top{flex:0 1 auto;max-height:30%;overflow:auto;min-height:0}
+.sl-agent-panel>.sl-agent-messages{flex:1 1 auto;min-height:130px;overflow:auto}
+.sl-agent-extras{flex:0 1 auto;max-height:26%;overflow:auto;min-height:0}
+.sl-agent-panel.is-expanded{width:min(940px,calc(100vw - 24px));height:calc(100dvh - 24px);right:12px;bottom:12px}
+.sl-agent-fix{display:block;margin-top:8px;border:0;border-radius:9px;padding:9px 12px;background:#183b65;color:#fff;font-weight:700;cursor:pointer}
+@media(max-width:560px){
+ .sl-agent-panel{right:8px;bottom:66px;width:calc(100vw - 16px);height:calc(100dvh - 82px)}
+ .sl-agent-panel.is-expanded{inset:0;width:100vw;height:100dvh;border-radius:0}
+ .sl-agent-panel.is-expanded~.sl-agent-launcher{display:none}
+}
+body.sl-admin-agent-open .sl-agent-launcher,body.sl-admin-agent-open .sl-agent-panel{display:none!important}
+
+/* Simple, robust layout: the window scrolls as one; header and composer stay pinned; nothing is clipped inside nested scrollers. */
+.sl-agent-panel{overflow-x:hidden;overflow-y:auto}
+.sl-agent-panel>.sl-agent-header{position:sticky;top:0;z-index:3;background:#f5f8fc}
+.sl-agent-panel>.sl-agent-form{position:sticky;bottom:0;z-index:3;background:#fff}
+.sl-agent-top,.sl-agent-extras{flex:0 0 auto;max-height:none;overflow:visible}
+.sl-agent-panel>.sl-agent-messages{flex:1 0 auto;min-height:110px;overflow:auto}
+.sl-agent-composer-tools{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding-bottom:4px}
+.sl-agent-composer-tools>*{flex:0 0 auto;white-space:nowrap}
+/* On phones the open window leaves the ERP top bar (menu, search, user card) reachable; Expand goes full screen. */
+@media(max-width:560px){
+ .sl-agent-panel:not(.is-expanded){height:calc(100dvh - 66px - var(--sl-agent-top-clear,72px));max-height:calc(100dvh - 66px - var(--sl-agent-top-clear,72px));min-height:300px}
+}
+
+
+/* Modern compact ERP assistant composer: plus menu, separate live microphone, and send arrow. */
+#slAgentRoot .sl-agent-panel>.sl-agent-form{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:end;overflow:visible;padding:10px 12px;background:#fff}
+#slAgentRoot .sl-agent-composer-row{display:grid;grid-template-columns:auto minmax(0,1fr) 46px;align-items:end;gap:8px;min-width:0;width:100%}
+#slAgentRoot .sl-agent-composer-tools{display:flex;align-items:center;gap:7px;flex-wrap:nowrap;min-width:0;overflow:visible;margin:0}
+#slAgentRoot .sl-agent-tools-menu{position:relative;flex:0 0 auto}
+#slAgentRoot .sl-agent-tools-menu>summary{display:grid;place-items:center;list-style:none;cursor:pointer;user-select:none;width:44px;height:44px;min-width:44px;min-height:44px;border:1px solid #d3deea;border-radius:13px;background:#f4f7fb;color:#284a70;font-size:27px;font-weight:500;line-height:1}
+#slAgentRoot .sl-agent-tools-menu>summary::-webkit-details-marker{display:none}
+#slAgentRoot .sl-agent-tools-menu[open]>summary{background:#eaf2ff;border-color:#8db2e5;color:#174b91}
+#slAgentRoot .sl-agent-tools-menu-items{display:none;position:absolute;left:0;bottom:calc(100% + 9px);z-index:8;grid-template-columns:1fr 1fr;gap:7px;width:min(292px,calc(100vw - 52px));padding:10px;border:1px solid #d8e1ec;border-radius:14px;background:#fff;box-shadow:0 14px 38px rgba(19,43,72,.2)}
+#slAgentRoot .sl-agent-tools-menu[open] .sl-agent-tools-menu-items{display:grid}
+#slAgentRoot .sl-agent-tools-menu-items button{display:flex;align-items:center;justify-content:flex-start;min-width:0;min-height:42px;padding:8px 10px;border:1px solid #dbe3ed;border-radius:10px;background:#f9fbfe;color:#294765;font-size:11px;font-weight:700;white-space:normal;text-align:left}
+#slAgentRoot .sl-agent-voice-button{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:1px solid #d3deea;border-radius:13px;background:#f4f7fb;color:#284a70;font-size:20px;line-height:1;cursor:pointer}
+#slAgentRoot .sl-agent-voice-button:disabled{opacity:.42;cursor:not-allowed}
+#slAgentRoot .sl-agent-voice-button[hidden]{display:none}
+#slAgentRoot #slAgentInput{display:block;order:initial;flex:initial;width:100%;min-width:0;min-height:48px;max-height:140px;margin:0;padding:12px 13px;border:1px solid #d6e0eb;border-radius:13px;background:#fff;color:#1d3048;font:inherit;font-size:14px;line-height:1.4;resize:vertical}
+#slAgentRoot #slAgentSend{display:grid;place-items:center;order:initial;flex:0 0 46px;width:46px;height:46px;min-width:46px;min-height:46px;padding:0;border:0;border-radius:13px;background:#174b78;color:#fff;font-size:23px;font-weight:700;line-height:1;cursor:pointer}
+#slAgentRoot #slAgentSend:disabled{opacity:.5;cursor:not-allowed}
+#slAgentRoot .sl-agent-form .sl-agent-composer-tools{order:initial;flex:initial}
+#slAgentRoot .sl-agent-header .sl-agent-actions{flex-wrap:wrap;overflow:visible;white-space:normal}
+#slAgentRoot .sl-agent-header .sl-agent-actions>*{flex:0 1 auto;white-space:normal}
+@media(max-width:560px){
+ #slAgentRoot .sl-agent-header .sl-agent-actions{display:flex;flex-wrap:wrap;gap:6px;overflow:visible}
+ #slAgentRoot .sl-agent-header .sl-agent-actions button{min-height:38px}
+ #slAgentRoot .sl-agent-composer-row{grid-template-columns:auto minmax(0,1fr) 44px;gap:6px}
+ #slAgentRoot .sl-agent-tools-menu>summary,#slAgentRoot .sl-agent-voice-button{width:42px;height:42px;min-width:42px;min-height:42px}
+ #slAgentRoot #slAgentSend{width:44px;height:44px;min-width:44px;min-height:44px}
+}
+
+/* Keep the signed-in ERP top bar tappable while the floating assistant is open on phones. */
+@media(max-width:560px){
+ #slAgentRoot .sl-agent-panel:not(.is-expanded){
+  top:calc(var(--sl-agent-top-clear,104px) + env(safe-area-inset-top,0px));
+  bottom:calc(66px + env(safe-area-inset-bottom,0px));
+  height:auto;max-height:none;min-height:260px
+ }
+}
+
+/* Expanded is a true full-viewport state; do not inherit the compact panel max-height. */
+.sl-agent-panel.is-expanded{max-height:none!important;max-height:100dvh!important}
+
+
+/* ERP tools drawer: keep scan, import, memory, documents and saved drafts out of the chat flow. */
+#slAgentRoot .sl-agent-panel{position:fixed;overflow:hidden!important;min-height:0}
+#slAgentRoot .sl-agent-panel>.sl-agent-header{flex:0 0 auto;position:relative;z-index:3}
+#slAgentRoot .sl-agent-panel>.sl-agent-status{flex:0 0 auto;position:relative;z-index:2}
+#slAgentRoot .sl-agent-panel>.sl-agent-messages{flex:1 1 0!important;min-height:0!important;overflow-y:auto!important;position:relative;z-index:1}
+#slAgentRoot .sl-agent-panel>.sl-agent-attachment-tray{flex:0 0 auto;position:relative;z-index:2}
+#slAgentRoot .sl-agent-panel>.sl-agent-form{flex:0 0 auto;position:relative;z-index:4;overflow:visible}
+#slAgentRoot .sl-agent-tools-drawer{position:absolute;left:8px;right:8px;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:9;max-height:min(64%,540px);overflow:auto;overscroll-behavior:contain;padding:0 10px 10px;border:1px solid #d7e1ec;border-radius:15px;background:#fff;color:#24364b;box-shadow:0 18px 48px rgba(18,40,68,.24)}
+#slAgentRoot .sl-agent-tools-drawer[hidden]{display:none!important}
+#slAgentRoot .sl-agent-tools-drawer-header{position:sticky;top:0;z-index:2;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 2px 9px;border-bottom:1px solid #e4ebf3;background:#fff}
+#slAgentRoot .sl-agent-tools-drawer-header strong{font-size:13px;font-weight:800;color:#1c3655}
+#slAgentRoot .sl-agent-tools-drawer-close{display:grid;place-items:center;width:34px;height:34px;min-width:34px;min-height:34px;padding:0;border:1px solid #d9e2ed;border-radius:9px;background:#f6f8fb;color:#38526e;font-size:20px;line-height:1;cursor:pointer}
+#slAgentRoot .sl-agent-tools-drawer-body{display:grid;gap:9px;padding-top:9px;min-width:0}
+#slAgentRoot .sl-agent-tools-drawer-body>.sl-agent-device-tools,
+#slAgentRoot .sl-agent-tools-drawer-body>.sl-agent-pos-upload,
+#slAgentRoot .sl-agent-tools-drawer-body>.sl-agent-drafts,
+#slAgentRoot .sl-agent-tools-drawer-body>.sl-agent-media-capture,
+#slAgentRoot .sl-agent-tools-drawer-body>.sl-agent-memory,
+#slAgentRoot .sl-agent-tools-drawer-body>.sl-agent-documents{position:relative;z-index:0;max-height:none;overflow:visible;border:1px solid #e2e9f1;border-radius:11px;background:#f9fbfe}
+#slAgentRoot .sl-agent-tools-drawer-body>.sl-agent-drafts[hidden],
+#slAgentRoot .sl-agent-tools-drawer-body>[hidden]{display:none!important}
+#slAgentRoot .sl-agent-tools-drawer-body .sl-agent-notice{padding:8px 2px 2px}
+#slAgentRoot .sl-agent-tools-drawer-body .sl-agent-pos-upload{max-height:none}
+#slAgentRoot .sl-agent-tools-drawer-body .sl-agent-media-capture{display:grid}
+#slAgentRoot .sl-agent-tools-drawer-body .sl-agent-media-capture[hidden]{display:none!important}
+#slAgentRoot .sl-agent-tools-drawer-body .sl-agent-document-card,
+#slAgentRoot .sl-agent-tools-drawer-body .sl-agent-document-result{min-width:0}
+#slAgentRoot .sl-agent-tools-menu-items{max-height:min(60vh,420px);overflow:auto}
+#slAgentRoot.sl-agent-profile-menu-open .sl-agent-panel{visibility:hidden!important;pointer-events:none!important}
+@media(max-width:560px){
+ #slAgentRoot .sl-agent-tools-drawer{left:6px;right:6px;bottom:calc(70px + env(safe-area-inset-bottom,0px));max-height:min(62%,460px);padding:0 8px 8px}
+ #slAgentRoot .sl-agent-tools-drawer-close{width:40px;height:40px;min-width:40px;min-height:40px}
+}
+
+
+/* Mobile header rows are explicit: the title/chrome occupy row one and all actions wrap below. */
+@media(max-width:560px){
+ #slAgentRoot .sl-agent-header{
+  display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;
+ }
+ #slAgentRoot .sl-agent-header .sl-agent-title{flex:1 1 0;min-width:0}
+ #slAgentRoot .sl-agent-header .sl-agent-chrome{flex:0 0 auto}
+ #slAgentRoot .sl-agent-header .sl-agent-actions{
+  display:flex;flex:1 1 100%;width:100%;min-width:0;flex-wrap:wrap;align-items:center;
+  justify-content:flex-start;overflow:visible;gap:6px;padding-bottom:0;
+ }
+ #slAgentRoot .sl-agent-header .sl-agent-actions>*{
+  position:relative;z-index:1;flex:0 1 auto;min-width:0;max-width:100%;
+ }
+}
+
+/* The standalone ERP document does not load WordPress core CSS: hide visually-hidden labels ourselves. */
+.sl-agent-panel .screen-reader-text{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0}

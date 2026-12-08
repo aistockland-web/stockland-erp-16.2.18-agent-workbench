@@ -26,6 +26,27 @@ if ! command -v wp >/dev/null 2>&1; then
   sudo mv "$WP_CLI_PHAR" /usr/local/bin/wp
 fi
 
+QA_EVIDENCE_DIR="${STOCKLAND_QA_EVIDENCE_DIR:-}"
+if [[ -n "$QA_EVIDENCE_DIR" ]]; then
+  mkdir -p "$QA_EVIDENCE_DIR"
+  cat > "$QA_EVIDENCE_DIR/README.txt" <<'EOF'
+Stockland ERP 16.2.18 disposable installer E2E evidence.
+This directory is separated by PHP version and database engine.
+agent-assistant/ contains browser screenshots and the machine-readable browser results.json.
+*.log files contain the exact test command output for role, load, realtime and business E2E.
+Provider responses in CI are deterministic local fixtures; they do not verify a live external AI account.
+EOF
+fi
+run_with_evidence_log() {
+  local logfile="$1"
+  shift
+  if [[ -n "$QA_EVIDENCE_DIR" ]]; then
+    "$@" 2>&1 | tee "$QA_EVIDENCE_DIR/$logfile"
+  else
+    "$@"
+  fi
+}
+
 DB_SUFFIX="$(printf "%s" "$WP_DB_HOST-$WP_DB_NAME" | tr -c "A-Za-z0-9" "-")"
 WP_PATH="$RUNNER_TEMP/stockland-wp-$DB_SUFFIX"
 mkdir -p "$WP_PATH"
@@ -212,25 +233,21 @@ if ( is_wp_error( $r ) || ! Stockland_Agent_Provider_Config::ready() || ! Stockl
 }
 echo "PASS: isolated OpenAI Responses, recorded-audio and Realtime provider fixture configured\\n";
 ' --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-realtime-voice-integration.php" --path="$WP_PATH"
+run_with_evidence_log realtime-voice-integration.log wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-realtime-voice-integration.php" --path="$WP_PATH"
 # Playwright 1.57 lacks a native build for the newest runner image; use its closest supported platform.
 export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE="${PLAYWRIGHT_HOST_PLATFORM_OVERRIDE:-ubuntu24.04-x64}"
 PLAYWRIGHT_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/stockland-playwright.XXXXXX")"
 npm install --prefix "$PLAYWRIGHT_DIR" --no-save --no-audit --no-fund --ignore-scripts playwright@1.57.0
 "$PLAYWRIGHT_DIR/node_modules/.bin/playwright" install --with-deps chromium
-NODE_PATH="$PLAYWRIGHT_DIR/node_modules" \
-node "$GITHUB_WORKSPACE/scripts/qa/browser/agent-assistant-e2e.js"
+run_with_evidence_log agent-assistant-e2e.log env NODE_PATH="$PLAYWRIGHT_DIR/node_modules" node "$GITHUB_WORKSPACE/scripts/qa/browser/agent-assistant-e2e.js"
 
 # Every ERP role: sign in, open every navigation view, check controls; then a measured load run.
 ROLE_USERS_FILE="$(mktemp "${RUNNER_TEMP:-/tmp}/stockland-role-users.XXXXXX")"
 STOCKLAND_QA_ROLE_USERS_FILE="$ROLE_USERS_FILE" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/seed-browser-role-users.php" --path="$WP_PATH"
-NODE_PATH="$PLAYWRIGHT_DIR/node_modules" \
-node "$GITHUB_WORKSPACE/scripts/qa/browser/load-test.js"
-NODE_PATH="$PLAYWRIGHT_DIR/node_modules" STOCKLAND_QA_ROLE_USERS_FILE="$ROLE_USERS_FILE" \
-node "$GITHUB_WORKSPACE/scripts/qa/browser/role-crawl-e2e.js"
+run_with_evidence_log load-test.log env NODE_PATH="$PLAYWRIGHT_DIR/node_modules" node "$GITHUB_WORKSPACE/scripts/qa/browser/load-test.js"
+run_with_evidence_log role-crawl-e2e.log env NODE_PATH="$PLAYWRIGHT_DIR/node_modules" STOCKLAND_QA_ROLE_USERS_FILE="$ROLE_USERS_FILE" node "$GITHUB_WORKSPACE/scripts/qa/browser/role-crawl-e2e.js"
 # Five specialist example agents, each with an assigned job, run as every ERP role against a scripted agent brain.
-NODE_PATH="$PLAYWRIGHT_DIR/node_modules" STOCKLAND_QA_ROLE_USERS_FILE="$ROLE_USERS_FILE" \
-node "$GITHUB_WORKSPACE/scripts/qa/browser/agent-role-jobs-e2e.js"
+run_with_evidence_log agent-role-jobs-e2e.log env NODE_PATH="$PLAYWRIGHT_DIR/node_modules" STOCKLAND_QA_ROLE_USERS_FILE="$ROLE_USERS_FILE" node "$GITHUB_WORKSPACE/scripts/qa/browser/agent-role-jobs-e2e.js"
 
 # Run the canonical 16.2.18 business regression suite against the integrated plugin.
 # This is the exact delivery-source E2E suite, with a workbench-pinned port-compatible
@@ -240,9 +257,6 @@ if [[ ! -f "$STOCKLAND_SOURCE_E2E_DIR/lib.php" ]]; then
   echo "FAIL: canonical Stockland business E2E source is not available." >&2
   exit 2
 fi
-STOCKLAND_SOURCE_E2E_DIR="$STOCKLAND_SOURCE_E2E_DIR" \
-WP_PATH="$WP_PATH" \
-WP_DB_NAME="$WP_DB_NAME" \
-bash "$GITHUB_WORKSPACE/scripts/qa/run-stockland-business-e2e.sh"
+run_with_evidence_log stockland-business-e2e.log env STOCKLAND_SOURCE_E2E_DIR="$STOCKLAND_SOURCE_E2E_DIR" WP_PATH="$WP_PATH" WP_DB_NAME="$WP_DB_NAME" bash "$GITHUB_WORKSPACE/scripts/qa/run-stockland-business-e2e.sh"
 
 wp plugin list --path="$WP_PATH" --status=active --format=table

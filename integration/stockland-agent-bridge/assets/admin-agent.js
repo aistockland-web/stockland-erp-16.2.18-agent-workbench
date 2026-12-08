@@ -4,6 +4,8 @@
   if (!workbench) return;
   const cfg = {
     statusUrl: workbench.dataset.statusUrl || '',
+    developerConnectionUrl: workbench.dataset.connectionUrl || '',
+    developerConnectionTestUrl: workbench.dataset.connectionTestUrl || '',
     tasksUrl: workbench.dataset.tasksUrl || '',
     configurationUrl: workbench.dataset.configurationUrl || '',
     providerConfigUrl: workbench.dataset.providersUrl || '',
@@ -18,7 +20,7 @@
     repository: workbench.dataset.repository || '',
     baseRef: workbench.dataset.baseRef || ''
   };
-  if (!cfg.statusUrl || !cfg.tasksUrl || !cfg.configurationUrl || !cfg.nonce) return;
+  if (!cfg.statusUrl || !cfg.developerConnectionUrl || !cfg.developerConnectionTestUrl || !cfg.tasksUrl || !cfg.configurationUrl || !cfg.nonce) return;
   const FOCUSABLE_SELECTOR = 'a[href],area[href],input:not([type="hidden"]):not([disabled]),select:not([disabled]),textarea:not([disabled]),button:not([disabled]),[contenteditable="true"],[tabindex]:not([tabindex="-1"])';
   let lastFocusedElement = null;
   async function api(url, method, body) {
@@ -76,16 +78,93 @@
     if (!host) return;
     try { renderTasks(await api(cfg.tasksUrl)); } catch (error) { host.textContent = error.message; }
   }
+  async function refreshDeveloperStatus() {
+    const statusHost = document.getElementById('slDevStatus');
+    if (!statusHost) return null;
+    const status = await api(cfg.statusUrl);
+    statusHost.className = 'sl-admin-agent-status ' + (status.available ? 'is-ready' : 'is-blocked');
+    statusHost.textContent = status.message + ' Repository: ' + status.repository + ' · Base: ' + status.base_ref;
+    const submit = document.getElementById('slDevSubmit');
+    if (submit) submit.disabled = !status.available;
+    return status;
+  }
+  async function loadDeveloperConnection() {
+    const host = document.getElementById('slDevConnectionStatus');
+    if (!host) return null;
+    const state = await api(cfg.developerConnectionUrl);
+    const connectControl = document.getElementById('slDevConnect');
+    if (connectControl) connectControl.dataset.githubConnected = state.github_connected ? '1' : '0';
+    const marks = [
+      'GitHub ' + (state.github_connected ? 'connected' : 'not connected'),
+      'OpenRouter ' + (state.provider_connected ? 'connected' : 'not connected'),
+      'Runner secrets ' + (state.provider_key_synced && state.callback_secret_synced ? 'synchronized' : 'not synchronized')
+    ];
+    host.textContent = marks.join(' · ') + (state.synced_at ? ' · Last sync: ' + state.synced_at + ' UTC' : '') + '. ' + (state.message || '');
+    const model = document.getElementById('slDevProviderModel');
+    if (model && !model.dataset.edited) model.value = state.provider_model || 'openrouter/free';
+    const test = document.getElementById('slDevConnectionTest');
+    if (test) test.disabled = !state.available;
+    return state;
+  }
   async function setupDeveloper() {
     const statusHost = document.getElementById('slDevStatus');
     if (!statusHost) return;
+    const connectionMessage = document.getElementById('slDevConnectionMessage');
+    const connect = document.getElementById('slDevConnect');
+    const testConnection = document.getElementById('slDevConnectionTest');
+    const tokenInput = document.getElementById('slDevGitHubToken');
+    const modelInput = document.getElementById('slDevProviderModel');
+    const taskSubmit = document.getElementById('slDevSubmit');
+    if (taskSubmit) taskSubmit.disabled = true;
+    if (testConnection) testConnection.disabled = true;
+    if (modelInput) modelInput.addEventListener('input', () => { modelInput.dataset.edited = '1'; });
     try {
-      const status = await api(cfg.statusUrl);
-      statusHost.className = 'sl-admin-agent-status ' + (status.available ? 'is-ready' : 'is-blocked');
-      statusHost.textContent = status.message + ' Repository: ' + status.repository + ' · Base: ' + status.base_ref;
+      await loadDeveloperConnection();
+      await refreshDeveloperStatus();
     } catch (error) {
-      statusHost.className = 'sl-admin-agent-status is-blocked'; statusHost.textContent = error.message;
+      statusHost.className = 'sl-admin-agent-status is-blocked';
+      statusHost.textContent = error.message;
+      if (connectionMessage) connectionMessage.textContent = error.message;
     }
+    if (connect) connect.addEventListener('click', async function () {
+      const githubToken = tokenInput ? tokenInput.value.trim() : '';
+      const providerModel = modelInput ? modelInput.value.trim() : 'openrouter/free';
+      if (!githubToken && connect.dataset.githubConnected !== '1') {
+        if (connectionMessage) connectionMessage.textContent = 'Enter the repository-scoped GitHub token to establish the first connection.';
+        return;
+      }
+      connect.disabled = true;
+      if (connectionMessage) connectionMessage.textContent = 'Validating GitHub access, encrypting credentials and synchronizing the isolated runner…';
+      try {
+        const result = await api(cfg.developerConnectionUrl, 'POST', {
+          github_token: githubToken,
+          provider_model: providerModel
+        });
+        if (connectionMessage) connectionMessage.textContent = result.message || 'Developer Agent connection synchronized.';
+        if (tokenInput) tokenInput.value = '';
+        if (modelInput) delete modelInput.dataset.edited;
+        await loadDeveloperConnection();
+        await refreshDeveloperStatus();
+      } catch (error) {
+        if (connectionMessage) connectionMessage.textContent = error.message;
+      } finally {
+        if (tokenInput) tokenInput.value = '';
+        connect.disabled = false;
+      }
+    });
+    if (testConnection) testConnection.addEventListener('click', async function () {
+      testConnection.disabled = true;
+      if (connectionMessage) connectionMessage.textContent = 'Checking the connected GitHub workflow…';
+      try {
+        const result = await api(cfg.developerConnectionTestUrl, 'POST', {});
+        if (connectionMessage) connectionMessage.textContent = result.message || 'Developer Agent connection test passed.';
+        await refreshDeveloperStatus();
+      } catch (error) {
+        if (connectionMessage) connectionMessage.textContent = error.message;
+      } finally {
+        testConnection.disabled = false;
+      }
+    });
     const submit = document.getElementById('slDevSubmit');
     const message = document.getElementById('slDevSubmitStatus');
     if (submit) submit.addEventListener('click', async function () {
@@ -99,7 +178,10 @@
         document.getElementById('slDevRequest').value = '';
         await loadTasks();
       } catch (error) { message.textContent = error.message; }
-      finally { submit.disabled = false; }
+      finally {
+        try { const state = await refreshDeveloperStatus(); submit.disabled = !state || !state.available; }
+        catch (_error) { submit.disabled = true; }
+      }
     });
     const refresh = document.getElementById('slDevRefresh');
     if (refresh) refresh.addEventListener('click', loadTasks);
@@ -438,12 +520,134 @@
     }
   }
 
+  const OPENROUTER_OAUTH_SESSION_KEY = 'stockland.openrouter.oauth.v1';
+
+  function base64Url(bytes) {
+    let binary = '';
+    bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+    return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+  }
+
+  function randomUrlSafe(length) {
+    const bytes = new Uint8Array(length);
+    window.crypto.getRandomValues(bytes);
+    return base64Url(bytes);
+  }
+
+  async function connectOpenRouterAccount() {
+    const ui = providerElements();
+    if (!ui.acknowledge || !ui.acknowledge.checked) {
+      if (ui.message) ui.message.textContent = 'Confirm the external provider data-handling notice before connecting an account.';
+      return;
+    }
+    if (!window.crypto || !window.crypto.subtle) {
+      if (ui.message) ui.message.textContent = 'Secure browser storage and Web Crypto are required for the protected OpenRouter connection. Open the ERP over HTTPS and try again.';
+      return;
+    }
+    const connectButton = document.getElementById('slAgentProviderConnect');
+    if (connectButton) connectButton.disabled = true;
+    try {
+      const verifier = randomUrlSafe(32);
+      const state = randomUrlSafe(32);
+      const digest = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+      const challenge = base64Url(new Uint8Array(digest));
+      const returnUrl = new URL(window.location.href);
+      returnUrl.searchParams.delete('code');
+      returnUrl.searchParams.delete('state');
+      returnUrl.searchParams.delete('error');
+      returnUrl.searchParams.delete('error_description');
+      returnUrl.hash = '';
+      window.sessionStorage.setItem(OPENROUTER_OAUTH_SESSION_KEY, JSON.stringify({
+        state,
+        verifier,
+        models: readSpecialistModels(),
+        acknowledged: true,
+        returnUrl: returnUrl.toString()
+      }));
+      const callbackUrl = new URL(returnUrl.toString());
+      callbackUrl.searchParams.set('state', state);
+      const authorizationUrl = new URL('https://openrouter.ai/auth');
+      authorizationUrl.searchParams.set('callback_url', callbackUrl.toString());
+      authorizationUrl.searchParams.set('code_challenge', challenge);
+      authorizationUrl.searchParams.set('code_challenge_method', 'S256');
+      if (ui.message) ui.message.textContent = 'Redirecting to OpenRouter for secure account authorization…';
+      window.location.assign(authorizationUrl.toString());
+    } catch (error) {
+      if (connectButton) connectButton.disabled = false;
+      if (ui.message) ui.message.textContent = error.message || 'The OpenRouter authorization redirect could not be started.';
+    }
+  }
+
+  async function completeOpenRouterAccountConnection() {
+    const currentUrl = new URL(window.location.href);
+    const code = currentUrl.searchParams.get('code');
+    const state = currentUrl.searchParams.get('state');
+    const providerError = currentUrl.searchParams.get('error');
+    const providerErrorDescription = currentUrl.searchParams.get('error_description');
+    if (!code && !state && !providerError) return;
+
+    const ui = providerElements();
+    let pending = null;
+    try {
+      pending = JSON.parse(window.sessionStorage.getItem(OPENROUTER_OAUTH_SESSION_KEY) || 'null');
+      window.sessionStorage.removeItem(OPENROUTER_OAUTH_SESSION_KEY);
+    } catch (_) {
+      pending = null;
+    }
+    ['code', 'state', 'error', 'error_description'].forEach(name => currentUrl.searchParams.delete(name));
+    window.history.replaceState({}, document.title, currentUrl.pathname + currentUrl.search + currentUrl.hash);
+
+    if (providerError) {
+      if (ui.message) ui.message.textContent = 'OpenRouter authorization was not completed: ' + String(providerErrorDescription || providerError).slice(0, 240);
+      return;
+    }
+    if (!pending || !pending.state || !pending.verifier || !state || state !== pending.state || !code || pending.acknowledged !== true) {
+      if (ui.message) ui.message.textContent = 'The OpenRouter return could not be verified. Start the account connection again from this ERP screen.';
+      return;
+    }
+
+    if (ui.acknowledge) ui.acknowledge.checked = true;
+    if (pending.models && typeof pending.models === 'object') {
+      document.querySelectorAll('[data-agent-model]').forEach(input => {
+        const id = input.getAttribute('data-agent-model');
+        if (Object.prototype.hasOwnProperty.call(pending.models, id)) input.value = String(pending.models[id]);
+      });
+    }
+    if (ui.message) ui.message.textContent = 'Exchanging the one-time authorization code with OpenRouter…';
+    try {
+      const response = await fetch('https://openrouter.ai/api/v1/auth/keys', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        credentials: 'omit',
+        redirect: 'error',
+        body: JSON.stringify({
+          code,
+          code_verifier: pending.verifier,
+          code_challenge_method: 'S256'
+        })
+      });
+      const payload = await response.json();
+      const key = payload && typeof payload.key === 'string' ? payload.key : '';
+      if (!response.ok || !key) {
+        throw new Error((payload && payload.message) || 'OpenRouter did not return an API key for this authorization.');
+      }
+      if (ui.key) ui.key.value = key;
+      await saveProviderConfiguration();
+      if (ui.key) ui.key.value = '';
+    } catch (error) {
+      if (ui.key) ui.key.value = '';
+      if (ui.message) ui.message.textContent = error.message || 'OpenRouter account authorization could not be completed. You can still use the API-key setup link.';
+    }
+  }
+
   function setupProviderConfiguration() {
     const ui = providerElements();
     if (!ui.status) return;
+    const connectButton = document.getElementById('slAgentProviderConnect');
+    if (connectButton) connectButton.addEventListener('click', connectOpenRouterAccount);
     if (ui.save) ui.save.addEventListener('click', saveProviderConfiguration);
     if (ui.test) ui.test.addEventListener('click', testProviderConnection);
-    loadProviderConfiguration();
+    loadProviderConfiguration().then(completeOpenRouterAccountConnection).catch(() => {});
   }
 
 
@@ -701,14 +905,23 @@
   }
 
   function addProfileLaunchers() {
-    const headerHost = document.querySelector('#stockland-app .sl-top-center') || document.querySelector('#stockland-app .sl-user');
+    const appRoot = document.getElementById('stockland-app');
+    const topBar = appRoot && appRoot.querySelector('.sl-top');
+    const headerHost = appRoot && (
+      appRoot.querySelector('.sl-top-center') ||
+      appRoot.querySelector('.sl-user') ||
+      topBar
+    );
     if (headerHost && !document.getElementById('slOpenAgentConfigurationMain')) {
       const headerButton = node('button', 'sl-agent-room-header-button', 'AI Agents & Configuration');
       headerButton.id = 'slOpenAgentConfigurationMain';
       headerButton.type = 'button';
       headerButton.setAttribute('aria-label', 'Open the Stockland AI Agent Configuration Room');
+      headerButton.setAttribute('data-stockland-agent-room-launcher', 'header');
       headerButton.addEventListener('click', () => openWorkbench('configuration', headerButton));
-      headerHost.append(headerButton);
+      const userArea = topBar && topBar.querySelector('.sl-user');
+      if (headerHost === topBar && userArea) topBar.insertBefore(headerButton, userArea);
+      else headerHost.append(headerButton);
     }
     const menu = document.getElementById('slProfileMenu');
     if (!menu) return;
@@ -733,6 +946,39 @@
       else menu.append(button);
     });
   }
+
+  function addNavLaunchers() {
+    const nav = document.getElementById('sl-nav');
+    if (!nav || nav.querySelector('[data-agent-room]')) return;
+    const section = node('div', 'sl-nav-section', 'AI AGENTS');
+    section.setAttribute('data-agent-room-section', '1');
+    nav.append(section);
+    [
+      { view: 'configuration', label: 'Agent Configuration Room', icon: '⚙' },
+      { view: 'developer', label: 'Developer Agent', icon: '</>' },
+      { view: 'observability', label: 'Agent Observability', icon: '◔' }
+    ].forEach(item => {
+      const button = node('button', 'sl-nav-item sl-nav-agent-room', '');
+      button.type = 'button';
+      button.setAttribute('data-agent-room', item.view);
+      button.setAttribute('title', item.label);
+      button.setAttribute('aria-label', item.label);
+      const icon = node('span', 'sl-nav-icon', item.icon);
+      icon.setAttribute('aria-hidden', 'true');
+      button.append(icon, node('span', 'sl-nav-text', item.label));
+      button.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        openWorkbench(item.view, button);
+      });
+      nav.append(button);
+    });
+  }
+
+  window.addEventListener('stockland-agent-open-room', event => {
+    const view = event && event.detail && event.detail.view ? event.detail.view : 'configuration';
+    openWorkbench(view, document.activeElement);
+  });
 
   function setupWorkbenchShell() {
     workbench.querySelectorAll('[data-agent-tab]').forEach(button => {
@@ -772,7 +1018,8 @@
       }
     });
     addProfileLaunchers();
-    const observer = new MutationObserver(addProfileLaunchers);
+    addNavLaunchers();
+    const observer = new MutationObserver(function () { addProfileLaunchers(); addNavLaunchers(); });
     observer.observe(document.body, { childList: true, subtree: true });
   }
 

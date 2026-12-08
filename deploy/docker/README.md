@@ -22,8 +22,10 @@ commit them), builds the image and starts the stack.
 | `worker` | The first-party ERP durable-queue worker plus WordPress scheduled events |
 | `https` (optional) | Caddy reverse proxy with automatic certificates when `--domain` is used |
 
-Open `/?stockland_erp=1` and sign in as `owner`. Set the company name and logo in Settings. Add your
-AI provider (for example a local Ollama or an https endpoint) in the Developer Agent settings.
+Open `/?stockland_erp=1` and sign in as `owner`. Set the company name and logo in Settings. Configure
+the operational AI provider in **AI Agents & Configuration → Agent Configuration Room**. The Developer
+Agent tab in the same ERP Owner workbench connects the repository-scoped GitHub Actions runner and
+reuses the saved OpenRouter provider; no manual `wp-config.php` secret edits are required for first-time setup.
 
 ## Operations
 

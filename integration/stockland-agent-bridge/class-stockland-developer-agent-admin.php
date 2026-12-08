@@ -22,15 +22,18 @@ class Stockland_Developer_Agent_Admin {
 	const REPOSITORY = 'aistockland-web/stockland-erp-16.2.18-agent-workbench';
 	const BASE_REF = 'main';
 	const TASK_LIMIT = 50;
+	const CONNECTION_OPTION = 'stockland_developer_agent_connection_v1';
+	const ASSET_VERSION = '16.2.18-agent-room-2026.12.08.3';
 
 	public function boot() {
 		add_action( 'stockland_erp_frontend_footer', array( $this, 'render_frontend_workbench' ), 20 );
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
 	}
 
-	/** True only for the Stockland Owner or a WordPress platform administrator. */
+	/** Use the active Stockland ERP Owner profile as the business authority source. */
 	private function can_manage_agent_workbench() {
-		return current_user_can( 'stockland_owner' ) || current_user_can( 'manage_options' );
+		$erp_owner = class_exists( 'Stockland_Authority' ) && Stockland_Authority::is_owner();
+		return $erp_owner || current_user_can( 'manage_options' );
 	}
 
 	/** Render the Owner workbench in the standalone Stockland ERP frontend. */
@@ -39,10 +42,12 @@ class Stockland_Developer_Agent_Admin {
 			return;
 		}
 		$plugin_file = dirname( __DIR__ ) . '/stockland-inventory.php';
-		$css_url = add_query_arg( 'ver', '0.3.0', plugins_url( 'assets/admin-agent.css', $plugin_file ) );
-		$js_url = add_query_arg( 'ver', '0.3.0', plugins_url( 'assets/admin-agent.js', $plugin_file ) );
+		$css_url = add_query_arg( 'ver', self::ASSET_VERSION, plugins_url( 'assets/admin-agent.css', $plugin_file ) );
+		$js_url = add_query_arg( 'ver', self::ASSET_VERSION, plugins_url( 'assets/admin-agent.js', $plugin_file ) );
 		$attributes = array(
 			'data-status-url' => esc_url( rest_url( self::NS . '/developer/status' ) ),
+			'data-connection-url' => esc_url( rest_url( self::NS . '/developer/connection' ) ),
+			'data-connection-test-url' => esc_url( rest_url( self::NS . '/developer/connection/test' ) ),
 			'data-tasks-url' => esc_url( rest_url( self::NS . '/developer/tasks' ) ),
 			'data-configuration-url' => esc_url( rest_url( self::NS . '/configuration/agents' ) ),
 			'data-providers-url' => esc_url( rest_url( self::NS . '/configuration/providers' ) ),
@@ -77,6 +82,19 @@ class Stockland_Developer_Agent_Admin {
 					<h3>Develop and upgrade Stockland ERP</h3>
 					<p class="description">Describe a frontend, backend, API, or business-module change. The Developer Agent inspects the existing ERP, develops in an isolated versioned branch, runs tests, and prepares one integrated upgrade for this ERP.</p>
 					<div class="sl-admin-agent-status" id="slDevStatus" role="status">Checking developer runner configuration…</div>
+					<section class="sl-admin-agent-card sl-dev-connection-card" id="slDevConnection">
+						<div class="sl-dev-connection-heading"><div><h4>Connect the Developer Agent</h4><p class="description">One-time Owner setup. This connects the ERP to its isolated GitHub Actions runner and syncs the existing encrypted OpenRouter account to the runner.</p></div><span class="sl-dev-connection-mark" aria-hidden="true">↗</span></div>
+						<div id="slDevConnectionStatus" class="sl-dev-connection-status" role="status" aria-live="polite">Checking GitHub, provider and callback connections…</div>
+						<label for="slDevGitHubToken"><strong>GitHub fine-grained access token</strong></label>
+						<input id="slDevGitHubToken" type="password" autocomplete="new-password" spellcheck="false" placeholder="Paste the repository-scoped token; leave blank to keep the saved connection">
+						<small>Choose only this repository and grant Actions: read/write, Secrets: read/write, and Variables: read/write. The token is encrypted on the ERP server and is never returned to this screen or sent to the AI model.</small>
+						<label for="slDevProviderModel"><strong>Developer model</strong></label>
+						<input id="slDevProviderModel" type="text" maxlength="120" value="openrouter/free" autocomplete="off" spellcheck="false" placeholder="openrouter/free">
+						<small>The runner reuses the OpenRouter key already saved in Agent Configuration Room. Connect and test that provider there first; a second AI key is not required. Use openrouter/free or a free model ID ending in :free; paid model IDs are rejected.</small>
+						<div class="sl-dev-connection-actions"><button type="button" class="sl-admin-agent-primary" id="slDevConnect">Connect and sync</button><button type="button" class="sl-admin-agent-secondary" id="slDevConnectionTest">Test connection</button></div>
+						<p class="description">The GitHub token is stored encrypted in this ERP. The callback secret and AI-provider key are written to this repository's Actions secrets using GitHub's public-key encryption. No API key or token is placed in the browser bundle.</p>
+						<span id="slDevConnectionMessage" role="status" aria-live="polite"></span>
+					</section>
 					<section class="sl-admin-agent-card"><h4>New development task</h4>
 						<label for="slDevRequest"><strong>What should change in Stockland ERP?</strong></label>
 						<textarea id="slDevRequest" rows="5" maxlength="14000" placeholder="Example: Add a complete manufacturing workflow to this ERP, integrated with Product Master, Central Warehouse, costing, accounting and reports."></textarea>
@@ -94,6 +112,10 @@ class Stockland_Developer_Agent_Admin {
 						<h4>Live AI provider and five specialist models</h4>
 						<p class="description">Connect the first replaceable free-tier provider. Each Stockland specialist has its own model assignment while the ERP keeps the same guarded tools, roles, branch scope and audit trail.</p>
 						<div class="sl-agent-provider-status" id="slAgentProviderStatus" role="status" aria-live="polite">Loading provider configuration…</div>
+						<div class="sl-agent-provider-links" aria-label="External AI provider account connections">
+							<a class="sl-agent-provider-link" href="https://openrouter.ai/settings/keys" target="_blank" rel="noopener noreferrer">Open OpenRouter account keys ↗</a>
+							<a class="sl-agent-provider-link" href="https://platform.openai.com/api-keys" target="_blank" rel="noopener noreferrer">Open OpenAI API keys ↗</a>
+						</div>
 						<div class="sl-agent-provider-key">
 							<label for="slAgentProviderApiKey"><strong>OpenRouter API key</strong></label>
 							<input type="password" id="slAgentProviderApiKey" autocomplete="new-password" spellcheck="false" placeholder="Paste your OpenRouter key; saved encrypted on the ERP server">
@@ -108,6 +130,7 @@ class Stockland_Developer_Agent_Admin {
 						</div>
 						<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentProviderDataAck"> I understand that prompts and any ERP tool results requested by an agent are sent to the selected external model provider. I will use synthetic data for initial tests and only send confidential Stockland data when its provider data-handling terms have been approved.</label>
 						<div class="sl-agent-registry-toolbar">
+							<button type="button" class="sl-admin-agent-primary" id="slAgentProviderConnect">Connect OpenRouter account</button>
 							<button type="button" class="sl-admin-agent-primary" id="slAgentProviderSave">Save provider and model assignments</button>
 							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderTest" disabled>Test all 5 model assignments</button>
 						</div>
@@ -209,6 +232,11 @@ class Stockland_Developer_Agent_Admin {
 
 	public function register_routes() {
 		register_rest_route( self::NS, '/developer/status', array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'developer_status' ), 'permission_callback' => array( $this, 'admin_permission' ) ) );
+		register_rest_route( self::NS, '/developer/connection', array(
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'get_developer_connection' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'save_developer_connection' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+		) );
+		register_rest_route( self::NS, '/developer/connection/test', array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'test_developer_connection' ), 'permission_callback' => array( $this, 'admin_permission' ) ) );
 		register_rest_route( self::NS, '/developer/tasks', array(
 			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'list_tasks' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
 			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'create_task' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
@@ -371,19 +399,256 @@ class Stockland_Developer_Agent_Admin {
 			: new WP_Error( 'stockland_developer_forbidden', 'The Developer Agent and Agent Configuration Room are restricted to the Stockland Owner.', array( 'status' => 403 ) );
 	}
 
-	public function developer_status() {
-		$token = $this->secret_value( 'STOCKLAND_DEVELOPER_GITHUB_TOKEN' );
-		$secret = $this->secret_value( 'STOCKLAND_DEVELOPER_CALLBACK_SECRET' );
+	/** Return only connection state; never return a token, key or encrypted secret. */
+	public function get_developer_connection() {
+		return rest_ensure_response( $this->developer_connection_state() );
+	}
+
+	/** Save the Owner's GitHub connection and synchronize the runner's required Actions secrets. */
+	public function save_developer_connection( WP_REST_Request $request ) {
+		if ( ! is_ssl() ) {
+			return new WP_Error( 'stockland_developer_https_required', 'Connect the Developer Agent over the ERP HTTPS address. Credentials are not accepted over plain HTTP.', array( 'status' => 400 ) );
+		}
+		$body = $request->get_json_params();
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( 'stockland_developer_connection_invalid', 'Submit a valid connection settings object.', array( 'status' => 400 ) );
+		}
+		$provided_token = isset( $body['github_token'] ) ? trim( (string) $body['github_token'] ) : '';
+		$token = '' !== $provided_token ? $provided_token : $this->secret_value( 'STOCKLAND_DEVELOPER_GITHUB_TOKEN' );
+		if ( '' === $token || strlen( $token ) < 20 || strlen( $token ) > 512 || preg_match( '/\\s/', $token ) ) {
+			return new WP_Error( 'stockland_developer_github_token_required', 'Enter a valid repository-scoped GitHub fine-grained access token.', array( 'status' => 400 ) );
+		}
+		if ( ! class_exists( 'Stockland_Agent_Provider_Store' ) || ! Stockland_Agent_Provider_Store::configured() ) {
+			return new WP_Error( 'stockland_developer_provider_required', 'First connect and test the OpenRouter provider in Agent Configuration Room. The Developer Agent reuses that encrypted provider account; it does not need a second AI key.', array( 'status' => 503 ) );
+		}
+		$provider_key = trim( (string) Stockland_Agent_Provider_Store::api_key() );
+		if ( '' === $provider_key ) {
+			return new WP_Error( 'stockland_developer_provider_key_missing', 'The saved OpenRouter provider key is not available to the isolated runner. Save and test the provider configuration, then connect again.', array( 'status' => 503 ) );
+		}
+		$connection = get_option( self::CONNECTION_OPTION, array() );
+		$connection = is_array( $connection ) ? $connection : array();
+		$model = isset( $body['provider_model'] ) ? trim( sanitize_text_field( (string) $body['provider_model'] ) ) : (string) ( $connection['provider_model'] ?? 'openrouter/free' );
+		if ( '' === $model ) { $model = 'openrouter/free'; }
+		if ( 'openrouter/free' !== $model && ! preg_match( '~^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*:free$~i', $model ) ) {
+			return new WP_Error( 'stockland_developer_model_not_free', 'Use openrouter/free or a free model ID ending in :free. Paid developer models are not accepted by this free-tier runner.', array( 'status' => 400 ) );
+		}
+		$callback_url = rest_url( self::NS . '/developer/callback' );
+		$callback_scheme = strtolower( (string) wp_parse_url( $callback_url, PHP_URL_SCHEME ) );
+		$callback_host = strtolower( rtrim( (string) wp_parse_url( $callback_url, PHP_URL_HOST ), '.' ) );
+		if ( 'https' !== $callback_scheme || '' === $callback_host || ! preg_match( '/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)(?:\\.(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?))*$/D', $callback_host ) ) {
+			return new WP_Error( 'stockland_developer_callback_host_invalid', 'The ERP callback address must resolve to a valid public HTTPS hostname. Check the ERP Site Address and HTTPS proxy configuration.', array( 'status' => 400 ) );
+		}
+		$callback_secret = $this->secret_value( 'STOCKLAND_DEVELOPER_CALLBACK_SECRET' );
+		if ( '' === $callback_secret ) {
+			try { $callback_secret = bin2hex( random_bytes( 32 ) ); }
+			catch ( Throwable $error ) { return new WP_Error( 'stockland_developer_random_secret_failed', 'The ERP could not securely generate its callback signing secret.', array( 'status' => 500 ) ); }
+		}
+		$encrypted_token = $this->encrypt_connection_secret( $token );
+		$encrypted_callback = $this->encrypt_connection_secret( $callback_secret );
+		if ( is_wp_error( $encrypted_token ) ) { return $encrypted_token; }
+		if ( is_wp_error( $encrypted_callback ) ) { return $encrypted_callback; }
+
+		$public_key = $this->github_api_request( $token, 'GET', '/actions/secrets/public-key' );
+		if ( is_wp_error( $public_key ) ) { return $public_key; }
+		if ( 200 !== (int) $public_key['status'] || empty( $public_key['body']['key_id'] ) || empty( $public_key['body']['key'] ) ) {
+			return new WP_Error( 'stockland_developer_github_secret_permissions', $this->github_api_error_message( $public_key, 'GitHub did not return its repository secrets public key. Check Secrets read permission for this repository.' ), array( 'status' => 502 ) );
+		}
+		$decoded_public_key = base64_decode( (string) $public_key['body']['key'], true );
+		if ( false === $decoded_public_key || ! function_exists( 'sodium_crypto_box_seal' ) || ! defined( 'SODIUM_CRYPTO_BOX_PUBLICKEYBYTES' ) || SODIUM_CRYPTO_BOX_PUBLICKEYBYTES !== strlen( $decoded_public_key ) ) {
+			return new WP_Error( 'stockland_developer_sodium_unavailable', 'The PHP server must provide the standard libsodium sealed-box function to sync GitHub Actions secrets safely. No secret was sent to GitHub.', array( 'status' => 503 ) );
+		}
+		foreach ( array(
+			'STOCKLAND_DEVELOPER_CALLBACK_SECRET' => $callback_secret,
+			'STOCKLAND_DEVELOPER_PROVIDER_API_KEY' => $provider_key,
+		) as $secret_name => $secret_value ) {
+			$sealed = sodium_crypto_box_seal( $secret_value, $decoded_public_key );
+			$write = $this->github_api_request( $token, 'PUT', '/actions/secrets/' . rawurlencode( $secret_name ), array(
+				'encrypted_value' => base64_encode( $sealed ),
+				'key_id' => (string) $public_key['body']['key_id'],
+			) );
+			if ( is_wp_error( $write ) ) { return $write; }
+			if ( ! in_array( (int) $write['status'], array( 201, 204 ), true ) ) {
+				return new WP_Error( 'stockland_developer_github_secret_write_failed', $this->github_api_error_message( $write, 'GitHub rejected an encrypted Actions secret. Check Secrets write permission for this repository.' ), array( 'status' => 502 ) );
+			}
+		}
+		$variables = array(
+			'STOCKLAND_DEVELOPER_PROVIDER_MODEL' => $model,
+			'STOCKLAND_DEVELOPER_PROVIDER_RESPONSES_URL' => 'https://openrouter.ai/api/v1/responses',
+			'STOCKLAND_DEVELOPER_PROVIDER_ALLOWED_HOSTS' => 'openrouter.ai',
+			'STOCKLAND_DEVELOPER_CALLBACK_ALLOWED_HOSTS' => $callback_host,
+		);
+		foreach ( $variables as $name => $value ) {
+			$write = $this->github_set_repository_variable( $token, $name, $value );
+			if ( is_wp_error( $write ) ) { return $write; }
+		}
+		update_option( self::CONNECTION_OPTION, array(
+			'github_token_encrypted' => $encrypted_token,
+			'callback_secret_encrypted' => $encrypted_callback,
+			'provider_model' => $model,
+			'callback_host' => $callback_host,
+			'provider_key_fingerprint' => hash( 'sha256', $provider_key ),
+			'github_secrets_synced' => true,
+			'synced_at' => current_time( 'mysql', true ),
+			'synced_by' => get_current_user_id(),
+		), false );
 		return rest_ensure_response( array(
-			'available' => '' !== $token && '' !== $secret,
-			'runner' => 'github_actions',
+			'connection' => $this->developer_connection_state(),
+			'message' => 'GitHub workflow, encrypted callback secret, OpenRouter runner key and four scoped Actions variables were synchronized successfully. No credential was returned to the browser.',
+		) );
+	}
+
+	/** Verify that the saved token can read the exact Developer Agent workflow. */
+	public function test_developer_connection() {
+		$state = $this->developer_connection_state();
+		if ( empty( $state['available'] ) ) {
+			return new WP_Error( 'stockland_developer_connection_incomplete', (string) $state['message'], array( 'status' => 503 ) );
+		}
+		$token = $this->secret_value( 'STOCKLAND_DEVELOPER_GITHUB_TOKEN' );
+		$workflow = $this->github_api_request( $token, 'GET', '/actions/workflows/developer-agent.yml' );
+		if ( is_wp_error( $workflow ) ) { return $workflow; }
+		if ( 200 !== (int) $workflow['status'] || 'active' !== (string) ( $workflow['body']['state'] ?? '' ) ) {
+			return new WP_Error( 'stockland_developer_workflow_unavailable', $this->github_api_error_message( $workflow, 'The Developer Agent workflow is not active in the connected repository.' ), array( 'status' => 502 ) );
+		}
+		return rest_ensure_response( array(
+			'passed' => true,
+			'github_workflow' => 'active',
+			'provider_secret_synced' => true,
+			'callback_secret_synced' => true,
+			'message' => 'GitHub accepted the repository connection and the Developer Agent workflow is active. The OpenRouter key and signed callback secret were synchronized during connection setup.',
+		) );
+	}
+
+	private function developer_connection_state() {
+		$stored = get_option( self::CONNECTION_OPTION, array() );
+		$stored = is_array( $stored ) ? $stored : array();
+		$token = $this->secret_value( 'STOCKLAND_DEVELOPER_GITHUB_TOKEN' );
+		$callback_secret = $this->secret_value( 'STOCKLAND_DEVELOPER_CALLBACK_SECRET' );
+		$provider_key = class_exists( 'Stockland_Agent_Provider_Store' ) && Stockland_Agent_Provider_Store::configured()
+			? trim( (string) Stockland_Agent_Provider_Store::api_key() )
+			: '';
+		$host = $this->developer_callback_host();
+		$provider_matches = '' !== $provider_key && ! empty( $stored['provider_key_fingerprint'] )
+			&& hash_equals( (string) $stored['provider_key_fingerprint'], hash( 'sha256', $provider_key ) );
+		$host_matches = '' !== $host && ! empty( $stored['callback_host'] )
+			&& hash_equals( (string) $stored['callback_host'], $host );
+		$secrets_synced = ! empty( $stored['github_secrets_synced'] ) && $provider_matches && $host_matches;
+		$available = '' !== $token && '' !== $callback_secret && '' !== $provider_key && $secrets_synced;
+		$message = $available
+			? 'Developer Agent is connected to the active GitHub workflow and the saved OpenRouter provider.'
+			: ( '' === $token
+				? 'Connect a repository-scoped GitHub token below. The ERP will encrypt it and configure the runner directly.'
+				: ( '' === $provider_key
+					? 'Connect and test the existing OpenRouter provider in Agent Configuration Room, then synchronize the Developer Agent.'
+					: ( ! $secrets_synced
+						? 'The Developer Agent connection must be synchronized. Select Connect and sync to update the repository secrets and variables.'
+						: 'The signed callback configuration is incomplete. Reconnect and synchronize the Developer Agent.' ) ) );
+		return array(
+			'available' => $available,
+			'github_connected' => '' !== $token,
+			'provider_connected' => '' !== $provider_key,
+			'callback_secret_synced' => $secrets_synced && '' !== $callback_secret,
+			'provider_key_synced' => $secrets_synced,
+			'provider_model' => (string) ( $stored['provider_model'] ?? 'openrouter/free' ),
+			'synced_at' => (string) ( $stored['synced_at'] ?? '' ),
 			'repository' => self::REPOSITORY,
 			'base_ref' => self::BASE_REF,
-			'github_dispatch' => '' !== $token,
-			'signed_callback' => '' !== $secret,
-			'message' => ( '' !== $token && '' !== $secret )
-				? 'Developer runner connection is configured.'
-				: 'Developer runner is not connected. Configure the repository-scoped dispatch token and callback secret in the server environment; no secret is stored in the browser or database.',
+			'message' => $message,
+		);
+	}
+
+	private function developer_callback_host() {
+		$url = rest_url( self::NS . '/developer/callback' );
+		$scheme = strtolower( (string) wp_parse_url( $url, PHP_URL_SCHEME ) );
+		return 'https' === $scheme
+			? strtolower( rtrim( (string) wp_parse_url( $url, PHP_URL_HOST ), '.' ) )
+			: '';
+	}
+
+	private function connection_encryption_key() {
+		if ( ! function_exists( 'openssl_encrypt' ) || ! function_exists( 'openssl_decrypt' ) || ! function_exists( 'wp_salt' ) ) { return ''; }
+		$material = wp_salt( 'auth' ) . '|' . wp_salt( 'secure_auth' ) . '|' . wp_salt( 'logged_in' );
+		return '' === trim( (string) $material ) ? '' : hash_hmac( 'sha256', 'Stockland Developer Agent Connection v1', $material, true );
+	}
+
+	private function encrypt_connection_secret( $plain ) {
+		$key = $this->connection_encryption_key();
+		if ( '' === $key ) { return new WP_Error( 'stockland_developer_encryption_unavailable', 'Server-side encryption is unavailable. Verify the ERP WordPress salts and OpenSSL support.', array( 'status' => 503 ) ); }
+		try { $iv = random_bytes( 12 ); }
+		catch ( Throwable $error ) { return new WP_Error( 'stockland_developer_encryption_nonce_failed', 'The ERP could not generate a secure encryption nonce.', array( 'status' => 503 ) ); }
+		$tag = '';
+		$ciphertext = openssl_encrypt( (string) $plain, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, 'Stockland Developer Agent Connection v1', 16 );
+		if ( false === $ciphertext || 16 !== strlen( $tag ) ) { return new WP_Error( 'stockland_developer_encryption_failed', 'The ERP could not encrypt the Developer Agent credential.', array( 'status' => 500 ) ); }
+		return 'v1:' . base64_encode( $iv . $tag . $ciphertext );
+	}
+
+	private function decrypt_connection_secret( $stored ) {
+		if ( ! is_string( $stored ) || 0 !== strpos( $stored, 'v1:' ) ) { return ''; }
+		$key = $this->connection_encryption_key();
+		$raw = base64_decode( substr( $stored, 3 ), true );
+		if ( '' === $key || false === $raw || strlen( $raw ) < 29 ) { return ''; }
+		$plain = openssl_decrypt( substr( $raw, 28 ), 'aes-256-gcm', $key, OPENSSL_RAW_DATA, substr( $raw, 0, 12 ), substr( $raw, 12, 16 ), 'Stockland Developer Agent Connection v1' );
+		return is_string( $plain ) ? $plain : '';
+	}
+
+	private function github_api_request( $token, $method, $path, $body = null ) {
+		$url = 'https://api.github.com/repos/' . self::REPOSITORY . $path;
+		$args = array(
+			'method' => strtoupper( (string) $method ),
+			'timeout' => 25,
+			'redirection' => 0,
+			'reject_unsafe_urls' => true,
+			'headers' => array(
+				'Accept' => 'application/vnd.github+json',
+				'Authorization' => 'Bearer ' . (string) $token,
+				'X-GitHub-Api-Version' => '2022-11-28',
+				'Content-Type' => 'application/json',
+			),
+		);
+		if ( null !== $body ) { $args['body'] = wp_json_encode( $body ); }
+		$response = wp_safe_remote_request( $url, $args );
+		if ( is_wp_error( $response ) ) {
+			return new WP_Error( 'stockland_developer_github_unreachable', 'The ERP server could not reach GitHub securely. Check the server HTTPS outbound connection and try again.', array( 'status' => 502 ) );
+		}
+		$raw = (string) wp_remote_retrieve_body( $response );
+		$decoded = '' !== $raw ? json_decode( $raw, true ) : array();
+		return array(
+			'status' => (int) wp_remote_retrieve_response_code( $response ),
+			'body' => is_array( $decoded ) ? $decoded : array(),
+		);
+	}
+
+	private function github_api_error_message( $result, $fallback ) {
+		$detail = is_array( $result ) ? (string) ( $result['body']['message'] ?? '' ) : '';
+		$status = is_array( $result ) ? (int) ( $result['status'] ?? 0 ) : 0;
+		return '' !== $detail
+			? 'GitHub API returned HTTP ' . $status . ': ' . sanitize_text_field( $detail )
+			: ( $status > 0 ? 'GitHub API returned HTTP ' . $status . '. ' . $fallback : $fallback );
+	}
+
+	private function github_set_repository_variable( $token, $name, $value ) {
+		$resource = '/actions/variables/' . rawurlencode( (string) $name );
+		$existing = $this->github_api_request( $token, 'GET', $resource );
+		if ( is_wp_error( $existing ) ) { return $existing; }
+		if ( 200 === (int) $existing['status'] ) {
+			$write = $this->github_api_request( $token, 'PATCH', $resource, array( 'name' => $name, 'value' => $value ) );
+			$expected = 204;
+		} elseif ( 404 === (int) $existing['status'] ) {
+			$write = $this->github_api_request( $token, 'POST', '/actions/variables', array( 'name' => $name, 'value' => $value ) );
+			$expected = 201;
+		} else {
+			return new WP_Error( 'stockland_developer_github_variable_read_failed', $this->github_api_error_message( $existing, 'Check Variables read/write permission for this repository.' ), array( 'status' => 502 ) );
+		}
+		if ( is_wp_error( $write ) ) { return $write; }
+		return (int) $write['status'] === $expected
+			? true
+			: new WP_Error( 'stockland_developer_github_variable_write_failed', $this->github_api_error_message( $write, 'Check Variables write permission for this repository.' ), array( 'status' => 502 ) );
+	}
+
+	/** Return aggregate Developer Agent readiness to the authenticated Owner UI. */
+	public function developer_status() {
+		return rest_ensure_response( array_merge(
+			$this->developer_connection_state(),
+			array( 'runner' => 'github_actions' )
 		) );
 	}
 
@@ -402,10 +667,11 @@ class Stockland_Developer_Agent_Admin {
 			json_decode( $spec, true );
 			if ( JSON_ERROR_NONE !== json_last_error() ) { return new WP_Error( 'stockland_developer_invalid_specification', 'The JSON specification is not valid. API/OpenAPI text in other supported formats may be supplied as plain text.', array( 'status' => 400 ) ); }
 		}
+		$connection_state = $this->developer_connection_state();
 		$token = $this->secret_value( 'STOCKLAND_DEVELOPER_GITHUB_TOKEN' );
 		$callback_secret = $this->secret_value( 'STOCKLAND_DEVELOPER_CALLBACK_SECRET' );
-		if ( '' === $token || '' === $callback_secret ) {
-			return new WP_Error( 'stockland_developer_runner_not_configured', 'The isolated development runner is not connected. Configure its server-side credentials before dispatch.', array( 'status' => 503 ) );
+		if ( empty( $connection_state['available'] ) || '' === $token || '' === $callback_secret ) {
+			return new WP_Error( 'stockland_developer_runner_not_configured', (string) $connection_state['message'], array( 'status' => 503 ) );
 		}
 		$task_id = wp_generate_uuid4();
 		$task = array(

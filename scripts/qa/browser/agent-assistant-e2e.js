@@ -13,7 +13,10 @@ const BASE = process.env.STOCKLAND_QA_HTTP_BASE_URL || 'http://127.0.0.1:8080';
 const USER = process.env.STOCKLAND_QA_USER || 'stockland_qa_owner';
 const PASS = process.env.STOCKLAND_QA_PASS || 'Stockland-Disposable-QA-Only-16.2.18';
 const MOCK_PORT = Number(process.env.STOCKLAND_QA_MOCK_PORT || 11434);
-const OUT = fs.mkdtempSync(path.join(os.tmpdir(), 'stockland-browser-e2e-'));
+const OUT = process.env.STOCKLAND_QA_EVIDENCE_DIR
+  ? path.join(path.resolve(process.env.STOCKLAND_QA_EVIDENCE_DIR), 'agent-assistant')
+  : fs.mkdtempSync(path.join(os.tmpdir(), 'stockland-browser-e2e-'));
+fs.mkdirSync(OUT, { recursive: true });
 
 const providerRequests = [];
 const mock = http.createServer((req, res) => {
@@ -38,6 +41,7 @@ const mock = http.createServer((req, res) => {
 });
 
 const results = [];
+let activePage = null;
 async function step(name, fn) {
   try {
     await fn();
@@ -48,6 +52,17 @@ async function step(name, fn) {
     const detail = String(error.message || error).split('\n').slice(0, 12).join(' | ');
     results.push({ name, ok: false, err: detail });
     console.log('FAIL: ' + name + ' :: ' + detail);
+    if (activePage) {
+      await activePage.evaluate(() => {
+        const clickVisible = id => { const el = document.getElementById(id); if (el && !el.hidden) el.click(); };
+        try { clickVisible('slAgentVoiceStop'); } catch (_) {}
+        try { clickVisible('slAgentStopRecording'); } catch (_) {}
+        try { clickVisible('slAgentStopMedia'); } catch (_) {}
+        try { clickVisible('slAgentToolsClose'); } catch (_) {}
+        const menu = document.getElementById('slAgentToolsMenu');
+        if (menu) menu.open = false;
+      }).catch(() => {});
+    }
     return false;
   }
 }
@@ -63,6 +78,35 @@ const sendMessage = async (page, value) => {
   await page.fill('#slAgentInput', value);
   await page.click('#slAgentSend');
   await waitForAssistantReply(page);
+};
+
+const closeToolsDrawerIfOpen = async (page) => {
+  const drawer = page.locator('#slAgentToolsDrawer');
+  if (await drawer.isVisible()) {
+    await page.click('#slAgentToolsClose');
+    await page.waitForSelector('#slAgentToolsDrawer', { state: 'hidden', timeout: 5000 });
+  }
+  const menu = page.locator('#slAgentToolsMenu');
+  if (await menu.evaluate(element => element.open)) await page.click('#slAgentToolsToggle');
+};
+const openToolsMenu = async (page) => {
+  await closeToolsDrawerIfOpen(page);
+  const menu = page.locator('#slAgentToolsMenu');
+  if (!(await menu.evaluate(element => element.open))) await page.click('#slAgentToolsToggle');
+  await page.waitForSelector('#slAgentToolsMenu[open] .sl-agent-tools-menu-items', { state: 'visible', timeout: 5000 });
+};
+const openToolsDrawer = async (page) => {
+  await closeToolsDrawerIfOpen(page);
+  await openToolsMenu(page);
+  await page.click('#slAgentOpenTools');
+  await page.waitForSelector('#slAgentToolsDrawer:not([hidden])', { state: 'visible', timeout: 5000 });
+};
+const waitForMediaTools = async (page) => {
+  await page.waitForFunction(() => {
+    const drawer = document.querySelector('#slAgentToolsDrawer');
+    const media = document.querySelector('#slAgentMediaCapture');
+    return !!drawer && !drawer.hidden && !!media && !media.hidden && drawer.contains(media);
+  }, null, { timeout: 5000 });
 };
 
 (async () => {
@@ -91,6 +135,7 @@ const sendMessage = async (page, value) => {
       permissions: ['microphone', 'camera']
     });
     const page = await context.newPage();
+    activePage = page;
     let voiceSessionRequestSeen = false;
     await page.route(/stockland-agent\/v1\/voice\/session/, async route => {
       const request = route.request().postDataJSON();
@@ -178,6 +223,189 @@ const sendMessage = async (page, value) => {
       );
     });
     if (!loginOk) throw new Error('Browser E2E stopped because authentication or standalone assistant mounting failed.');
+
+    await step('Owner Agent Configuration Room opens from the ERP header and exposes five replaceable free-model assignments', async () => {
+      const launcher = page.locator('#slOpenAgentConfigurationMain');
+      await launcher.waitFor({ state: 'visible', timeout: 15000 });
+      await launcher.click();
+      await page.waitForFunction(() => {
+        const room = document.querySelector('#slAdminAgentWorkbench');
+        return !!room && !room.hidden;
+      }, null, { timeout: 10000 });
+      await page.click('#slAdminAgentWorkbench [data-agent-tab="configuration"]');
+      await page.waitForFunction(() => {
+        const view = document.querySelector('#slAdminAgentWorkbench [data-agent-view="configuration"]');
+        return !!view && !view.hidden;
+      }, null, { timeout: 10000 });
+      const room = await page.evaluate(() => ({
+        providerCard: !!document.querySelector('#slAdminAgentWorkbench #slAgentProviderConfig'),
+        modelAssignments: Array.from(document.querySelectorAll('#slAdminAgentWorkbench [data-agent-model]')).map(input => ({ id: input.dataset.agentModel, value: input.value })),
+        replaceRegistry: !!document.querySelector('#slAdminAgentWorkbench #slAgentRegistryReplace'),
+        importRegistry: !!document.querySelector('#slAdminAgentWorkbench #slAgentRegistryImportButton')
+      }));
+      const expected = ['product-master','warehouse-inventory','retail-pos','procurement-receiving','management-intelligence'];
+      if (!room.providerCard || room.modelAssignments.length !== 5 || expected.some(id => !room.modelAssignments.some(model => model.id === id))) {
+        throw new Error('Agent Configuration Room did not expose all five per-agent free-model assignments: ' + JSON.stringify(room));
+      }
+      if (room.modelAssignments.some(model => model.value !== 'openrouter/free')) {
+        throw new Error('The five replaceable agents do not start from the free model router: ' + JSON.stringify(room.modelAssignments));
+      }
+      if (!room.replaceRegistry || !room.importRegistry) throw new Error('The Codex-replaceable registry import/replace controls are missing.');
+      await page.click('#slAdminAgentWorkbench [data-agent-tab="developer"]');
+      await page.waitForFunction(() => {
+        const view = document.querySelector('#slAdminAgentWorkbench [data-agent-view="developer"]');
+        return !!view && !view.hidden;
+      }, null, { timeout: 10000 });
+      const developerConnection = await page.evaluate(async () => {
+        const workbench = document.querySelector('#slAdminAgentWorkbench');
+        const view = workbench && workbench.querySelector('[data-agent-view="developer"]');
+        const token = document.getElementById('slDevGitHubToken');
+        const connect = document.getElementById('slDevConnect');
+        const test = document.getElementById('slDevConnectionTest');
+        const connectionStatus = document.getElementById('slDevConnectionStatus');
+        const submit = document.getElementById('slDevSubmit');
+        if (!workbench || !workbench.dataset.connectionUrl || !workbench.dataset.nonce) {
+          throw new Error('The ERP did not publish its authenticated Developer Agent connection route.');
+        }
+        const response = await fetch(workbench.dataset.connectionUrl, {
+          method: 'GET',
+          credentials: 'same-origin',
+          headers: { 'X-WP-Nonce': workbench.dataset.nonce, Accept: 'application/json' }
+        });
+        const payload = await response.json();
+        const forbidden = [
+          'github_token', 'api_key', 'callback_secret',
+          'github_token_encrypted', 'callback_secret_encrypted'
+        ].filter(key => Object.prototype.hasOwnProperty.call(payload, key));
+        return {
+          viewVisible: !!view && !view.hidden,
+          tokenFieldIsPassword: !!token && token.type === 'password',
+          tokenFieldEmpty: !!token && token.value === '',
+          connectButton: !!connect,
+          testButton: !!test,
+          taskButton: !!submit,
+          statusVisible: !!connectionStatus && connectionStatus.textContent.length > 0,
+          routeStatus: response.status,
+          hasAvailability: typeof payload.available === 'boolean',
+          hasSeparateConnectionStates:
+            typeof payload.github_connected === 'boolean' &&
+            typeof payload.provider_connected === 'boolean' &&
+            typeof payload.provider_key_synced === 'boolean' &&
+            typeof payload.callback_secret_synced === 'boolean',
+          forbiddenResponseFields: forbidden
+        };
+      });
+      if (
+        !developerConnection.viewVisible ||
+        !developerConnection.tokenFieldIsPassword ||
+        !developerConnection.tokenFieldEmpty ||
+        !developerConnection.connectButton ||
+        !developerConnection.testButton ||
+        !developerConnection.taskButton ||
+        !developerConnection.statusVisible ||
+        developerConnection.routeStatus !== 200 ||
+        !developerConnection.hasAvailability ||
+        !developerConnection.hasSeparateConnectionStates ||
+        developerConnection.forbiddenResponseFields.length
+      ) {
+        throw new Error('The in-product Developer Agent connection screen or protected connection-state route is incomplete: ' + JSON.stringify(developerConnection));
+      }
+      await page.click('#slAdminAgentClose');
+      await page.waitForFunction(() => document.querySelector('#slAdminAgentWorkbench')?.hidden === true, null, { timeout: 10000 });
+    });
+
+    await step('All four ERP themes recolor full workspace surfaces and persist the selected theme', async () => {
+      await page.click('#slProfileBtn');
+      await page.waitForSelector('#slProfileMenu #slThemeBtn', { state: 'visible', timeout: 10000 });
+      await page.click('#slProfileMenu #slThemeBtn');
+      const pickerStarted = page.waitForSelector('#slThemePicker', { state: 'visible', timeout: 10000 });
+      await pickerStarted;
+      try {
+      await page.evaluate(() => {
+        const app = document.querySelector('#stockland-app');
+        if (!app) throw new Error('Standalone ERP app root is missing.');
+        const fixture = document.createElement('div');
+        fixture.id = 'stockland-theme-e2e-fixture';
+        fixture.innerHTML = '<div class="sl-sidebar"></div><div class="sl-main"></div><div class="sl-card"></div><div class="sl-block-head"></div><table class="sl-table"><tbody><tr><td>odd</td></tr><tr><td id="stockland-theme-even-cell">even</td></tr></tbody></table><div class="sl-field"><input id="stockland-theme-field" value="theme"></div><section id="hrPage"><section class="sl-hrlc-section" id="stockland-theme-hr"></section></section>';
+        fixture.style.cssText = 'position:fixed;left:-10000px;top:0;width:600px;height:auto;pointer-events:none;z-index:-1';
+        // Base controls fade backgrounds over 150 ms; measure the settled palette, not a mid-transition frame.
+        const settle = document.createElement('style');
+        settle.textContent = '#stockland-theme-e2e-fixture,#stockland-theme-e2e-fixture *{transition:none!important}';
+        fixture.appendChild(settle);
+        app.appendChild(fixture);
+        const overlay = document.createElement('div');
+        overlay.id = 'stockland-theme-dialog-fixture';
+        overlay.className = 'sl-overlay';
+        overlay.style.cssText = 'position:fixed;left:-10000px;top:0;width:400px;height:400px';
+        overlay.innerHTML = '<section class="sl-drawer" id="stockland-theme-drawer"></section>';
+        document.body.appendChild(overlay);
+        // The picker was already opened through the real profile-menu interaction above.
+      });
+      await page.waitForSelector('#slThemePicker [data-sl-theme-choice="orange"]', { state: 'visible', timeout: 10000 });
+      const expected = {
+        sapphire: { canvas: '#edf2fa', navy: '#0b1730', paper: '#ffffff', panelSoft: '#edf3fd', field: '#ffffff', surfaceSoft: '#edf3fd', panel: '#fbfdff', accent: '#295ff3' },
+        orange: { canvas: '#f7efe7', navy: '#2b190e', paper: '#fffdf9', panelSoft: '#f8ebdf', field: '#fffefd', surfaceSoft: '#f8ebdf', panel: '#fffaf5', accent: '#df741b' },
+        purple: { canvas: '#f1edf8', navy: '#211532', paper: '#fffefe', panelSoft: '#f2edff', field: '#ffffff', surfaceSoft: '#f2edff', panel: '#fdfaff', accent: '#8053d7' },
+        leaf: { canvas: '#edf5ef', navy: '#102b1c', paper: '#fcfffd', panelSoft: '#eaf7ef', field: '#ffffff', surfaceSoft: '#eaf7ef', panel: '#f7fcf8', accent: '#25834d' }
+      };
+      const toRgb = hex => {
+        const value = hex.replace('#','');
+        return 'rgb(' + [0,2,4].map(i => parseInt(value.slice(i,i+2),16)).join(', ') + ')';
+      };
+      for (const palette of ['sapphire','orange','purple','leaf']) {
+        await page.click('#slThemePicker [data-sl-theme-choice="' + palette + '"]');
+        const measured = await page.evaluate(() => {
+          const q = selector => getComputedStyle(document.querySelector(selector));
+          const root = getComputedStyle(document.documentElement);
+          const css = name => root.getPropertyValue(name).trim();
+          return {
+            themeStylesheetLoaded: Array.from(document.styleSheets).some(sheet => sheet.href && sheet.href.includes('stockland-theme-overrides.css')),
+            theme: document.documentElement.getAttribute('data-sl-theme'),
+            saved: localStorage.getItem('stockland_erp_theme'),
+            canvas: q('#stockland-app .sl-main').backgroundColor,
+            navy: q('#stockland-theme-e2e-fixture .sl-sidebar').backgroundColor,
+            paper: q('#stockland-theme-e2e-fixture .sl-card').backgroundColor,
+            panelSoft: q('#stockland-theme-e2e-fixture .sl-block-head').backgroundColor,
+            surfaceSoft: q('#stockland-theme-even-cell').backgroundColor,
+            field: q('#stockland-theme-field').backgroundColor,
+            panel: q('#stockland-theme-drawer').backgroundColor,
+            hr: q('#stockland-theme-hr').backgroundColor,
+            accent: css('--sl-cobalt')
+          };
+        });
+        const target = expected[palette];
+        const checks = {
+          themeStylesheetLoaded: true,
+          theme: palette,
+          saved: palette,
+          canvas: toRgb(target.canvas),
+          navy: toRgb(target.navy),
+          paper: toRgb(target.paper),
+          panelSoft: toRgb(target.panelSoft),
+          surfaceSoft: toRgb(target.surfaceSoft),
+          field: toRgb(target.field),
+          panel: toRgb(target.panel),
+          hr: toRgb(target.paper),
+          accent: target.accent
+        };
+        for (const [key, value] of Object.entries(checks)) {
+          if (measured[key] !== value) throw new Error(palette + ' did not apply ' + key + ' across the ERP workspace. Expected ' + value + ', received ' + measured[key]);
+        }
+      }
+      await page.click('#slThemePicker [data-sl-theme-choice="sapphire"]');
+      } finally {
+        // A failed palette assertion must not leave the modal covering every later browser check.
+        await page.evaluate(() => {
+          document.getElementById('slThemePicker')?.remove();
+          document.getElementById('stockland-theme-e2e-fixture')?.remove();
+          document.getElementById('stockland-theme-dialog-fixture')?.remove();
+          document.documentElement.setAttribute('data-sl-theme', 'sapphire');
+          document.body.setAttribute('data-sl-theme', 'sapphire');
+          try { localStorage.setItem('stockland_erp_theme', 'sapphire'); } catch (_error) {}
+          document.querySelectorAll('meta[name="theme-color"]').forEach(meta => meta.setAttribute('content', '#295ff3'));
+        });
+      }
+    });
 
     await step('Floating launcher opens the injected assistant panel', async () => {
       try {
@@ -275,14 +503,17 @@ const sendMessage = async (page, value) => {
 
     await step('Recorded audio is captured, uploaded, transcribed and sent to the model', async () => {
       const audioButton = page.locator('#slAgentAudio');
+      await openToolsMenu(page);
       if (await audioButton.isDisabled()) throw new Error('recorded-audio control is disabled despite the configured transcription provider');
       const beforeProvider = providerRequests.length;
       const beforeChat = chatRequests.length;
       await audioButton.click();
+      await waitForMediaTools(page);
       await page.waitForSelector('#slAgentStopRecording', { state: 'visible', timeout: 12000 });
       await page.waitForTimeout(1400);
       await page.click('#slAgentStopRecording');
       await page.waitForFunction(() => /stockland-audio-/.test(document.querySelector('#slAgentAttachmentTray')?.innerText || ''), null, { timeout: 15000 });
+      await closeToolsDrawerIfOpen(page);
       await sendMessage(page, 'Transcribe this recorded QA audio and answer with its transcript.');
       if (chatRequests.length <= beforeChat || !/stockland-audio-/.test(chatRequests[chatRequests.length - 1])) {
         throw new Error('recorded audio file was not included in the authenticated ERP chat upload');
@@ -305,8 +536,10 @@ const sendMessage = async (page, value) => {
 
     await step('Camera snapshot capture attaches a new image', async () => {
       const photo = page.locator('#slAgentPhoto');
+      await openToolsMenu(page);
       if (await photo.isDisabled()) throw new Error('configured QA vision capability did not enable camera photo');
       await photo.click();
+      await waitForMediaTools(page);
       await page.waitForSelector('#slAgentTakePhoto', { state: 'visible', timeout: 15000 });
       await page.waitForFunction(() => {
         const video = document.querySelector('#slAgentMediaPreview');
@@ -318,6 +551,7 @@ const sendMessage = async (page, value) => {
         null,
         { timeout: 15000 }
       );
+      await closeToolsDrawerIfOpen(page);
     });
 
     await step('Recorded audio and live voice controls reflect configured provider capabilities', async () => {
@@ -360,10 +594,12 @@ const sendMessage = async (page, value) => {
       if (audioTracks < 1) throw new Error('the remote WebRTC audio track did not reach the floating inbox');
 
       const liveCamera = page.locator('#slAgentLiveCamera');
+      await openToolsMenu(page);
       if (await liveCamera.isDisabled()) {
         throw new Error('the configured Realtime image-capable model did not enable live camera frame streaming');
       }
       await liveCamera.click();
+      await waitForMediaTools(page);
       await page.waitForFunction(() => {
         const video = document.querySelector('#slAgentMediaPreview');
         return !!video && video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0;
@@ -397,6 +633,7 @@ const sendMessage = async (page, value) => {
         if (window.__stocklandQaRealtimePeer) window.__stocklandQaRealtimePeer.close();
         if (window.__stocklandQaRealtimeAudioContext) window.__stocklandQaRealtimeAudioContext.close();
       });
+      await closeToolsDrawerIfOpen(page);
 
       // Exercise a second session with both microphone and camera active, then
       // inject a provider error and require every capture track to be released.
@@ -406,6 +643,7 @@ const sendMessage = async (page, value) => {
         null,
         { timeout: 25000 }
       );
+      await openToolsMenu(page);
       await page.locator('#slAgentLiveCamera').click();
       await page.waitForFunction(() => {
         const video = document.querySelector('#slAgentMediaPreview');
@@ -443,6 +681,8 @@ const sendMessage = async (page, value) => {
     });
 
     await step('Product Master import preview is collapsible and does not cover barcode lookup', async () => {
+      await openToolsDrawer(page);
+      await page.evaluate(() => { const tools = document.querySelector('.sl-agent-device-tools'); if (tools) tools.open = true; });
       const importPanel = page.locator('#slAgentProductImport');
       if (await importPanel.isVisible()) {
         const summary = importPanel.locator('summary');
@@ -467,6 +707,8 @@ const sendMessage = async (page, value) => {
     });
 
     await step('Barcode / SKU lookup returns an ERP result without a client error', async () => {
+      await openToolsDrawer(page);
+      await page.evaluate(() => { const tools = document.querySelector('.sl-agent-device-tools'); if (tools) tools.open = true; });
       await page.fill('#slAgentScanCode', 'QA-NO-SUCH-SKU');
       await page.click('#slAgentScanSubmit');
       await page.waitForFunction(
@@ -480,6 +722,7 @@ const sendMessage = async (page, value) => {
     });
 
     await step('Personal memory can be enabled, saved and listed', async () => {
+      await openToolsDrawer(page);
       await page.evaluate(() => { const details = document.querySelector('#slAgentMemoryDetails'); if (details) details.open = true; });
       const toggle = page.locator('#slAgentMemoryEnabled');
       if (!(await toggle.isChecked())) {
@@ -497,6 +740,7 @@ const sendMessage = async (page, value) => {
     });
 
     await step('Private document library accepts and lists a file', async () => {
+      await openToolsDrawer(page);
       await page.evaluate(() => { const details = document.querySelector('#slAgentDocumentsDetails'); if (details) details.open = true; });
       await page.setInputFiles('#slAgentDocumentFile', csv);
       await page.click('#slAgentDocumentUpload');
@@ -528,13 +772,151 @@ const sendMessage = async (page, value) => {
       await page.waitForSelector('#slAgentDraftList .sl-agent-history-card', { state: 'visible', timeout: 10000 });
     });
 
-    await step('Floating inbox fits a narrow phone viewport', async () => {
+    await step('Floating inbox fits a narrow phone viewport with every control reachable', async () => {
+      // Start from a clean panel; prior document/memory checks intentionally used the tools drawer.
+      await closeToolsDrawerIfOpen(page);
+      // The optional barcode/device tray must not consume the chat viewport by default.
+      await page.evaluate(() => {
+        const tools = document.querySelector('.sl-agent-device-tools');
+        if (tools) tools.open = false;
+      });
       await page.setViewportSize({ width: 390, height: 780 });
       const box = await page.locator('#slAgentPanel').boundingBox();
-      if (!box || box.width > 392 || box.x < -1 || box.x + box.width > 391) {
-        throw new Error('panel is outside the 390px viewport: ' + JSON.stringify(box));
+      if (!box || box.width > 392 || box.x < -1 || box.x + box.width > 391 || box.y < 0 || box.y + box.height > 781) {
+        throw new Error('panel is outside the 390x780 viewport: ' + JSON.stringify(box));
       }
+      const reach = await page.evaluate(() => {
+        const ids = ['slAgentClose', 'slAgentExpand', 'slAgentSelect', 'slAgentHistory', 'slAgentNew', 'slAgentToolsToggle', 'slAgentVoiceStart', 'slAgentInput', 'slAgentSend'];
+        const bad = [];
+        for (const id of ids) {
+          const el = document.getElementById(id);
+          if (!el) { bad.push(id + ':missing'); continue; }
+          const r = el.getBoundingClientRect();
+          if (r.width < 8 || r.height < 8 || r.top < 0 || r.bottom > innerHeight + 1) { bad.push(id + ':' + JSON.stringify([r.top, r.bottom, r.width, r.height])); continue; }
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          if (!hit || !(hit === el || el.contains(hit) || (el.closest('label') && el.closest('label').contains(hit)))) bad.push(id + ':covered-by-' + (hit ? (hit.id || hit.tagName) : 'none'));
+        }
+        return bad;
+      });
+      if (reach.length) throw new Error('controls unreachable on a phone: ' + reach.join(', '));
+      await page.click('#slAgentToolsToggle');
+      await page.waitForSelector('#slAgentToolsMenu[open] #slAgentAttach', { state: 'visible', timeout: 5000 });
+      const menuOptions = await page.locator('#slAgentToolsMenu[open] .sl-agent-tools-menu-items button').count();
+      if (menuOptions !== 6) throw new Error('plus menu must expose five media actions and the ERP tools drawer; found ' + menuOptions);
+      await page.click('#slAgentOpenTools');
+      await page.waitForSelector('#slAgentToolsDrawer:not([hidden])', { state: 'visible', timeout: 5000 });
+      await page.click('#slAgentToolsClose');
+      await page.waitForSelector('#slAgentToolsDrawer', { state: 'hidden', timeout: 5000 });
+      await page.click('#slAgentExpand');
+      const expanded = await page.locator('#slAgentPanel').boundingBox();
+      if (!expanded || expanded.width < 389 || expanded.height < 770) throw new Error('expand did not fill the phone screen: ' + JSON.stringify(expanded));
+      await page.click('#slAgentExpand');
       await page.screenshot({ path: path.join(OUT, 'panel-phone.png') });
+    });
+
+    await step('Closing and reopening the assistant resets tool menu state; Escape closes the menu first', async () => {
+      await page.setViewportSize({ width: 390, height: 780 });
+      await page.click('#slAgentLauncher');
+      await page.waitForSelector('#slAgentPanel:visible', { timeout: 5000 });
+
+      await page.click('#slAgentToolsToggle');
+      await page.waitForSelector('#slAgentToolsMenu[open]', { timeout: 5000 });
+      await page.click('#slAgentClose');
+      await page.click('#slAgentLauncher');
+      let state = await page.evaluate(() => ({
+        menuOpen: !!document.getElementById('slAgentToolsMenu')?.open,
+        drawerVisible: !document.getElementById('slAgentToolsDrawer')?.hidden,
+        drawerExpanded: document.getElementById('slAgentOpenTools')?.getAttribute('aria-expanded')
+      }));
+      if (state.menuOpen || state.drawerVisible || state.drawerExpanded === 'true') {
+        throw new Error('reopening the assistant inherited stale plus-menu or tools-drawer state: ' + JSON.stringify(state));
+      }
+
+      await page.click('#slAgentToolsToggle');
+      await page.keyboard.press('Escape');
+      state = await page.evaluate(() => ({
+        panelVisible: !document.getElementById('slAgentPanel').hidden,
+        menuOpen: !!document.getElementById('slAgentToolsMenu')?.open
+      }));
+      if (!state.panelVisible || state.menuOpen) {
+        throw new Error('Escape should close the plus menu before closing the assistant: ' + JSON.stringify(state));
+      }
+
+      await page.click('#slAgentToolsToggle');
+      await page.click('#slAgentOpenTools');
+      await page.waitForSelector('#slAgentToolsDrawer:not([hidden])', { timeout: 5000 });
+      await page.click('#slAgentClose');
+      await page.click('#slAgentLauncher');
+      state = await page.evaluate(() => ({
+        drawerVisible: !document.getElementById('slAgentToolsDrawer')?.hidden,
+        drawerExpanded: document.getElementById('slAgentOpenTools')?.getAttribute('aria-expanded')
+      }));
+      if (state.drawerVisible || state.drawerExpanded === 'true') {
+        throw new Error('reopening the assistant inherited a stale ERP tools drawer state: ' + JSON.stringify(state));
+      }
+      await page.click('#slAgentClose');
+    });
+
+    await step('Owner opens the Agent Configuration Room from the ERP sidebar and from the panel gear', async () => {
+      // Reset the preceding mobile expand test before testing independent launch paths.
+      if (await page.locator('#slAgentPanel').isVisible()) {
+        await page.click('#slAgentClose');
+        await page.waitForSelector('#slAgentPanel', { state: 'hidden', timeout: 5000 });
+      }
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.waitForSelector('#sl-nav [data-agent-room="configuration"]', { timeout: 15000 });
+      await page.click('#sl-nav [data-agent-room="configuration"]');
+      await page.waitForSelector('#slAdminAgentWorkbench:not([hidden]) [data-agent-view="configuration"]:not([hidden])', { timeout: 10000 });
+      const hiddenLauncher = await page.evaluate(() => getComputedStyle(document.getElementById('slAgentLauncher')).display);
+      if (hiddenLauncher !== 'none') throw new Error('floating launcher still covers the open Configuration Room');
+      await page.click('#slAdminAgentClose');
+      await page.click('#slAgentLauncher');
+      await page.waitForSelector('#slAgentSetup:not([hidden])', { timeout: 10000 });
+      await page.click('#slAgentSetup');
+      await page.waitForSelector('#slAdminAgentWorkbench:not([hidden]) [data-agent-view="configuration"]:not([hidden])', { timeout: 10000 });
+      await page.click('#slAdminAgentClose');
+      await page.click('#slAgentClose');
+      await page.waitForSelector('#slAgentPanel', { state: 'hidden', timeout: 5000 });
+    });
+
+    await step('User card menu opens on a phone and every item responds', async () => {
+      await page.setViewportSize({ width: 390, height: 780 });
+      await page.click('#slAgentLauncher');
+      await page.waitForSelector('#slAgentPanel:visible', { timeout: 5000 });
+      const clearance = await page.evaluate(() => {
+        const profile = document.getElementById('slProfileBtn');
+        const panel = document.getElementById('slAgentPanel');
+        return { profileBottom: profile ? profile.getBoundingClientRect().bottom : -1, panelTop: panel ? panel.getBoundingClientRect().top : -1 };
+      });
+      if (clearance.profileBottom < 0 || clearance.panelTop < clearance.profileBottom + 4) {
+        throw new Error('the open assistant overlaps the ERP user card: ' + JSON.stringify(clearance));
+      }
+      await page.click('#slProfileBtn');
+      await page.waitForSelector('#slProfileMenu:not([hidden])', { timeout: 5000 });
+      const menuWithAssistantOpen = await page.evaluate(() => ({
+        menuVisible: !document.getElementById('slProfileMenu').hidden,
+        assistantVisible: !document.getElementById('slAgentPanel').hidden,
+        assistantYielded: getComputedStyle(document.getElementById('slAgentPanel')).visibility === 'hidden'
+      }));
+      if (!menuWithAssistantOpen.menuVisible || !menuWithAssistantOpen.assistantVisible || !menuWithAssistantOpen.assistantYielded) {
+        throw new Error('the profile menu must temporarily own the interaction layer while preserving the assistant session');
+      }
+      await page.click('#slProfileBtn');
+      await page.waitForFunction(() => document.getElementById('slProfileMenu')?.hidden === true, null, { timeout: 5000 });
+      const views = await page.evaluate(() => { const m = document.getElementById('slProfileMenu'); return m ? Array.from(m.querySelectorAll('[data-profile-view]')).map(b => b.getAttribute('data-profile-view')) : null; });
+      if (!views) throw new Error('profile menu is missing');
+      for (const view of views) {
+        await page.click('#slProfileBtn');
+        await page.waitForSelector('#slProfileMenu:not([hidden])', { timeout: 5000 });
+        const inside = await page.evaluate(() => { const r = document.getElementById('slProfileMenu').getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1 && r.top >= 0; });
+        if (!inside) throw new Error('profile menu is clipped outside the phone viewport');
+        await page.click('#slProfileMenu [data-profile-view="' + view + '"]');
+        await page.waitForSelector('#slProfileMenu', { state: 'hidden', timeout: 5000 });
+        const filled = await page.evaluate(() => (document.getElementById('sl-content') || document.body).innerText.trim().length > 20);
+        if (!filled) throw new Error('profile menu item "' + view + '" left the screen empty');
+      }
+      await page.click('#slAgentClose');
+      await page.waitForSelector('#slAgentPanel', { state: 'hidden', timeout: 5000 });
     });
 
     await step('No uncaught browser JavaScript errors', async () => {
@@ -550,6 +932,7 @@ const sendMessage = async (page, value) => {
     mock.close();
   }
 })().catch(error => {
+  try { fs.writeFileSync(path.join(OUT, 'fatal-error.txt'), String(error && (error.stack || error) || 'Unknown browser E2E failure') + '\n', { mode: 0o600 }); } catch (_) { /* preserve the original test failure */ }
   console.error(error);
   process.exitCode = 2;
 });

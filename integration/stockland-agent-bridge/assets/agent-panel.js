@@ -10,9 +10,9 @@
   root.innerHTML = [
     '<button id="slAgentLauncher" class="sl-agent-launcher" type="button" aria-expanded="false" aria-controls="slAgentPanel">Stockland Agent</button>',
     '<section id="slAgentPanel" class="sl-agent-panel" hidden role="dialog" aria-modal="false" aria-label="Stockland Agent assistant">',
-    '<header class="sl-agent-header"><div><strong>Stockland Agent</strong><small>ERP workflow assistant</small></div><div class="sl-agent-actions"><label for="slAgentSelect">Specialist <select id="slAgentSelect" aria-label="Choose ERP specialist"></select></label><button id="slAgentHistory" type="button">History</button><button id="slAgentHistoryOlder" type="button" hidden>Load older messages</button><button id="slAgentDrafts" type="button">My drafts</button><button id="slAgentNew" type="button">New chat</button><button id="slAgentClose" type="button" aria-label="Close agent">×</button></div></header>',
+    '<header class="sl-agent-header"><div class="sl-agent-title"><strong>Stockland Agent</strong><small>ERP workflow assistant</small></div><div class="sl-agent-chrome"><button id="slAgentSetup" type="button" aria-label="Open the Agent Configuration Room" title="Agent configuration" hidden>⚙</button><button id="slAgentExpand" type="button" aria-label="Expand agent window" aria-pressed="false" title="Expand or shrink">⤢</button><button id="slAgentClose" type="button" aria-label="Close agent" title="Close">×</button></div><div class="sl-agent-actions"><label for="slAgentSelect">Specialist <select id="slAgentSelect" aria-label="Choose ERP specialist"></select></label><button id="slAgentHistory" type="button">History</button><button id="slAgentHistoryOlder" type="button" hidden>Load older messages</button><button id="slAgentDrafts" type="button">My drafts</button><button id="slAgentNew" type="button">New chat</button></div></header>',
     '<div id="slAgentStatus" class="sl-agent-status" role="status">Checking availability…</div>',
-    '<details class="sl-agent-device-tools" open>',
+    '<details class="sl-agent-device-tools">',
     '<summary>Scan item · Create labels</summary>',
     '<div class="sl-agent-device-inner">',
     '<div class="sl-agent-scan-actions"><button id="slAgentCameraStart" type="button">Open camera</button><button id="slAgentCameraStop" type="button" hidden>Stop camera</button></div>',
@@ -30,7 +30,7 @@
     '<div id="slAgentMediaCapture" class="sl-agent-media-capture" hidden><video id="slAgentMediaPreview" playsinline muted hidden></video><canvas id="slAgentMediaCanvas" hidden></canvas><div id="slAgentMediaStatus" role="status"></div><div class="sl-agent-media-actions"><button id="slAgentTakePhoto" type="button" hidden>Capture photo</button><button id="slAgentRecordAudio" type="button">Record audio</button><button id="slAgentRecordVideo" type="button">Record video</button><button id="slAgentStopRecording" type="button" hidden>Stop recording</button><button id="slAgentStopMedia" type="button" hidden>Stop camera</button></div></div>',
     '<div id="slAgentMessages" class="sl-agent-messages" aria-live="polite"></div>',
     '<div id="slAgentAttachmentTray" class="sl-agent-attachment-tray" aria-live="polite"></div>',
-    '<form id="slAgentForm" class="sl-agent-form"><label class="screen-reader-text" for="slAgentInput">Message Stockland Agent</label><input id="slAgentFiles" type="file" multiple accept=".pdf,.doc,.docx,.rtf,.odt,.ppt,.pptx,.txt,.md,.json,.xml,.csv,.tsv,.xls,.xlsx,image/*,audio/*,video/mp4,video/quicktime,video/webm" hidden><div class="sl-agent-composer-tools"><button id="slAgentAttach" class="sl-agent-tool" type="button">＋ Attach files</button><button id="slAgentPhoto" class="sl-agent-tool" type="button">▧ Camera photo</button><button id="slAgentLiveCamera" class="sl-agent-tool" type="button">◎ Live camera stream</button><button id="slAgentAudio" class="sl-agent-tool" type="button">♫ Record audio</button><button id="slAgentVideo" class="sl-agent-tool" type="button">▣ Record video</button><button id="slAgentVoiceStart" class="sl-agent-tool" type="button" disabled>● Live voice</button><button id="slAgentVoiceStop" class="sl-agent-tool" type="button" hidden>Stop voice</button></div><textarea id="slAgentInput" rows="2" maxlength="8000" placeholder="Ask about a ERP workflow…"></textarea><button id="slAgentSend" type="submit">Send</button></form>',
+    '<form id="slAgentForm" class="sl-agent-form"><label class="screen-reader-text" for="slAgentInput">Message Stockland Agent</label><input id="slAgentFiles" type="file" multiple accept=".pdf,.doc,.docx,.rtf,.odt,.ppt,.pptx,.txt,.md,.json,.xml,.csv,.tsv,.xls,.xlsx,image/*,audio/*,video/mp4,video/quicktime,video/webm" hidden><div class="sl-agent-composer-row"><div class="sl-agent-composer-tools"><details id="slAgentToolsMenu" class="sl-agent-tools-menu"><summary id="slAgentToolsToggle" aria-label="Add files and media" title="Add files and media">＋</summary><div class="sl-agent-tools-menu-items"><button id="slAgentAttach" class="sl-agent-tool" type="button">Attach files</button><button id="slAgentPhoto" class="sl-agent-tool" type="button">Camera photo</button><button id="slAgentLiveCamera" class="sl-agent-tool" type="button">Live camera stream</button><button id="slAgentAudio" class="sl-agent-tool" type="button">Record audio</button><button id="slAgentVideo" class="sl-agent-tool" type="button">Record video</button><button id="slAgentOpenTools" class="sl-agent-tool" type="button" aria-controls="slAgentToolsDrawer">ERP tools</button></div></details><button id="slAgentVoiceStart" class="sl-agent-voice-button" type="button" aria-label="Start live voice" title="Start live voice" disabled>🎙</button><button id="slAgentVoiceStop" class="sl-agent-voice-button" type="button" aria-label="Stop live voice" title="Stop live voice" hidden>■</button></div><textarea id="slAgentInput" rows="2" maxlength="8000" placeholder="Ask about a Stockland workflow…" aria-label="Message Stockland Agent"></textarea><button id="slAgentSend" type="submit" aria-label="Send message" title="Send message">➤</button></div></form>',
     '<details id="slAgentMemoryDetails" class="sl-agent-memory"><summary>My saved context · optional personal memory</summary><p>Memory is off until you enable it. Only notes you explicitly save are stored for your ERP account. Saved notes are encrypted at rest and are not shared with other user accounts. Do not save passwords, API keys, tokens, payroll, customer or employee confidential information.</p><label class="sl-agent-memory-toggle"><input id="slAgentMemoryEnabled" type="checkbox"> Let Stockland Agent use my saved notes</label><form id="slAgentMemoryForm"><label for="slAgentMemoryTitle">Note title</label><input id="slAgentMemoryTitle" type="text" maxlength="120" required><label for="slAgentMemoryContent">Note text</label><textarea id="slAgentMemoryContent" rows="3" maxlength="2000" required></textarea><button id="slAgentMemorySave" type="submit">Save this note</button></form><div id="slAgentMemoryList" aria-live="polite"></div><button id="slAgentMemoryClear" type="button">Delete all notes and turn memory off</button><p id="slAgentMemoryStatus" role="status" aria-live="polite"></p></details>',    '<details id="slAgentDocumentsDetails" class="sl-agent-documents"><summary>Private document library</summary><p>Original files are encrypted outside the web root. Only your ERP account and users explicitly granted access by Stockland Owner can search them. Retrieved document text is treated as untrusted source material.</p><form id="slAgentDocumentsForm"><label for="slAgentDocumentFile">Upload a searchable document</label><input id="slAgentDocumentFile" name="document" type="file" accept=".pdf,.docx,.xlsx,.pptx,.odt,.txt,.md,.csv,.tsv,.png,.jpg,.jpeg,.webp" required><button id="slAgentDocumentUpload" type="submit">Upload and index</button></form><form id="slAgentDocumentSearchForm"><label for="slAgentDocumentSearch">Search my documents</label><input id="slAgentDocumentSearch" type="search" maxlength="200" placeholder="Enter a phrase or topic"><button type="submit">Search</button></form><button id="slAgentDocumentRefresh" type="button">Refresh library</button><div id="slAgentDocumentResults" aria-live="polite"></div><div id="slAgentDocumentList" aria-live="polite"></div><p id="slAgentDocumentStatus" role="status" aria-live="polite"></p></details>',
     '<p class="sl-agent-notice">Agent answers and drafts are assistance, not approvals or ERP postings.</p>',
     '</section>'
@@ -154,7 +154,15 @@
     messages.scrollTop = messages.scrollHeight;
   }
 
+  // Keep the ERP top bar (menu, search, user card) clear of the window on phones, measured from the real layout.
+  function syncTopClear() {
+    const avatar = document.getElementById('slProfileBtn');
+    const bottom = avatar ? Math.ceil(avatar.getBoundingClientRect().bottom) : 0;
+    panel.style.setProperty('--sl-agent-top-clear', Math.min(Math.max(bottom + 12, 104), 240) + 'px');
+  }
+  window.addEventListener('resize', syncTopClear);
   function openPanel() {
+    syncTopClear();
     panel.hidden = false;
     launcher.setAttribute('aria-expanded', 'true');
     input.focus();
@@ -165,6 +173,18 @@
     if (mediaRecorder && 'recording' === mediaRecorder.state) stopRecording();
     else if (captureStream) releaseCaptureStream();
     panel.hidden = true;
+    const toolsMenu = root.querySelector('#slAgentToolsMenu');
+    if (toolsMenu) toolsMenu.open = false;
+    if (toolsDrawer && !toolsDrawer.hidden) closeToolsDrawer();
+    else root.classList.remove('sl-agent-tools-open');
+    // Closing always restores the compact state so a later open cannot inherit a full-screen overlay.
+    panel.classList.remove('is-expanded');
+    const expand = root.querySelector('#slAgentExpand');
+    if (expand) {
+      expand.setAttribute('aria-pressed', 'false');
+      expand.setAttribute('aria-label', 'Expand agent window');
+      expand.textContent = '⤢';
+    }
     launcher.setAttribute('aria-expanded', 'false');
     launcher.focus();
   }
@@ -688,13 +708,19 @@
     }
   }
 
-  photoButton.addEventListener('click', function () { startCapture('photo'); });
-  liveCameraButton.addEventListener('click', function () { startCapture('live'); });
-  audioButton.addEventListener('click', function () { startCapture('audio'); });
-  videoButton.addEventListener('click', function () { startCapture('video'); });
+  // Capture controls live in the ERP tools drawer. Open it from the plus menu so
+  // the active recording/camera session always has visible Stop and Capture controls.
+  function launchCapture(mode) {
+    openToolsDrawer(false);
+    startCapture(mode);
+  }
+  photoButton.addEventListener('click', function () { launchCapture('photo'); });
+  liveCameraButton.addEventListener('click', function () { launchCapture('live'); });
+  audioButton.addEventListener('click', function () { launchCapture('audio'); });
+  videoButton.addEventListener('click', function () { launchCapture('video'); });
   takePhotoButton.addEventListener('click', capturePhoto);
-  recordAudioButton.addEventListener('click', function () { startCapture('audio'); });
-  recordVideoButton.addEventListener('click', function () { startCapture('video'); });
+  recordAudioButton.addEventListener('click', function () { launchCapture('audio'); });
+  recordVideoButton.addEventListener('click', function () { launchCapture('video'); });
   stopRecordingButton.addEventListener('click', stopRecording);
   stopMediaButton.addEventListener('click', stopRecording);
 
@@ -1221,8 +1247,139 @@
 
   launcher.addEventListener('click', openPanel);
   root.querySelector('#slAgentClose').addEventListener('click', closePanel);
+
+  // The plus control is a real disclosure menu. Selecting a tool closes it after its handler starts.
+  const toolsMenu = root.querySelector('#slAgentToolsMenu');
+  toolsMenu.addEventListener('click', function (event) {
+    const action = event.target && event.target.closest ? event.target.closest('button') : null;
+    if (action && toolsMenu.contains(action)) window.setTimeout(function () { toolsMenu.open = false; }, 0);
+  });
+
+  // Optional ERP utilities live in one on-demand drawer, never in the chat's vertical flow.
+  let toolsDrawer = null;
+  let openToolsDrawer = function () {};
+  let closeToolsDrawer = function () {};
+  (function organisePanel() {
+    const statusNode = root.querySelector('#slAgentStatus');
+    const messagesNode = root.querySelector('#slAgentMessages');
+    const formNode = root.querySelector('#slAgentForm');
+    if (!statusNode || !messagesNode || !formNode) return;
+
+    toolsDrawer = document.createElement('section');
+    toolsDrawer.id = 'slAgentToolsDrawer';
+    toolsDrawer.className = 'sl-agent-tools-drawer';
+    toolsDrawer.hidden = true;
+    toolsDrawer.setAttribute('role', 'region');
+    toolsDrawer.setAttribute('aria-label', 'ERP tools and saved information');
+
+    const drawerHeader = document.createElement('div');
+    drawerHeader.className = 'sl-agent-tools-drawer-header';
+    const drawerTitle = document.createElement('strong');
+    drawerTitle.textContent = 'ERP tools';
+    const drawerClose = document.createElement('button');
+    drawerClose.type = 'button';
+    drawerClose.id = 'slAgentToolsClose';
+    drawerClose.className = 'sl-agent-tools-drawer-close';
+    drawerClose.setAttribute('aria-label', 'Close ERP tools');
+    drawerClose.textContent = '×';
+    drawerHeader.append(drawerTitle, drawerClose);
+
+    const drawerBody = document.createElement('div');
+    drawerBody.className = 'sl-agent-tools-drawer-body';
+    toolsDrawer.append(drawerHeader, drawerBody);
+
+    // Move the existing, already-wired controls; IDs, event handlers and REST routes remain unchanged.
+    const utilityNodes = root.querySelectorAll(
+      '.sl-agent-device-tools, #slAgentProductImport, #slAgentPosUpload, #slAgentDraftList, ' +
+      '#slAgentMediaCapture, #slAgentMemoryDetails, #slAgentDocumentsDetails, .sl-agent-notice'
+    );
+    utilityNodes.forEach(function (node) { drawerBody.appendChild(node); });
+    panel.appendChild(toolsDrawer);
+
+    openToolsDrawer = function (focusClose) {
+      const toolsMenu = root.querySelector('#slAgentToolsMenu');
+      if (toolsMenu) toolsMenu.open = false;
+      toolsDrawer.hidden = false;
+      root.classList.add('sl-agent-tools-open');
+      const launcherButton = root.querySelector('#slAgentOpenTools');
+      if (launcherButton) launcherButton.setAttribute('aria-expanded', 'true');
+      if (focusClose && drawerClose) drawerClose.focus();
+    };
+    closeToolsDrawer = function () {
+      toolsDrawer.hidden = true;
+      root.classList.remove('sl-agent-tools-open');
+      const launcherButton = root.querySelector('#slAgentOpenTools');
+      if (launcherButton) launcherButton.setAttribute('aria-expanded', 'false');
+    };
+    drawerClose.addEventListener('click', closeToolsDrawer);
+    root.querySelector('#slAgentOpenTools').addEventListener('click', function () {
+      openToolsDrawer(true);
+    });
+  })();
+
+  // A profile dropdown must own the top interaction layer. Keep the assistant session alive,
+  // but temporarily make the floating surface non-interactive while the ERP menu is expanded.
+  function syncProfileMenuYield() {
+    const profileMenu = document.getElementById('slProfileMenu');
+    root.classList.toggle('sl-agent-profile-menu-open', !!profileMenu && !profileMenu.hidden);
+  }
+  const profileMenuObserver = new MutationObserver(syncProfileMenuYield);
+  function watchProfileMenu() {
+    const profileMenu = document.getElementById('slProfileMenu');
+    if (profileMenu) {
+      profileMenuObserver.observe(profileMenu, { attributes: true, attributeFilter: ['hidden'] });
+      syncProfileMenuYield();
+      return true;
+    }
+    return false;
+  }
+  if (!watchProfileMenu()) {
+    const profileMenuFinder = new MutationObserver(function () {
+      if (watchProfileMenu()) profileMenuFinder.disconnect();
+    });
+    profileMenuFinder.observe(document.body, { childList: true, subtree: true });
+  }
+  const expandButton = root.querySelector('#slAgentExpand');
+  expandButton.addEventListener('click', function () {
+    const expanded = panel.classList.toggle('is-expanded');
+    expandButton.setAttribute('aria-pressed', expanded ? 'true' : 'false');
+    expandButton.setAttribute('aria-label', expanded ? 'Shrink agent window' : 'Expand agent window');
+    expandButton.textContent = expanded ? '⤡' : '⤢';
+  });
+  const setupButton = root.querySelector('#slAgentSetup');
+  function openConfigurationRoom() {
+    window.dispatchEvent(new CustomEvent('stockland-agent-open-room', { detail: { view: 'configuration' } }));
+  }
+  function syncSetupButton() { setupButton.hidden = !document.getElementById('slAdminAgentWorkbench'); }
+  setupButton.addEventListener('click', openConfigurationRoom);
+  syncSetupButton();
+  window.addEventListener('load', syncSetupButton);
+  window.setTimeout(syncSetupButton, 1500);
+  // When the provider is not configured, give the Owner a direct way to fix it instead of a dead end.
+  new MutationObserver(function () {
+    const last = messages.lastElementChild;
+    if (!last || last.querySelector('.sl-agent-fix') || !/not enabled or configured/i.test(last.textContent || '')) return;
+    const fix = document.createElement('button');
+    fix.type = 'button';
+    fix.className = 'sl-agent-fix';
+    fix.textContent = document.getElementById('slAdminAgentWorkbench') ? 'Open Agent Configuration Room' : 'Ask the Owner to connect an AI provider';
+    fix.addEventListener('click', function () { if (document.getElementById('slAdminAgentWorkbench')) openConfigurationRoom(); });
+    last.appendChild(fix);
+  }).observe(messages, { childList: true });
+  // Compact positioning keeps the ERP user card independently reachable; do not steal its click.
   document.addEventListener('keydown', function (event) {
     if ('Escape' === event.key && !panel.hidden) {
+      if (toolsDrawer && !toolsDrawer.hidden) {
+        event.preventDefault();
+        closeToolsDrawer();
+        return;
+      }
+      const toolsMenu = root.querySelector('#slAgentToolsMenu');
+      if (toolsMenu && toolsMenu.open) {
+        event.preventDefault();
+        toolsMenu.open = false;
+        return;
+      }
       event.preventDefault();
       closePanel();
     }
@@ -1301,6 +1458,7 @@
   });
 
   historyButton.addEventListener('click', async function () {
+    openToolsDrawer(false);
     draftsPanel.hidden = false;
     draftsPanel.textContent = 'Loading saved conversations…';
     try {
@@ -1383,6 +1541,7 @@
   });
 
   root.querySelector('#slAgentDrafts').addEventListener('click', async function () {
+    openToolsDrawer(false);
     draftsPanel.hidden = false;
     draftsPanel.textContent = 'Loading drafts…';
     try {
