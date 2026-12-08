@@ -10,6 +10,7 @@ PROVIDER_CONFIG = (ROOT / "integration/stockland-agent-bridge/class-stockland-ag
 
 
 GATEWAY = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php").read_text(encoding="utf-8")
+BROWSER_E2E = (ROOT / "scripts/qa/browser/agent-assistant-e2e.js").read_text(encoding="utf-8")
 
 
 class AgentInboxMultimodalContracts(unittest.TestCase):
@@ -53,6 +54,13 @@ class AgentInboxMultimodalContracts(unittest.TestCase):
         self.assertLess(launcher.index("openToolsDrawer(false)"), launcher.index("startCapture(mode)"))
         for mode in ("photo", "live", "audio", "video"):
             self.assertIn("launchCapture('" + mode + "')", JS)
+
+    def test_phone_reachability_check_closes_prior_tools_drawer_before_hit_testing(self):
+        start = BROWSER_E2E.index("await step('Floating inbox fits a narrow phone viewport")
+        end = BROWSER_E2E.index("await step('Closing and reopening the assistant", start)
+        phone_check = BROWSER_E2E[start:end]
+        self.assertIn("await closeToolsDrawerIfOpen(page);", phone_check)
+        self.assertLess(phone_check.index("await closeToolsDrawerIfOpen(page)"), phone_check.index("await page.setViewportSize"))
 
     def test_camera_stream_and_recording_media_resources_are_released(self):
         self.assertIn("track.stop()", JS)

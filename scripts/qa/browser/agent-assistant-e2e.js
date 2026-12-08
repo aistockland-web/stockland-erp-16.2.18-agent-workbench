@@ -769,6 +769,8 @@ const waitForMediaTools = async (page) => {
     });
 
     await step('Floating inbox fits a narrow phone viewport with every control reachable', async () => {
+      // Start from a clean panel; prior document/memory checks intentionally used the tools drawer.
+      await closeToolsDrawerIfOpen(page);
       // The optional barcode/device tray must not consume the chat viewport by default.
       await page.evaluate(() => {
         const tools = document.querySelector('.sl-agent-device-tools');
