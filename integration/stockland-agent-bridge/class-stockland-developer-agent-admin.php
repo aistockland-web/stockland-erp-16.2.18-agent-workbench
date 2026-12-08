@@ -90,7 +90,7 @@ class Stockland_Developer_Agent_Admin {
 						<small>Choose only this repository and grant Actions: read/write, Secrets: read/write, and Variables: read/write. The token is encrypted on the ERP server and is never returned to this screen or sent to the AI model.</small>
 						<label for="slDevProviderModel"><strong>Developer model</strong></label>
 						<input id="slDevProviderModel" type="text" maxlength="120" value="openrouter/free" autocomplete="off" spellcheck="false" placeholder="openrouter/free">
-						<small>The runner reuses the OpenRouter key already saved in Agent Configuration Room. Connect and test that provider there first; a second AI key is not required.</small>
+						<small>The runner reuses the OpenRouter key already saved in Agent Configuration Room. Connect and test that provider there first; a second AI key is not required. Use openrouter/free or a free model ID ending in :free; paid model IDs are rejected.</small>
 						<div class="sl-dev-connection-actions"><button type="button" class="sl-admin-agent-primary" id="slDevConnect">Connect and sync</button><button type="button" class="sl-admin-agent-secondary" id="slDevConnectionTest">Test connection</button></div>
 						<p class="description">The GitHub token is stored encrypted in this ERP. The callback secret and AI-provider key are written to this repository's Actions secrets using GitHub's public-key encryption. No API key or token is placed in the browser bundle.</p>
 						<span id="slDevConnectionMessage" role="status" aria-live="polite"></span>
@@ -429,8 +429,8 @@ class Stockland_Developer_Agent_Admin {
 		$connection = is_array( $connection ) ? $connection : array();
 		$model = isset( $body['provider_model'] ) ? trim( sanitize_text_field( (string) $body['provider_model'] ) ) : (string) ( $connection['provider_model'] ?? 'openrouter/free' );
 		if ( '' === $model ) { $model = 'openrouter/free'; }
-		if ( ! preg_match( '/^[A-Za-z0-9][A-Za-z0-9._:\\/-]{0,119}$/D', $model ) ) {
-			return new WP_Error( 'stockland_developer_model_invalid', 'Enter a valid OpenRouter model identifier (letters, numbers, slash, dot, underscore, colon or hyphen).', array( 'status' => 400 ) );
+		if ( 'openrouter/free' !== $model && ! preg_match( '~^[a-z0-9][a-z0-9._-]*/[a-z0-9][a-z0-9._-]*:free$~i', $model ) ) {
+			return new WP_Error( 'stockland_developer_model_not_free', 'Use openrouter/free or a free model ID ending in :free. Paid developer models are not accepted by this free-tier runner.', array( 'status' => 400 ) );
 		}
 		$callback_url = rest_url( self::NS . '/developer/callback' );
 		$callback_scheme = strtolower( (string) wp_parse_url( $callback_url, PHP_URL_SCHEME ) );
