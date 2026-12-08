@@ -65,6 +65,15 @@ const sendMessage = async (page, value) => {
   await waitForAssistantReply(page);
 };
 
+const openToolsDrawer = async (page) => {
+  const drawer = page.locator('#slAgentToolsDrawer');
+  if (await drawer.isVisible()) return;
+  const menu = page.locator('#slAgentToolsMenu');
+  if (!(await menu.evaluate(element => element.open))) await page.click('#slAgentToolsToggle');
+  await page.click('#slAgentOpenTools');
+  await page.waitForSelector('#slAgentToolsDrawer:not([hidden])', { state: 'visible', timeout: 5000 });
+};
+
 (async () => {
   const fixtures = path.join(OUT, 'fixtures');
   fs.mkdirSync(fixtures, { recursive: true, mode: 0o700 });
@@ -447,6 +456,7 @@ const sendMessage = async (page, value) => {
     });
 
     await step('Product Master import preview is collapsible and does not cover barcode lookup', async () => {
+      await openToolsDrawer(page);
       await page.evaluate(() => { const tools = document.querySelector('.sl-agent-device-tools'); if (tools) tools.open = true; });
       const importPanel = page.locator('#slAgentProductImport');
       if (await importPanel.isVisible()) {
@@ -472,6 +482,7 @@ const sendMessage = async (page, value) => {
     });
 
     await step('Barcode / SKU lookup returns an ERP result without a client error', async () => {
+      await openToolsDrawer(page);
       await page.evaluate(() => { const tools = document.querySelector('.sl-agent-device-tools'); if (tools) tools.open = true; });
       await page.fill('#slAgentScanCode', 'QA-NO-SUCH-SKU');
       await page.click('#slAgentScanSubmit');
@@ -486,6 +497,7 @@ const sendMessage = async (page, value) => {
     });
 
     await step('Personal memory can be enabled, saved and listed', async () => {
+      await openToolsDrawer(page);
       await page.evaluate(() => { const details = document.querySelector('#slAgentMemoryDetails'); if (details) details.open = true; });
       const toggle = page.locator('#slAgentMemoryEnabled');
       if (!(await toggle.isChecked())) {
@@ -503,6 +515,7 @@ const sendMessage = async (page, value) => {
     });
 
     await step('Private document library accepts and lists a file', async () => {
+      await openToolsDrawer(page);
       await page.evaluate(() => { const details = document.querySelector('#slAgentDocumentsDetails'); if (details) details.open = true; });
       await page.setInputFiles('#slAgentDocumentFile', csv);
       await page.click('#slAgentDocumentUpload');
@@ -562,8 +575,11 @@ const sendMessage = async (page, value) => {
       await page.click('#slAgentToolsToggle');
       await page.waitForSelector('#slAgentToolsMenu[open] #slAgentAttach', { state: 'visible', timeout: 5000 });
       const menuOptions = await page.locator('#slAgentToolsMenu[open] .sl-agent-tools-menu-items button').count();
-      if (menuOptions !== 5) throw new Error('plus menu must expose all five attachment and media actions; found ' + menuOptions);
-      await page.click('#slAgentToolsToggle');
+      if (menuOptions !== 6) throw new Error('plus menu must expose five media actions and the ERP tools drawer; found ' + menuOptions);
+      await page.click('#slAgentOpenTools');
+      await page.waitForSelector('#slAgentToolsDrawer:not([hidden])', { state: 'visible', timeout: 5000 });
+      await page.click('#slAgentToolsClose');
+      await page.waitForSelector('#slAgentToolsDrawer', { state: 'hidden', timeout: 5000 });
       await page.click('#slAgentExpand');
       const expanded = await page.locator('#slAgentPanel').boundingBox();
       if (!expanded || expanded.width < 389 || expanded.height < 770) throw new Error('expand did not fill the phone screen: ' + JSON.stringify(expanded));
@@ -609,10 +625,11 @@ const sendMessage = async (page, value) => {
       await page.waitForSelector('#slProfileMenu:not([hidden])', { timeout: 5000 });
       const menuWithAssistantOpen = await page.evaluate(() => ({
         menuVisible: !document.getElementById('slProfileMenu').hidden,
-        assistantVisible: !document.getElementById('slAgentPanel').hidden
+        assistantVisible: !document.getElementById('slAgentPanel').hidden,
+        assistantYielded: getComputedStyle(document.getElementById('slAgentPanel')).visibility === 'hidden'
       }));
-      if (!menuWithAssistantOpen.menuVisible || !menuWithAssistantOpen.assistantVisible) {
-        throw new Error('the profile menu must remain usable alongside the floating assistant');
+      if (!menuWithAssistantOpen.menuVisible || !menuWithAssistantOpen.assistantVisible || !menuWithAssistantOpen.assistantYielded) {
+        throw new Error('the profile menu must temporarily own the interaction layer while preserving the assistant session');
       }
       await page.click('#slProfileBtn');
       await page.waitForFunction(() => document.getElementById('slProfileMenu')?.hidden === true, null, { timeout: 5000 });
