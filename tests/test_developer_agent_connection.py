@@ -15,6 +15,8 @@ class DeveloperAgentConnectionContracts(unittest.TestCase):
         self.assertIn("'callback' => array( $this, 'save_developer_connection' )", ADMIN)
         self.assertIn("'permission_callback' => array( $this, 'admin_permission' )", ADMIN)
         self.assertIn("if ( ! is_ssl() )", ADMIN)
+        self.assertIn("$this->developer_callback_host()", ADMIN)
+        self.assertIn("'https' === $scheme", ADMIN)
 
     def test_github_and_callback_credentials_are_encrypted_at_rest(self):
         self.assertIn("CONNECTION_OPTION = 'stockland_developer_agent_connection_v1'", ADMIN)
