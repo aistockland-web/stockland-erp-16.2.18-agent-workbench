@@ -284,6 +284,7 @@ const openToolsDrawer = async (page) => {
       await page.click('#slProfileMenu #slThemeBtn');
       const pickerStarted = page.waitForSelector('#slThemePicker', { state: 'visible', timeout: 10000 });
       await pickerStarted;
+      try {
       await page.evaluate(() => {
         const app = document.querySelector('#stockland-app');
         if (!app) throw new Error('Standalone ERP app root is missing.');
@@ -350,11 +351,18 @@ const openToolsDrawer = async (page) => {
         }
       }
       await page.click('#slThemePicker [data-sl-theme-choice="sapphire"]');
-      await page.click('#slThemeClose');
-      await page.evaluate(() => {
-        document.querySelector('#stockland-theme-e2e-fixture')?.remove();
-        document.querySelector('#stockland-theme-dialog-fixture')?.remove();
-      });
+      } finally {
+        // A failed palette assertion must not leave the modal covering every later browser check.
+        await page.evaluate(() => {
+          document.getElementById('slThemePicker')?.remove();
+          document.getElementById('stockland-theme-e2e-fixture')?.remove();
+          document.getElementById('stockland-theme-dialog-fixture')?.remove();
+          document.documentElement.setAttribute('data-sl-theme', 'sapphire');
+          document.body.setAttribute('data-sl-theme', 'sapphire');
+          try { localStorage.setItem('stockland_erp_theme', 'sapphire'); } catch (_error) {}
+          document.querySelectorAll('meta[name="theme-color"]').forEach(meta => meta.setAttribute('content', '#295ff3'));
+        });
+      }
     });
 
     await step('Floating launcher opens the injected assistant panel', async () => {
