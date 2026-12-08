@@ -158,7 +158,7 @@
   function syncTopClear() {
     const avatar = document.getElementById('slProfileBtn');
     const bottom = avatar ? Math.ceil(avatar.getBoundingClientRect().bottom) : 0;
-    panel.style.setProperty('--sl-agent-top-clear', Math.min(Math.max(bottom + 10, 64), 220) + 'px');
+    panel.style.setProperty('--sl-agent-top-clear', Math.min(Math.max(bottom + 12, 104), 240) + 'px');
   }
   window.addEventListener('resize', syncTopClear);
   function openPanel() {

@@ -572,6 +572,11 @@ const sendMessage = async (page, value) => {
     });
 
     await step('Owner opens the Agent Configuration Room from the ERP sidebar and from the panel gear', async () => {
+      // Reset the preceding mobile expand test before testing independent launch paths.
+      if (await page.locator('#slAgentPanel').isVisible()) {
+        await page.click('#slAgentClose');
+        await page.waitForSelector('#slAgentPanel', { state: 'hidden', timeout: 5000 });
+      }
       await page.setViewportSize({ width: 1280, height: 900 });
       await page.waitForSelector('#sl-nav [data-agent-room="configuration"]', { timeout: 15000 });
       await page.click('#sl-nav [data-agent-room="configuration"]');
@@ -584,10 +589,25 @@ const sendMessage = async (page, value) => {
       await page.click('#slAgentSetup');
       await page.waitForSelector('#slAdminAgentWorkbench:not([hidden]) [data-agent-view="configuration"]:not([hidden])', { timeout: 10000 });
       await page.click('#slAdminAgentClose');
+      await page.click('#slAgentClose');
+      await page.waitForSelector('#slAgentPanel', { state: 'hidden', timeout: 5000 });
     });
 
     await step('User card menu opens on a phone and every item responds', async () => {
       await page.setViewportSize({ width: 390, height: 780 });
+      await page.click('#slAgentLauncher');
+      await page.waitForSelector('#slAgentPanel:visible', { timeout: 5000 });
+      const clearance = await page.evaluate(() => {
+        const profile = document.getElementById('slProfileBtn');
+        const panel = document.getElementById('slAgentPanel');
+        return { profileBottom: profile ? profile.getBoundingClientRect().bottom : -1, panelTop: panel ? panel.getBoundingClientRect().top : -1 };
+      });
+      if (clearance.profileBottom < 0 || clearance.panelTop < clearance.profileBottom + 4) {
+        throw new Error('the open assistant overlaps the ERP user card: ' + JSON.stringify(clearance));
+      }
+      await page.click('#slProfileBtn');
+      await page.waitForSelector('#slAgentPanel', { state: 'hidden', timeout: 5000 });
+      await page.waitForSelector('#slProfileMenu:not([hidden])', { timeout: 5000 });
       const views = await page.evaluate(() => { const m = document.getElementById('slProfileMenu'); return m ? Array.from(m.querySelectorAll('[data-profile-view]')).map(b => b.getAttribute('data-profile-view')) : null; });
       if (!views) throw new Error('profile menu is missing');
       for (const view of views) {

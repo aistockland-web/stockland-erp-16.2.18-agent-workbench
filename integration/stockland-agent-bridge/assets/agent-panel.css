@@ -270,3 +270,12 @@ body.sl-admin-agent-open .sl-agent-launcher,body.sl-admin-agent-open .sl-agent-p
  #slAgentRoot .sl-agent-tools-menu>summary,#slAgentRoot .sl-agent-voice-button{width:42px;height:42px;min-width:42px;min-height:42px}
  #slAgentRoot #slAgentSend{width:44px;height:44px;min-width:44px;min-height:44px}
 }
+
+/* Keep the signed-in ERP top bar tappable while the floating assistant is open on phones. */
+@media(max-width:560px){
+ #slAgentRoot .sl-agent-panel:not(.is-expanded){
+  top:calc(var(--sl-agent-top-clear,104px) + env(safe-area-inset-top,0px));
+  bottom:calc(66px + env(safe-area-inset-bottom,0px));
+  height:auto;max-height:none;min-height:260px
+ }
+}
