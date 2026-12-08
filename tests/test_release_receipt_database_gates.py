@@ -41,8 +41,8 @@ class ReleaseReceiptDatabaseGateTests(unittest.TestCase):
         )
         self.assertIn("steps.mariadb_upgrade.outcome == 'success'", receipt)
         self.assertIn("steps.mysql_upgrade.outcome == 'success'", receipt)
-        self.assertIn('os.environ["MARIADB_OUTCOME"].upper()', receipt)
-        self.assertIn('os.environ["MYSQL_OUTCOME"].upper()', receipt)
+        self.assertIn('"PASS" if os.environ["MARIADB_OUTCOME"] == "success" else "FAIL"', receipt)
+        self.assertIn('"PASS" if os.environ["MYSQL_OUTCOME"] == "success" else "FAIL"', receipt)
         self.assertNotIn('"MariaDB 10.11 fresh install and integrated upgrade": "PASS"', receipt)
         self.assertNotIn('"MySQL 8.0 fresh install and integrated upgrade": "PASS"', receipt)
 
