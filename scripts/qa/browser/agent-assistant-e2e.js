@@ -615,7 +615,7 @@ const sendMessage = async (page, value) => {
         throw new Error('the profile menu must remain usable alongside the floating assistant');
       }
       await page.click('#slProfileBtn');
-      await page.waitForSelector('#slProfileMenu[hidden]', { timeout: 5000 });
+      await page.waitForFunction(() => document.getElementById('slProfileMenu')?.hidden === true, null, { timeout: 5000 });
       const views = await page.evaluate(() => { const m = document.getElementById('slProfileMenu'); return m ? Array.from(m.querySelectorAll('[data-profile-view]')).map(b => b.getAttribute('data-profile-view')) : null; });
       if (!views) throw new Error('profile menu is missing');
       for (const view of views) {
