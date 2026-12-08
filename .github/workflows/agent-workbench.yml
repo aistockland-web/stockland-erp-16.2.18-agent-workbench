@@ -244,6 +244,7 @@ jobs:
             --receipt-out build/release-evidence/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json
 
       - name: Upgrade exact ERP 16.2.18 baseline on MariaDB 10.11
+        id: mariadb_upgrade
         if: always() && steps.source.outputs.ready == 'true' && steps.integrated-build.outcome == 'success'
         env:
           BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
@@ -255,6 +256,7 @@ jobs:
         run: bash scripts/qa/run-disposable-wordpress-agent-install.sh
 
       - name: Upgrade exact ERP 16.2.18 baseline on MySQL 8.0
+        id: mysql_upgrade
         if: always() && steps.source.outputs.ready == 'true' && steps.integrated-build.outcome == 'success'
         env:
           BASELINE_ERP_INSTALLER_ZIP: ${{ github.workspace }}/installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
@@ -266,9 +268,16 @@ jobs:
         run: bash scripts/qa/run-disposable-wordpress-agent-install.sh
 
       - name: Record exact tested distribution receipt
-        if: steps.source.outputs.ready == 'true' && (github.event_name != 'pull_request' || matrix.php == '8.3')
+        if: >-
+          steps.source.outputs.ready == 'true' &&
+          steps.integrated-build.outcome == 'success' &&
+          steps.mariadb_upgrade.outcome == 'success' &&
+          steps.mysql_upgrade.outcome == 'success' &&
+          (github.event_name != 'pull_request' || matrix.php == '8.3')
         env:
           PHP_VERSION: ${{ matrix.php }}
+          MARIADB_OUTCOME: ${{ steps.mariadb_upgrade.outcome }}
+          MYSQL_OUTCOME: ${{ steps.mysql_upgrade.outcome }}
         run: |
           python3 - <<'PY'
           import json, os
@@ -283,8 +292,8 @@ jobs:
               "static_and_security_contract_tests": "PASS",
               "packaged_php_lint": "PASS",
               "disposable_database_tests": {
-                  "MariaDB 10.11 fresh install and integrated upgrade": "PASS",
-                  "MySQL 8.0 fresh install and integrated upgrade": "PASS"
+                  "MariaDB 10.11 fresh install and integrated upgrade": os.environ["MARIADB_OUTCOME"].upper(),
+                  "MySQL 8.0 fresh install and integrated upgrade": os.environ["MYSQL_OUTCOME"].upper()
               },
               "agent_and_business_e2e": {
                   "role_and_capability_authorization": "PASS",
@@ -303,7 +312,11 @@ jobs:
           PY
 
       - name: Verify exact tested candidate archive and checksum
-        if: steps.source.outputs.ready == 'true' && steps.integrated-build.outcome == 'success'
+        if: >-
+          steps.source.outputs.ready == 'true' &&
+          steps.integrated-build.outcome == 'success' &&
+          steps.mariadb_upgrade.outcome == 'success' &&
+          steps.mysql_upgrade.outcome == 'success'
         run: |
           set -euo pipefail
           cd build/integrated-output
@@ -313,7 +326,12 @@ jobs:
           cp ../release-evidence/STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json STOCKLAND_ERP_16.2.18_RELEASE_TEST_RECEIPT.json
 
       - name: Upload tested Stockland ERP 16.2.18 candidate for main-branch publication
-        if: steps.source.outputs.ready == 'true' && steps.integrated-build.outcome == 'success' && matrix.php == '8.3'
+        if: >-
+          steps.source.outputs.ready == 'true' &&
+          steps.integrated-build.outcome == 'success' &&
+          steps.mariadb_upgrade.outcome == 'success' &&
+          steps.mysql_upgrade.outcome == 'success' &&
+          matrix.php == '8.3'
         uses: actions/upload-artifact@v7
         with:
           name: STOCKLAND_ERP_16.2.18_TESTED_CANDIDATE
@@ -330,9 +348,15 @@ jobs:
         env:
           SOURCE_READY: ${{ steps.source.outputs.ready }}
           BUILD_OUTCOME: ${{ steps.integrated-build.outcome }}
+          MARIADB_OUTCOME: ${{ steps.mariadb_upgrade.outcome }}
+          MYSQL_OUTCOME: ${{ steps.mysql_upgrade.outcome }}
         run: |
           set -euo pipefail
           if [[ "$SOURCE_READY" == "true" && "$BUILD_OUTCOME" == "success" ]]; then
+            if [[ "$MARIADB_OUTCOME" != "success" || "$MYSQL_OUTCOME" != "success" ]]; then
+              echo "Candidate WITHHELD: MariaDB 10.11 outcome=$MARIADB_OUTCOME; MySQL 8.0 outcome=$MYSQL_OUTCOME. No tested-candidate artifact may be published." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 1
+            fi
             (cd build/integrated-output && sha256sum -c STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256)
             CANDIDATE_SHA256="$(sha256sum build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip | awk '{print $1}')"
             echo "Fresh integrated candidate: SHA-256 ${CANDIDATE_SHA256}." >> "$GITHUB_STEP_SUMMARY"
@@ -340,6 +364,6 @@ jobs:
             echo "The verified candidate is uploaded as STOCKLAND_ERP_16.2.18_TESTED_CANDIDATE. Main-branch publication is handled by the separate trusted publisher workflow." >> "$GITHUB_STEP_SUMMARY"
             echo "The verified candidate passed package, source, security-contract and disposable-database acceptance. Target-browser, device and live-site installation are Owner-controlled release actions outside this CI build." >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "Integrated candidate build or immutable source verification did not complete successfully." >> "$GITHUB_STEP_SUMMARY"
+            echo "Integrated candidate build, immutable source verification or database compatibility verification did not complete successfully. No tested-candidate artifact was uploaded." >> "$GITHUB_STEP_SUMMARY"
             exit 1
           fi
