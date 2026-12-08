@@ -230,7 +230,7 @@ const sendMessage = async (page, value) => {
         overlay.style.cssText = 'position:fixed;left:-10000px;top:0;width:400px;height:400px';
         overlay.innerHTML = '<section class="sl-drawer" id="stockland-theme-drawer"></section>';
         document.body.appendChild(overlay);
-        window.openThemePicker();
+        // The picker was already opened through the real profile-menu interaction above.
       });
       await page.waitForSelector('#slThemePicker [data-sl-theme-choice="orange"]', { state: 'visible', timeout: 10000 });
       const expected = {
@@ -577,6 +577,13 @@ const sendMessage = async (page, value) => {
     });
 
     await step('Barcode / SKU lookup returns an ERP result without a client error', async () => {
+      await page.evaluate(() => {
+        const productImport = document.querySelector('#slAgentProductImport');
+        if (productImport && productImport.tagName === 'DETAILS') productImport.open = true;
+        const scanInput = document.querySelector('#slAgentScanCode');
+        if (scanInput) scanInput.scrollIntoView({ block: 'center', inline: 'nearest' });
+      });
+      await page.locator('#slAgentScanCode').waitFor({ state: 'visible', timeout: 10000 });
       await page.fill('#slAgentScanCode', 'QA-NO-SUCH-SKU');
       await page.click('#slAgentScanSubmit');
       await page.waitForFunction(
