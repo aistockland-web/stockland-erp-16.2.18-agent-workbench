@@ -86,7 +86,7 @@ class DeveloperAgentConnectionContracts(unittest.TestCase):
         self.assertIn("Secrets: read and write", GUIDE)
         self.assertIn("Variables: read and write", GUIDE)
         self.assertIn("STOCKLAND_DEVELOPER_PROVIDER_API_KEY", GUIDE)
-        self.assertIn("Routine first-time setup no longer requires manual server configuration", GUIDE)
+        self.assertIn("routine first-time setup no longer requires manual server configuration", GUIDE)
         self.assertNotIn("Set these as server environment variables or constants in `wp-config.php`", GUIDE)
 
     def test_public_connection_state_does_not_return_credential_values(self):
