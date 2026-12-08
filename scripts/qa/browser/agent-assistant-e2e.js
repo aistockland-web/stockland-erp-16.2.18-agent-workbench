@@ -531,6 +531,11 @@ const sendMessage = async (page, value) => {
     });
 
     await step('Floating inbox fits a narrow phone viewport with every control reachable', async () => {
+      // The optional barcode/device tray must not consume the chat viewport by default.
+      await page.evaluate(() => {
+        const tools = document.querySelector('.sl-agent-device-tools');
+        if (tools) tools.open = false;
+      });
       await page.setViewportSize({ width: 390, height: 780 });
       const box = await page.locator('#slAgentPanel').boundingBox();
       if (!box || box.width > 392 || box.x < -1 || box.x + box.width > 391 || box.y < 0 || box.y + box.height > 781) {

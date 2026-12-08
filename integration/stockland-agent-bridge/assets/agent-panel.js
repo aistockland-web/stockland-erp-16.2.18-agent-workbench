@@ -12,7 +12,7 @@
     '<section id="slAgentPanel" class="sl-agent-panel" hidden role="dialog" aria-modal="false" aria-label="Stockland Agent assistant">',
     '<header class="sl-agent-header"><div class="sl-agent-title"><strong>Stockland Agent</strong><small>ERP workflow assistant</small></div><div class="sl-agent-chrome"><button id="slAgentSetup" type="button" aria-label="Open the Agent Configuration Room" title="Agent configuration" hidden>⚙</button><button id="slAgentExpand" type="button" aria-label="Expand agent window" aria-pressed="false" title="Expand or shrink">⤢</button><button id="slAgentClose" type="button" aria-label="Close agent" title="Close">×</button></div><div class="sl-agent-actions"><label for="slAgentSelect">Specialist <select id="slAgentSelect" aria-label="Choose ERP specialist"></select></label><button id="slAgentHistory" type="button">History</button><button id="slAgentHistoryOlder" type="button" hidden>Load older messages</button><button id="slAgentDrafts" type="button">My drafts</button><button id="slAgentNew" type="button">New chat</button></div></header>',
     '<div id="slAgentStatus" class="sl-agent-status" role="status">Checking availability…</div>',
-    '<details class="sl-agent-device-tools" open>',
+    '<details class="sl-agent-device-tools">',
     '<summary>Scan item · Create labels</summary>',
     '<div class="sl-agent-device-inner">',
     '<div class="sl-agent-scan-actions"><button id="slAgentCameraStart" type="button">Open camera</button><button id="slAgentCameraStop" type="button" hidden>Stop camera</button></div>',
