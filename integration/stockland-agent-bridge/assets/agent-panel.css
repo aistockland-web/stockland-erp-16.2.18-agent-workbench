@@ -241,3 +241,32 @@ body.sl-admin-agent-open .sl-agent-launcher,body.sl-admin-agent-open .sl-agent-p
 @media(max-width:560px){
  .sl-agent-panel:not(.is-expanded){height:calc(100dvh - 66px - var(--sl-agent-top-clear,72px));max-height:calc(100dvh - 66px - var(--sl-agent-top-clear,72px));min-height:300px}
 }
+
+
+/* Modern compact ERP assistant composer: plus menu, separate live microphone, and send arrow. */
+#slAgentRoot .sl-agent-panel>.sl-agent-form{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-items:end;overflow:visible;padding:10px 12px;background:#fff}
+#slAgentRoot .sl-agent-composer-row{display:grid;grid-template-columns:minmax(0,1fr) 46px;align-items:end;gap:8px;min-width:0;width:100%}
+#slAgentRoot .sl-agent-composer-tools{display:flex;align-items:center;gap:7px;flex-wrap:nowrap;min-width:0;overflow:visible;margin:0}
+#slAgentRoot .sl-agent-tools-menu{position:relative;flex:0 0 auto}
+#slAgentRoot .sl-agent-tools-menu>summary{display:grid;place-items:center;list-style:none;cursor:pointer;user-select:none;width:44px;height:44px;min-width:44px;min-height:44px;border:1px solid #d3deea;border-radius:13px;background:#f4f7fb;color:#284a70;font-size:27px;font-weight:500;line-height:1}
+#slAgentRoot .sl-agent-tools-menu>summary::-webkit-details-marker{display:none}
+#slAgentRoot .sl-agent-tools-menu[open]>summary{background:#eaf2ff;border-color:#8db2e5;color:#174b91}
+#slAgentRoot .sl-agent-tools-menu-items{display:none;position:absolute;left:0;bottom:calc(100% + 9px);z-index:8;grid-template-columns:1fr 1fr;gap:7px;width:min(292px,calc(100vw - 52px));padding:10px;border:1px solid #d8e1ec;border-radius:14px;background:#fff;box-shadow:0 14px 38px rgba(19,43,72,.2)}
+#slAgentRoot .sl-agent-tools-menu[open] .sl-agent-tools-menu-items{display:grid}
+#slAgentRoot .sl-agent-tools-menu-items button{display:flex;align-items:center;justify-content:flex-start;min-width:0;min-height:42px;padding:8px 10px;border:1px solid #dbe3ed;border-radius:10px;background:#f9fbfe;color:#294765;font-size:11px;font-weight:700;white-space:normal;text-align:left}
+#slAgentRoot .sl-agent-voice-button{display:grid;place-items:center;flex:0 0 44px;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:1px solid #d3deea;border-radius:13px;background:#f4f7fb;color:#284a70;font-size:20px;line-height:1;cursor:pointer}
+#slAgentRoot .sl-agent-voice-button:disabled{opacity:.42;cursor:not-allowed}
+#slAgentRoot .sl-agent-voice-button[hidden]{display:none}
+#slAgentRoot #slAgentInput{display:block;order:initial;flex:initial;width:100%;min-width:0;min-height:48px;max-height:140px;margin:0;padding:12px 13px;border:1px solid #d6e0eb;border-radius:13px;background:#fff;color:#1d3048;font:inherit;font-size:14px;line-height:1.4;resize:vertical}
+#slAgentRoot #slAgentSend{display:grid;place-items:center;order:initial;flex:0 0 46px;width:46px;height:46px;min-width:46px;min-height:46px;padding:0;border:0;border-radius:13px;background:#174b78;color:#fff;font-size:23px;font-weight:700;line-height:1;cursor:pointer}
+#slAgentRoot #slAgentSend:disabled{opacity:.5;cursor:not-allowed}
+#slAgentRoot .sl-agent-form .sl-agent-composer-tools{order:initial;flex:initial}
+#slAgentRoot .sl-agent-header .sl-agent-actions{flex-wrap:wrap;overflow:visible;white-space:normal}
+#slAgentRoot .sl-agent-header .sl-agent-actions>*{flex:0 1 auto;white-space:normal}
+@media(max-width:560px){
+ #slAgentRoot .sl-agent-header .sl-agent-actions{display:flex;flex-wrap:wrap;gap:6px;overflow:visible}
+ #slAgentRoot .sl-agent-header .sl-agent-actions button{min-height:38px}
+ #slAgentRoot .sl-agent-composer-row{grid-template-columns:minmax(0,1fr) 44px;gap:6px}
+ #slAgentRoot .sl-agent-tools-menu>summary,#slAgentRoot .sl-agent-voice-button{width:42px;height:42px;min-width:42px;min-height:42px}
+ #slAgentRoot #slAgentSend{width:44px;height:44px;min-width:44px;min-height:44px}
+}

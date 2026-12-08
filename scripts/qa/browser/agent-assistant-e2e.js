@@ -275,6 +275,7 @@ const sendMessage = async (page, value) => {
 
     await step('Recorded audio is captured, uploaded, transcribed and sent to the model', async () => {
       const audioButton = page.locator('#slAgentAudio');
+      await page.click('#slAgentToolsToggle');
       if (await audioButton.isDisabled()) throw new Error('recorded-audio control is disabled despite the configured transcription provider');
       const beforeProvider = providerRequests.length;
       const beforeChat = chatRequests.length;
@@ -305,6 +306,7 @@ const sendMessage = async (page, value) => {
 
     await step('Camera snapshot capture attaches a new image', async () => {
       const photo = page.locator('#slAgentPhoto');
+      await page.click('#slAgentToolsToggle');
       if (await photo.isDisabled()) throw new Error('configured QA vision capability did not enable camera photo');
       await photo.click();
       await page.waitForSelector('#slAgentTakePhoto', { state: 'visible', timeout: 15000 });
@@ -360,6 +362,7 @@ const sendMessage = async (page, value) => {
       if (audioTracks < 1) throw new Error('the remote WebRTC audio track did not reach the floating inbox');
 
       const liveCamera = page.locator('#slAgentLiveCamera');
+      await page.click('#slAgentToolsToggle');
       if (await liveCamera.isDisabled()) {
         throw new Error('the configured Realtime image-capable model did not enable live camera frame streaming');
       }
@@ -406,6 +409,7 @@ const sendMessage = async (page, value) => {
         null,
         { timeout: 25000 }
       );
+      await page.click('#slAgentToolsToggle');
       await page.locator('#slAgentLiveCamera').click();
       await page.waitForFunction(() => {
         const video = document.querySelector('#slAgentMediaPreview');
@@ -542,7 +546,7 @@ const sendMessage = async (page, value) => {
         throw new Error('panel is outside the 390x780 viewport: ' + JSON.stringify(box));
       }
       const reach = await page.evaluate(() => {
-        const ids = ['slAgentClose', 'slAgentExpand', 'slAgentSelect', 'slAgentHistory', 'slAgentNew', 'slAgentInput', 'slAgentSend', 'slAgentAttach'];
+        const ids = ['slAgentClose', 'slAgentExpand', 'slAgentSelect', 'slAgentHistory', 'slAgentNew', 'slAgentToolsToggle', 'slAgentVoiceStart', 'slAgentInput', 'slAgentSend'];
         const bad = [];
         for (const id of ids) {
           const el = document.getElementById(id);
@@ -555,6 +559,11 @@ const sendMessage = async (page, value) => {
         return bad;
       });
       if (reach.length) throw new Error('controls unreachable on a phone: ' + reach.join(', '));
+      await page.click('#slAgentToolsToggle');
+      await page.waitForSelector('#slAgentToolsMenu[open] #slAgentAttach', { state: 'visible', timeout: 5000 });
+      const menuOptions = await page.locator('#slAgentToolsMenu[open] .sl-agent-tools-menu-items button').count();
+      if (menuOptions !== 5) throw new Error('plus menu must expose all five attachment and media actions; found ' + menuOptions);
+      await page.click('#slAgentToolsToggle');
       await page.click('#slAgentExpand');
       const expanded = await page.locator('#slAgentPanel').boundingBox();
       if (!expanded || expanded.width < 389 || expanded.height < 770) throw new Error('expand did not fill the phone screen: ' + JSON.stringify(expanded));
