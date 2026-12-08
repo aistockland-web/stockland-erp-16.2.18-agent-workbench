@@ -92,7 +92,10 @@ jobs:
           git config user.name "Stockland ERP Developer Agent"
           git config user.email "stockland-developer-agent@users.noreply.github.com"
           git checkout -b "agent/${TASK_ID}"
-      - name: Run in-product Developer Agent
+      - name: Build the restricted Developer Agent sandbox image
+        run: docker build --pull -f .devcontainer/Sandbox.Dockerfile -t stockland-developer-agent-sandbox:16.2.18 .
+
+      - name: Run in-product Developer Agent inside the restricted container
         env:
           STOCKLAND_DEVELOPER_PROVIDER_API_KEY: ${{ secrets.STOCKLAND_DEVELOPER_PROVIDER_API_KEY }}
           STOCKLAND_DEVELOPER_PROVIDER_MODEL: ${{ vars.STOCKLAND_DEVELOPER_PROVIDER_MODEL }}
@@ -107,7 +110,26 @@ jobs:
           STOCKLAND_DEVELOPER_CALLBACK_ALLOWED_HOSTS: ${{ vars.STOCKLAND_DEVELOPER_CALLBACK_ALLOWED_HOSTS }}
           CALLBACK_SECRET: ${{ secrets.STOCKLAND_DEVELOPER_CALLBACK_SECRET }}
           GITHUB_REPOSITORY: ${{ github.repository }}
-        run: python3 scripts/developer-agent/run_task.py
+        run: |
+          set -euo pipefail
+          # Exactly one writable source mount; no Docker socket or host root is mounted.
+          docker run --rm \
+            --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            --memory 2g --cpus 1.5 --pids-limit 128 \
+            --tmpfs "/tmp:rw,nosuid,nodev,size=512m,uid=$(id -u),gid=$(id -g)" \
+            --user "$(id -u):$(id -g)" --env HOME=/tmp --env TMPDIR=/tmp \
+            --env STOCKLAND_DEVELOPER_PROVIDER_API_KEY \
+            --env STOCKLAND_DEVELOPER_PROVIDER_MODEL \
+            --env STOCKLAND_DEVELOPER_PROVIDER_RESPONSES_URL \
+            --env STOCKLAND_DEVELOPER_PROVIDER_ALLOWED_HOSTS \
+            --env GITHUB_TOKEN --env TASK_ID --env REQUEST_TEXT --env SPECIFICATION \
+            --env BASE_REF --env CALLBACK_URL \
+            --env STOCKLAND_DEVELOPER_CALLBACK_ALLOWED_HOSTS --env CALLBACK_SECRET \
+            --env GITHUB_REPOSITORY \
+            --mount "type=bind,source=${GITHUB_WORKSPACE},target=/workspace" \
+            --workdir /workspace --network bridge \
+            stockland-developer-agent-sandbox:16.2.18 \
+            python3 scripts/developer-agent/run_task.py
       - name: Upload integrated upgrade artifact
         if: success()
         uses: actions/upload-artifact@v7
