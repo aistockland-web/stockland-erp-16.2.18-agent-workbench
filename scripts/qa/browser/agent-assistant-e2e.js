@@ -443,6 +443,7 @@ const sendMessage = async (page, value) => {
     });
 
     await step('Product Master import preview is collapsible and does not cover barcode lookup', async () => {
+      await page.evaluate(() => { const tools = document.querySelector('.sl-agent-device-tools'); if (tools) tools.open = true; });
       const importPanel = page.locator('#slAgentProductImport');
       if (await importPanel.isVisible()) {
         const summary = importPanel.locator('summary');
@@ -467,6 +468,7 @@ const sendMessage = async (page, value) => {
     });
 
     await step('Barcode / SKU lookup returns an ERP result without a client error', async () => {
+      await page.evaluate(() => { const tools = document.querySelector('.sl-agent-device-tools'); if (tools) tools.open = true; });
       await page.fill('#slAgentScanCode', 'QA-NO-SUCH-SKU');
       await page.click('#slAgentScanSubmit');
       await page.waitForFunction(
@@ -528,13 +530,62 @@ const sendMessage = async (page, value) => {
       await page.waitForSelector('#slAgentDraftList .sl-agent-history-card', { state: 'visible', timeout: 10000 });
     });
 
-    await step('Floating inbox fits a narrow phone viewport', async () => {
+    await step('Floating inbox fits a narrow phone viewport with every control reachable', async () => {
       await page.setViewportSize({ width: 390, height: 780 });
       const box = await page.locator('#slAgentPanel').boundingBox();
-      if (!box || box.width > 392 || box.x < -1 || box.x + box.width > 391) {
-        throw new Error('panel is outside the 390px viewport: ' + JSON.stringify(box));
+      if (!box || box.width > 392 || box.x < -1 || box.x + box.width > 391 || box.y < 0 || box.y + box.height > 781) {
+        throw new Error('panel is outside the 390x780 viewport: ' + JSON.stringify(box));
       }
+      const reach = await page.evaluate(() => {
+        const ids = ['slAgentClose', 'slAgentExpand', 'slAgentSelect', 'slAgentHistory', 'slAgentNew', 'slAgentInput', 'slAgentSend', 'slAgentAttach'];
+        const bad = [];
+        for (const id of ids) {
+          const el = document.getElementById(id);
+          if (!el) { bad.push(id + ':missing'); continue; }
+          const r = el.getBoundingClientRect();
+          if (r.width < 8 || r.height < 8 || r.top < 0 || r.bottom > innerHeight + 1) { bad.push(id + ':' + JSON.stringify([r.top, r.bottom, r.width, r.height])); continue; }
+          const hit = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+          if (!hit || !(hit === el || el.contains(hit) || (el.closest('label') && el.closest('label').contains(hit)))) bad.push(id + ':covered-by-' + (hit ? (hit.id || hit.tagName) : 'none'));
+        }
+        return bad;
+      });
+      if (reach.length) throw new Error('controls unreachable on a phone: ' + reach.join(', '));
+      await page.click('#slAgentExpand');
+      const expanded = await page.locator('#slAgentPanel').boundingBox();
+      if (!expanded || expanded.width < 389 || expanded.height < 770) throw new Error('expand did not fill the phone screen: ' + JSON.stringify(expanded));
+      await page.click('#slAgentExpand');
       await page.screenshot({ path: path.join(OUT, 'panel-phone.png') });
+    });
+
+    await step('Owner opens the Agent Configuration Room from the ERP sidebar and from the panel gear', async () => {
+      await page.setViewportSize({ width: 1280, height: 900 });
+      await page.waitForSelector('#sl-nav [data-agent-room="configuration"]', { timeout: 15000 });
+      await page.click('#sl-nav [data-agent-room="configuration"]');
+      await page.waitForSelector('#slAdminAgentWorkbench:not([hidden]) [data-agent-view="configuration"]:not([hidden])', { timeout: 10000 });
+      const hiddenLauncher = await page.evaluate(() => getComputedStyle(document.getElementById('slAgentLauncher')).display);
+      if (hiddenLauncher !== 'none') throw new Error('floating launcher still covers the open Configuration Room');
+      await page.click('#slAdminAgentClose');
+      await page.click('#slAgentLauncher');
+      await page.waitForSelector('#slAgentSetup:not([hidden])', { timeout: 10000 });
+      await page.click('#slAgentSetup');
+      await page.waitForSelector('#slAdminAgentWorkbench:not([hidden]) [data-agent-view="configuration"]:not([hidden])', { timeout: 10000 });
+      await page.click('#slAdminAgentClose');
+    });
+
+    await step('User card menu opens on a phone and every item responds', async () => {
+      await page.setViewportSize({ width: 390, height: 780 });
+      const views = await page.evaluate(() => { const m = document.getElementById('slProfileMenu'); return m ? Array.from(m.querySelectorAll('[data-profile-view]')).map(b => b.getAttribute('data-profile-view')) : null; });
+      if (!views) throw new Error('profile menu is missing');
+      for (const view of views) {
+        await page.click('#slProfileBtn');
+        await page.waitForSelector('#slProfileMenu:not([hidden])', { timeout: 5000 });
+        const inside = await page.evaluate(() => { const r = document.getElementById('slProfileMenu').getBoundingClientRect(); return r.left >= -1 && r.right <= innerWidth + 1 && r.top >= 0; });
+        if (!inside) throw new Error('profile menu is clipped outside the phone viewport');
+        await page.click('#slProfileMenu [data-profile-view="' + view + '"]');
+        await page.waitForSelector('#slProfileMenu', { state: 'hidden', timeout: 5000 });
+        const filled = await page.evaluate(() => (document.getElementById('sl-content') || document.body).innerText.trim().length > 20);
+        if (!filled) throw new Error('profile menu item "' + view + '" left the screen empty');
+      }
     });
 
     await step('No uncaught browser JavaScript errors', async () => {

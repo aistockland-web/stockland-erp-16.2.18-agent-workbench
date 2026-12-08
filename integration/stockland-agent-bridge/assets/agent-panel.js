@@ -10,9 +10,9 @@
   root.innerHTML = [
     '<button id="slAgentLauncher" class="sl-agent-launcher" type="button" aria-expanded="false" aria-controls="slAgentPanel">Stockland Agent</button>',
     '<section id="slAgentPanel" class="sl-agent-panel" hidden role="dialog" aria-modal="false" aria-label="Stockland Agent assistant">',
-    '<header class="sl-agent-header"><div><strong>Stockland Agent</strong><small>ERP workflow assistant</small></div><div class="sl-agent-actions"><label for="slAgentSelect">Specialist <select id="slAgentSelect" aria-label="Choose ERP specialist"></select></label><button id="slAgentHistory" type="button">History</button><button id="slAgentHistoryOlder" type="button" hidden>Load older messages</button><button id="slAgentDrafts" type="button">My drafts</button><button id="slAgentNew" type="button">New chat</button><button id="slAgentClose" type="button" aria-label="Close agent">×</button></div></header>',
+    '<header class="sl-agent-header"><div class="sl-agent-title"><strong>Stockland Agent</strong><small>ERP workflow assistant</small></div><div class="sl-agent-chrome"><button id="slAgentSetup" type="button" aria-label="Open the Agent Configuration Room" title="Agent configuration" hidden>⚙</button><button id="slAgentExpand" type="button" aria-label="Expand agent window" aria-pressed="false" title="Expand or shrink">⤢</button><button id="slAgentClose" type="button" aria-label="Close agent" title="Close">×</button></div><div class="sl-agent-actions"><label for="slAgentSelect">Specialist <select id="slAgentSelect" aria-label="Choose ERP specialist"></select></label><button id="slAgentHistory" type="button">History</button><button id="slAgentHistoryOlder" type="button" hidden>Load older messages</button><button id="slAgentDrafts" type="button">My drafts</button><button id="slAgentNew" type="button">New chat</button></div></header>',
     '<div id="slAgentStatus" class="sl-agent-status" role="status">Checking availability…</div>',
-    '<details class="sl-agent-device-tools" open>',
+    '<details class="sl-agent-device-tools">',
     '<summary>Scan item · Create labels</summary>',
     '<div class="sl-agent-device-inner">',
     '<div class="sl-agent-scan-actions"><button id="slAgentCameraStart" type="button">Open camera</button><button id="slAgentCameraStop" type="button" hidden>Stop camera</button></div>',
@@ -1221,6 +1221,59 @@
 
   launcher.addEventListener('click', openPanel);
   root.querySelector('#slAgentClose').addEventListener('click', closePanel);
+
+  // Keep the header and composer always reachable: tools scroll in their own band, the chat fills the rest.
+  (function organisePanel() {
+    const statusNode = root.querySelector('#slAgentStatus');
+    const messagesNode = root.querySelector('#slAgentMessages');
+    const formNode = root.querySelector('#slAgentForm');
+    if (!statusNode || !messagesNode || !formNode) return;
+    const top = document.createElement('div');
+    top.className = 'sl-agent-top';
+    let cursor = statusNode.nextElementSibling;
+    while (cursor && cursor !== messagesNode) {
+      const next = cursor.nextElementSibling;
+      top.appendChild(cursor);
+      cursor = next;
+    }
+    panel.insertBefore(top, messagesNode);
+    const extras = document.createElement('div');
+    extras.className = 'sl-agent-extras';
+    cursor = formNode.nextElementSibling;
+    while (cursor) {
+      const next = cursor.nextElementSibling;
+      extras.appendChild(cursor);
+      cursor = next;
+    }
+    panel.appendChild(extras);
+  })();
+  const expandButton = root.querySelector('#slAgentExpand');
+  expandButton.addEventListener('click', function () {
+    const expanded = panel.classList.toggle('is-expanded');
+    expandButton.setAttribute('aria-pressed', expanded ? 'true' : 'false');
+    expandButton.setAttribute('aria-label', expanded ? 'Shrink agent window' : 'Expand agent window');
+    expandButton.textContent = expanded ? '⤡' : '⤢';
+  });
+  const setupButton = root.querySelector('#slAgentSetup');
+  function openConfigurationRoom() {
+    window.dispatchEvent(new CustomEvent('stockland-agent-open-room', { detail: { view: 'configuration' } }));
+  }
+  function syncSetupButton() { setupButton.hidden = !document.getElementById('slAdminAgentWorkbench'); }
+  setupButton.addEventListener('click', openConfigurationRoom);
+  syncSetupButton();
+  window.addEventListener('load', syncSetupButton);
+  window.setTimeout(syncSetupButton, 1500);
+  // When the provider is not configured, give the Owner a direct way to fix it instead of a dead end.
+  new MutationObserver(function () {
+    const last = messages.lastElementChild;
+    if (!last || last.querySelector('.sl-agent-fix') || !/not enabled or configured/i.test(last.textContent || '')) return;
+    const fix = document.createElement('button');
+    fix.type = 'button';
+    fix.className = 'sl-agent-fix';
+    fix.textContent = document.getElementById('slAdminAgentWorkbench') ? 'Open Agent Configuration Room' : 'Ask the Owner to connect an AI provider';
+    fix.addEventListener('click', function () { if (document.getElementById('slAdminAgentWorkbench')) openConfigurationRoom(); });
+    last.appendChild(fix);
+  }).observe(messages, { childList: true });
   document.addEventListener('keydown', function (event) {
     if ('Escape' === event.key && !panel.hidden) {
       event.preventDefault();

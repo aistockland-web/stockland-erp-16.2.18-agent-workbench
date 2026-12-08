@@ -204,3 +204,27 @@
 
 /* The standalone ERP shell is a fixed full-screen layer at z-index 2147483000; keep the assistant above it, but below ERP dialogs (2147483002+). */
 .sl-agent-launcher,.sl-agent-panel{z-index:2147483001}
+
+
+/* Reliable panel layout: header and composer never collapse; tools and extras scroll in their own bands. */
+.sl-agent-panel{display:flex;flex-direction:column;min-height:0}
+.sl-agent-panel>*{flex:0 0 auto;min-width:0}
+.sl-agent-header{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px 8px;padding:10px 12px}
+.sl-agent-title{min-width:0}
+.sl-agent-chrome{display:flex;gap:6px}
+.sl-agent-chrome button{width:38px;height:38px;border:1px solid #d2dce8;background:#fff;border-radius:10px;font-size:18px;line-height:1;cursor:pointer;padding:0}
+.sl-agent-chrome button[hidden]{display:none}
+.sl-agent-header .sl-agent-actions{grid-column:1/-1;display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;padding-bottom:2px;-webkit-overflow-scrolling:touch}
+.sl-agent-header .sl-agent-actions>*{flex:0 0 auto;white-space:nowrap}
+.sl-agent-header .sl-agent-actions button{min-height:34px}
+.sl-agent-top{flex:0 1 auto;max-height:30%;overflow:auto;min-height:0}
+.sl-agent-panel>.sl-agent-messages{flex:1 1 auto;min-height:130px;overflow:auto}
+.sl-agent-extras{flex:0 1 auto;max-height:26%;overflow:auto;min-height:0}
+.sl-agent-panel.is-expanded{width:min(940px,calc(100vw - 24px));height:calc(100dvh - 24px);right:12px;bottom:12px}
+.sl-agent-fix{display:block;margin-top:8px;border:0;border-radius:9px;padding:9px 12px;background:#183b65;color:#fff;font-weight:700;cursor:pointer}
+@media(max-width:560px){
+ .sl-agent-panel{right:8px;bottom:66px;width:calc(100vw - 16px);height:calc(100dvh - 82px)}
+ .sl-agent-panel.is-expanded{inset:0;width:100vw;height:100dvh;border-radius:0}
+ .sl-agent-panel.is-expanded~.sl-agent-launcher{display:none}
+}
+body.sl-admin-agent-open .sl-agent-launcher,body.sl-admin-agent-open .sl-agent-panel{display:none!important}

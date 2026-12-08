@@ -734,6 +734,39 @@
     });
   }
 
+  function addNavLaunchers() {
+    const nav = document.getElementById('sl-nav');
+    if (!nav || nav.querySelector('[data-agent-room]')) return;
+    const section = node('div', 'sl-nav-section', 'AI AGENTS');
+    section.setAttribute('data-agent-room-section', '1');
+    nav.append(section);
+    [
+      { view: 'configuration', label: 'Agent Configuration Room', icon: '⚙' },
+      { view: 'developer', label: 'Developer Agent', icon: '</>' },
+      { view: 'observability', label: 'Agent Observability', icon: '◔' }
+    ].forEach(item => {
+      const button = node('button', 'sl-nav-item sl-nav-agent-room', '');
+      button.type = 'button';
+      button.setAttribute('data-agent-room', item.view);
+      button.setAttribute('title', item.label);
+      button.setAttribute('aria-label', item.label);
+      const icon = node('span', 'sl-nav-icon', item.icon);
+      icon.setAttribute('aria-hidden', 'true');
+      button.append(icon, node('span', 'sl-nav-text', item.label));
+      button.addEventListener('click', event => {
+        event.preventDefault();
+        event.stopPropagation();
+        openWorkbench(item.view, button);
+      });
+      nav.append(button);
+    });
+  }
+
+  window.addEventListener('stockland-agent-open-room', event => {
+    const view = event && event.detail && event.detail.view ? event.detail.view : 'configuration';
+    openWorkbench(view, document.activeElement);
+  });
+
   function setupWorkbenchShell() {
     workbench.querySelectorAll('[data-agent-tab]').forEach(button => {
       button.addEventListener('click', () => setWorkbenchView(button.getAttribute('data-agent-tab')));
@@ -772,7 +805,8 @@
       }
     });
     addProfileLaunchers();
-    const observer = new MutationObserver(addProfileLaunchers);
+    addNavLaunchers();
+    const observer = new MutationObserver(function () { addProfileLaunchers(); addNavLaunchers(); });
     observer.observe(document.body, { childList: true, subtree: true });
   }
 

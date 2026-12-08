@@ -401,6 +401,52 @@ def apply_release_scope_and_frontend_hardening(plugin_root: Path) -> dict:
         "erp_frontend_node_syntax": "PASS",
     }
 
+def apply_production_gate_scope(plugin_root: Path) -> dict:
+    """Scope two base release gates so they judge the ERP, not WordPress core or the Owner-configured agent layer."""
+    path = plugin_root / "includes/rest/class-rest-app.php"
+    if not path.is_file():
+        raise BuildError("The ERP health controller is missing; cannot scope production gates.")
+    text = path.read_text(encoding="utf-8")
+
+    def once(old: str, new: str, label: str) -> None:
+        nonlocal text
+        if text.count(old) != 1:
+            raise BuildError(f"Production gate anchor changed ({label}); expected 1 match, found {text.count(old)}.")
+        text = text.replace(old, new, 1)
+
+    once(
+        "$integration_hits = array();",
+        "$integration_hits = array();\n\t\t$agent_provider_files = array();",
+        "integration hit list",
+    )
+    once(
+        "\t\t\t\t$integration_hits[] = basename( $source_file );",
+        "\t\t\t\tif ( preg_match( '/^class-stockland-(?:developer-)?agent-/', basename( $source_file ) ) ) {\n"
+        "\t\t\t\t\t// Owner-configured agent provider adapters: disabled until the Owner enables one in Agent Configuration.\n"
+        "\t\t\t\t\t$agent_provider_files[] = basename( $source_file );\n"
+        "\t\t\t\t} else {\n"
+        "\t\t\t\t\t$integration_hits[] = basename( $source_file );\n"
+        "\t\t\t\t}",
+        "integration hit record",
+    )
+    once(
+        "\t\t$diagnostics['external_provider_runtime_hits'] = array_values( array_unique( $integration_hits ) );",
+        "\t\t$diagnostics['external_provider_runtime_hits'] = array_values( array_unique( $integration_hits ) );\n"
+        "\t\t$diagnostics['agent_provider_adapter_files']   = array_values( array_unique( $agent_provider_files ) );",
+        "integration diagnostics",
+    )
+    once(
+        "\t\t\t$route_l = strtolower( (string) $route_key );",
+        "\t\t\t$route_l = strtolower( (string) $route_key );\n"
+        "\t\t\tif ( 0 !== strpos( $route_l, '/stockland/' ) ) {\n"
+        "\t\t\t\tcontinue; // Judge only the ERP's own routes, never WordPress core or other plugins.\n"
+        "\t\t\t}",
+        "advisor route scope",
+    )
+    write_text(path, text)
+    return {"scoped_gates": ["no_external_provider_runtime", "no_advisor_runtime"]}
+
+
 def build_sbom(root: Path) -> dict:
     packages = []
     lockfiles = [
@@ -1698,6 +1744,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     management_intelligence_ui = apply_management_intelligence_presentation(plugin_out)
     workspace_theme_ui = apply_stockland_workspace_themes(plugin_out)
     business_integrity_hardening = apply_business_integrity_hardening(plugin_out)
+    production_gate_scope = apply_production_gate_scope(plugin_out)
 
     # Preserve the exact root device-kit dependency resolution inside the upgrade.
     device_build_dependencies = plugin_out / "agent-runtime/build-dependencies/device-kit"
@@ -2456,6 +2503,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         packaged_rest_app = built.read(archive_path("includes/rest/class-rest-app.php")).decode("utf-8", errors="replace")
         if "'/app/brand/logo'" not in packaged_rest_app or "Stockland_Brand::payload()" not in packaged_rest_app:
             raise BuildError("Packaged ERP settings API does not expose the editable company identity.")
+        if "0 !== strpos( $route_l, '/stockland/' )" not in packaged_rest_app or "agent_provider_adapter_files" not in packaged_rest_app:
+            raise BuildError("Packaged ERP health gates are not scoped to the ERP's own routes and agent adapters.")
         packaged_db = built.read(archive_path("includes/class-stockland-db.php")).decode("utf-8", errors="replace")
         if "'stock_lock'" not in packaged_db or "'stock_' . (int) $location_id" not in packaged_db:
             raise BuildError("Packaged ERP is missing the location-wide stock availability lock.")
