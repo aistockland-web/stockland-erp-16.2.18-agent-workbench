@@ -44,6 +44,48 @@ html[data-sl-theme="leaf"],body[data-sl-theme="leaf"]{
  --sl-focus:0 0 0 3px rgba(37,131,77,.22);
 }
 
+
+/* Override the legacy body[data-sl-theme] palette tokens from app.min.css.
+ * Both html and body are tagged by applySlTheme(); this higher-specificity rule
+ * keeps all four modern palettes authoritative regardless of enqueue order.
+ */
+html[data-sl-theme="sapphire"] body[data-sl-theme="sapphire"]{
+ --sl-bg:#edf2fa;--sl-canvas:#f5f8fd;--sl-paper:#ffffff;--sl-panel:#fbfdff;--sl-panel-soft:#edf3fd;
+ --sl-field-bg:#ffffff;--sl-surface:#ffffff;--sl-surface-2:#f5f8fd;--sl-surface-soft:#edf3fd;--sl-soft:#edf3fd;
+ --sl-ink:#162943;--sl-text:#3b506b;--sl-muted:#6b7e96;--sl-muted-2:#92a2b6;
+ --sl-line:#dce5f1;--sl-line-strong:#c5d4e6;--sl-border:#dce5f1;
+ --sl-cobalt:#295ff3;--sl-cobalt-2:#214fd0;--sl-primary:#295ff3;--sl-teal:#087e8b;
+ --sl-accent:#295ff3;--sl-accent-hover:#214fd0;--sl-accent-soft:#eaf3ff;--sl-accent-border:#bfd4fa;
+ --sl-navy:#0b1730;--sl-navy-2:#123253;--sl-info-soft:#eaf3ff;
+}
+html[data-sl-theme="orange"] body[data-sl-theme="orange"]{
+ --sl-bg:#f7efe7;--sl-canvas:#fff8f1;--sl-paper:#fffdf9;--sl-panel:#fffaf5;--sl-panel-soft:#f8ebdf;
+ --sl-field-bg:#fffefd;--sl-surface:#fffdf9;--sl-surface-2:#fff5eb;--sl-surface-soft:#f8ebdf;--sl-soft:#fff1e4;
+ --sl-ink:#3a2518;--sl-text:#5a4030;--sl-muted:#806959;--sl-muted-2:#a18b79;
+ --sl-line:#ead9c9;--sl-line-strong:#d8c0aa;--sl-border:#ead9c9;
+ --sl-cobalt:#df741b;--sl-cobalt-2:#bb5a10;--sl-primary:#df741b;--sl-teal:#c17a3e;
+ --sl-accent:#df741b;--sl-accent-hover:#bb5a10;--sl-accent-soft:#fff1e4;--sl-accent-border:#f0c49d;
+ --sl-navy:#2b190e;--sl-navy-2:#4a2c17;--sl-info-soft:#fff1e4;
+}
+html[data-sl-theme="purple"] body[data-sl-theme="purple"]{
+ --sl-bg:#f1edf8;--sl-canvas:#faf7ff;--sl-paper:#fffefe;--sl-panel:#fdfaff;--sl-panel-soft:#f2edff;
+ --sl-field-bg:#ffffff;--sl-surface:#fffefe;--sl-surface-2:#f8f4ff;--sl-surface-soft:#f2edff;--sl-soft:#f2edff;
+ --sl-ink:#281d3c;--sl-text:#493a62;--sl-muted:#77688e;--sl-muted-2:#9b8eae;
+ --sl-line:#e4dcf1;--sl-line-strong:#d0c2e4;--sl-border:#e4dcf1;
+ --sl-cobalt:#8053d7;--sl-cobalt-2:#643bb8;--sl-primary:#8053d7;--sl-teal:#986edc;
+ --sl-accent:#8053d7;--sl-accent-hover:#643bb8;--sl-accent-soft:#f2edff;--sl-accent-border:#d4c5f5;
+ --sl-navy:#211532;--sl-navy-2:#38224f;--sl-info-soft:#f2edff;
+}
+html[data-sl-theme="leaf"] body[data-sl-theme="leaf"]{
+ --sl-bg:#edf5ef;--sl-canvas:#f7fbf8;--sl-paper:#fcfffd;--sl-panel:#f7fcf8;--sl-panel-soft:#eaf7ef;
+ --sl-field-bg:#ffffff;--sl-surface:#fcfffd;--sl-surface-2:#f2faf4;--sl-surface-soft:#eaf7ef;--sl-soft:#eaf7ef;
+ --sl-ink:#173323;--sl-text:#355542;--sl-muted:#66806f;--sl-muted-2:#8da394;
+ --sl-line:#d6e7da;--sl-line-strong:#bdd5c3;--sl-border:#d6e7da;
+ --sl-cobalt:#25834d;--sl-cobalt-2:#17653a;--sl-primary:#25834d;--sl-teal:#3b9b6d;
+ --sl-accent:#25834d;--sl-accent-hover:#17653a;--sl-accent-soft:#eaf7ef;--sl-accent-border:#b9dfc8;
+ --sl-navy:#102b1c;--sl-navy-2:#19462e;--sl-info-soft:#eaf7ef;
+}
+
 /* Application shell and chrome. */
 #stockland-app{background:var(--sl-bg)!important;color:var(--sl-text)}
 #stockland-app .sl-shell,#stockland-app .sl-main,#stockland-app .sl-content{background:var(--sl-bg)!important}
