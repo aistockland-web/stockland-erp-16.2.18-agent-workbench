@@ -640,20 +640,12 @@ class Stockland_Developer_Agent_Admin {
 			: new WP_Error( 'stockland_developer_github_variable_write_failed', $this->github_api_error_message( $write, 'Check Variables write permission for this repository.' ), array( 'status' => 502 ) );
 	}
 
-	private function secret_value( $name ) {
-		$stored = get_option( self::CONNECTION_OPTION, array() );
-		$stored = is_array( $stored ) ? $stored : array();
-		$encrypted_name = array(
-			'STOCKLAND_DEVELOPER_GITHUB_TOKEN' => 'github_token_encrypted',
-			'STOCKLAND_DEVELOPER_CALLBACK_SECRET' => 'callback_secret_encrypted',
-		);
-		if ( isset( $encrypted_name[ $name ], $stored[ $encrypted_name[ $name ] ] ) ) {
-			$decrypted = $this->decrypt_connection_secret( $stored[ $encrypted_name[ $name ] ] );
-			if ( '' !== $decrypted ) { return $decrypted; }
-		}
-		if ( defined( $name ) ) { return trim( (string) constant( $name ) ); }
-		$value = getenv( $name );
-		return false === $value ? '' : trim( (string) $value );
+	/** Return aggregate Developer Agent readiness to the authenticated Owner UI. */
+	public function developer_status() {
+		return rest_ensure_response( array_merge(
+			$this->developer_connection_state(),
+			array( 'runner' => 'github_actions' )
+		) );
 	}
 
 	public function list_tasks() {
