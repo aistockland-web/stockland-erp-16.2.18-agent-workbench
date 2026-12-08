@@ -1,56 +1,244 @@
-/* Stockland ERP 16.2.18 complete workspace appearance tokens.
- * Loaded after app.min.css so every module uses the selected palette.
- * Semantic success/warning/danger colors remain unchanged.
+/* Stockland ERP 16.2.18 — complete application-wide appearance system.
+ * Loaded after app.min.css and included in the PWA cache manifest.
+ * The four palettes recolor workspace surfaces, forms, tables, navigation and
+ * dialogs. Success, warning, danger and other operational state colors stay semantic.
  */
 html[data-sl-theme="sapphire"],body[data-sl-theme="sapphire"]{
- --sl-bg:#f0f4fb;--sl-canvas:#f7f9fe;--sl-panel-soft:#f0f5ff;
- --sl-cobalt:#295ff3;--sl-cobalt-2:#214fd0;--sl-teal:#087e8b;
- --sl-accent:#295ff3;--sl-accent-hover:#214fd0;--sl-accent-soft:#eaf3ff;
- --sl-accent-border:#bfd4fa;--sl-primary:#295ff3;--sl-navy:#0b1730;--sl-navy-2:#123253;
- --sl-info-soft:#eaf3ff;--sl-focus:0 0 0 3px rgba(41,95,243,.20);
+ --sl-bg:#edf2fa;--sl-canvas:#f5f8fd;--sl-paper:#ffffff;--sl-panel:#fbfdff;--sl-panel-soft:#edf3fd;
+ --sl-field-bg:#ffffff;--sl-surface:#ffffff;--sl-surface-2:#f5f8fd;--sl-surface-soft:#edf3fd;--sl-soft:#edf3fd;
+ --sl-ink:#162943;--sl-text:#3b506b;--sl-muted:#6b7e96;--sl-muted-2:#92a2b6;
+ --sl-line:#dce5f1;--sl-line-strong:#c5d4e6;--sl-border:#dce5f1;
+ --sl-cobalt:#295ff3;--sl-cobalt-2:#214fd0;--sl-primary:#295ff3;--sl-teal:#087e8b;
+ --sl-accent:#295ff3;--sl-accent-hover:#214fd0;--sl-accent-soft:#eaf3ff;--sl-accent-border:#bfd4fa;
+ --sl-navy:#0b1730;--sl-navy-2:#123253;--sl-info-soft:#eaf3ff;
+ --sl-focus:0 0 0 3px rgba(41,95,243,.20);
 }
 html[data-sl-theme="orange"],body[data-sl-theme="orange"]{
- --sl-bg:#fbf4ed;--sl-canvas:#fffaf5;--sl-panel-soft:#fff1e4;
- --sl-cobalt:#df741b;--sl-cobalt-2:#bb5a10;--sl-teal:#c17a3e;
- --sl-accent:#df741b;--sl-accent-hover:#bb5a10;--sl-accent-soft:#fff1e4;
- --sl-accent-border:#f0c49d;--sl-primary:#df741b;--sl-navy:#2b190e;--sl-navy-2:#4a2c17;
- --sl-info-soft:#fff1e4;--sl-focus:0 0 0 3px rgba(223,116,27,.22);
+ --sl-bg:#f7efe7;--sl-canvas:#fff8f1;--sl-paper:#fffdf9;--sl-panel:#fffaf5;--sl-panel-soft:#f8ebdf;
+ --sl-field-bg:#fffefd;--sl-surface:#fffdf9;--sl-surface-2:#fff5eb;--sl-surface-soft:#f8ebdf;--sl-soft:#fff1e4;
+ --sl-ink:#3a2518;--sl-text:#5a4030;--sl-muted:#806959;--sl-muted-2:#a18b79;
+ --sl-line:#ead9c9;--sl-line-strong:#d8c0aa;--sl-border:#ead9c9;
+ --sl-cobalt:#df741b;--sl-cobalt-2:#bb5a10;--sl-primary:#df741b;--sl-teal:#c17a3e;
+ --sl-accent:#df741b;--sl-accent-hover:#bb5a10;--sl-accent-soft:#fff1e4;--sl-accent-border:#f0c49d;
+ --sl-navy:#2b190e;--sl-navy-2:#4a2c17;--sl-info-soft:#fff1e4;
+ --sl-focus:0 0 0 3px rgba(223,116,27,.22);
 }
 html[data-sl-theme="purple"],body[data-sl-theme="purple"]{
- --sl-bg:#f4f0fa;--sl-canvas:#fcfaff;--sl-panel-soft:#f2edff;
- --sl-cobalt:#8053d7;--sl-cobalt-2:#643bb8;--sl-teal:#986edc;
- --sl-accent:#8053d7;--sl-accent-hover:#643bb8;--sl-accent-soft:#f2edff;
- --sl-accent-border:#d4c5f5;--sl-primary:#8053d7;--sl-navy:#211532;--sl-navy-2:#38224f;
- --sl-info-soft:#f2edff;--sl-focus:0 0 0 3px rgba(128,83,215,.22);
+ --sl-bg:#f1edf8;--sl-canvas:#faf7ff;--sl-paper:#fffefe;--sl-panel:#fdfaff;--sl-panel-soft:#f2edff;
+ --sl-field-bg:#ffffff;--sl-surface:#fffefe;--sl-surface-2:#f8f4ff;--sl-surface-soft:#f2edff;--sl-soft:#f2edff;
+ --sl-ink:#281d3c;--sl-text:#493a62;--sl-muted:#77688e;--sl-muted-2:#9b8eae;
+ --sl-line:#e4dcf1;--sl-line-strong:#d0c2e4;--sl-border:#e4dcf1;
+ --sl-cobalt:#8053d7;--sl-cobalt-2:#643bb8;--sl-primary:#8053d7;--sl-teal:#986edc;
+ --sl-accent:#8053d7;--sl-accent-hover:#643bb8;--sl-accent-soft:#f2edff;--sl-accent-border:#d4c5f5;
+ --sl-navy:#211532;--sl-navy-2:#38224f;--sl-info-soft:#f2edff;
+ --sl-focus:0 0 0 3px rgba(128,83,215,.22);
 }
 html[data-sl-theme="leaf"],body[data-sl-theme="leaf"]{
- --sl-bg:#eef7f1;--sl-canvas:#f8fcf9;--sl-panel-soft:#eaf7ef;
- --sl-cobalt:#25834d;--sl-cobalt-2:#17653a;--sl-teal:#3b9b6d;
- --sl-accent:#25834d;--sl-accent-hover:#17653a;--sl-accent-soft:#eaf7ef;
- --sl-accent-border:#b9dfc8;--sl-primary:#25834d;--sl-navy:#102b1c;--sl-navy-2:#19462e;
- --sl-info-soft:#eaf7ef;--sl-focus:0 0 0 3px rgba(37,131,77,.22);
+ --sl-bg:#edf5ef;--sl-canvas:#f7fbf8;--sl-paper:#fcfffd;--sl-panel:#f7fcf8;--sl-panel-soft:#eaf7ef;
+ --sl-field-bg:#ffffff;--sl-surface:#fcfffd;--sl-surface-2:#f2faf4;--sl-surface-soft:#eaf7ef;--sl-soft:#eaf7ef;
+ --sl-ink:#173323;--sl-text:#355542;--sl-muted:#66806f;--sl-muted-2:#8da394;
+ --sl-line:#d6e7da;--sl-line-strong:#bdd5c3;--sl-border:#d6e7da;
+ --sl-cobalt:#25834d;--sl-cobalt-2:#17653a;--sl-primary:#25834d;--sl-teal:#3b9b6d;
+ --sl-accent:#25834d;--sl-accent-hover:#17653a;--sl-accent-soft:#eaf7ef;--sl-accent-border:#b9dfc8;
+ --sl-navy:#102b1c;--sl-navy-2:#19462e;--sl-info-soft:#eaf7ef;
+ --sl-focus:0 0 0 3px rgba(37,131,77,.22);
 }
-#stockland-app .sl-btn.primary,#stockland-app .sl-btn-primary,
-#stockland-app button.sl-btn.primary,#stockland-app .sl-btn-primary:hover,
-#stockland-app .sl-nav button.active{
- border-color:var(--sl-cobalt)!important;
+
+/* Application shell and chrome. */
+#stockland-app{background:var(--sl-bg)!important;color:var(--sl-text)}
+#stockland-app .sl-shell,#stockland-app .sl-main,#stockland-app .sl-content{background:var(--sl-bg)!important}
+#stockland-app .sl-sidebar{background:linear-gradient(180deg,var(--sl-navy) 0%,var(--sl-navy-2) 100%)!important;border-color:var(--sl-line)!important}
+#stockland-app .sl-sidebar:before{background:linear-gradient(90deg,var(--sl-teal),var(--sl-cobalt),var(--sl-accent-border))!important}
+#stockland-app .sl-top{background:var(--sl-panel)!important;border-bottom:1px solid var(--sl-line)!important;color:var(--sl-text)}
+#stockland-app .sl-top-brand h1,#stockland-app .sl-user-copy b{color:var(--sl-ink)!important}
+#stockland-app .sl-top-brand small,#stockland-app .sl-user-copy small{color:var(--sl-muted)!important}
+#stockland-app .sl-global-search-control,#stockland-app .sl-location-chip,
+#stockland-app .sl-notification-trigger,#stockland-app .sl-desktop-menu-btn{background:var(--sl-field-bg)!important;border-color:var(--sl-line)!important;color:var(--sl-text)!important}
+#stockland-app .sl-content-inner>.sl-page-title{background:var(--sl-canvas)!important;border-color:var(--sl-line)!important}
+#stockland-app .sl-page-title h2,#stockland-app .sl-block-head h3{color:var(--sl-ink)}
+
+/* Cards, panels, data grids and reusable ERP surfaces. */
+#stockland-app .sl-panel,#stockland-app .sl-card,#stockland-app .sl-block,
+#stockland-app .sl-purpose-card,#stockland-app .sl-availability-card,
+#stockland-app .sl-pulse-card,#stockland-app .sl-quick-action,
+#stockland-app .sl-notification-card,#stockland-app .sl-live-approval-panel,
+#stockland-app .sl-request-create-panel,#stockland-app .sl-branch-receive-panel,
+#stockland-app .sl-warehouse-action-panel,#stockland-app .sl-warehouse-queue-panel,
+#stockland-app .sl-sourcing-panel,#stockland-app .sl-training-panel,
+#stockland-app .sl-inventory-sop,#stockland-app .sl-dashboard-card,
+#stockland-app .sl-dashboard-kpi-card,#stockland-app .sl-kpi-card{
+ background:var(--sl-paper)!important;border-color:var(--sl-line)!important;color:var(--sl-text)
 }
-#stockland-app .sl-btn.primary,#stockland-app .sl-btn-primary,
-#stockland-app button.sl-btn.primary{
- background:var(--sl-cobalt)!important;color:#fff!important;
+#stockland-app .sl-panel h1,#stockland-app .sl-panel h2,#stockland-app .sl-panel h3,
+#stockland-app .sl-card h1,#stockland-app .sl-card h2,#stockland-app .sl-card h3,
+#stockland-app .sl-block h1,#stockland-app .sl-block h2,#stockland-app .sl-block h3,
+#stockland-app .sl-dashboard-card h1,#stockland-app .sl-dashboard-card h2,#stockland-app .sl-dashboard-card h3{color:var(--sl-ink)}
+#stockland-app .sl-sub,#stockland-app .sl-muted,#stockland-app .sl-help,
+#stockland-app .sl-panel small,#stockland-app .sl-card small{color:var(--sl-muted)}
+#stockland-app .sl-stat,#stockland-app .sl-stat-card,#stockland-app .sl-summary-card{border-color:var(--sl-line)!important}
+
+/* Tables: headers, alternate rows, borders and hover states follow the palette. */
+#stockland-app .sl-table-wrap{background:var(--sl-paper);border-color:var(--sl-line)}
+#stockland-app .sl-table thead th{background:var(--sl-panel-soft)!important;color:var(--sl-text)!important;border-color:var(--sl-line)!important}
+#stockland-app .sl-table tbody td{border-color:var(--sl-line)!important;color:var(--sl-text)}
+#stockland-app .sl-table tbody tr:nth-child(even){background:color-mix(in srgb,var(--sl-panel-soft) 62%,var(--sl-paper))!important}
+#stockland-app .sl-table tbody tr:hover{background:var(--sl-accent-soft)!important}
+
+/* Inputs, search fields, selectors and editable controls. */
+#stockland-app .sl-field input:not([type="checkbox"]):not([type="radio"]),
+#stockland-app .sl-field select,#stockland-app .sl-field textarea,
+#stockland-app input:not([type="checkbox"]):not([type="radio"]):not([type="hidden"]),
+#stockland-app select,#stockland-app textarea{
+ background:var(--sl-field-bg);color:var(--sl-ink);border-color:var(--sl-line-strong)
 }
-#stockland-app .sl-btn.primary:hover,#stockland-app .sl-btn-primary:hover,
-#stockland-app button.sl-btn.primary:hover{
- background:var(--sl-cobalt-2)!important;
-}
-#stockland-app .sl-nav button.active{
- background:color-mix(in srgb,var(--sl-cobalt) 22%,transparent)!important;
- box-shadow:inset 3px 0 var(--sl-cobalt),0 6px 18px rgba(0,0,0,.08)!important;
-}
-#stockland-app a:not(.sl-btn){text-decoration-color:color-mix(in srgb,var(--sl-cobalt) 45%,transparent)}
+#stockland-app input::placeholder,#stockland-app textarea::placeholder{color:var(--sl-muted-2)}
+#stockland-app input[type="checkbox"],#stockland-app input[type="radio"]{accent-color:var(--sl-cobalt)}
 #stockland-app button:focus-visible,#stockland-app a:focus-visible,
 #stockland-app input:focus-visible,#stockland-app select:focus-visible,
 #stockland-app textarea:focus-visible{outline-color:var(--sl-cobalt)!important;box-shadow:var(--sl-focus)!important}
+
+/* Dialogs and popovers that are mounted outside the main #stockland-app node. */
+body .sl-overlay .sl-payroll-editor,body .sl-overlay .sl-modal,
+body .sl-overlay .sl-dialog,body .sl-popover,.sl-profile-menu,
+#stockland-app .sl-profile-menu,#stockland-app .sl-global-search-results{
+ background:var(--sl-panel)!important;border-color:var(--sl-line)!important;color:var(--sl-text)
+}
+body .sl-overlay .sl-payroll-editor .sl-payroll-section,
+body .sl-overlay .sl-payroll-editor .sl-payroll-summary-card{
+ background:var(--sl-paper)!important;border-color:var(--sl-line)!important
+}
+
+/* Accent-bearing controls keep a consistent, accessible palette. */
+#stockland-app .sl-btn.primary,#stockland-app .sl-btn-primary,
+#stockland-app button.sl-btn.primary{border-color:var(--sl-cobalt)!important;background:var(--sl-cobalt)!important;color:#fff!important}
+#stockland-app .sl-btn.primary:hover,#stockland-app .sl-btn-primary:hover,
+#stockland-app button.sl-btn.primary:hover{background:var(--sl-cobalt-2)!important}
+#stockland-app .sl-nav button.active{border-color:var(--sl-cobalt)!important;background:color-mix(in srgb,var(--sl-cobalt) 20%,transparent)!important;box-shadow:inset 3px 0 var(--sl-cobalt),0 6px 18px rgba(0,0,0,.08)!important}
+#stockland-app a:not(.sl-btn){text-decoration-color:color-mix(in srgb,var(--sl-cobalt) 45%,transparent)}
 #stockland-app .sl-top-action:hover,#stockland-app .sl-quick-action:hover{border-color:var(--sl-accent-border)}
 #stockland-app .sl-theme-option.active{border-color:var(--sl-cobalt)!important;box-shadow:0 0 0 2px var(--sl-accent-soft)}
 #stockland-app .sl-theme-check{color:var(--sl-cobalt)}
+
+
+/* Full-surface theme coverage for legacy hard-coded ERP component selectors.
+ * These exact selectors are part of the 16.2.18 markup and must track palette tokens.
+ */
+#stockland-app .sl-sidebar{
+ background-color:var(--sl-navy)!important;
+ background-image:linear-gradient(180deg,rgba(7,20,42,.93) 0%,rgba(7,20,42,.82) 48%,rgba(7,20,42,.94) 100%)!important;
+}
+#stockland-app .sl-hero,#stockland-app .sl-hero-modern{
+ background:linear-gradient(135deg,var(--sl-navy),var(--sl-navy-2))!important;
+}
+#stockland-app .sl-block-head{
+ background:var(--sl-panel-soft)!important;color:var(--sl-text)!important;
+ border-color:var(--sl-line)!important;
+}
+#stockland-app .sl-field label{color:var(--sl-text)!important}
+#stockland-app .sl-readonly-field,
+#stockland-app .sl-field input[readonly],
+#stockland-app .sl-field select[disabled],
+#stockland-app .sl-field textarea[readonly]{
+ background:var(--sl-surface-soft)!important;color:var(--sl-muted)!important;border-color:var(--sl-line)!important;
+}
+#stockland-app .sl-nav button:hover{
+ background:color-mix(in srgb,var(--sl-cobalt) 22%,transparent)!important;
+ border-color:var(--sl-accent-border)!important;color:#fff!important;
+}
+#stockland-app .sl-nav-icon{background:rgba(255,255,255,.08)!important;color:var(--sl-accent-border)!important}
+#stockland-app .sl-nav button.active .sl-nav-icon{background:rgba(255,255,255,.16)!important;color:#fff!important}
+#stockland-app .sl-top-action,#stockland-app .sl-notification-trigger{
+ background:var(--sl-paper)!important;color:var(--sl-ink)!important;border-color:var(--sl-line)!important;
+}
+#stockland-app .sl-top-action:hover,#stockland-app .sl-notification-trigger:hover{
+ background:var(--sl-panel-soft)!important;border-color:var(--sl-accent-border)!important;
+}
+#stockland-app .sl-top-action-icon{
+ background:var(--sl-accent-soft)!important;color:var(--sl-cobalt)!important;
+}
+#stockland-app .sl-table th{
+ background:var(--sl-panel-soft)!important;color:var(--sl-text)!important;border-color:var(--sl-line)!important;
+}
+#stockland-app .sl-table tbody tr:nth-child(even) td{
+ background:var(--sl-surface-soft)!important;color:var(--sl-text)!important;border-color:var(--sl-line)!important;
+}
+#stockland-app .sl-table tbody tr:hover td{
+ background:var(--sl-accent-soft)!important;color:var(--sl-ink)!important;
+}
+#stockland-app .sl-table-tools{
+ background:var(--sl-panel-soft)!important;border-color:var(--sl-line)!important;color:var(--sl-text)!important;
+}
+#stockland-app .sl-table-tools input[type=search],
+#stockland-app .sl-table-tools select,
+#stockland-app .sl-table-tools button{
+ background:var(--sl-field-bg)!important;color:var(--sl-text)!important;border-color:var(--sl-line-strong)!important;
+}
+#stockland-app .sl-table-tools .sl-table-count{color:var(--sl-muted)!important}
+
+/* HR, payroll and SOP workspaces have their own nested surface rules. */
+#stockland-app #hrPage>.sl-hrlc-section{
+ background:var(--sl-paper)!important;border-color:var(--sl-line)!important;color:var(--sl-text)!important;
+}
+#stockland-app #hrPage .sl-hrlc-section-summary{
+ background:linear-gradient(180deg,var(--sl-paper),var(--sl-panel-soft))!important;
+ border-color:var(--sl-line)!important;color:var(--sl-ink)!important;
+}
+#stockland-app #hrPage .sl-hrlc-section-summary:hover{background:var(--sl-accent-soft)!important}
+#stockland-app #hrPage .sl-hrlc-section-title{color:var(--sl-ink)!important}
+#stockland-app #hrPage .sl-hrlc-section-summary small,
+#stockland-app #hrPage .sl-hrlc-section-desc{color:var(--sl-muted)!important}
+#stockland-app #hrPage .sl-hrlc-section-body{background:var(--sl-paper)!important;color:var(--sl-text)!important}
+#stockland-app #hrPage .sl-hrlc-form,
+#stockland-app #hrPage .sl-hrlc-panel{
+ background:var(--sl-panel-soft)!important;border-color:var(--sl-line)!important;color:var(--sl-text)!important;
+}
+#stockland-app #hrPage .sl-hrlc-form>summary{color:var(--sl-text)!important}
+#stockland-app #hrPage .sl-hrlc-toolbar{
+ background:var(--sl-paper)!important;border-color:var(--sl-line)!important;color:var(--sl-text)!important;
+}
+#stockland-app #hrPage .sl-hrlc-toolbar input,
+#stockland-app #hrPage .sl-hrlc-toolbar select{
+ background:var(--sl-field-bg)!important;color:var(--sl-ink)!important;border-color:var(--sl-line-strong)!important;
+}
+#stockland-app #hrPage .sl-hrlc-social-card{
+ background:var(--sl-paper)!important;border-color:var(--sl-line)!important;color:var(--sl-text)!important;
+}
+#stockland-app #hrPage .sl-hrlc-resource-editor>header{
+ background:var(--sl-panel-soft)!important;border-color:var(--sl-line)!important;color:var(--sl-ink)!important;
+}
+#stockland-app #hrPage .sl-hrlc-resource-editor>header h3{color:var(--sl-ink)!important}
+#stockland-app #hrPage .sl-hrlc-resource-field{color:var(--sl-text)!important}
+#stockland-app #hrPage .sl-hrlc-resource-field input,
+#stockland-app #hrPage .sl-hrlc-resource-field textarea{
+ background:var(--sl-field-bg)!important;color:var(--sl-ink)!important;border-color:var(--sl-line-strong)!important;
+}
+#stockland-app #hrPage .sl-hrlc-resource-editor>footer{
+ background:var(--sl-panel-soft)!important;border-color:var(--sl-line)!important;
+}
+
+/* Dialogs and global overlays are mounted outside #stockland-app. */
+body .sl-overlay .sl-drawer{
+ background:var(--sl-panel)!important;border-color:var(--sl-line)!important;color:var(--sl-text)!important;
+}
+.sl-modal>div,.sl-command,.sl-drawer,.sl-overlay .sl-alert-drawer,.sl-theme-panel{
+ background:var(--sl-panel)!important;border-color:var(--sl-line)!important;color:var(--sl-text)!important;
+}
+.sl-command-head,.sl-drawer-head{
+ background:var(--sl-panel)!important;border-color:var(--sl-line)!important;
+}
+.sl-command-head h2,.sl-drawer-head h2{color:var(--sl-ink)!important}
+.sl-command-list>button:hover{background:var(--sl-accent-soft)!important}
+.sl-command-list>button>span:first-child{
+ background:var(--sl-accent-soft)!important;color:var(--sl-cobalt)!important;
+}
+.sl-command-list b{color:var(--sl-ink)!important}
+.sl-command-list small{color:var(--sl-muted)!important}
+.sl-command-list kbd{background:var(--sl-panel-soft)!important;border-color:var(--sl-line)!important;color:var(--sl-muted)!important}
+.sl-command-foot{background:var(--sl-panel-soft)!important;border-color:var(--sl-line)!important}
+.sl-theme-panel .sl-theme-option{
+ background:var(--sl-paper)!important;border-color:var(--sl-line)!important;color:var(--sl-text)!important;
+}
+.sl-theme-panel .sl-theme-option:hover{background:var(--sl-accent-soft)!important}
+.sl-theme-panel .sl-theme-option.active{
+ background:var(--sl-panel-soft)!important;border-color:var(--sl-cobalt)!important;
+}
