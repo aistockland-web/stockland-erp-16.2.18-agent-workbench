@@ -519,7 +519,9 @@ def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dic
     exact("includes/rest/class-rest-app.php", "'/app/brand/logo'", 1, "editable company logo REST route", rest)
     exact("includes/rest/class-rest-app.php", "public function brand_logo_upload(", 1, "company logo upload handler", rest)
     exact("includes/rest/class-rest-app.php", "public function brand_logo_reset(", 1, "company logo reset handler", rest)
-    exact("includes/rest/class-rest-app.php", "Stockland_Brand::payload()", 1, "company identity bootstrap payload", rest)
+    if rest.count("Stockland_Brand::payload()") < 2:
+        raise BuildError("Build-time exact-anchor validation failed: company identity payload responses are missing from logo upload/reset.")
+    checks.append("company identity payload handlers")
 
     app = read("assets/app.js")
     for palette in ("sapphire", "orange", "purple", "leaf"):

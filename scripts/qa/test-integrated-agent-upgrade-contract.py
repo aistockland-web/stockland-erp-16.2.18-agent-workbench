@@ -92,6 +92,10 @@ for token, message in [
     ("stockland_erp_frontend_footer", "Admin workbench is mounted in the ERP's existing frontend"),
     ("stockland/v16", "builder verifies the existing Stockland REST namespace"),
     ("source_hash_after", "builder verifies protected source bytes remain unchanged"),
+    ("def replace_exact_anchor(", "builder uses fail-closed one-match source patches"),
+    ("def validate_exact_anchor_build(", "builder validates the assembled plugin before packaging"),
+    ("exact_anchor_validation = validate_exact_anchor_build(plugin_out, bootstrap_anchor)", "builder runs exact-anchor validation before ZIP creation"),
+    ("exact_anchor_build_validation", "build receipt and embedded manifest record anchor validation"),
 ]:
     require(token in builder_text, message)
 

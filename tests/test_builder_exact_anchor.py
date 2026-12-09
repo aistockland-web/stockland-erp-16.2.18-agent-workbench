@@ -1,0 +1,118 @@
+"""Unit tests for fail-closed exact-anchor ERP builder patching."""
+from __future__ import annotations
+
+import importlib.util
+import tempfile
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILDER_PATH = ROOT / "scripts/build/build-integrated-agent-upgrade.py"
+SPEC = importlib.util.spec_from_file_location("stockland_integrated_builder", BUILDER_PATH)
+if SPEC is None or SPEC.loader is None:
+    raise RuntimeError("Cannot load integrated ERP builder for anchor validation tests.")
+BUILDER = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(BUILDER)
+
+BOOTSTRAP_ANCHOR = "require_once STOCKLAND_PLUGIN_DIR . 'includes/rest/class-rest-sop-library.php';"
+GATEWAY = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-agent-gateway.php';"
+DEVELOPER = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-developer-agent-admin.php';"
+AUTOMATION = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-server-automation.php';"
+BRAND = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-brand.php';"
+FRONTEND = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-frontend.php';"
+
+
+class ExactAnchorPatchTests(unittest.TestCase):
+    def test_exactly_one_anchor_is_replaced_and_preserved_once(self):
+        updated = BUILDER.replace_exact_anchor(
+            "before\nEXACT_ANCHOR\nafter\n",
+            "EXACT_ANCHOR",
+            "EXACT_ANCHOR\nPATCHED",
+            "unit test",
+        )
+        self.assertEqual("before\nEXACT_ANCHOR\nPATCHED\nafter\n", updated)
+        self.assertEqual(1, updated.count("PATCHED"))
+
+    def test_missing_anchor_fails_closed(self):
+        with self.assertRaisesRegex(BUILDER.BuildError, "expected exactly one source match; found 0"):
+            BUILDER.replace_exact_anchor("no match", "EXACT_ANCHOR", "PATCHED", "missing")
+
+    def test_duplicate_anchor_fails_closed(self):
+        with self.assertRaisesRegex(BUILDER.BuildError, "expected exactly one source match; found 2"):
+            BUILDER.replace_exact_anchor(
+                "EXACT_ANCHOR\nEXACT_ANCHOR\n",
+                "EXACT_ANCHOR",
+                "PATCHED",
+                "duplicate",
+            )
+
+    def test_assembled_plugin_passes_build_time_anchor_validation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plugin = Path(directory)
+            (plugin / "includes/rest").mkdir(parents=True)
+            (plugin / "assets/css").mkdir(parents=True)
+            (plugin / BUILDER.EXPECTED_PLUGIN).write_text(
+                "\n".join((BOOTSTRAP_ANCHOR, GATEWAY, DEVELOPER, AUTOMATION, BRAND, FRONTEND)),
+                encoding="utf-8",
+            )
+            (plugin / "includes/rest/class-rest-app.php").write_text(
+                "\n".join((
+                    "'/app/brand/logo'",
+                    "public function brand_logo_upload(",
+                    "public function brand_logo_reset(",
+                    "Stockland_Brand::payload()",
+                    "Stockland_Brand::payload()",
+                )),
+                encoding="utf-8",
+            )
+            (plugin / "assets/app.js").write_text(
+                "\n".join((
+                    "id:'sapphire'",
+                    "id:'orange'",
+                    "id:'purple'",
+                    "id:'leaf'",
+                    "function applySlTheme(",
+                )),
+                encoding="utf-8",
+            )
+            (plugin / "assets/css/14-table-holders-legacy-colors.css").write_text(
+                "Stockland ERP 16.2.18 — Management Intelligence responsive workspace.",
+                encoding="utf-8",
+            )
+            result = BUILDER.validate_exact_anchor_build(plugin, BOOTSTRAP_ANCHOR)
+            self.assertEqual("PASS", result["status"])
+            self.assertGreaterEqual(result["checks_passed"], 12)
+
+    def test_duplicate_bootstrap_include_fails_build_time_validation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plugin = Path(directory)
+            (plugin / "includes/rest").mkdir(parents=True)
+            (plugin / "assets/css").mkdir(parents=True)
+            (plugin / BUILDER.EXPECTED_PLUGIN).write_text(
+                "\n".join((BOOTSTRAP_ANCHOR, GATEWAY, GATEWAY, DEVELOPER, AUTOMATION, BRAND, FRONTEND)),
+                encoding="utf-8",
+            )
+            (plugin / "includes/rest/class-rest-app.php").write_text(
+                "\n".join((
+                    "'/app/brand/logo'",
+                    "public function brand_logo_upload(",
+                    "public function brand_logo_reset(",
+                    "Stockland_Brand::payload()",
+                    "Stockland_Brand::payload()",
+                )),
+                encoding="utf-8",
+            )
+            (plugin / "assets/app.js").write_text(
+                "id:'sapphire'\nid:'orange'\nid:'purple'\nid:'leaf'\nfunction applySlTheme(",
+                encoding="utf-8",
+            )
+            (plugin / "assets/css/14-table-holders-legacy-colors.css").write_text(
+                "Stockland ERP 16.2.18 — Management Intelligence responsive workspace.",
+                encoding="utf-8",
+            )
+            with self.assertRaisesRegex(BUILDER.BuildError, "Agent Gateway include"):
+                BUILDER.validate_exact_anchor_build(plugin, BOOTSTRAP_ANCHOR)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
