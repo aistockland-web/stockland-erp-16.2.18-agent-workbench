@@ -108,7 +108,9 @@ $mcp_request = static function ( $method, $params, $tool_name = '', $include_id 
 	$request = new WP_REST_Request( 'POST', '/stockland-agent/v1/mcp' );
 	$protocol_header_value = null === $protocol_header_override ? '2026-07-28' : (string) $protocol_header_override;
 	$method_header_value = null === $method_header_override ? (string) $method : (string) $method_header_override;
-	$request->set_header( 'MCP-Protocol-Version', $protocol_header_value );
+	if ( '' !== $protocol_header_value ) {
+		$request->set_header( 'MCP-Protocol-Version', $protocol_header_value );
+	}
 	if ( '' !== $method_header_value ) {
 		$request->set_header( 'Mcp-Method', $method_header_value );
 	}
@@ -150,16 +152,46 @@ stockland_memory_mcp_assert(
 $protocol_header_mismatch = $mcp_request( 'server/discover', array( '_meta' => $mcp_meta ), '', true, null, '2025-11-25' );
 stockland_memory_mcp_assert(
 	400 === $protocol_header_mismatch->get_status()
-	&& -32022 === ( $protocol_header_mismatch->get_data()['error']['code'] ?? 0 ),
-	'Mcp-Protocol-Version mismatch returns UnsupportedProtocolVersion -32022'
+	&& -32020 === ( $protocol_header_mismatch->get_data()['error']['code'] ?? 0 ),
+	'Mcp-Protocol-Version/header metadata mismatch returns HeaderMismatch -32020'
 );
 $wrong_meta_version = $mcp_meta;
 $wrong_meta_version['io.modelcontextprotocol/protocolVersion'] = '2025-11-25';
 $meta_version_mismatch = $mcp_request( 'server/discover', array( '_meta' => $wrong_meta_version ) );
 stockland_memory_mcp_assert(
 	400 === $meta_version_mismatch->get_status()
-	&& -32022 === ( $meta_version_mismatch->get_data()['error']['code'] ?? 0 ),
-	'protocolVersion envelope mismatch returns UnsupportedProtocolVersion -32022'
+	&& -32020 === ( $meta_version_mismatch->get_data()['error']['code'] ?? 0 ),
+	'protocolVersion/header mismatch returns HeaderMismatch -32020'
+);
+$unsupported_meta_version = $mcp_meta;
+$unsupported_meta_version['io.modelcontextprotocol/protocolVersion'] = '2025-11-25';
+$unsupported_protocol_version = $mcp_request(
+	'server/discover',
+	array( '_meta' => $unsupported_meta_version ),
+	'',
+	true,
+	null,
+	'2025-11-25'
+);
+stockland_memory_mcp_assert(
+	400 === $unsupported_protocol_version->get_status()
+	&& -32022 === ( $unsupported_protocol_version->get_data()['error']['code'] ?? 0 ),
+	'matching but unsupported protocol header and metadata return UnsupportedProtocolVersion -32022'
+);
+$missing_client_capabilities = $mcp_request(
+	'server/discover',
+	array( '_meta' => array( 'io.modelcontextprotocol/protocolVersion' => '2026-07-28' ) )
+);
+stockland_memory_mcp_assert(
+	400 === $missing_client_capabilities->get_status()
+	&& -32600 === ( $missing_client_capabilities->get_data()['error']['code'] ?? 0 ),
+	'every accepted request must declare clientCapabilities, even without optional clientInfo'
+);
+$missing_id_request = $mcp_request( 'tools/list', array( '_meta' => $mcp_meta ), '', false, '', '' );
+stockland_memory_mcp_assert(
+	400 === $missing_id_request->get_status()
+	&& -32600 === ( $missing_id_request->get_data()['error']['code'] ?? 0 ),
+	'core MCP request methods cannot be sent as notifications without a JSON-RPC id'
 );
 $missing_tool_name_header = $mcp_request(
 	'tools/call',
@@ -266,11 +298,18 @@ stockland_memory_mcp_assert(
 	'the removed 2026-07-28 ping method is not advertised as supported'
 );
 
-$notification_meta = array( 'io.modelcontextprotocol/protocolVersion' => '2026-07-28' );
-$notification_response = $mcp_request( 'notifications/cancelled', array( '_meta' => $notification_meta ), '', false );
+$notification_response = $mcp_request(
+	'notifications/cancelled',
+	array( '_meta' => $mcp_meta ),
+	'',
+	false,
+	'',
+	''
+);
 stockland_memory_mcp_assert(
-	202 === $notification_response->get_status(),
-	'stateless MCP notifications receive HTTP 202 without requiring request-only clientCapabilities'
+	400 === $notification_response->get_status()
+	&& -32601 === ( $notification_response->get_data()['error']['code'] ?? 0 ),
+	'unsupported client-to-server notifications receive an HTTP error; HTTP cancellation uses stream closure'
 );
 
 $prior_adapter = getenv( 'STOCKLAND_AGENT_PROVIDER_ADAPTER' );
