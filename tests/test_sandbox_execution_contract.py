@@ -63,7 +63,8 @@ class SandboxExecutionContracts(unittest.TestCase):
         ):
             self.assertIn(marker, CODESPACES_SMOKE)
         self.assertIn("os.chmod(binary, before | 0o111)", SANDBOX_RUNNER)
-        self.assertIn("node_modules/@esbuild/linux-x64/bin/esbuild", SANDBOX_RUNNER)
+        self.assertIn('Path("node_modules/@esbuild")', SANDBOX_RUNNER)
+        self.assertIn('root / "linux-x64/bin/esbuild"', SANDBOX_RUNNER)
         self.assertIn("Present @esbuild packages", SANDBOX_RUNNER)
 
     def test_cloud_developer_agent_runs_in_resource_limited_container(self):
