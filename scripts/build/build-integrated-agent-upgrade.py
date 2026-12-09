@@ -1093,14 +1093,30 @@ def validate_mcp_protocol_2026_07_28(gateway_source: str) -> dict:
         raise BuildError("Packaged MCP endpoint must declare complete resultType on discovery, tools/list and both tools/call result paths.")
     if method.count("'ttlMs' => 0") != 2 or method.count("'cacheScope' => 'private'") != 2:
         raise BuildError("Packaged MCP discovery and tools/list must both declare private, immediately stale cache hints.")
-    if method.count("'code' => -32020") != 3 or method.count("'code' => -32022") != 2:
-        raise BuildError("Packaged MCP endpoint must use HeaderMismatch (-32020) and UnsupportedProtocolVersion (-32022) for standard-header/version failures.")
+    if method.count("'code' => -32020") != 4 or method.count("'code' => -32022") != 1:
+        raise BuildError("Packaged MCP endpoint must use four HeaderMismatch (-32020) paths and one UnsupportedProtocolVersion (-32022) path.")
+
+    request_id_gate = "if ( ! $has_id )"
+    unsupported_notification = "MCP notifications are not supported over this Streamable HTTP endpoint"
+    request_id_position = method.find(request_id_gate)
+    protocol_match_position = method.find("if ( $protocol !== $meta_version )")
+    if request_id_position < 0 or protocol_match_position < 0 or request_id_position > protocol_match_position:
+        raise BuildError("Packaged MCP endpoint must reject unsupported notifications before validating request-only headers.")
+    if unsupported_notification not in method:
+        raise BuildError("Packaged MCP endpoint must reject unsupported HTTP notifications instead of returning 202.")
+    if "( $has_id && ( ! isset( $meta['io.modelcontextprotocol/clientCapabilities'] )" in method:
+        raise BuildError("Packaged MCP clientCapabilities must be required for every accepted 2026-07-28 request.")
     for marker, label in (
         ("'supportedVersions' => array( self::MCP_PROTOCOL_VERSION )", "supported protocol version"),
         ("'capabilities' => array( 'tools' => (object) array() )", "tools capability discovery"),
         ("'io.modelcontextprotocol/serverInfo'", "server identity metadata"),
         ("$client_info_key = 'io.modelcontextprotocol/clientInfo';", "optional clientInfo envelope"),
         ("$client_info_valid = ! $client_info_present", "optional clientInfo compatibility"),
+        ("$protocol !== $meta_version", "MCP-Protocol-Version/body metadata binding"),
+        ("$has_id = array_key_exists( 'id', $body )", "JSON-RPC request/notification distinction"),
+        ("if ( ! $has_id )", "no-ID notification rejection"),
+        ("MCP notifications are not supported over this Streamable HTTP endpoint", "unsupported HTTP notification rejection"),
+        ("! isset( $meta['io.modelcontextprotocol/clientCapabilities'] )", "required clientCapabilities envelope"),
         ("$method_header !== $rpc_method", "Mcp-Method/body binding"),
         ("$name_parameter = null", "Mcp-Name principal mapping"),
         ("in_array( $rpc_method, array( 'tools/call', 'prompts/get' ), true )", "Mcp-Name named-method mapping"),
