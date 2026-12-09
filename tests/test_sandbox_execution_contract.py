@@ -49,6 +49,7 @@ class SandboxExecutionContracts(unittest.TestCase):
         for marker in (
             'subprocess.check_output(["docker", "inspect", cid]', "ReadonlyRootfs", "CapDrop", "PidsLimit",
             "NetworkMode", "compose exec -T sandbox",
+            "configured_tmpfs", "/etc/resolv.conf",
             "scripts/qa/sandbox/run-static-checks.sh",
             "--exclude='./.devcontainer/.env'",
         ):

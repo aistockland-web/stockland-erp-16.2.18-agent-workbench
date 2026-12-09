@@ -31,8 +31,21 @@ require(not h.get("Privileged") and not h.get("Binds"), "no privileged mode or h
 require(not h.get("Devices") and not h.get("DeviceRequests"), "no device passthrough")
 require(cfg.get("User") == "10001:10001", "dedicated non-root user")
 allowed = {"/tmp", "/sandbox/workspace"}
-require(all(m.get("Type") == "tmpfs" and m.get("Destination") in allowed for m in mounts), "tmpfs-only mounts")
-require({m.get("Destination") for m in mounts} == allowed, "both tmpfs mounts")
+system_files = {"/etc/hosts", "/etc/hostname", "/etc/resolv.conf"}
+configured_tmpfs = h.get("Tmpfs") or {}
+require(set(configured_tmpfs) == allowed, "exactly the two private tmpfs mounts are configured")
+unexpected_mounts = []
+for mount in mounts:
+    destination = mount.get("Destination")
+    mount_type = mount.get("Type")
+    if destination in allowed and mount_type == "tmpfs":
+        continue
+    if destination in system_files and mount_type == "bind":
+        continue
+    unexpected_mounts.append({"type": mount_type, "destination": destination})
+require(not unexpected_mounts, "no volumes, host bind mounts or unexpected mount points")
+require(not any(m.get("Type") == "volume" for m in mounts), "no persistent Docker volumes")
+
 terms = ("TOKEN","SECRET","PASSWORD","API_KEY","CREDENTIAL","PRIVATE_KEY","AUTHORIZATION")
 names = [str(x).split("=",1)[0].upper() for x in cfg.get("Env", [])]
 require(not any(any(t in n for t in terms) for n in names), "no secret environment variables")
@@ -43,6 +56,8 @@ report = {"status":"PASS","uid":cfg.get("User"),"read_only_root":h.get("Readonly
           "cap_drop":h.get("CapDrop"),"security_opt":h.get("SecurityOpt"),
           "memory_bytes":h.get("Memory"),"nano_cpus":h.get("NanoCpus"),
           "pids_limit":h.get("PidsLimit"),"network_mode":h.get("NetworkMode"),
+          "configured_tmpfs":configured_tmpfs,
+          "docker_managed_system_mounts":[m.get("Destination") for m in mounts if m.get("Destination") in system_files],
           "host_bind_mounts":len(h.get("Binds") or []),
           "mounts":[{"type":m.get("Type"),"destination":m.get("Destination")} for m in mounts],
           "secret_environment_variables":0}
