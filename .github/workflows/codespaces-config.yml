@@ -98,19 +98,20 @@ jobs:
           set -a
           source .devcontainer/.env
           set +a
-          bash scripts/qa/bootstrap-codespace.sh
+          bash scripts/qa/bootstrap-codespace.sh 2>&1 | tee build/verification/codespaces-bootstrap.log
           curl --fail --silent --show-error --retry 10 --retry-all-errors http://127.0.0.1:8080/wp-login.php -o /dev/null
 
       - name: Upload the non-secret Codespaces QA receipt
-        if: success()
+        if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: stockland-codespaces-qa-receipt
+          name: stockland-codespaces-qa-evidence
           path: |
             build/verification/codespaces-setup.json
             build/verification/sandbox-smoke.json
+            build/verification/codespaces-bootstrap.log
           if-no-files-found: warn
-          retention-days: 14
+          retention-days: 30
 
       - name: Stop and remove disposable Compose volumes
         if: always()
