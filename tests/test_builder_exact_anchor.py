@@ -51,6 +51,8 @@ class ExactAnchorPatchTests(unittest.TestCase):
             plugin = Path(directory)
             (plugin / "includes/rest").mkdir(parents=True)
             (plugin / "assets/css").mkdir(parents=True)
+            gateway_source = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php").read_text(encoding="utf-8")
+            (plugin / "includes/class-stockland-agent-gateway.php").write_text(gateway_source, encoding="utf-8")
             (plugin / BUILDER.EXPECTED_PLUGIN).write_text(
                 "\n".join((BRAND, FRONTEND, BOOTSTRAP_ANCHOR, GATEWAY, DEVELOPER, AUTOMATION)),
                 encoding="utf-8",
@@ -82,6 +84,20 @@ class ExactAnchorPatchTests(unittest.TestCase):
             result = BUILDER.validate_exact_anchor_build(plugin, BOOTSTRAP_ANCHOR)
             self.assertEqual("PASS", result["status"])
             self.assertGreaterEqual(result["checks_passed"], 12)
+
+    def test_packaged_mcp_gateway_passes_protocol_contract(self):
+        source = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php").read_text(encoding="utf-8")
+        evidence = BUILDER.validate_mcp_protocol_2026_07_28(source)
+        self.assertEqual("PASS", evidence["status"])
+        self.assertEqual("2026-07-28", evidence["protocol_version"])
+        self.assertEqual(4, evidence["complete_result_branches"])
+
+    def test_mcp_discovery_anchor_drift_fails_closed(self):
+        source = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php").read_text(encoding="utf-8")
+        drifted = source.replace("if ( 'server/discover' === $rpc_method )", "if ( 'server/discovery-drift' === $rpc_method )", 1)
+        self.assertNotEqual(source, drifted)
+        with self.assertRaisesRegex(BUILDER.BuildError, "server/discover dispatch anchor"):
+            BUILDER.validate_mcp_protocol_2026_07_28(drifted)
 
     def test_duplicate_bootstrap_include_fails_build_time_validation(self):
         with tempfile.TemporaryDirectory() as directory:

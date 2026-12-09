@@ -62,8 +62,9 @@ class SandboxExecutionContracts(unittest.TestCase):
             "--exclude='./.devcontainer/.env'",
         ):
             self.assertIn(marker, CODESPACES_SMOKE)
-        self.assertIn("chmod 755 {} +", SANDBOX_RUNNER)
+        self.assertIn("os.chmod(binary, before | 0o111)", SANDBOX_RUNNER)
         self.assertIn("node_modules/@esbuild/linux-x64/bin/esbuild", SANDBOX_RUNNER)
+        self.assertIn("Present @esbuild packages", SANDBOX_RUNNER)
 
     def test_cloud_developer_agent_runs_in_resource_limited_container(self):
         for marker in (
