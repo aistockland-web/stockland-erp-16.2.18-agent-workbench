@@ -8,7 +8,7 @@ The \`sandbox\` Compose service is built from \`.devcontainer/Sandbox.Dockerfile
 
 Run \`bash scripts/qa/run-codespaces-sandbox-smoke.sh\`. The command recreates the container, copies a source snapshot while excluding Git metadata and secret environment files, verifies actual Docker runtime settings, and runs device build, recursive syntax, source-contract and worker tests inside the offline container. Its non-secret report is written to \`build/verification/sandbox-smoke.json\`.
 
-The local sandbox image build uses `.devcontainer` as its context and `.devcontainer/.dockerignore` allow-lists only `Sandbox.Dockerfile`; local `.env` secrets are not sent to the Docker daemon. The local sandbox is intentionally offline. It is for isolated build and test execution, not model calls or pushing a branch. Files in tmpfs are ephemeral and are not automatically copied back to the repository.
+The local sandbox image build uses `.devcontainer` as its context and `.devcontainer/.dockerignore` allow-lists only `Sandbox.Dockerfile`; local `.env` secrets are not sent to the Docker daemon. The root `.dockerignore` also excludes local `.env` files and private-key material from repository-root workspace image builds. The local sandbox is intentionally offline. It is for isolated build and test execution, not model calls or pushing a branch. Files in tmpfs are ephemeral and are not automatically copied back to the repository.
 
 ## In-product Developer Agent container
 

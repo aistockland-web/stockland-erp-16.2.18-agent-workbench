@@ -8,6 +8,7 @@ COMPOSE = (ROOT / ".devcontainer/docker-compose.yml").read_text(encoding="utf-8"
 DEVCONTAINER = (ROOT / ".devcontainer/devcontainer.json").read_text(encoding="utf-8")
 DOCKERFILE = (ROOT / ".devcontainer/Sandbox.Dockerfile").read_text(encoding="utf-8")
 DOCKERIGNORE = (ROOT / ".devcontainer/.dockerignore").read_text(encoding="utf-8")
+ROOT_DOCKERIGNORE = (ROOT / ".dockerignore").read_text(encoding="utf-8")
 DEVELOPER_WORKFLOW = (ROOT / ".github/workflows/developer-agent.yml").read_text(encoding="utf-8")
 CODESPACES_SMOKE = (ROOT / "scripts/qa/run-codespaces-sandbox-smoke.sh").read_text(encoding="utf-8")
 LOCAL_POLICY = (ROOT / "agent/SELF_BUILDER_SANDBOX_POLICY.md").read_text(encoding="utf-8")
@@ -36,6 +37,8 @@ class SandboxExecutionContracts(unittest.TestCase):
         self.assertIn("context: .", self.service)
         self.assertIn("dockerfile: Sandbox.Dockerfile", self.service)
         self.assertEqual(["**", "!Sandbox.Dockerfile"], DOCKERIGNORE.splitlines())
+        for private_pattern in (".devcontainer/.env", ".devcontainer/.env.*", ".env", ".env.*", "**/.env", "**/.env.*", "**/*.pem", "**/*.key"):
+            self.assertIn(private_pattern, ROOT_DOCKERIGNORE.splitlines())
         self.assertIn("offline-no-secrets", self.service)
         self.assertIn("no network", LOCAL_POLICY)
 
