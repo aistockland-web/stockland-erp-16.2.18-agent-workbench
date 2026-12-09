@@ -95,6 +95,7 @@ jobs:
           STOCKLAND_CODESPACES_CI: "1"
         run: |
           set -euo pipefail
+          mkdir -p build/verification
           set -a
           source .devcontainer/.env
           set +a

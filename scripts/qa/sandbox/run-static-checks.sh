@@ -11,6 +11,17 @@ git config user.email "sandbox@stockland.example.test"
 git add -A
 git commit --quiet -m "Disposable Stockland source snapshot"
 
+echo "== Restore executable mode for the locked esbuild package in the disposable tmpfs snapshot =="
+if [[ -d node_modules/@esbuild ]]; then
+  find node_modules/@esbuild -type f -path "*/bin/esbuild" -exec chmod 755 {} +
+fi
+if [[ -f node_modules/@esbuild/linux-x64/bin/esbuild ]]; then
+  test -x node_modules/@esbuild/linux-x64/bin/esbuild
+else
+  echo "The locked Linux esbuild binary is missing from the source snapshot." >&2
+  exit 1
+fi
+
 echo "== Rebuild device assets inside offline sandbox =="
 npm run build:devices
 echo "== Recursive syntax, source contracts and worker tests inside offline sandbox =="

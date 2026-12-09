@@ -58,6 +58,8 @@ class SandboxExecutionContracts(unittest.TestCase):
             "NetworkMode", "compose exec -T sandbox",
             "configured_tmpfs", "/etc/resolv.conf",
             "scripts/qa/sandbox/run-static-checks.sh",
+            "chmod 755 {} +",
+            "node_modules/@esbuild/linux-x64/bin/esbuild",
             "--exclude='./.devcontainer/.env'",
         ):
             self.assertIn(marker, CODESPACES_SMOKE)
