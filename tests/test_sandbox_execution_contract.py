@@ -25,6 +25,7 @@ class SandboxExecutionContracts(unittest.TestCase):
         self.assertIn('"sandbox"', DEVCONTAINER)
         for marker in (
             "network_mode: none", "read_only: true", "cap_drop: [ALL]",
+            "/sandbox/workspace:rw,exec,nosuid,nodev", "/tmp:rw,noexec,nosuid,nodev",
             "no-new-privileges:true", "mem_limit: 2g", "cpus: 1.5",
             "pids_limit: 128", 'user: "10001:10001"',
         ):

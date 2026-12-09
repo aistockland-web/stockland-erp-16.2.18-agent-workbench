@@ -4,7 +4,7 @@ This repository has two actual sandbox execution paths.
 
 ## Local Codespaces sandbox
 
-The \`sandbox\` Compose service is built from \`.devcontainer/Sandbox.Dockerfile\`. It is a non-root, offline container with a read-only root, all capabilities dropped, no-new-privileges, 2 GiB memory, 1.5 CPU, 128 PIDs and private tmpfs storage. It has no host mounts, Docker socket, persistent volume, provider credentials or database credentials.
+The \`sandbox\` Compose service is built from \`.devcontainer/Sandbox.Dockerfile\`. It is a non-root, offline container with a read-only root, all capabilities dropped, no-new-privileges, 2 GiB memory, 1.5 CPU, 128 PIDs and private tmpfs storage. The source workspace tmpfs is explicitly exec-enabled so build/test binaries run; /tmp remains noexec. It has no host mounts, Docker socket, persistent volume, provider credentials or database credentials.
 
 Run \`bash scripts/qa/run-codespaces-sandbox-smoke.sh\`. The command recreates the container, copies a source snapshot while excluding Git metadata and secret environment files, verifies actual Docker runtime settings, and runs device build, recursive syntax, source-contract and worker tests inside the offline container. Its non-secret report is written to \`build/verification/sandbox-smoke.json\`.
 

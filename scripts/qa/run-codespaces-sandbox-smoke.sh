@@ -34,6 +34,10 @@ allowed = {"/tmp", "/sandbox/workspace"}
 system_files = {"/etc/hosts", "/etc/hostname", "/etc/resolv.conf"}
 configured_tmpfs = h.get("Tmpfs") or {}
 require(set(configured_tmpfs) == allowed, "exactly the two private tmpfs mounts are configured")
+workspace_tmpfs_options = str(configured_tmpfs.get("/sandbox/workspace", "")).split(",")
+tmp_tmpfs_options = str(configured_tmpfs.get("/tmp", "")).split(",")
+require("exec" in workspace_tmpfs_options and "noexec" not in workspace_tmpfs_options, "source workspace tmpfs explicitly permits execution for build/test tools")
+require("noexec" in tmp_tmpfs_options and "exec" not in tmp_tmpfs_options, "temporary directory remains non-executable")
 unexpected_mounts = []
 for mount in mounts:
     destination = mount.get("Destination")

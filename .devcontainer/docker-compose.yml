@@ -114,7 +114,7 @@ services:
     network_mode: none
     tmpfs:
       - /tmp:rw,noexec,nosuid,nodev,size=256m,uid=10001,gid=10001
-      - /sandbox/workspace:rw,nosuid,nodev,size=768m,uid=10001,gid=10001
+      - /sandbox/workspace:rw,exec,nosuid,nodev,size=768m,uid=10001,gid=10001
     environment:
       HOME: /tmp
       TMPDIR: /tmp
