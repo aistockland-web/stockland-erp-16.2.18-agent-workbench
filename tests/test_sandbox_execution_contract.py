@@ -11,6 +11,7 @@ DOCKERIGNORE = (ROOT / ".devcontainer/.dockerignore").read_text(encoding="utf-8"
 ROOT_DOCKERIGNORE = (ROOT / ".dockerignore").read_text(encoding="utf-8")
 DEVELOPER_WORKFLOW = (ROOT / ".github/workflows/developer-agent.yml").read_text(encoding="utf-8")
 CODESPACES_SMOKE = (ROOT / "scripts/qa/run-codespaces-sandbox-smoke.sh").read_text(encoding="utf-8")
+SANDBOX_RUNNER = (ROOT / "scripts/qa/sandbox/run-static-checks.sh").read_text(encoding="utf-8")
 LOCAL_POLICY = (ROOT / "agent/SELF_BUILDER_SANDBOX_POLICY.md").read_text(encoding="utf-8")
 
 
@@ -58,11 +59,11 @@ class SandboxExecutionContracts(unittest.TestCase):
             "NetworkMode", "compose exec -T sandbox",
             "configured_tmpfs", "/etc/resolv.conf",
             "scripts/qa/sandbox/run-static-checks.sh",
-            "chmod 755 {} +",
-            "node_modules/@esbuild/linux-x64/bin/esbuild",
             "--exclude='./.devcontainer/.env'",
         ):
             self.assertIn(marker, CODESPACES_SMOKE)
+        self.assertIn("chmod 755 {} +", SANDBOX_RUNNER)
+        self.assertIn("node_modules/@esbuild/linux-x64/bin/esbuild", SANDBOX_RUNNER)
 
     def test_cloud_developer_agent_runs_in_resource_limited_container(self):
         for marker in (
