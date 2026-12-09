@@ -48,7 +48,7 @@ class SandboxExecutionContracts(unittest.TestCase):
     def test_smoke_checks_actual_container_security_and_runs_source_suite(self):
         for marker in (
             'subprocess.check_output(["docker", "inspect", cid]', "ReadonlyRootfs", "CapDrop", "PidsLimit",
-            "NetworkMode", "docker compose exec -T sandbox",
+            "NetworkMode", "compose exec -T sandbox",
             "scripts/qa/sandbox/run-static-checks.sh",
             "--exclude='./.devcontainer/.env'",
         ):
