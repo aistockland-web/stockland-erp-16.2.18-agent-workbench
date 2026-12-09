@@ -12,7 +12,7 @@ The command scripts/qa/run-codespaces-sandbox-smoke.sh recreates the container, 
 
 ### In-product Developer Agent
 
-The Owner-triggered GitHub workflow builds the same image and runs scripts/developer-agent/run_task.py inside a disposable Docker container. Its root filesystem is read-only, all capabilities are dropped, no-new-privileges is enabled, and memory/CPU/process counts are bounded. Exactly one writable mount is provided: the checked-out repository workspace. No Docker socket or host root is mounted. It creates an isolated agent/<task-uuid> branch and may open a draft PR, but it cannot merge or deploy.
+The Owner-triggered GitHub workflow runs the task inside an ephemeral GitHub Actions Docker container. It builds the same image and runs scripts/developer-agent/run_task.py inside that disposable container. Its root filesystem is read-only, all capabilities are dropped, no-new-privileges is enabled, and memory/CPU/process counts are bounded. Exactly one writable mount is provided: the checked-out repository workspace. No Docker socket or host root is mounted. It creates an isolated agent/<task-uuid> branch and may open a draft PR, but it cannot merge or deploy.
 
 The remote runner uses a bridge network because its fixed provider, GitHub and signed callback HTTPS calls need to leave the ephemeral job. The runner validates provider/callback destinations against configured exact-host allow-lists, checks public DNS results and rejects redirects. The model has fixed repository tools, not an unrestricted shell. Build/test child processes receive a sanitized environment without provider, callback or GitHub credential variables. This application-level destination validation is not an OS-level egress firewall.
 
