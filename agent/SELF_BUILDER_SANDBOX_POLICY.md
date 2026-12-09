@@ -6,13 +6,13 @@ The self-builder proposes and implements changes to the existing Stockland ERP 1
 
 ### Local Codespaces sandbox
 
-The Dev Container starts a dedicated \`sandbox\` Compose service built from \`.devcontainer/Sandbox.Dockerfile\`. It runs as UID 10001 with a read-only root filesystem, all Linux capabilities dropped, \`no-new-privileges\`, 2 GiB memory, 1.5 CPU and 128-process limits. Its only writable paths are private tmpfs mounts. It has no network, database connection, credentials, Docker socket, host bind mount or persistent volume.
+The Dev Container starts a dedicated sandbox Compose service built from .devcontainer/Sandbox.Dockerfile. It runs as UID 10001 with a read-only root filesystem, all Linux capabilities dropped, no-new-privileges, 2 GiB memory, 1.5 CPU and 128-process limits. Its only writable paths are private tmpfs mounts. Compose sets network_mode: none; the local container has no network, database connection, credentials, Docker socket, host bind mount or persistent volume.
 
-The command \`scripts/qa/run-codespaces-sandbox-smoke.sh\` recreates the container, copies a source snapshot after excluding Git metadata and secret environment files, verifies actual Docker runtime settings, and runs device-build, recursive syntax, source-contract and worker tests inside the offline container.
+The command scripts/qa/run-codespaces-sandbox-smoke.sh recreates the container, copies a source snapshot after excluding Git metadata and secret environment files, verifies actual Docker runtime settings, and runs device-build, recursive syntax, source-contract and worker tests inside the offline container.
 
 ### In-product Developer Agent
 
-The Owner-triggered GitHub workflow builds the same image and runs \`scripts/developer-agent/run_task.py\` inside a disposable Docker container. Its root filesystem is read-only, all capabilities are dropped, no-new-privileges is enabled, and memory/CPU/process counts are bounded. Exactly one writable mount is provided: the checked-out repository workspace. No Docker socket or host root is mounted. It creates an isolated \`agent/<task-uuid>\` branch and may open a draft PR, but it cannot merge or deploy.
+The Owner-triggered GitHub workflow builds the same image and runs scripts/developer-agent/run_task.py inside a disposable Docker container. Its root filesystem is read-only, all capabilities are dropped, no-new-privileges is enabled, and memory/CPU/process counts are bounded. Exactly one writable mount is provided: the checked-out repository workspace. No Docker socket or host root is mounted. It creates an isolated agent/<task-uuid> branch and may open a draft PR, but it cannot merge or deploy.
 
 The remote runner uses a bridge network because its fixed provider, GitHub and signed callback HTTPS calls need to leave the ephemeral job. The runner validates provider/callback destinations against configured exact-host allow-lists, checks public DNS results and rejects redirects. The model has fixed repository tools, not an unrestricted shell. Build/test child processes receive a sanitized environment without provider, callback or GitHub credential variables. This application-level destination validation is not an OS-level egress firewall.
 
@@ -36,11 +36,7 @@ The remote runner uses a bridge network because its fixed provider, GitHub and s
 
 ## Manual command
 
-Run \`bash scripts/qa/run-codespaces-sandbox-smoke.sh\` from Codespaces. For interactive inspection after the smoke command:
-
-\`\`\`bash
-docker compose --project-directory .devcontainer -f .devcontainer/docker-compose.yml exec sandbox bash
-\`\`\`
+Run bash scripts/qa/run-codespaces-sandbox-smoke.sh from Codespaces. For interactive inspection after the smoke command, run docker compose --project-directory .devcontainer -f .devcontainer/docker-compose.yml exec sandbox bash.
 
 Files written inside the local sandbox are ephemeral and are not automatically copied back to the repository. Explicitly review and transfer any intended patch.
 

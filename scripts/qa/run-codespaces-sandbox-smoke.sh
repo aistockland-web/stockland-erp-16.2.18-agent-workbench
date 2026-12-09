@@ -14,6 +14,7 @@ python3 - "$CID" "$ROOT/build/verification/sandbox-smoke.json" <<'PY'
 import json, subprocess, sys
 from pathlib import Path
 cid, report_path = sys.argv[1:3]
+# docker inspect verifies the running service limits and mount boundaries, not just the YAML source.
 c = json.loads(subprocess.check_output(["docker", "inspect", cid], text=True))[0]
 h, cfg, mounts = c.get("HostConfig", {}), c.get("Config", {}), c.get("Mounts", [])
 errors = []
