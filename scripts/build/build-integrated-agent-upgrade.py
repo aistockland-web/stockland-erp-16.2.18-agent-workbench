@@ -475,6 +475,90 @@ def replace_exact_anchor(source_text: str, anchor: str, replacement: str, label:
     return patched
 
 
+def validate_mcp_protocol_2026_07_28(gateway_source: str) -> dict:
+    """Fail the installer build unless the packaged gateway matches the released MCP wire contract."""
+    protocol_anchor = "const MCP_PROTOCOL_VERSION = '2026-07-28';"
+    if gateway_source.count(protocol_anchor) != 1:
+        raise BuildError("Packaged MCP protocol version anchor must occur exactly once.")
+
+    method_start_anchor = "public function mcp_endpoint( WP_REST_Request $request ) {"
+    method_end_anchor = "\n\t/** Product Master import preview"
+    if gateway_source.count(method_start_anchor) != 1:
+        raise BuildError("Packaged MCP endpoint anchor must occur exactly once.")
+    if gateway_source.count(method_end_anchor) != 1:
+        raise BuildError("Packaged MCP endpoint end anchor must occur exactly once.")
+    method_start = gateway_source.find(method_start_anchor)
+    method_end = gateway_source.find(method_end_anchor, method_start + len(method_start_anchor))
+    if method_end < 0:
+        raise BuildError("Packaged MCP endpoint end anchor changed; cannot validate the complete wire handler.")
+    method = gateway_source[method_start:method_end]
+
+    exact_branches = {
+        # Discovery has two distinct exact anchors: request-envelope validation
+        # and the response branch. Both must remain present in their source order.
+        "server/discover": ("if ( 'server/discover' === $rpc_method )", 2),
+        "tools/list": ("if ( 'tools/list' === $rpc_method )", 1),
+        "tools/call": ("if ( 'tools/call' === $rpc_method )", 1),
+    }
+    for label, (anchor, expected_count) in exact_branches.items():
+        count = method.count(anchor)
+        if count != expected_count:
+            raise BuildError(
+                f"Packaged MCP {label} dispatch anchor must occur exactly {expected_count} times; found {count}."
+            )
+    discover_anchor = exact_branches["server/discover"][0]
+    discover_positions = [
+        position for position in range(len(method))
+        if method.startswith(discover_anchor, position)
+    ]
+    if len(discover_positions) != 2 or discover_positions[0] >= discover_positions[1]:
+        raise BuildError("Packaged MCP server/discover request and response branches are missing or out of order.")
+    discovery_request_branch = method[discover_positions[0]:discover_positions[1]]
+    discovery_result_branch = method[discover_positions[1]:]
+    if "$unexpected_params = array_diff" not in discovery_request_branch:
+        raise BuildError("Packaged MCP server/discover must reject parameters outside the standard _meta envelope.")
+    if "'supportedVersions' => array( self::MCP_PROTOCOL_VERSION )" not in discovery_result_branch:
+        raise BuildError("Packaged MCP server/discover must return the supported protocol version.")
+
+    if method.count("'resultType' => 'complete'") != 4:
+        raise BuildError("Packaged MCP endpoint must declare complete resultType on discovery, tools/list and both tools/call result paths.")
+    if method.count("'ttlMs' => 0") != 2 or method.count("'cacheScope' => 'private'") != 2:
+        raise BuildError("Packaged MCP discovery and tools/list must both declare private, immediately stale cache hints.")
+    if method.count("'code' => -32020") != 3 or method.count("'code' => -32022") != 2:
+        raise BuildError("Packaged MCP endpoint must use HeaderMismatch (-32020) and UnsupportedProtocolVersion (-32022) for standard-header/version failures.")
+    for marker, label in (
+        ("'supportedVersions' => array( self::MCP_PROTOCOL_VERSION )", "supported protocol version"),
+        ("'capabilities' => array( 'tools' => (object) array() )", "tools capability discovery"),
+        ("'io.modelcontextprotocol/serverInfo'", "server identity metadata"),
+        ("$client_info_key = 'io.modelcontextprotocol/clientInfo';", "optional clientInfo envelope"),
+        ("$client_info_valid = ! $client_info_present", "optional clientInfo compatibility"),
+        ("$method_header !== $rpc_method", "Mcp-Method/body binding"),
+        ("$name_parameter = null", "Mcp-Name principal mapping"),
+        ("in_array( $rpc_method, array( 'tools/call', 'prompts/get' ), true )", "Mcp-Name named-method mapping"),
+        ("$name_header !== $name_parameter", "Mcp-Name/body binding"),
+        ("'code' => -32020", "SEP-2243 HeaderMismatch error code"),
+        ("'code' => -32022", "UnsupportedProtocolVersion error code"),
+        ("'A0' !== ( $tool['risk'] ?? '' )", "A0-only tool enforcement"),
+        ("! $this->tool_allowed( $name )", "native Stockland permission enforcement"),
+    ):
+        if marker not in method:
+            raise BuildError("Packaged MCP wire contract is missing " + label + ".")
+
+    if "if ( 'ping' === $rpc_method )" in method:
+        raise BuildError("Packaged MCP 2026-07-28 endpoint still exposes the removed ping method.")
+    if "'ttlMs' => 30000" in method or "'cacheScope' => 'user'" in method:
+        raise BuildError("Packaged MCP endpoint contains the obsolete cache policy.")
+
+    return {
+        "status": "PASS",
+        "protocol_version": "2026-07-28",
+        "discovery": "server/discover",
+        "complete_result_branches": 4,
+        "private_cacheable_operations": ["server/discover", "tools/list"],
+        "authorization": "authenticated session; role-filtered A0 tools",
+    }
+
+
 def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dict:
     """Validate critical exact-anchor builder edits in the assembled ERP plugin before ZIP creation."""
     checks: list[str] = []
@@ -544,6 +628,10 @@ def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dic
         mi_css,
     )
 
+    mcp_gateway = read("includes/class-stockland-agent-gateway.php")
+    mcp_protocol_evidence = validate_mcp_protocol_2026_07_28(mcp_gateway)
+    checks.append("MCP 2026-07-28 discovery, result, header and A0 authorization contract")
+
     return {
         "status": "PASS",
         "schema_version": "1.0.0",
@@ -551,6 +639,7 @@ def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dic
         "checks_passed": len(checks),
         "checks": checks,
         "scope": "assembled_stockland_erp_16.2.18_plugin_before_zip",
+        "mcp_protocol": mcp_protocol_evidence,
     }
 
 
@@ -2713,6 +2802,10 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             if marker not in packaged_document_library:
                 raise BuildError("Packaged private document intelligence service is missing: " + marker)
         packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
+        mcp_protocol_validation = validate_mcp_protocol_2026_07_28(packaged_gateway)
+        if mcp_protocol_validation != exact_anchor_validation.get("mcp_protocol"):
+            raise BuildError("Packaged MCP wire contract differs from the pre-ZIP validated 16.2.18 gateway.")
+        print("[MCP protocol] PASS — final ZIP contains the validated 2026-07-28 discovery/result/header/A0 contract.")
         packaged_memory = built.read(archive_path("includes/class-stockland-agent-memory-store.php")).decode("utf-8", errors="replace")
         packaged_observability = built.read(archive_path("includes/class-stockland-agent-observability.php")).decode("utf-8", errors="replace")
         packaged_rate_limiter = built.read(archive_path("includes/class-stockland-agent-capability-rate-limiter.php")).decode("utf-8", errors="replace")
@@ -2864,6 +2957,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "five_specialist_model_assignments": "CONFIGURABLE_PER_AGENT; OWNER_KEY_REQUIRED_FOR_LIVE_CALLS",
         "capability_registry": "PASS",
         "exact_anchor_build_validation": exact_anchor_validation,
+        "mcp_protocol_validation": mcp_protocol_validation,
         "deployment_scope": "Owner-controlled installation of the verified integrated upgrade after backup and target-host health checks.",
     }
     write_text(output_dir / "STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json", json.dumps(receipt, indent=2, sort_keys=True) + "\n")
