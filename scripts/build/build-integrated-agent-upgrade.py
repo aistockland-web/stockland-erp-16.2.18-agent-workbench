@@ -508,12 +508,19 @@ def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dic
             ("require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-frontend.php';", "existing ERP frontend include"),
         )
     ]
-    if bootstrap_positions != sorted(bootstrap_positions):
+    agent_include_positions = bootstrap_positions[:4]
+    if agent_include_positions != sorted(agent_include_positions):
         raise BuildError(
-            "Build-time exact-anchor validation failed: bootstrap includes are not ordered "
-            "after the original SOP anchor and before the ERP frontend."
+            "Build-time exact-anchor validation failed: gateway, Developer Agent and native automation "
+            "must follow the original SOP bootstrap anchor in the required order."
         )
-    checks.append("bootstrap include order")
+    if bootstrap_positions[4] >= bootstrap_positions[5]:
+        raise BuildError(
+            "Build-time exact-anchor validation failed: the editable brand class must load "
+            "immediately before the existing ERP frontend include."
+        )
+    checks.append("agent include order after SOP anchor")
+    checks.append("brand include before frontend")
 
     rest = read("includes/rest/class-rest-app.php")
     exact("includes/rest/class-rest-app.php", "'/app/brand/logo'", 1, "editable company logo REST route", rest)

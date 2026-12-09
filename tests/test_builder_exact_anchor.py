@@ -52,7 +52,7 @@ class ExactAnchorPatchTests(unittest.TestCase):
             (plugin / "includes/rest").mkdir(parents=True)
             (plugin / "assets/css").mkdir(parents=True)
             (plugin / BUILDER.EXPECTED_PLUGIN).write_text(
-                "\n".join((BOOTSTRAP_ANCHOR, GATEWAY, DEVELOPER, AUTOMATION, BRAND, FRONTEND)),
+                "\n".join((BRAND, FRONTEND, BOOTSTRAP_ANCHOR, GATEWAY, DEVELOPER, AUTOMATION)),
                 encoding="utf-8",
             )
             (plugin / "includes/rest/class-rest-app.php").write_text(
