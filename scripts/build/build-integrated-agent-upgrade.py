@@ -1089,6 +1089,8 @@ def validate_mcp_protocol_2026_07_28(gateway_source: str) -> dict:
         raise BuildError("Packaged MCP endpoint must declare complete resultType on discovery, tools/list and both tools/call result paths.")
     if method.count("'ttlMs' => 0") != 2 or method.count("'cacheScope' => 'private'") != 2:
         raise BuildError("Packaged MCP discovery and tools/list must both declare private, immediately stale cache hints.")
+    if method.count("'code' => -32020") != 3 or method.count("'code' => -32022") != 2:
+        raise BuildError("Packaged MCP endpoint must use HeaderMismatch (-32020) and UnsupportedProtocolVersion (-32022) for standard-header/version failures.")
     for marker, label in (
         ("'supportedVersions' => array( self::MCP_PROTOCOL_VERSION )", "supported protocol version"),
         ("'capabilities' => array( 'tools' => (object) array() )", "tools capability discovery"),
@@ -1096,7 +1098,11 @@ def validate_mcp_protocol_2026_07_28(gateway_source: str) -> dict:
         ("$client_info_key = 'io.modelcontextprotocol/clientInfo';", "optional clientInfo envelope"),
         ("$client_info_valid = ! $client_info_present", "optional clientInfo compatibility"),
         ("$method_header !== $rpc_method", "Mcp-Method/body binding"),
-        ("$name_header !== $body_name", "Mcp-Name/tool binding"),
+        ("$name_parameter = null", "Mcp-Name principal mapping"),
+        ("in_array( $rpc_method, array( 'tools/call', 'prompts/get' ), true )", "Mcp-Name named-method mapping"),
+        ("$name_header !== $name_parameter", "Mcp-Name/body binding"),
+        ("'code' => -32020", "SEP-2243 HeaderMismatch error code"),
+        ("'code' => -32022", "UnsupportedProtocolVersion error code"),
         ("'A0' !== ( $tool['risk'] ?? '' )", "A0-only tool enforcement"),
         ("! $this->tool_allowed( $name )", "native Stockland permission enforcement"),
     ):
