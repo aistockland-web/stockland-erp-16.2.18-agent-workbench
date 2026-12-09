@@ -7,6 +7,7 @@ ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = (ROOT / ".devcontainer/docker-compose.yml").read_text(encoding="utf-8")
 DEVCONTAINER = (ROOT / ".devcontainer/devcontainer.json").read_text(encoding="utf-8")
 DOCKERFILE = (ROOT / ".devcontainer/Sandbox.Dockerfile").read_text(encoding="utf-8")
+DOCKERIGNORE = (ROOT / ".devcontainer/.dockerignore").read_text(encoding="utf-8")
 DEVELOPER_WORKFLOW = (ROOT / ".github/workflows/developer-agent.yml").read_text(encoding="utf-8")
 CODESPACES_SMOKE = (ROOT / "scripts/qa/run-codespaces-sandbox-smoke.sh").read_text(encoding="utf-8")
 LOCAL_POLICY = (ROOT / "agent/SELF_BUILDER_SANDBOX_POLICY.md").read_text(encoding="utf-8")
@@ -32,6 +33,9 @@ class SandboxExecutionContracts(unittest.TestCase):
         self.assertNotIn("/var/run/docker.sock", self.service)
         self.assertIn("/sandbox/workspace", self.service)
         self.assertIn("tmpfs:", self.service)
+        self.assertIn("context: .", self.service)
+        self.assertIn("dockerfile: Sandbox.Dockerfile", self.service)
+        self.assertEqual(["**", "!Sandbox.Dockerfile"], DOCKERIGNORE.splitlines())
         self.assertIn("offline-no-secrets", self.service)
         self.assertIn("no network", LOCAL_POLICY)
 
@@ -58,6 +62,7 @@ class SandboxExecutionContracts(unittest.TestCase):
     def test_cloud_developer_agent_runs_in_resource_limited_container(self):
         for marker in (
             "docker build --pull -f .devcontainer/Sandbox.Dockerfile",
+            "-t stockland-developer-agent-sandbox:16.2.18 .devcontainer",
             "--read-only", "--cap-drop ALL", "--security-opt no-new-privileges:true",
             "--memory 2g", "--cpus 1.5", "--pids-limit 128",
             "type=bind,source=", "target=/workspace", "--network bridge",

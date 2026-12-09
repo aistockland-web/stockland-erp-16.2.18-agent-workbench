@@ -93,7 +93,7 @@ jobs:
           git config user.email "stockland-developer-agent@users.noreply.github.com"
           git checkout -b "agent/${TASK_ID}"
       - name: Build the restricted Developer Agent sandbox image
-        run: docker build --pull -f .devcontainer/Sandbox.Dockerfile -t stockland-developer-agent-sandbox:16.2.18 .
+        run: docker build --pull -f .devcontainer/Sandbox.Dockerfile -t stockland-developer-agent-sandbox:16.2.18 .devcontainer
 
       - name: Run in-product Developer Agent inside the restricted container
         env:

@@ -101,8 +101,8 @@ services:
   # Offline disposable execution service: no host/repository mounts, credentials or DB access.
   sandbox:
     build:
-      context: ..
-      dockerfile: .devcontainer/Sandbox.Dockerfile
+      context: .
+      dockerfile: Sandbox.Dockerfile
     user: "10001:10001"
     working_dir: /sandbox/workspace
     read_only: true
