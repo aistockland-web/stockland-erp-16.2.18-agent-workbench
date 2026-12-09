@@ -103,6 +103,125 @@ stockland_memory_mcp_assert( is_wp_error( $origin_denied ) && 'stockland_agent_m
 $valid_origin = new WP_REST_Request( 'POST', '/stockland-agent/v1/mcp' );
 $valid_origin->set_header( 'Origin', untrailingslashit( home_url( '/' ) ) );
 stockland_memory_mcp_assert( true === $gateway->permission_mcp( $valid_origin ), 'MCP accepts the authenticated ERP origin with Stockland authority' );
+
+$mcp_request = static function ( $method, $params, $tool_name = '', $include_id = true ) use ( $gateway ) {
+	$request = new WP_REST_Request( 'POST', '/stockland-agent/v1/mcp' );
+	$request->set_header( 'MCP-Protocol-Version', '2026-07-28' );
+	$request->set_header( 'Mcp-Method', $method );
+	$request->set_header( 'Content-Type', 'application/json' );
+	$request->set_header( 'Accept', 'application/json, text/event-stream' );
+	if ( '' !== $tool_name ) {
+		$request->set_header( 'Mcp-Name', $tool_name );
+	}
+	$payload = array(
+		'jsonrpc' => '2.0',
+		'method' => $method,
+		'params' => $params,
+	);
+	if ( $include_id ) {
+		$payload['id'] = 'stockland-mcp-qa-' . wp_generate_uuid4();
+	}
+	$request->set_body( wp_json_encode( $payload ) );
+	return $gateway->mcp_endpoint( $request );
+};
+
+$mcp_meta = array(
+	'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
+	'io.modelcontextprotocol/clientCapabilities' => (object) array(),
+	'io.modelcontextprotocol/clientInfo' => array( 'name' => 'Stockland QA', 'version' => '1.0.0' ),
+);
+$discover_response = $mcp_request( 'server/discover', array( '_meta' => $mcp_meta ) );
+$discover_data = $discover_response->get_data();
+$discover_result = $discover_data['result'] ?? array();
+stockland_memory_mcp_assert(
+	200 === $discover_response->get_status()
+	&& 'complete' === ( $discover_result['resultType'] ?? '' )
+	&& array( '2026-07-28' ) === ( $discover_result['supportedVersions'] ?? array() )
+	&& isset( $discover_result['capabilities']['tools'] )
+	&& 0 === (int) ( $discover_result['ttlMs'] ?? -1 )
+	&& 'private' === ( $discover_result['cacheScope'] ?? '' )
+	&& 'Stockland ERP MCP Server' === ( $discover_result['_meta']['io.modelcontextprotocol/serverInfo']['name'] ?? '' ),
+	'2026-07-28 server/discover returns supported versions, tools capability, server identity and private cache contract'
+);
+
+$meta_without_client_info = array(
+	'io.modelcontextprotocol/protocolVersion' => '2026-07-28',
+	'io.modelcontextprotocol/clientCapabilities' => (object) array(),
+);
+$discover_without_client_info = $mcp_request( 'server/discover', array( '_meta' => $meta_without_client_info ) );
+stockland_memory_mcp_assert(
+	200 === $discover_without_client_info->get_status(),
+	'2026-07-28 requests remain compatible when optional clientInfo is omitted'
+);
+$malformed_client_info = $meta_without_client_info;
+$malformed_client_info['io.modelcontextprotocol/clientInfo'] = array( 'name' => 'Missing-version' );
+$invalid_client_info_response = $mcp_request( 'server/discover', array( '_meta' => $malformed_client_info ) );
+stockland_memory_mcp_assert(
+	400 === $invalid_client_info_response->get_status(),
+	'MCP rejects a present but malformed optional clientInfo object'
+);
+
+$tools_response = $mcp_request( 'tools/list', array( '_meta' => $mcp_meta ) );
+$tools_data = $tools_response->get_data();
+$tools_result = $tools_data['result'] ?? array();
+$offered_tool_names = array_column( (array) ( $tools_result['tools'] ?? array() ), 'name' );
+stockland_memory_mcp_assert(
+	200 === $tools_response->get_status()
+	&& 'complete' === ( $tools_result['resultType'] ?? '' )
+	&& 0 === (int) ( $tools_result['ttlMs'] ?? -1 )
+	&& 'private' === ( $tools_result['cacheScope'] ?? '' )
+	&& in_array( 'stockland_product_search', $offered_tool_names, true )
+	&& ! in_array( 'stockland_purchase_order_prepare_approve', $offered_tool_names, true ),
+	'tools/list returns an A0-only tool list with complete result and private cache hints'
+);
+
+$read_tool_response = $mcp_request(
+	'tools/call',
+	array(
+		'_meta' => $mcp_meta,
+		'name' => 'stockland_product_search',
+		'arguments' => array( 'q' => 'QA-MCP-NO-SUCH-SKU-16-2-18', 'limit' => 1 ),
+	),
+	'stockland_product_search'
+);
+$read_tool_data = $read_tool_response->get_data();
+$read_tool_result = $read_tool_data['result'] ?? array();
+stockland_memory_mcp_assert(
+	200 === $read_tool_response->get_status()
+	&& 'complete' === ( $read_tool_result['resultType'] ?? '' )
+	&& ! empty( $read_tool_result['content'] )
+	&& empty( $read_tool_result['isError'] )
+	&& 'Stockland ERP MCP Server' === ( $read_tool_result['_meta']['io.modelcontextprotocol/serverInfo']['name'] ?? '' ),
+	'tools/call executes the authorized A0 Product Master read and returns a complete result envelope'
+);
+
+$restricted_tool_response = $mcp_request(
+	'tools/call',
+	array( '_meta' => $mcp_meta, 'name' => 'stockland_purchase_order_prepare_approve', 'arguments' => array() ),
+	'stockland_purchase_order_prepare_approve'
+);
+$restricted_tool_result = $restricted_tool_response->get_data()['result'] ?? array();
+stockland_memory_mcp_assert(
+	200 === $restricted_tool_response->get_status()
+	&& 'complete' === ( $restricted_tool_result['resultType'] ?? '' )
+	&& true === ( $restricted_tool_result['isError'] ?? false ),
+	'MCP refuses an A1 purchase-order approval action even for the Owner session'
+);
+
+$legacy_ping_response = $mcp_request( 'ping', array( '_meta' => $mcp_meta ) );
+stockland_memory_mcp_assert(
+	404 === $legacy_ping_response->get_status()
+	&& -32601 === ( $legacy_ping_response->get_data()['error']['code'] ?? 0 ),
+	'the removed 2026-07-28 ping method is not advertised as supported'
+);
+
+$notification_meta = array( 'io.modelcontextprotocol/protocolVersion' => '2026-07-28' );
+$notification_response = $mcp_request( 'notifications/cancelled', array( '_meta' => $notification_meta ), '', false );
+stockland_memory_mcp_assert(
+	202 === $notification_response->get_status(),
+	'stateless MCP notifications receive HTTP 202 without requiring request-only clientCapabilities'
+);
+
 $prior_adapter = getenv( 'STOCKLAND_AGENT_PROVIDER_ADAPTER' );
 $prior_endpoint = getenv( 'STOCKLAND_AGENT_ENDPOINT' );
 $prior_model = getenv( 'STOCKLAND_AGENT_MODEL' );
