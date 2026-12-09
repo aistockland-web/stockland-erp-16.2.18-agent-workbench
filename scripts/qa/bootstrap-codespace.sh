@@ -13,9 +13,12 @@ SOURCE_URL="$(python3 -c "import json; print(json.load(open('$SOURCE_CONFIG', en
 SOURCE_ZIP="$ROOT/build/source/$SOURCE_NAME"
 WPCLI_ZIP="/workbench/build/source/$SOURCE_NAME"
 OVERLAY_NAME="STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip"
-OVERLAY_ZIP="$ROOT/dist/$OVERLAY_NAME"
-OVERLAY_CHECKSUM="$ROOT/dist/$OVERLAY_NAME.sha256"
-WPCLI_OVERLAY_ZIP="/workbench/dist/$OVERLAY_NAME"
+OVERLAY_ZIP="$ROOT/build/integrated-output/$OVERLAY_NAME"
+OVERLAY_CHECKSUM="$OVERLAY_ZIP.sha256"
+OVERLAY_RECEIPT="$ROOT/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json"
+WPCLI_OVERLAY_ZIP="/workbench/build/integrated-output/$OVERLAY_NAME"
+SOURCE_PACKAGE_CONFIG="$ROOT/config/source-package.json"
+REPOSITORY_SOURCE_INSTALLER="$ROOT/installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
 
 echo "=== Stockland ERP 16.2.18 Agent Workbench Codespaces setup ==="
 test -f "$ROOT/.devcontainer/.env" || {
@@ -47,6 +50,69 @@ echo "=== Prepare the Node 22 device asset build ==="
 npm install --ignore-scripts --no-audit --no-fund
 npm audit --audit-level=high
 npm run build:devices
+
+echo "=== Build the exact integrated ERP 16.2.18 candidate from the immutable in-repository source ==="
+python3 - "$SOURCE_PACKAGE_CONFIG" "$REPOSITORY_SOURCE_INSTALLER" <<'PY'
+import json
+import sys
+from pathlib import Path
+config_path, installer_path = map(Path, sys.argv[1:])
+config = json.loads(config_path.read_text(encoding="utf-8"))
+installer = installer_path.resolve()
+expected = str(config["expected_sha256"]).lower()
+if str(config.get("input_branch")) != "main":
+    raise SystemExit("Integrated ERP source must be pinned to the repository main branch.")
+if str(config.get("repository_path")) != "installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip":
+    raise SystemExit("Integrated ERP source package path differs from the immutable repository input.")
+if not installer.is_file():
+    raise SystemExit(f"Immutable in-repository installer is missing: {installer}")
+if installer.stat().st_size != int(config["recorded_size_bytes"]):
+    raise SystemExit("In-repository immutable installer byte size differs from source-package.json.")
+import hashlib
+digest = hashlib.sha256(installer.read_bytes()).hexdigest()
+if digest != expected:
+    raise SystemExit(f"In-repository immutable installer SHA mismatch: {digest}")
+print(f"PASS builder input: {installer.name} sha256={digest} bytes={installer.stat().st_size}")
+PY
+BASE_INSTALLER_SHA="$(python3 -c 'import json; print(json.load(open("config/source-package.json", encoding="utf-8"))["expected_sha256"])')"
+BASE_SOURCE_BRANCH="main"
+BASE_SOURCE_COMMIT="$(git log -1 --format=%H -- installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip)"
+[[ "$BASE_SOURCE_COMMIT" =~ ^[a-f0-9]{40}$ ]]
+python3 scripts/build/build-integrated-agent-upgrade.py \
+  --installer "installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip" \
+  --expected-sha256 "$BASE_INSTALLER_SHA" \
+  --source-build-id "repository-installer-$BASE_INSTALLER_SHA" \
+  --source-repository-commit "$BASE_SOURCE_COMMIT" \
+  --source-repository-branch "$BASE_SOURCE_BRANCH" \
+  --output "build/integrated-output"
+
+echo "=== Verify builder exact-anchor and packaged MCP protocol receipts before preview installation ==="
+python3 - "$OVERLAY_RECEIPT" "$OVERLAY_ZIP" <<'PY'
+import hashlib
+import json
+import sys
+from pathlib import Path
+receipt_path, package_path = map(Path, sys.argv[1:])
+if not receipt_path.is_file() or not package_path.is_file():
+    raise SystemExit("Fresh integrated Agent Workbench builder output or receipt is missing.")
+receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+anchor = receipt.get("exact_anchor_build_validation", {})
+mcp = receipt.get("mcp_protocol_validation", {})
+if anchor.get("status") != "PASS":
+    raise SystemExit(f"Exact-anchor build validation did not pass: {anchor!r}")
+if mcp.get("status") != "PASS" or mcp.get("protocol_version") != "2026-07-28":
+    raise SystemExit(f"Packaged MCP 2026-07-28 validation did not pass: {mcp!r}")
+sidecar = Path(str(package_path) + ".sha256")
+if not sidecar.is_file():
+    raise SystemExit("Fresh integrated candidate SHA-256 sidecar is missing.")
+expected = sidecar.read_text(encoding="utf-8").strip().split()[0].lower()
+actual = hashlib.sha256(package_path.read_bytes()).hexdigest()
+if actual != expected:
+    raise SystemExit("Fresh integrated candidate differs from its builder SHA-256 sidecar.")
+print(f"PASS fresh integrated build: sha256={actual} bytes={package_path.stat().st_size}")
+print(f"PASS exact-anchor build validation: {anchor.get('checks_passed')} checks")
+print(f"PASS packaged MCP protocol: {mcp.get('protocol_version')} / A0 authorization")
+PY
 
 echo "=== Run the isolated offline agent sandbox before ERP preview installation ==="
 bash scripts/qa/run-codespaces-sandbox-smoke.sh
@@ -119,17 +185,21 @@ wpq plugin install "$WPCLI_ZIP" --force --activate
 wpq eval-file /workbench/scripts/qa/complete-baseline-disposable.php
 wpq eval-file /workbench/scripts/qa/verify-baseline-disposable.php
 
-echo "=== Verify and install the integrated Stockland ERP 16.2.18 Agent Workbench upgrade ==="
+echo "=== Verify and install the freshly built Stockland ERP 16.2.18 Agent Workbench candidate ==="
 test -s "$OVERLAY_ZIP" || {
-  echo "The committed integrated Agent Workbench installer is missing: $OVERLAY_ZIP" >&2
+  echo "Fresh integrated Agent Workbench candidate is missing: $OVERLAY_ZIP" >&2
   exit 6
 }
 test -s "$OVERLAY_CHECKSUM" || {
-  echo "The integrated Agent Workbench checksum file is missing: $OVERLAY_CHECKSUM" >&2
+  echo "Fresh integrated Agent Workbench SHA-256 sidecar is missing: $OVERLAY_CHECKSUM" >&2
+  exit 6
+}
+test -s "$OVERLAY_RECEIPT" || {
+  echo "Fresh integrated Agent Workbench builder receipt is missing: $OVERLAY_RECEIPT" >&2
   exit 6
 }
 (
-  cd "$ROOT/dist"
+  cd "$(dirname "$OVERLAY_ZIP")"
   sha256sum -c "$OVERLAY_NAME.sha256"
   unzip -tq "$OVERLAY_NAME"
 )
@@ -182,10 +252,13 @@ receipt = {
     "wordpress_preview_port": 8080,
     "production_data_accessed": False,
     "production_credentials_used": False,
-    "integrated_agent_upgrade_built": False,
+    "integrated_agent_upgrade_built": True,
     "integrated_agent_upgrade_installed": True,
-    "integrated_agent_upgrade_file": "STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip",
+    "integrated_agent_upgrade_file": "build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip",
     "integrated_agent_upgrade_sha256": os.environ["OVERLAY_SHA256"],
+    "integrated_agent_exact_anchor_validation": json.loads((root / "build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json").read_text(encoding="utf-8"))["exact_anchor_build_validation"]["status"],
+    "integrated_agent_mcp_protocol_validation": json.loads((root / "build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json").read_text(encoding="utf-8"))["mcp_protocol_validation"]["status"],
+    "integrated_agent_build_receipt_sha256": __import__("hashlib").sha256((root / "build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json").read_bytes()).hexdigest(),
     "integrated_agent_install_smoke_test": "PASS",
 }
 out = root / "build/verification/codespaces-setup.json"

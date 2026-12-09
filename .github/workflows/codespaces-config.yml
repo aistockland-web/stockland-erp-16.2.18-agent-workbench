@@ -8,6 +8,13 @@ on:
       - "dist/**"
       - "config/codespaces-source.json"
       - "scripts/qa/bootstrap-codespace.sh"
+      - "scripts/build/build-integrated-agent-upgrade.py"
+      - "config/source-package.json"
+      - "installer/**"
+      - "integration/stockland-agent-bridge/class-stockland-agent-gateway.php"
+      - "scripts/qa/test-agent-memory-mcp-observability-integration.php"
+      - "scripts/qa/test-integrated-agent-upgrade-contract.py"
+      - "tests/test_builder_exact_anchor.py"
       - "scripts/qa/verify-codespaces-installer.py"
       - "scripts/qa/test-codespaces-contract.py"
       - "scripts/qa/run-codespaces-sandbox-smoke.sh"
@@ -39,6 +46,9 @@ jobs:
     steps:
       - name: Check out workbench
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
@@ -111,6 +121,9 @@ jobs:
             build/verification/codespaces-setup.json
             build/verification/sandbox-smoke.json
             build/verification/codespaces-bootstrap.log
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json
           if-no-files-found: warn
           retention-days: 30
 
