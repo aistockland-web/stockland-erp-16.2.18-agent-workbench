@@ -1076,14 +1076,18 @@ def validate_mcp_protocol_2026_07_28(gateway_source: str) -> dict:
     method = gateway_source[method_start:method_end]
 
     exact_branches = {
-        "server/discover": "if ( 'server/discover' === $rpc_method )",
-        "tools/list": "if ( 'tools/list' === $rpc_method )",
-        "tools/call": "if ( 'tools/call' === $rpc_method )",
+        # Discovery is deliberately checked once before dispatch (strict envelope)
+        # and once at dispatch (the discovery result); the other methods have one dispatch.
+        "server/discover": ("if ( 'server/discover' === $rpc_method )", 2),
+        "tools/list": ("if ( 'tools/list' === $rpc_method )", 1),
+        "tools/call": ("if ( 'tools/call' === $rpc_method )", 1),
     }
-    for label, anchor in exact_branches.items():
+    for label, (anchor, expected_count) in exact_branches.items():
         count = method.count(anchor)
-        if count != 1:
-            raise BuildError(f"Packaged MCP {label} dispatch anchor must occur exactly once; found {count}.")
+        if count != expected_count:
+            raise BuildError(
+                f"Packaged MCP {label} anchor must occur exactly {expected_count} time(s); found {count}."
+            )
 
     if method.count("'resultType' => 'complete'") != 4:
         raise BuildError("Packaged MCP endpoint must declare complete resultType on discovery, tools/list and both tools/call result paths.")
