@@ -1059,6 +1059,65 @@ def apply_business_integrity_hardening(plugin_root: Path) -> dict:
         "payroll": "parent-run locking serializes payout-batch creation; idempotency rechecked in-transaction; pending/paid recipients excluded; recorded outcomes immutable",
     }
 
+def validate_mcp_protocol_2026_07_28(gateway_source: str) -> dict:
+    """Fail the installer build unless the packaged gateway matches the released MCP wire contract."""
+    protocol_anchor = "const MCP_PROTOCOL_VERSION = '2026-07-28';"
+    if gateway_source.count(protocol_anchor) != 1:
+        raise BuildError("Packaged MCP protocol version anchor must occur exactly once.")
+
+    method_start_anchor = "public function mcp_endpoint( WP_REST_Request $request ) {"
+    method_end_anchor = "\n\t/** Product Master import preview"
+    if gateway_source.count(method_start_anchor) != 1:
+        raise BuildError("Packaged MCP endpoint anchor must occur exactly once.")
+    method_start = gateway_source.find(method_start_anchor)
+    method_end = gateway_source.find(method_end_anchor, method_start + len(method_start_anchor))
+    if method_end < 0:
+        raise BuildError("Packaged MCP endpoint end anchor changed; cannot validate the complete wire handler.")
+    method = gateway_source[method_start:method_end]
+
+    exact_branches = {
+        "server/discover": "if ( 'server/discover' === $rpc_method )",
+        "tools/list": "if ( 'tools/list' === $rpc_method )",
+        "tools/call": "if ( 'tools/call' === $rpc_method )",
+    }
+    for label, anchor in exact_branches.items():
+        count = method.count(anchor)
+        if count != 1:
+            raise BuildError(f"Packaged MCP {label} dispatch anchor must occur exactly once; found {count}.")
+
+    if method.count("'resultType' => 'complete'") != 4:
+        raise BuildError("Packaged MCP endpoint must declare complete resultType on discovery, tools/list and both tools/call result paths.")
+    if method.count("'ttlMs' => 0") != 2 or method.count("'cacheScope' => 'private'") != 2:
+        raise BuildError("Packaged MCP discovery and tools/list must both declare private, immediately stale cache hints.")
+    for marker, label in (
+        ("'supportedVersions' => array( self::MCP_PROTOCOL_VERSION )", "supported protocol version"),
+        ("'capabilities' => array( 'tools' => (object) array() )", "tools capability discovery"),
+        ("'io.modelcontextprotocol/serverInfo'", "server identity metadata"),
+        ("$client_info_key = 'io.modelcontextprotocol/clientInfo';", "optional clientInfo envelope"),
+        ("$client_info_valid = ! $client_info_present", "optional clientInfo compatibility"),
+        ("$method_header !== $rpc_method", "Mcp-Method/body binding"),
+        ("$name_header !== $body_name", "Mcp-Name/tool binding"),
+        ("'A0' !== ( $tool['risk'] ?? '' )", "A0-only tool enforcement"),
+        ("! $this->tool_allowed( $name )", "native Stockland permission enforcement"),
+    ):
+        if marker not in method:
+            raise BuildError("Packaged MCP wire contract is missing " + label + ".")
+
+    if "if ( 'ping' === $rpc_method )" in method:
+        raise BuildError("Packaged MCP 2026-07-28 endpoint still exposes the removed ping method.")
+    if "'ttlMs' => 30000" in method or "'cacheScope' => 'user'" in method:
+        raise BuildError("Packaged MCP endpoint contains the obsolete cache policy.")
+
+    return {
+        "status": "PASS",
+        "protocol_version": "2026-07-28",
+        "discovery": "server/discover",
+        "complete_result_branches": 4,
+        "private_cacheable_operations": ["server/discover", "tools/list"],
+        "authorization": "authenticated session; role-filtered A0 tools",
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--installer", type=Path, required=True, help="Immutable source installer ZIP")
@@ -2592,6 +2651,11 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             if marker not in packaged_document_library:
                 raise BuildError("Packaged private document intelligence service is missing: " + marker)
         packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
+        mcp_protocol_validation = validate_mcp_protocol_2026_07_28(packaged_gateway)
+        print(
+            "[MCP protocol] PASS — 2026-07-28 discovery/result contract validated in final ZIP: "
+            + json.dumps(mcp_protocol_validation, sort_keys=True)
+        )
         packaged_memory = built.read(archive_path("includes/class-stockland-agent-memory-store.php")).decode("utf-8", errors="replace")
         packaged_observability = built.read(archive_path("includes/class-stockland-agent-observability.php")).decode("utf-8", errors="replace")
         packaged_rate_limiter = built.read(archive_path("includes/class-stockland-agent-capability-rate-limiter.php")).decode("utf-8", errors="replace")
