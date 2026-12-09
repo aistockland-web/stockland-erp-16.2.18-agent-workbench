@@ -10,6 +10,12 @@ on:
       - "scripts/qa/bootstrap-codespace.sh"
       - "scripts/qa/verify-codespaces-installer.py"
       - "scripts/qa/test-codespaces-contract.py"
+      - "scripts/qa/run-codespaces-sandbox-smoke.sh"
+      - "scripts/qa/sandbox/**"
+      - "tests/test_sandbox_execution_contract.py"
+      - "tests/test_developer_agent_connection.py"
+      - "agent/SELF_BUILDER_SANDBOX_POLICY.md"
+      - "docs/engineering/AGENT_WORKBENCH_SANDBOX.md"
       - "scripts/qa/complete-baseline-disposable.php"
       - "scripts/qa/verify-baseline-disposable.php"
       - "scripts/qa/run-static-tests.sh"
@@ -100,7 +106,10 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: stockland-codespaces-qa-receipt
-          path: build/verification/codespaces-setup.json
+          path: |
+            build/verification/codespaces-setup.json
+            build/verification/sandbox-smoke.json
+          if-no-files-found: warn
           retention-days: 14
 
       - name: Stop and remove disposable Compose volumes

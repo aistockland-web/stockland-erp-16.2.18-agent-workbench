@@ -37,7 +37,16 @@ check(devcontainer["portsAttributes"]["8080"]["visibility"] == "private", "WordP
 check("hostRequirements" not in devcontainer, "Codespaces does not request a fixed CPU/memory profile")
 check("stockland_db_data:/var/lib/mysql" in compose, "MariaDB data uses a Docker-managed named volume")
 check("stockland_wordpress_data:/var/www/html" in compose, "WordPress data uses a Docker-managed named volume")
-check("mem_limit" not in compose and "cpus:" not in compose and "deploy:" not in compose, "Compose does not impose fixed CPU or memory resource caps")
+workspace_service_match = re.search(r"(?ms)^  workspace:\n(.*?)(?=^  [A-Za-z0-9_-]+:\n|^volumes:)", compose)
+sandbox_service_match = re.search(r"(?ms)^  sandbox:\n(.*?)(?=^  [A-Za-z0-9_-]+:\n|^volumes:)", compose)
+workspace_service = workspace_service_match.group(1) if workspace_service_match else ""
+sandbox_service = sandbox_service_match.group(1) if sandbox_service_match else ""
+check("mem_limit" not in workspace_service and "cpus:" not in workspace_service and "deploy:" not in workspace_service, "interactive workspace does not request fixed resource profile")
+check(bool(sandbox_service), "Compose has an explicit isolated sandbox service")
+for marker, message in (("read_only: true", "sandbox root is read-only"), ("- ALL", "sandbox drops all Linux capabilities"), ("no-new-privileges:true", "sandbox prevents privilege gain"), ("mem_limit: 2g", "sandbox memory is capped"), ("cpus: 1.5", "sandbox CPU is capped"), ("pids_limit: 128", "sandbox process count is capped"), ("network_mode: none", "local sandbox has no network"), ('user: "10001:10001"', "sandbox uses its dedicated non-root identity")):
+    check(marker in sandbox_service, message)
+check("volumes:" not in sandbox_service and "/var/run/docker.sock" not in sandbox_service, "sandbox has no persistent or host-mounted volumes or Docker socket")
+check("Sandbox.Dockerfile" in (ROOT / "scripts/qa/run-codespaces-sandbox-smoke.sh").read_text() or "docker inspect" in (ROOT / "scripts/qa/run-codespaces-sandbox-smoke.sh").read_text(), "sandbox smoke script inspects real Docker runtime")
 check("../runtime/" not in compose, "Compose does not bind persistent DB or WP data into the repository")
 check("STOCKLAND_QA_DB_PASSWORD:?Run .devcontainer/initialize-host.sh first" in compose, "database password is supplied through local ignored environment")
 check("stockland_qa_local_only" not in compose and "root_qa_local_only" not in compose, "Compose contains no fixed database passwords")

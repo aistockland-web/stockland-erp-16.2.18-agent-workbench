@@ -48,6 +48,9 @@ npm install --ignore-scripts --no-audit --no-fund
 npm audit --audit-level=high
 npm run build:devices
 
+echo "=== Run the isolated offline agent sandbox before ERP preview installation ==="
+bash scripts/qa/run-codespaces-sandbox-smoke.sh
+
 echo "=== Run workbench source, agent and security contracts ==="
 bash scripts/qa/run-static-tests.sh
 npm test --prefix runtime/core
