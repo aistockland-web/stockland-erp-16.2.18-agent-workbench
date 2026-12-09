@@ -184,6 +184,23 @@ except module.BuildError:
     mcp_drift_rejected = True
 require(mcp_drift_rejected, "MCP final-ZIP build gate fails closed when the exact server/discover anchor drifts")
 
+# Standard HTTP routing and protocol-version failures must keep their specification error codes.
+mcp_bad_header_error = mcp_gateway_source.replace("'code' => -32020", "'code' => -32600", 1)
+mcp_bad_header_error_rejected = False
+try:
+    module.validate_mcp_protocol_2026_07_28(mcp_bad_header_error)
+except module.BuildError:
+    mcp_bad_header_error_rejected = True
+require(mcp_bad_header_error_rejected, "MCP final-ZIP build gate rejects a regressed SEP-2243 HeaderMismatch error code")
+
+mcp_bad_version_error = mcp_gateway_source.replace("'code' => -32022", "'code' => -32600", 1)
+mcp_bad_version_error_rejected = False
+try:
+    module.validate_mcp_protocol_2026_07_28(mcp_bad_version_error)
+except module.BuildError:
+    mcp_bad_version_error_rejected = True
+require(mcp_bad_version_error_rejected, "MCP final-ZIP build gate rejects a regressed UnsupportedProtocolVersion error code")
+
 for allowed in ["stockland-erp-app/stockland-inventory.php", "includes/rest/class-rest-app.php", "assets/app.js"]:
     require(module.safe_archive_name(allowed), f"safe archive path accepted: {allowed}")
 for rejected in ["../stockland-inventory.php", "/etc/passwd", "C:/Windows/file", "stockland\\..\\escape.php", ""]:
