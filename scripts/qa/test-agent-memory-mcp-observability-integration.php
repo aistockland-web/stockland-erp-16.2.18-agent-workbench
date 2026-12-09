@@ -104,10 +104,14 @@ $valid_origin = new WP_REST_Request( 'POST', '/stockland-agent/v1/mcp' );
 $valid_origin->set_header( 'Origin', untrailingslashit( home_url( '/' ) ) );
 stockland_memory_mcp_assert( true === $gateway->permission_mcp( $valid_origin ), 'MCP accepts the authenticated ERP origin with Stockland authority' );
 
-$mcp_request = static function ( $method, $params, $tool_name = '', $include_id = true ) use ( $gateway ) {
+$mcp_request = static function ( $method, $params, $tool_name = '', $include_id = true, $method_header_override = null, $protocol_header_override = null ) use ( $gateway ) {
 	$request = new WP_REST_Request( 'POST', '/stockland-agent/v1/mcp' );
-	$request->set_header( 'MCP-Protocol-Version', '2026-07-28' );
-	$request->set_header( 'Mcp-Method', $method );
+	$protocol_header_value = null === $protocol_header_override ? '2026-07-28' : (string) $protocol_header_override;
+	$method_header_value = null === $method_header_override ? (string) $method : (string) $method_header_override;
+	$request->set_header( 'MCP-Protocol-Version', $protocol_header_value );
+	if ( '' !== $method_header_value ) {
+		$request->set_header( 'Mcp-Method', $method_header_value );
+	}
 	$request->set_header( 'Content-Type', 'application/json' );
 	$request->set_header( 'Accept', 'application/json, text/event-stream' );
 	if ( '' !== $tool_name ) {
@@ -130,6 +134,53 @@ $mcp_meta = array(
 	'io.modelcontextprotocol/clientCapabilities' => (object) array(),
 	'io.modelcontextprotocol/clientInfo' => array( 'name' => 'Stockland QA', 'version' => '1.0.0' ),
 );
+
+$method_header_mismatch = $mcp_request( 'tools/list', array( '_meta' => $mcp_meta ), '', true, 'tools/call' );
+stockland_memory_mcp_assert(
+	400 === $method_header_mismatch->get_status()
+	&& -32020 === ( $method_header_mismatch->get_data()['error']['code'] ?? 0 ),
+	'Mcp-Method/body mismatch returns the SEP-2243 HeaderMismatch error -32020'
+);
+$method_header_missing = $mcp_request( 'tools/list', array( '_meta' => $mcp_meta ), '', true, '' );
+stockland_memory_mcp_assert(
+	400 === $method_header_missing->get_status()
+	&& -32020 === ( $method_header_missing->get_data()['error']['code'] ?? 0 ),
+	'missing required Mcp-Method returns HeaderMismatch -32020'
+);
+$protocol_header_mismatch = $mcp_request( 'server/discover', array( '_meta' => $mcp_meta ), '', true, null, '2025-11-25' );
+stockland_memory_mcp_assert(
+	400 === $protocol_header_mismatch->get_status()
+	&& -32022 === ( $protocol_header_mismatch->get_data()['error']['code'] ?? 0 ),
+	'Mcp-Protocol-Version mismatch returns UnsupportedProtocolVersion -32022'
+);
+$wrong_meta_version = $mcp_meta;
+$wrong_meta_version['io.modelcontextprotocol/protocolVersion'] = '2025-11-25';
+$meta_version_mismatch = $mcp_request( 'server/discover', array( '_meta' => $wrong_meta_version ) );
+stockland_memory_mcp_assert(
+	400 === $meta_version_mismatch->get_status()
+	&& -32022 === ( $meta_version_mismatch->get_data()['error']['code'] ?? 0 ),
+	'protocolVersion envelope mismatch returns UnsupportedProtocolVersion -32022'
+);
+$missing_tool_name_header = $mcp_request(
+	'tools/call',
+	array( '_meta' => $mcp_meta, 'name' => 'stockland_product_search', 'arguments' => array( 'q' => 'QA-1', 'limit' => 1 ) )
+);
+stockland_memory_mcp_assert(
+	400 === $missing_tool_name_header->get_status()
+	&& -32020 === ( $missing_tool_name_header->get_data()['error']['code'] ?? 0 ),
+	'missing required Mcp-Name on tools/call returns HeaderMismatch -32020'
+);
+$name_header_mismatch = $mcp_request(
+	'tools/call',
+	array( '_meta' => $mcp_meta, 'name' => 'stockland_product_search', 'arguments' => array( 'q' => 'QA-1', 'limit' => 1 ) ),
+	'stockland_wrong_tool'
+);
+stockland_memory_mcp_assert(
+	400 === $name_header_mismatch->get_status()
+	&& -32020 === ( $name_header_mismatch->get_data()['error']['code'] ?? 0 ),
+	'Mcp-Name/body mismatch returns HeaderMismatch -32020'
+);
+
 $discover_response = $mcp_request( 'server/discover', array( '_meta' => $mcp_meta ) );
 $discover_data = $discover_response->get_data();
 $discover_result = $discover_data['result'] ?? array();
