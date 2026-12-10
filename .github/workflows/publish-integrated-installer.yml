@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
-      actions: read
+      actions: write
     steps:
       - name: Check out the current main branch
         uses: actions/checkout@v7
@@ -86,3 +86,11 @@ jobs:
           else
             echo "The exact tested installer kit is already current on main."
           fi
+      - name: Dispatch disposable validation of the published installer kit
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run codespaces-config.yml --ref main
+          echo "Dispatched Codespaces and offline sandbox verification for the published main-branch installer kit." >> "$GITHUB_STEP_SUMMARY"
