@@ -88,6 +88,18 @@ final class Stockland_Agent_Conversation_Store {
 		return self::conversation_table() === $conversation && self::message_table() === $message;
 	}
 
+	/** Bound conversation titles to the schema's 191-character column without splitting UTF-8 text. */
+	private static function storage_title( $title ) {
+		$title = sanitize_text_field( (string) $title );
+		if ( function_exists( 'mb_substr' ) ) {
+			return mb_substr( $title, 0, 191, 'UTF-8' );
+		}
+		if ( preg_match_all( '/./us', $title, $characters ) ) {
+			return implode( '', array_slice( $characters[0], 0, 191 ) );
+		}
+		return substr( $title, 0, 191 );
+	}
+
 	/** Create a new conversation or verify that the existing ID belongs to its user. */
 	public static function create_or_get( $conversation_id, $user_id, $agent_id, $title = '' ) {
 		global $wpdb;
@@ -126,7 +138,7 @@ final class Stockland_Agent_Conversation_Store {
 				'conversation_id' => $conversation_id,
 				'user_id' => $user_id,
 				'agent_id' => $agent_id,
-				'title' => sanitize_text_field( $title ),
+				'title' => self::storage_title( $title ),
 				'message_count' => 0,
 				'created_at_gmt' => $now,
 				'updated_at_gmt' => $now,
@@ -148,7 +160,7 @@ final class Stockland_Agent_Conversation_Store {
 			'conversation_id' => $conversation_id,
 			'user_id' => $user_id,
 			'agent_id' => $agent_id,
-			'title' => sanitize_text_field( $title ),
+			'title' => self::storage_title( $title ),
 			'message_count' => 0,
 			'created_at_gmt' => $now,
 			'updated_at_gmt' => $now,
