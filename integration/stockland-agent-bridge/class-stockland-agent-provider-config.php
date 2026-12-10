@@ -432,8 +432,22 @@ class Stockland_Agent_Provider_Config {
 		if ( is_array( $route ) && empty( $attachments ) ) {
 			return new Stockland_Agent_OpenRouter_Provider( $gateway, $agent );
 		}
-		if ( is_array( $route ) && ! empty( $attachments ) && ! in_array( self::adapter_id(), array( 'openai_responses', 'ollama_local' ), true ) ) {
-			return new WP_Error( 'stockland_agent_route_modality_unsupported', 'This specialist route supports text and ERP function calling only. Select the shared multimodal provider to process attachments, recorded audio or live voice.', array( 'status' => 400 ) );
+		if ( is_array( $route ) && ! empty( $attachments ) ) {
+			$shared_adapter = self::adapter_id();
+			$shared_ready = self::ready();
+			$ollama_images_only = 'ollama_local' === $shared_adapter && Stockland_Agent_Provider_Config::ollama_vision_enabled();
+			if ( $ollama_images_only ) {
+				foreach ( (array) $attachments as $attachment ) {
+					if ( ! is_array( $attachment ) || 'image' !== ( $attachment['kind'] ?? '' ) ) {
+						$ollama_images_only = false;
+						break;
+					}
+				}
+			}
+			$usable_shared_fallback = $shared_ready && ( 'openai_responses' === $shared_adapter || $ollama_images_only );
+			if ( ! $usable_shared_fallback ) {
+				return new WP_Error( 'stockland_agent_route_modality_unsupported', 'This specialist route supports text and ERP function calling only. Configure and test an eligible multimodal provider before sending documents, images, recorded audio or live voice.', array( 'status' => 503 ) );
+			}
 		}
 		$adapter_id = self::adapter_id();
 		$map = array(
