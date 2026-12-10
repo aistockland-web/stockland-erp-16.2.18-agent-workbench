@@ -104,6 +104,11 @@ require("if not address.is_global" in runner and "ssl.create_default_context()" 
 require("response.status < 200 or response.status >= 300" in runner and "response.read(max_response_bytes + 1)" in runner, "Developer Agent rejects redirects/non-success statuses and bounds response size")
 require("urllib.request" not in runner, "Developer Agent has no generic URL opener that can bypass the pinned transport")
 
+require('id="slGoogleWorkspaceSetup"' in admin, "the Owner workspace exposes Google Workspace setup destinations")
+require('href="https://console.cloud.google.com/apis/library/gmail.googleapis.com"' in admin and 'href="https://console.cloud.google.com/apis/library/drive.googleapis.com"' in admin, "Gmail and Drive API setup links use the official Google Cloud API library")
+require('href="https://console.cloud.google.com/apis/credentials"' in admin and 'href="https://developers.google.com/identity/protocols/oauth2/web-server"' in admin, "Google OAuth setup links lead to official Google credentials and server-side OAuth guidance")
+require("Current ERP connector state: Not connected" in admin, "Google setup links never claim that OAuth or document sync is already connected")
+
 if errors:
     print(f"PROVIDER/OWNER DIAGNOSTIC CONTRACTS FAILED: {len(errors)}")
     for error in errors:

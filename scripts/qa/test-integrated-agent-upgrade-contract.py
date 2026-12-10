@@ -92,6 +92,10 @@ for token, message in [
     ("stockland_erp_frontend_footer", "Admin workbench is mounted in the ERP's existing frontend"),
     ("stockland/v16", "builder verifies the existing Stockland REST namespace"),
     ("source_hash_after", "builder verifies protected source bytes remain unchanged"),
+    ("def replace_exact_anchor(", "builder uses fail-closed one-match source patches"),
+    ("def validate_exact_anchor_build(", "builder validates the assembled plugin before packaging"),
+    ("exact_anchor_validation = validate_exact_anchor_build(plugin_out, bootstrap_anchor)", "builder runs exact-anchor validation before ZIP creation"),
+    ("exact_anchor_build_validation", "build receipt and embedded manifest record anchor validation"),
 ]:
     require(token in builder_text, message)
 
@@ -157,7 +161,6 @@ module = importlib.util.module_from_spec(spec)
 assert spec and spec.loader
 spec.loader.exec_module(module)
 
-# Validate the active MCP gateway with the same fail-closed function used by the final ZIP builder.
 mcp_gateway_source = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php").read_text(encoding="utf-8")
 require(
     "def validate_mcp_protocol_2026_07_28(gateway_source: str) -> dict:" in builder_text

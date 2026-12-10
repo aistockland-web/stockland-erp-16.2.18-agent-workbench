@@ -17,7 +17,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: write
-      actions: read
+      actions: write
     steps:
       - name: Check out the current main branch
         uses: actions/checkout@v7
@@ -81,8 +81,17 @@ jobs:
           if ! git diff --cached --quiet; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git commit -m "build: publish tested Stockland ERP 16.2.18 installer [skip ci]"
+            git commit -m "build: publish tested Stockland ERP 16.2.18 installer"
             git push origin HEAD:main
           else
             echo "The exact tested installer kit is already current on main."
           fi
+      - name: Dispatch disposable validation of the published installer kit
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh workflow run codespaces-config.yml --ref main
+          gh workflow run container-install.yml --ref main
+          echo "Dispatched Codespaces and offline sandbox verification for the published main-branch installer kit." >> "$GITHUB_STEP_SUMMARY"
