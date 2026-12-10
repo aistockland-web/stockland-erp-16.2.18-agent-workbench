@@ -927,8 +927,8 @@ if(!d.po_id||!d.supplier_id||!String(d.invoice_number||'').trim())throw new Erro
 result=await api('/accounting/supplier-invoices',{method:'POST',body:JSON.stringify(d)});
 if(!result||Number(result.id)<=0||String(result.status||'').toUpperCase()!=='PENDING'||Number(result.total||0)<=0)throw new Error('The server did not confirm a positive PENDING supplier invoice. Refresh the approval queue before retrying.');
 successMessage='Supplier invoice '+d.invoice_number+' created as PENDING for ETB '+money(result.total)+'. It is awaiting separate Owner approval; no GL posting has occurred.';
-}else if(f.id==='supplierFinanceForm'){"""
-    app = replace_exact_anchor(app, "}else if(f.id==='supplierFinanceForm'){", supplier_invoice_submit, "create supplier invoices in the front-end finance form")
+}else if(f.id==='customerFinanceForm'){"""
+    app = replace_exact_anchor(app, "}else if(f.id==='customerFinanceForm'){", supplier_invoice_submit, "create supplier invoices in the front-end finance form")
 
     # Load procurement rows and pending invoices in the Management finance workspace.
     old_load = """const d=await api('/accounting/bootstrap');let rows=[];try{rows=await api('/accounting/expenses')}catch(reportError){toast('Expense report could not load: '+reportError.message,true)}state.finance={...d,expense_rows:Array.isArray(rows)?rows:[]};"""
