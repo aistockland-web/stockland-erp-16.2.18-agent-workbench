@@ -136,13 +136,15 @@ foreach ( $http_calls as $index => $call ) {
 	$expected_url = $payload['routes'][ $agent_id ]['endpoint'];
 	$headers = $call['args']['headers'] ?? array();
 	$authorization = (string) ( $headers['Authorization'] ?? '' );
+	$payload = json_decode( (string) ( $call['args']['body'] ?? '' ), true );
 	if ( $call['url'] !== $expected_url || 'Bearer ' . $secrets[ $agent_id ] !== $authorization
+		|| ! is_array( $payload ) || isset( $payload['provider'] )
 		|| 0 !== (int) ( $call['args']['redirection'] ?? -1 )
 		|| true !== ( $call['args']['reject_unsafe_urls'] ?? false ) ) {
 		$dispatches_match = false;
 	}
 }
-stockland_route_assert( $dispatches_match, 'each probe uses only its saved endpoint and credential with redirects disabled and safe URL checks enabled' );
+stockland_route_assert( $dispatches_match, 'each compatible route uses the standard chat-completions payload, its saved endpoint and credential, redirects disabled and safe URL checks enabled' );
 
 delete_option( Stockland_Agent_Route_Store::OPTION );
 echo "PASS: five-agent provider route integration complete\n";
