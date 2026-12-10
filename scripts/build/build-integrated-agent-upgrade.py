@@ -2558,6 +2558,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         "class-stockland-agent-provider-interface.php": plugin_out / "includes/class-stockland-agent-provider-interface.php",
         "class-stockland-agent-provider-config.php": plugin_out / "includes/class-stockland-agent-provider-config.php",
         "class-stockland-agent-provider-store.php": plugin_out / "includes/class-stockland-agent-provider-store.php",
+        "class-stockland-agent-route-store.php": plugin_out / "includes/class-stockland-agent-route-store.php",
         "class-stockland-agent-openrouter-provider.php": plugin_out / "includes/class-stockland-agent-openrouter-provider.php",
         "class-stockland-agent-attachment-intake.php": plugin_out / "includes/class-stockland-agent-attachment-intake.php",
         "class-stockland-agent-openai-provider.php": plugin_out / "includes/class-stockland-agent-openai-provider.php",
@@ -3370,6 +3371,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/class-stockland-agent-gateway.php"),
             archive_path("includes/class-stockland-agent-provider-interface.php"),
             archive_path("includes/class-stockland-agent-provider-config.php"),
+            archive_path("includes/class-stockland-agent-route-store.php"),
             archive_path("includes/class-stockland-agent-attachment-intake.php"),
             archive_path("includes/class-stockland-agent-openai-provider.php"),
             archive_path("includes/class-stockland-agent-ollama-provider.php"),
@@ -3605,6 +3607,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         if "slThemeOptions.find(item=>item.id===requested)" not in packaged_app_js:
             raise BuildError("The ERP theme picker does not apply the Owner-selected palette ID.")
         packaged_provider_store = built.read(archive_path("includes/class-stockland-agent-provider-store.php")).decode("utf-8", errors="replace")
+        packaged_route_store = built.read(archive_path("includes/class-stockland-agent-route-store.php")).decode("utf-8", errors="replace")
         packaged_openrouter = built.read(archive_path("includes/class-stockland-agent-openrouter-provider.php")).decode("utf-8", errors="replace")
         packaged_admin = built.read(archive_path("includes/class-stockland-developer-agent-admin.php")).decode("utf-8", errors="replace")
         packaged_admin_js = built.read(archive_path("assets/admin-agent.js")).decode("utf-8", errors="replace")
@@ -3612,6 +3615,18 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             raise BuildError("The integrated ERP installer is missing encrypted per-agent OpenRouter configuration.")
         if "/configuration/providers/test" not in packaged_admin or "slAgentProviderApiKey" not in packaged_admin or "AI Agents & Configuration" not in packaged_admin_js:
             raise BuildError("The Owner provider configuration room or standalone ERP launcher is incomplete.")
+
+        for marker in ("class Stockland_Agent_Route_Store", "aes-256-gcm", "public static function route_for_agent(", "public static function endpoint_allowed(", "public static function test_connection("):
+            if marker not in packaged_route_store:
+                raise BuildError("Packaged per-agent provider routing is missing: " + marker)
+        for marker in ("/configuration/provider-routes", "slAgentProviderRoutesJson", "slAgentProviderRoutesTest", "Stockland_Agent_Route_Store::save("):
+            if marker not in packaged_admin:
+                raise BuildError("The Owner five-agent route configuration room is incomplete: " + marker)
+        for marker in ("providerRoutesUrl", "cloudflareFiveAgentRouteTemplate", "testProviderRoutes()", "setupProviderRoutes()"):
+            if marker not in packaged_admin_js:
+                raise BuildError("The five-agent provider route UI is missing: " + marker)
+        if "class-stockland-agent-route-store.php" not in packaged_gateway:
+            raise BuildError("The packaged Agent Gateway does not load the route store.")
 
         packaged_provider_config = built.read(archive_path("includes/class-stockland-agent-provider-config.php")).decode("utf-8", errors="replace")
         packaged_openai = built.read(archive_path("includes/class-stockland-agent-openai-provider.php")).decode("utf-8", errors="replace")
