@@ -1386,6 +1386,12 @@ class Stockland_Agent_Gateway {
 		}
 		$rate_limit = $this->consume_rate_limit();
 		if ( is_wp_error( $rate_limit ) ) {
+			if ( 'stockland_agent_rate_limited' === $rate_limit->get_error_code() ) {
+				$rate_data = $rate_limit->get_error_data();
+				$rate_data = is_array( $rate_data ) ? $rate_data : array();
+				$rate_data['status'] = 429;
+				return new WP_Error( 'stockland_agent_rate_limited', $rate_limit->get_error_message(), $rate_data );
+			}
 			return $rate_limit;
 		}
 		$args = $request->get_param( 'arguments' );
