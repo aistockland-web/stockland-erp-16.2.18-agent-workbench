@@ -10,6 +10,8 @@
     configurationUrl: workbench.dataset.configurationUrl || '',
     providerConfigUrl: workbench.dataset.providersUrl || '',
     providerTestUrl: workbench.dataset.providerTestUrl || '',
+    providerRoutesUrl: workbench.dataset.providerRoutesUrl || '',
+    providerRoutesTestUrl: workbench.dataset.providerRoutesTestUrl || '',
     runtimeProviderUrl: workbench.dataset.runtimeProviderUrl || '',
     runtimeProviderTestUrl: workbench.dataset.runtimeProviderTestUrl || '',
     registryUrl: workbench.dataset.registryUrl || '',
@@ -653,6 +655,151 @@
 
   let runtimeProviderSettings = null;
 
+
+  const ROUTE_SPECIALISTS = [
+    ['product-master', 'Product Master'],
+    ['warehouse-inventory', 'Warehouse & Inventory'],
+    ['retail-pos', 'Retail & POS'],
+    ['procurement-receiving', 'Procurement & Receiving'],
+    ['management-intelligence', 'Management Intelligence']
+  ];
+
+  function providerRoutesElements() {
+    return {
+      status: document.getElementById('slAgentProviderRoutesStatus'),
+      json: document.getElementById('slAgentProviderRoutesJson'),
+      acknowledge: document.getElementById('slAgentProviderRoutesDataAck'),
+      template: document.getElementById('slAgentProviderRoutesTemplate'),
+      save: document.getElementById('slAgentProviderRoutesSave'),
+      test: document.getElementById('slAgentProviderRoutesTest'),
+      message: document.getElementById('slAgentProviderRoutesMessage')
+    };
+  }
+
+  function cloudflareFiveAgentRouteTemplate() {
+    const routes = {};
+    ROUTE_SPECIALISTS.forEach(([id]) => {
+      routes[id] = {
+        enabled: false,
+        provider: 'cloudflare_workers_ai',
+        label: 'Cloudflare Workers AI',
+        endpoint: 'https://api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions',
+        model: '@cf/meta/llama-3.1-8b-instruct',
+        api_key: '',
+        function_calling: true
+      };
+    });
+    return { schema_version: '1.0.0', data_handling_acknowledged: false, routes };
+  }
+
+  function providerRoutesEditorValue(result) {
+    const routes = {};
+    ROUTE_SPECIALISTS.forEach(([id]) => {
+      const current = result && result.routes && result.routes[id] ? result.routes[id] : {};
+      routes[id] = {
+        enabled: !!current.enabled,
+        provider: String(current.provider || 'openai_compatible'),
+        label: String(current.label || ''),
+        endpoint: String(current.endpoint || ''),
+        model: String(current.model || ''),
+        api_key: '',
+        function_calling: !!current.function_calling
+      };
+    });
+    return { schema_version: '1.0.0', data_handling_acknowledged: !!(result && result.data_handling_acknowledged), routes };
+  }
+
+  async function loadProviderRoutes() {
+    const ui = providerRoutesElements();
+    if (!ui.json || !cfg.providerRoutesUrl) return;
+    if (ui.status) ui.status.textContent = 'Reading the five encrypted provider routes from this ERP server…';
+    try {
+      const result = await api(cfg.providerRoutesUrl);
+      ui.json.value = JSON.stringify(providerRoutesEditorValue(result), null, 2);
+      if (ui.acknowledge) ui.acknowledge.checked = !!result.data_handling_acknowledged;
+      const count = Number(result.configured_agent_count || 0);
+      if (ui.status) {
+        ui.status.className = 'sl-agent-provider-status ' + (count === 5 ? 'is-ready' : count > 0 ? 'is-warning' : 'is-blocked');
+        ui.status.textContent = count + '/5 specialist routes are ready. API tokens are never sent back to this screen.';
+      }
+      if (ui.test) ui.test.disabled = count === 0;
+      if (ui.message) ui.message.textContent = 'Each agent has an independent endpoint, model and encrypted credential. Blank API-key fields retain the existing saved key.';
+    } catch (error) {
+      if (ui.status) { ui.status.className = 'sl-agent-provider-status is-blocked'; ui.status.textContent = error.message || 'Provider routes could not be loaded.'; }
+      if (ui.test) ui.test.disabled = true;
+    }
+  }
+
+  async function saveProviderRoutes() {
+    const ui = providerRoutesElements();
+    if (!ui.save || !ui.json || !ui.message) return;
+    if (!ui.acknowledge || !ui.acknowledge.checked) {
+      ui.message.textContent = 'Confirm the external provider data-handling notice before enabling routes.';
+      return;
+    }
+    let payload;
+    try {
+      payload = JSON.parse(ui.json.value);
+      if (!payload || typeof payload !== 'object' || !payload.routes || typeof payload.routes !== 'object') throw new Error('Expected a schema_version and routes object.');
+    } catch (error) {
+      ui.message.textContent = 'Invalid provider route JSON: ' + error.message;
+      return;
+    }
+    payload.schema_version = '1.0.0';
+    payload.data_handling_acknowledged = true;
+    ui.save.disabled = true;
+    if (ui.test) ui.test.disabled = true;
+    ui.message.textContent = 'Validating five specialist endpoints and encrypting their credentials on the ERP server…';
+    try {
+      const result = await api(cfg.providerRoutesUrl, 'POST', payload);
+      await loadProviderRoutes();
+      ui.message.textContent = result.message || 'Independent provider routes saved.';
+    } catch (error) {
+      ui.message.textContent = error.message || 'Provider routes could not be saved.';
+    } finally {
+      ui.save.disabled = false;
+    }
+  }
+
+  async function testProviderRoutes() {
+    const ui = providerRoutesElements();
+    if (!ui.test || !ui.message || !cfg.providerRoutesTestUrl) return;
+    ui.test.disabled = true;
+    ui.message.textContent = 'Testing each enabled specialist route with a harmless function-calling probe. No Stockland ERP records or business tools are sent…';
+    const results = [];
+    try {
+      for (const [agentId, label] of ROUTE_SPECIALISTS) {
+        try {
+          const result = await api(cfg.providerRoutesTestUrl, 'POST', { agent_id: agentId });
+          results.push({ label, passed: !!result.passed, model: String(result.model || ''), detail: String(result.message || '') });
+        } catch (error) {
+          results.push({ label, passed: false, model: '', detail: error.message || 'Route test failed.' });
+        }
+      }
+      const passed = results.filter(item => item.passed).length;
+      ui.message.textContent = 'LIVE FUNCTION-CALLING ROUTE TESTS · ' + passed + '/5 passed\n' +
+        results.map(item => (item.passed ? 'PASS' : 'NOT PASSED') + ' · ' + item.label + (item.model ? ' · ' + item.model : '') + (item.detail ? ' · ' + item.detail : '')).join('\n');
+      if (ui.status) {
+        ui.status.className = 'sl-agent-provider-status ' + (passed === 5 ? 'is-ready' : 'is-warning');
+      }
+    } finally {
+      ui.test.disabled = false;
+    }
+  }
+
+  function setupProviderRoutes() {
+    const ui = providerRoutesElements();
+    if (!ui.json) return;
+    if (ui.template) ui.template.addEventListener('click', () => {
+      ui.json.value = JSON.stringify(cloudflareFiveAgentRouteTemplate(), null, 2);
+      if (ui.acknowledge) ui.acknowledge.checked = false;
+      if (ui.message) ui.message.textContent = 'Example loaded. Replace REPLACE_ACCOUNT_ID, paste the Owner API token and set enabled=true only after reviewing the provider data policy.';
+    });
+    if (ui.save) ui.save.addEventListener('click', saveProviderRoutes);
+    if (ui.test) ui.test.addEventListener('click', testProviderRoutes);
+    loadProviderRoutes();
+  }
+
   function runtimeProviderElements() {
     return {
       status: document.getElementById('slAgentRuntimeProviderStatus'),
@@ -795,6 +942,7 @@
   }
   function setupConfiguration() {
     setupProviderConfiguration();
+    setupProviderRoutes();
     setupRuntimeProviderConfiguration();
     bindRegistryControls();
     const editor = document.getElementById('slAgentDefinition');
