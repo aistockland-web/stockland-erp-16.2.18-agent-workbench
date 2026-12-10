@@ -74,6 +74,26 @@ class ExactAnchorPatchTests(unittest.TestCase):
                     "id:'purple'",
                     "id:'leaf'",
                     "function applySlTheme(",
+                    "const SL_SHARE_NETWORKS=[];",
+                    "const SL_SHARE_PRIVATE=[];",
+                    'id="slShareCopyText"',
+                    'id="slShareCopyLink"',
+                    "async function openPODraftEditDialog(",
+                    "async function openSupplierInvoiceDraftEditor(",
+                    "canInvoice=role==='management'&&!!c.manage_payables&&!!c.view_financials",
+                    'id="supplierInvoiceFinanceForm"',
+                    "data-edit-supplier-invoice=",
+                    "STOCKLAND_USER_MANUAL_URL",
+                )),
+                encoding="utf-8",
+            )
+            (plugin / "includes/rest/class-rest-accounting.php").write_text(
+                "\n".join((
+                    "public function purchase_order_draft_update(",
+                    "public function supplier_invoice_draft_update(",
+                    "'/accounting/purchase-orders/(?P<id>\\d+)/edit'",
+                    "'/accounting/supplier-invoices/(?P<id>\\d+)/edit'",
+                    "if ( $total <= 0 && ! empty( $p['lines'] ) )",
                 )),
                 encoding="utf-8",
             )
