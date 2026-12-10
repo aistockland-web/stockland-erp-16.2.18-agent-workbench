@@ -28,6 +28,8 @@ panel = read("integration/stockland-agent-bridge/assets/admin-agent.js")
 admin_css = read("integration/stockland-agent-bridge/assets/admin-agent.css")
 builder = read("scripts/build/build-integrated-agent-upgrade.py")
 integration_test = read("scripts/qa/test-agent-provider-settings-integration.php")
+route_store = read("integration/stockland-agent-bridge/class-stockland-agent-route-store.php")
+route_integration_test = read("scripts/qa/test-agent-provider-routes-integration.php")
 runner = read("scripts/developer-agent/run_task.py")
 
 # Server-owned provider transport: redirects are disabled, remote destinations
@@ -88,6 +90,23 @@ require(".sl-agent-provider-card" in admin_css, "provider controls have dedicate
 require("pre_http_request" in integration_test and "reject_unsafe_urls" in integration_test, "provider integration tests exercise safe HTTP dispatch")
 require("the API key is not stored in plain text" in integration_test and "the API key never appears in the Owner view" in integration_test, "provider integration tests protect saved credential confidentiality")
 require("unapproved provider destinations are refused before HTTP dispatch" in integration_test, "provider integration tests fail closed on an unapproved destination")
+
+# The five independent Owner-managed routes use encrypted credentials, exact
+# endpoint allow-listing, no redirects, and a harmless function-calling probe.
+require("class Stockland_Agent_Route_Store" in route_store, "the per-agent route store is installed")
+require("aes-256-gcm" in route_store and "api_key_encrypted" in route_store, "each route credential is encrypted at rest")
+require("function route_for_agent(" in route_store and "function ready_for_agent(" in route_store, "the runtime can resolve a distinct route per specialist")
+require("function endpoint_allowed(" in route_store and "function valid_endpoint(" in route_store, "custom provider endpoints are exact-URL allow-listed and validated as HTTPS")
+require("function_calling" in route_store and "tool_choice" in route_store and "STOCKLAND_PROVIDER_TOOL_CALL_TEST" in route_store, "route testing requires actual function/tool-calling compatibility without ERP data")
+require("configured_agent_count" in route_store and "'api_key_present'" in route_store and "'api_key_encrypted' => $encrypted" not in route_store, "public route configuration never exposes secrets or ciphertext")
+require("Stockland_Agent_Route_Store::route_for_agent" in config and "Stockland_Agent_OpenRouter_Provider" in config, "agent-specific routes override the shared compatible provider while preserving multimodal fallback")
+require("$endpoint, $key" in read("integration/stockland-agent-bridge/class-stockland-agent-openrouter-provider.php"), "the compatible adapter uses each agent's own endpoint and key")
+require("Stockland_Agent_Route_Store::consume_rate_limit" not in read("integration/stockland-agent-bridge/class-stockland-agent-gateway.php"), "agent request limits remain separate from provider route configuration")
+require("'/configuration/provider-routes'" in admin and "'/configuration/provider-routes/test'" in admin, "Owner-only route read/save/test REST endpoints are registered")
+require('id="slAgentProviderRoutesJson"' in admin and 'id="slAgentProviderRoutesTest"' in admin, "the ERP frontend renders the five-agent route JSON editor and test control")
+require("cloudflareFiveAgentRouteTemplate" in panel and "setupProviderRoutes()" in panel and "testProviderRoutes()" in panel, "the Owner route editor has a disabled Cloudflare example, authenticated save and five-route tests")
+require("class-stockland-agent-route-store.php" in builder and "includes/class-stockland-agent-route-store.php" in builder, "the integrated builder packages and validates the five-agent route store")
+require("pre_http_request" in route_integration_test and "tool_calls" in route_integration_test and "api_key_encrypted" in route_integration_test, "runtime route tests verify encryption, per-agent dispatch and real tool-call envelope")
 
 # The integrated build must retain the current business-integrity hardening.
 require("audit chain verification could not complete" in builder.lower(), "the installer build applies fail-closed audit-chain read handling")
