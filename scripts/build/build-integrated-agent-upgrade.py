@@ -457,6 +457,193 @@ def apply_production_gate_scope(plugin_root: Path) -> dict:
     return {"scoped_gates": ["no_external_provider_runtime", "no_advisor_runtime"]}
 
 
+
+def replace_exact_anchor(source_text: str, anchor: str, replacement: str, label: str) -> str:
+    """Replace one verified source anchor; reject missing, duplicate or no-op patches."""
+    if not anchor:
+        raise BuildError(f"Exact-anchor patch {label!r} has an empty source anchor.")
+    found = source_text.count(anchor)
+    if found != 1:
+        raise BuildError(
+            f"Exact-anchor patch {label!r} expected exactly one source match; found {found}."
+        )
+    if not replacement or replacement == anchor:
+        raise BuildError(f"Exact-anchor patch {label!r} has an empty or unchanged replacement.")
+    patched = source_text.replace(anchor, replacement, 1)
+    if patched == source_text or patched.count(replacement) != 1:
+        raise BuildError(f"Exact-anchor patch {label!r} did not produce one verifiable replacement.")
+    return patched
+
+
+def validate_mcp_protocol_2026_07_28(gateway_source: str) -> dict:
+    """Fail the installer build unless the packaged gateway matches the released MCP wire contract."""
+    protocol_anchor = "const MCP_PROTOCOL_VERSION = '2026-07-28';"
+    if gateway_source.count(protocol_anchor) != 1:
+        raise BuildError("Packaged MCP protocol version anchor must occur exactly once.")
+
+    method_start_anchor = "public function mcp_endpoint( WP_REST_Request $request ) {"
+    method_end_anchor = "\n\t/** Product Master import preview"
+    if gateway_source.count(method_start_anchor) != 1:
+        raise BuildError("Packaged MCP endpoint anchor must occur exactly once.")
+    method_start = gateway_source.find(method_start_anchor)
+    method_end = gateway_source.find(method_end_anchor, method_start + len(method_start_anchor))
+    if method_end < 0:
+        raise BuildError("Packaged MCP endpoint end anchor changed; cannot validate the complete wire handler.")
+    method = gateway_source[method_start:method_end]
+
+    exact_branches = {
+        # Discovery is deliberately checked once before dispatch (strict envelope)
+        # and once at dispatch (the discovery result); the other methods have one dispatch.
+        "server/discover": ("if ( 'server/discover' === $rpc_method )", 2),
+        "tools/list": ("if ( 'tools/list' === $rpc_method )", 1),
+        "tools/call": ("if ( 'tools/call' === $rpc_method )", 1),
+    }
+    for label, (anchor, expected_count) in exact_branches.items():
+        count = method.count(anchor)
+        if count != expected_count:
+            raise BuildError(
+                f"Packaged MCP {label} anchor must occur exactly {expected_count} time(s); found {count}."
+            )
+
+    if method.count("'resultType' => 'complete'") != 4:
+        raise BuildError("Packaged MCP endpoint must declare complete resultType on discovery, tools/list and both tools/call result paths.")
+    if method.count("'ttlMs' => 0") != 2 or method.count("'cacheScope' => 'private'") != 2:
+        raise BuildError("Packaged MCP discovery and tools/list must both declare private, immediately stale cache hints.")
+    if method.count("'code' => -32020") != 4 or method.count("'code' => -32022") != 1:
+        raise BuildError("Packaged MCP endpoint must use four HeaderMismatch (-32020) paths and one UnsupportedProtocolVersion (-32022) path.")
+
+    request_id_gate = "if ( ! $has_id )"
+    unsupported_notification = "MCP notifications are not supported over this Streamable HTTP endpoint"
+    request_id_position = method.find(request_id_gate)
+    protocol_match_position = method.find("if ( $protocol !== $meta_version )")
+    if request_id_position < 0 or protocol_match_position < 0 or request_id_position > protocol_match_position:
+        raise BuildError("Packaged MCP endpoint must reject unsupported notifications before validating request-only headers.")
+    if unsupported_notification not in method:
+        raise BuildError("Packaged MCP endpoint must reject unsupported HTTP notifications instead of returning 202.")
+    if "( $has_id && ( ! isset( $meta['io.modelcontextprotocol/clientCapabilities'] )" in method:
+        raise BuildError("Packaged MCP clientCapabilities must be required for every accepted 2026-07-28 request.")
+    for marker, label in (
+        ("'supportedVersions' => array( self::MCP_PROTOCOL_VERSION )", "supported protocol version"),
+        ("'capabilities' => array( 'tools' => (object) array() )", "tools capability discovery"),
+        ("'io.modelcontextprotocol/serverInfo'", "server identity metadata"),
+        ("$client_info_key = 'io.modelcontextprotocol/clientInfo';", "optional clientInfo envelope"),
+        ("$client_info_valid = ! $client_info_present", "optional clientInfo compatibility"),
+        ("$protocol !== $meta_version", "MCP-Protocol-Version/body metadata binding"),
+        ("$has_id = array_key_exists( 'id', $body )", "JSON-RPC request/notification distinction"),
+        ("if ( ! $has_id )", "no-ID notification rejection"),
+        ("MCP notifications are not supported over this Streamable HTTP endpoint", "unsupported HTTP notification rejection"),
+        ("! isset( $meta['io.modelcontextprotocol/clientCapabilities'] )", "required clientCapabilities envelope"),
+        ("$method_header !== $rpc_method", "Mcp-Method/body binding"),
+        ("$name_parameter = null", "Mcp-Name principal mapping"),
+        ("in_array( $rpc_method, array( 'tools/call', 'prompts/get' ), true )", "Mcp-Name named-method mapping"),
+        ("$name_header !== $name_parameter", "Mcp-Name/body binding"),
+        ("'code' => -32020", "SEP-2243 HeaderMismatch error code"),
+        ("'code' => -32022", "UnsupportedProtocolVersion error code"),
+        ("'A0' !== ( $tool['risk'] ?? '' )", "A0-only tool enforcement"),
+        ("! $this->tool_allowed( $name )", "native Stockland permission enforcement"),
+    ):
+        if marker not in method:
+            raise BuildError("Packaged MCP wire contract is missing " + label + ".")
+
+    if "if ( 'ping' === $rpc_method )" in method:
+        raise BuildError("Packaged MCP 2026-07-28 endpoint still exposes the removed ping method.")
+    if "'ttlMs' => 30000" in method or "'cacheScope' => 'user'" in method:
+        raise BuildError("Packaged MCP endpoint contains the obsolete cache policy.")
+
+    return {
+        "status": "PASS",
+        "protocol_version": "2026-07-28",
+        "discovery": "server/discover",
+        "complete_result_branches": 4,
+        "private_cacheable_operations": ["server/discover", "tools/list"],
+        "authorization": "authenticated session; role-filtered A0 tools",
+    }
+
+
+def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dict:
+    """Validate critical exact-anchor builder edits in the assembled ERP plugin before ZIP creation."""
+    checks: list[str] = []
+
+    def read(relative: str) -> str:
+        path = plugin_root / relative
+        if not path.is_file():
+            raise BuildError(f"Build-time exact-anchor validation is missing {relative}.")
+        return path.read_text(encoding="utf-8")
+
+    def exact(relative: str, marker: str, count: int, label: str, content: str | None = None) -> int:
+        source = content if content is not None else read(relative)
+        actual = source.count(marker)
+        if actual != count:
+            raise BuildError(
+                f"Build-time exact-anchor validation failed for {label} in {relative}: "
+                f"expected {count}, found {actual}."
+            )
+        checks.append(label)
+        return source.find(marker)
+
+    bootstrap = read(EXPECTED_PLUGIN)
+    bootstrap_positions = [
+        exact(EXPECTED_PLUGIN, marker, 1, label, bootstrap)
+        for marker, label in (
+            (bootstrap_anchor, "immutable 16.2.18 bootstrap anchor"),
+            ("require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-agent-gateway.php';", "Agent Gateway include"),
+            ("require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-developer-agent-admin.php';", "Developer Agent Admin include"),
+            ("require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-server-automation.php';", "native server automation include"),
+            ("require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-brand.php';", "editable company identity include"),
+            ("require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-frontend.php';", "existing ERP frontend include"),
+        )
+    ]
+    agent_include_positions = bootstrap_positions[:4]
+    if agent_include_positions != sorted(agent_include_positions):
+        raise BuildError(
+            "Build-time exact-anchor validation failed: gateway, Developer Agent and native automation "
+            "must follow the original SOP bootstrap anchor in the required order."
+        )
+    if bootstrap_positions[4] >= bootstrap_positions[5]:
+        raise BuildError(
+            "Build-time exact-anchor validation failed: the editable brand class must load "
+            "immediately before the existing ERP frontend include."
+        )
+    checks.append("agent include order after SOP anchor")
+    checks.append("brand include before frontend")
+
+    rest = read("includes/rest/class-rest-app.php")
+    exact("includes/rest/class-rest-app.php", "'/app/brand/logo'", 1, "editable company logo REST route", rest)
+    exact("includes/rest/class-rest-app.php", "public function brand_logo_upload(", 1, "company logo upload handler", rest)
+    exact("includes/rest/class-rest-app.php", "public function brand_logo_reset(", 1, "company logo reset handler", rest)
+    if rest.count("Stockland_Brand::payload()") < 2:
+        raise BuildError("Build-time exact-anchor validation failed: company identity payload responses are missing from logo upload/reset.")
+    checks.append("company identity payload handlers")
+
+    app = read("assets/app.js")
+    for palette in ("sapphire", "orange", "purple", "leaf"):
+        exact("assets/app.js", f"id:'{palette}'", 1, f"{palette} theme option", app)
+    exact("assets/app.js", "function applySlTheme(", 1, "single active theme application function", app)
+
+    mi_css = read("assets/css/14-table-holders-legacy-colors.css")
+    exact(
+        "assets/css/14-table-holders-legacy-colors.css",
+        "Stockland ERP 16.2.18 — Management Intelligence responsive workspace.",
+        1,
+        "Management Intelligence responsive CSS patch",
+        mi_css,
+    )
+
+    mcp_gateway = read("includes/class-stockland-agent-gateway.php")
+    mcp_protocol_evidence = validate_mcp_protocol_2026_07_28(mcp_gateway)
+    checks.append("MCP 2026-07-28 discovery, result, header and A0 authorization contract")
+
+    return {
+        "status": "PASS",
+        "schema_version": "1.0.0",
+        "method": "exact_anchor_count_and_post_patch_content_validation",
+        "checks_passed": len(checks),
+        "checks": checks,
+        "scope": "assembled_stockland_erp_16.2.18_plugin_before_zip",
+        "mcp_protocol": mcp_protocol_evidence,
+    }
+
+
 def build_sbom(root: Path) -> dict:
     packages = []
     lockfiles = [
@@ -1058,91 +1245,6 @@ def apply_business_integrity_hardening(plugin_root: Path) -> dict:
         "requisitions": "strict item/quantity validation; no malformed lines are silently dropped; decimal aggregation uses exact hundredths",
         "payroll": "parent-run locking serializes payout-batch creation; idempotency rechecked in-transaction; pending/paid recipients excluded; recorded outcomes immutable",
     }
-
-def validate_mcp_protocol_2026_07_28(gateway_source: str) -> dict:
-    """Fail the installer build unless the packaged gateway matches the released MCP wire contract."""
-    protocol_anchor = "const MCP_PROTOCOL_VERSION = '2026-07-28';"
-    if gateway_source.count(protocol_anchor) != 1:
-        raise BuildError("Packaged MCP protocol version anchor must occur exactly once.")
-
-    method_start_anchor = "public function mcp_endpoint( WP_REST_Request $request ) {"
-    method_end_anchor = "\n\t/** Product Master import preview"
-    if gateway_source.count(method_start_anchor) != 1:
-        raise BuildError("Packaged MCP endpoint anchor must occur exactly once.")
-    method_start = gateway_source.find(method_start_anchor)
-    method_end = gateway_source.find(method_end_anchor, method_start + len(method_start_anchor))
-    if method_end < 0:
-        raise BuildError("Packaged MCP endpoint end anchor changed; cannot validate the complete wire handler.")
-    method = gateway_source[method_start:method_end]
-
-    exact_branches = {
-        # Discovery is deliberately checked once before dispatch (strict envelope)
-        # and once at dispatch (the discovery result); the other methods have one dispatch.
-        "server/discover": ("if ( 'server/discover' === $rpc_method )", 2),
-        "tools/list": ("if ( 'tools/list' === $rpc_method )", 1),
-        "tools/call": ("if ( 'tools/call' === $rpc_method )", 1),
-    }
-    for label, (anchor, expected_count) in exact_branches.items():
-        count = method.count(anchor)
-        if count != expected_count:
-            raise BuildError(
-                f"Packaged MCP {label} anchor must occur exactly {expected_count} time(s); found {count}."
-            )
-
-    if method.count("'resultType' => 'complete'") != 4:
-        raise BuildError("Packaged MCP endpoint must declare complete resultType on discovery, tools/list and both tools/call result paths.")
-    if method.count("'ttlMs' => 0") != 2 or method.count("'cacheScope' => 'private'") != 2:
-        raise BuildError("Packaged MCP discovery and tools/list must both declare private, immediately stale cache hints.")
-    if method.count("'code' => -32020") != 4 or method.count("'code' => -32022") != 1:
-        raise BuildError("Packaged MCP endpoint must use four HeaderMismatch (-32020) paths and one UnsupportedProtocolVersion (-32022) path.")
-
-    request_id_gate = "if ( ! $has_id )"
-    unsupported_notification = "MCP notifications are not supported over this Streamable HTTP endpoint"
-    request_id_position = method.find(request_id_gate)
-    protocol_match_position = method.find("if ( $protocol !== $meta_version )")
-    if request_id_position < 0 or protocol_match_position < 0 or request_id_position > protocol_match_position:
-        raise BuildError("Packaged MCP endpoint must reject unsupported notifications before validating request-only headers.")
-    if unsupported_notification not in method:
-        raise BuildError("Packaged MCP endpoint must reject unsupported HTTP notifications instead of returning 202.")
-    if "( $has_id && ( ! isset( $meta['io.modelcontextprotocol/clientCapabilities'] )" in method:
-        raise BuildError("Packaged MCP clientCapabilities must be required for every accepted 2026-07-28 request.")
-    for marker, label in (
-        ("'supportedVersions' => array( self::MCP_PROTOCOL_VERSION )", "supported protocol version"),
-        ("'capabilities' => array( 'tools' => (object) array() )", "tools capability discovery"),
-        ("'io.modelcontextprotocol/serverInfo'", "server identity metadata"),
-        ("$client_info_key = 'io.modelcontextprotocol/clientInfo';", "optional clientInfo envelope"),
-        ("$client_info_valid = ! $client_info_present", "optional clientInfo compatibility"),
-        ("$protocol !== $meta_version", "MCP-Protocol-Version/body metadata binding"),
-        ("$has_id = array_key_exists( 'id', $body )", "JSON-RPC request/notification distinction"),
-        ("if ( ! $has_id )", "no-ID notification rejection"),
-        ("MCP notifications are not supported over this Streamable HTTP endpoint", "unsupported HTTP notification rejection"),
-        ("! isset( $meta['io.modelcontextprotocol/clientCapabilities'] )", "required clientCapabilities envelope"),
-        ("$method_header !== $rpc_method", "Mcp-Method/body binding"),
-        ("$name_parameter = null", "Mcp-Name principal mapping"),
-        ("in_array( $rpc_method, array( 'tools/call', 'prompts/get' ), true )", "Mcp-Name named-method mapping"),
-        ("$name_header !== $name_parameter", "Mcp-Name/body binding"),
-        ("'code' => -32020", "SEP-2243 HeaderMismatch error code"),
-        ("'code' => -32022", "UnsupportedProtocolVersion error code"),
-        ("'A0' !== ( $tool['risk'] ?? '' )", "A0-only tool enforcement"),
-        ("! $this->tool_allowed( $name )", "native Stockland permission enforcement"),
-    ):
-        if marker not in method:
-            raise BuildError("Packaged MCP wire contract is missing " + label + ".")
-
-    if "if ( 'ping' === $rpc_method )" in method:
-        raise BuildError("Packaged MCP 2026-07-28 endpoint still exposes the removed ping method.")
-    if "'ttlMs' => 30000" in method or "'cacheScope' => 'user'" in method:
-        raise BuildError("Packaged MCP endpoint contains the obsolete cache policy.")
-
-    return {
-        "status": "PASS",
-        "protocol_version": "2026-07-28",
-        "discovery": "server/discover",
-        "complete_result_branches": 4,
-        "private_cacheable_operations": ["server/discover", "tools/list"],
-        "authorization": "authenticated session; role-filtered A0 tools",
-    }
-
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
@@ -1852,27 +1954,47 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     gateway_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-agent-gateway.php';"
     developer_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-developer-agent-admin.php';"
     automation_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-server-automation.php';"
-    if gateway_include not in bootstrap_text:
-        bootstrap_text = bootstrap_text.replace(
-            bootstrap_anchor,
-            bootstrap_anchor + "\n" + gateway_include + "\n" + developer_include + "\n" + automation_include,
-        )
-    elif developer_include not in bootstrap_text:
-        bootstrap_text = bootstrap_text.replace(
-            gateway_include, gateway_include + "\n" + developer_include,
-        )
-    if automation_include not in bootstrap_text:
-        bootstrap_text = bootstrap_text.replace(developer_include, developer_include + "\n" + automation_include)
-    if gateway_include not in bootstrap_text or developer_include not in bootstrap_text or automation_include not in bootstrap_text:
-        raise BuildError("Could not deterministically register both ERP agent planes and native PHP automation.")
+    gateway_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-agent-gateway.php';"
+    developer_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-developer-agent-admin.php';"
+    automation_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-server-automation.php';"
     brand_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-brand.php';"
     frontend_include = "require_once STOCKLAND_PLUGIN_DIR . 'includes/class-stockland-frontend.php';"
-    if brand_include not in bootstrap_text:
-        if bootstrap_text.count(frontend_include) != 1:
-            raise BuildError("Cannot load the additive Stockland identity class before the ERP frontend.")
-        bootstrap_text = bootstrap_text.replace(frontend_include, brand_include + "\n" + frontend_include, 1)
-    if brand_include not in bootstrap_text:
-        raise BuildError("The additive Stockland identity class is not loaded by the ERP bootstrap.")
+
+    # The immutable base is the only accepted starting state. Refuse partially
+    # patched bootstraps; otherwise an interrupted or drifted prior edit might
+    # silently leave one agent plane unloaded or duplicate a require_once line.
+    for include, label in (
+        (gateway_include, "Agent Gateway"),
+        (developer_include, "Developer Agent Admin"),
+        (automation_include, "native server automation"),
+        (brand_include, "editable company identity"),
+    ):
+        if bootstrap_text.count(include) != 0:
+            raise BuildError(f"The immutable source bootstrap unexpectedly already contains the {label} include.")
+    if bootstrap_text.count(frontend_include) != 1:
+        raise BuildError("The immutable source frontend include anchor must occur exactly once.")
+
+    bootstrap_replacement = (
+        bootstrap_anchor + "\n" + gateway_include + "\n" + developer_include
+        + "\n" + automation_include
+    )
+    bootstrap_text = replace_exact_anchor(
+        bootstrap_text, bootstrap_anchor, bootstrap_replacement,
+        "register gateway, developer agent and native automation",
+    )
+    bootstrap_text = replace_exact_anchor(
+        bootstrap_text, frontend_include, brand_include + "\n" + frontend_include,
+        "load editable brand class before existing frontend",
+    )
+    if (
+        bootstrap_text.count(bootstrap_anchor) != 1
+        or bootstrap_text.count(gateway_include) != 1
+        or bootstrap_text.count(developer_include) != 1
+        or bootstrap_text.count(automation_include) != 1
+        or bootstrap_text.count(brand_include) != 1
+        or bootstrap_text.count(frontend_include) != 1
+    ):
+        raise BuildError("The exact-anchor bootstrap patch failed its immediate one-copy postcondition.")
     write_text(bootstrap, bootstrap_text)
 
     # Add audited company logo routes only if the immutable ERP base does not
@@ -2499,6 +2621,10 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
 """,
     )
 
+    # Validate exact-anchor source edits against the fully assembled plugin before inventory and ZIP creation.
+    exact_anchor_validation = validate_exact_anchor_build(plugin_out, bootstrap_anchor)
+    payload["exact_anchor_build_validation"] = exact_anchor_validation
+
     # Recompute inventory after adding the human-readable in-product upgrade note.
     payload["file_inventory"] = inventory(plugin_out)
     write_text(plugin_out / MANIFEST_NAME, json.dumps(payload, indent=2, sort_keys=True) + "\n")
@@ -2678,10 +2804,9 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
                 raise BuildError("Packaged private document intelligence service is missing: " + marker)
         packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
         mcp_protocol_validation = validate_mcp_protocol_2026_07_28(packaged_gateway)
-        print(
-            "[MCP protocol] PASS — 2026-07-28 discovery/result contract validated in final ZIP: "
-            + json.dumps(mcp_protocol_validation, sort_keys=True)
-        )
+        if mcp_protocol_validation != exact_anchor_validation.get("mcp_protocol"):
+            raise BuildError("Packaged MCP wire contract differs from the pre-ZIP validated 16.2.18 gateway.")
+        print("[MCP protocol] PASS — final ZIP contains the validated 2026-07-28 discovery/result/header/A0 contract.")
         packaged_memory = built.read(archive_path("includes/class-stockland-agent-memory-store.php")).decode("utf-8", errors="replace")
         packaged_observability = built.read(archive_path("includes/class-stockland-agent-observability.php")).decode("utf-8", errors="replace")
         packaged_rate_limiter = built.read(archive_path("includes/class-stockland-agent-capability-rate-limiter.php")).decode("utf-8", errors="replace")
@@ -2832,6 +2957,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "provider_api_key_included": False,
         "five_specialist_model_assignments": "CONFIGURABLE_PER_AGENT; OWNER_KEY_REQUIRED_FOR_LIVE_CALLS",
         "capability_registry": "PASS",
+        "exact_anchor_build_validation": exact_anchor_validation,
+        "mcp_protocol_validation": mcp_protocol_validation,
         "deployment_scope": "Owner-controlled installation of the verified integrated upgrade after backup and target-host health checks.",
     }
     write_text(output_dir / "STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json", json.dumps(receipt, indent=2, sort_keys=True) + "\n")
