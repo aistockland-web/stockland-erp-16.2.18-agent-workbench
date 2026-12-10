@@ -44,11 +44,19 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 		if ( ! empty( $attachments ) ) {
 			throw new RuntimeException( 'The selected OpenRouter free-tier text model accepts text and ERP tool calls only. Use an image/document/audio-capable provider for attachments.' );
 		}
-		$key = Stockland_Agent_Provider_Store::api_key();
-		if ( '' === $key || ! Stockland_Agent_Provider_Store::ready() ) {
-			throw new RuntimeException( 'The Owner has not configured an OpenRouter free-tier provider key.' );
+		$route = class_exists( 'Stockland_Agent_Route_Store' ) ? Stockland_Agent_Route_Store::route_for_agent( $this->agent_id ) : null;
+		if ( is_array( $route ) ) {
+			$key = (string) $route['api_key'];
+			$model = (string) $route['model'];
+			$endpoint = (string) $route['endpoint'];
+		} else {
+			$key = Stockland_Agent_Provider_Store::api_key();
+			if ( '' === $key || ! Stockland_Agent_Provider_Store::ready() ) {
+				throw new RuntimeException( 'The Owner has not configured an enabled provider route for this specialist.' );
+			}
+			$model = Stockland_Agent_Provider_Store::model_for_agent( $this->agent_id );
+			$endpoint = self::ENDPOINT;
 		}
-		$model = Stockland_Agent_Provider_Store::model_for_agent( $this->agent_id );
 		$messages = array(
 			array( 'role' => 'system', 'content' => (string) $instructions ),
 		);
@@ -79,7 +87,7 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 		$events = array();
 		$total_calls = 0;
 		for ( $round = 0; $round < self::MAX_ROUNDS; $round++ ) {
-			$response = $this->request( $model, $messages, $functions );
+			$response = $this->request( $model, $messages, $functions, $endpoint, $key );
 			$message = $response['choices'][0]['message'] ?? null;
 			if ( ! is_array( $message ) ) {
 				throw new RuntimeException( 'OpenRouter returned an invalid Chat Completions response.' );
@@ -138,11 +146,8 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 		);
 	}
 
-	private function request( $model, $messages, $tools ) {
-		$key = Stockland_Agent_Provider_Store::api_key();
-		if ( '' === $key ) {
-			throw new RuntimeException( 'The OpenRouter provider key is not available on the ERP server.' );
-		}
+	private function request( $model, $messages, $tools, $endpoint, $key ) {
+
 		$payload = array(
 			'model' => $model,
 			'messages' => $messages,
@@ -155,7 +160,7 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 			$payload['tools'] = $tools;
 			$payload['tool_choice'] = 'auto';
 		}
-		$response = Stockland_Agent_Provider_Config::remote_post( self::ENDPOINT, array(
+		$response = Stockland_Agent_Provider_Config::remote_post( $endpoint, array(
 			'timeout' => 45,
 			'redirection' => 0,
 			'reject_unsafe_urls' => true,
