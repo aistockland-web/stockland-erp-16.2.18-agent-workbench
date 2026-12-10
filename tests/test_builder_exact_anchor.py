@@ -105,6 +105,28 @@ class ExactAnchorPatchTests(unittest.TestCase):
             self.assertEqual("PASS", result["status"])
             self.assertGreaterEqual(result["checks_passed"], 12)
 
+    def test_activation_settings_read_guard_is_added_before_query(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plugin = Path(directory)
+            (plugin / "includes").mkdir(parents=True)
+            db = plugin / "includes/class-stockland-db.php"
+            db.write_text(
+                "public static function get_setting( $key, $fallback = null ) {\\n"
+                "\\t\\tglobal $wpdb;\\n"
+                "\\t\\t$table = self::table( 'settings' );\\n"
+                "\\t\\t$value = self::read_var(\\n"
+                "\\t\\t\\t$wpdb->prepare( 'SELECT setting_value FROM %i WHERE setting_key = %s', $table, $key )\\n"
+                "\\t\\t);\\n"
+                "\\t\\treturn null !== $value ? $value : $fallback;\\n"
+                "}\\n",
+                encoding="utf-8",
+            )
+            result = BUILDER.apply_activation_schema_read_guard(plugin)
+            packaged = db.read_text(encoding="utf-8")
+            self.assertEqual("PASS", result["status"])
+            self.assertLess(packaged.index("self::table_exists( $table )"), packaged.index("self::read_var("))
+            self.assertEqual(1, packaged.count("self::table_exists( $table )"))
+
     def test_packaged_mcp_gateway_passes_protocol_contract(self):
         source = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php").read_text(encoding="utf-8")
         evidence = BUILDER.validate_mcp_protocol_2026_07_28(source)
