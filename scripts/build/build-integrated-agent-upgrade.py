@@ -411,6 +411,97 @@ def apply_release_scope_and_frontend_hardening(plugin_root: Path) -> dict:
         "erp_frontend_node_syntax": "PASS",
     }
 
+def apply_frontend_external_link_cleanup(plugin_root: Path) -> dict:
+    """Replace external social/email share navigation with copy-only controls."""
+    path = plugin_root / "assets/app.js"
+    if not path.is_file():
+        raise BuildError("The ERP frontend app.js is missing; cannot apply copy-only sharing.")
+    text = path.read_text(encoding="utf-8")
+    start_anchor = "const SL_SHARE_NETWORKS=["
+    end_anchor = "async function slCopyText("
+    if text.count(start_anchor) != 1 or text.count(end_anchor) != 1:
+        raise BuildError("The shared ERP dialog anchors changed; refusing to leave unreviewed share destinations.")
+    start = text.find(start_anchor)
+    end = text.find(end_anchor, start)
+    if end <= start:
+        raise BuildError("The ERP share helpers are out of order.")
+    text = text[:start] + "const SL_SHARE_NETWORKS=[];\nconst SL_SHARE_PRIVATE=[];\nfunction slShareHref(){return '';}\n" + text[end:]
+
+    network_anchor = "  +'<div class=\"sl-share-grid\" role=\"group\" aria-label=\"Share to\">'"
+    action_anchor = "  +'<div class=\"sl-action-row\"><button type=\"button\" class=\"sl-btn\" id=\"slShareCopyText\">Copy message</button>"
+    if text.count(network_anchor) != 1 or text.count(action_anchor) != 1:
+        raise BuildError("The shared dialog network/action markup changed.")
+    nstart = text.find(network_anchor)
+    astart = text.find(action_anchor, nstart)
+    if astart <= nstart:
+        raise BuildError("The shared dialog network markup is not in the expected order.")
+    notice = (
+        "  +'<div class=\"sl-notice sl-notice-soft\">External social, email and messaging destinations are not opened from Stockland ERP. "
+        "Use Copy message or Copy link to share from an application you open yourself.</div>'\n"
+    )
+    text = text[:nstart] + notice + text[astart:]
+
+    native_button = "+(navigator.share?'<button type=\"button\" class=\"sl-btn\" id=\"slShareNative\">More apps…</button>':'')+"
+    if text.count(native_button) != 1:
+        raise BuildError("The native share button anchor changed.")
+    text = text.replace(native_button, "+", 1)
+
+    handler_start = " ov.querySelectorAll('[data-network]').forEach(b=>b.addEventListener('click',async()=>{"
+    handler_end = "\n g('slShareCopyText').onclick="
+    if text.count(handler_start) != 1 or text.count(handler_end) != 1:
+        raise BuildError("The external network click-handler anchors changed.")
+    hstart = text.find(handler_start)
+    hend = text.find(handler_end, hstart)
+    if hend <= hstart:
+        raise BuildError("The external network click handler is not in the expected order.")
+    text = text[:hstart] + text[hend:]
+
+    native_handler = " const nat=g('slShareNative');if(nat)nat.onclick=async()=>{try{await navigator.share({title:opts.title||'',text:ta.value,url:slHttpsUrl(urlEl.value)||undefined})}catch(e){}};"
+    if text.count(native_handler) != 1:
+        raise BuildError("The native share handler anchor changed.")
+    text = text.replace(native_handler, " const nat=null;", 1)
+
+    old_vacancy_note = "Posts to each platform open in a new tab with your message. Instagram, TikTok, YouTube and Google Business Profile have no web share link, so the message is copied for you to paste."
+    if text.count(old_vacancy_note) != 1:
+        raise BuildError("The vacancy-share copy guidance anchor changed.")
+    text = text.replace(old_vacancy_note, "Copy the announcement and link. Stockland ERP does not open third-party social, email or messaging destinations.", 1)
+
+    social_start = "function hrlcSocialLinks(){"
+    if text.count(social_start) != 1:
+        raise BuildError("The HR social-link section changed.")
+    sstart = text.find(social_start)
+    send = text.find("\n", sstart)
+    if send < 0:
+        raise BuildError("The HR social-link function has no terminating line boundary.")
+    replacement = (
+        "function hrlcSocialLinks(){return '<div class=\"sl-notice sl-notice-soft\"><b>Social reporting:</b> "
+        "Record metrics from timestamped exports in the ERP. No third-party social account or external platform is opened here.</div>'}"
+    )
+    text = text[:sstart] + replacement + text[send:]
+
+    forbidden = (
+        "facebook.com/sharer", "x.com/intent/post", "twitter.com/intent",
+        "linkedin.com/feed/?shareActive", "t.me/share/url", "wa.me/?text",
+        "pinterest.com/pin/create", "threads.net/intent/post", "snapchat.com/scan?attachmentUrl",
+        "mailto:?subject=", "instagram.com/", "tiktok.com/upload",
+        "studio.youtube.com/", "business.google.com/", "navigator.share(",
+        "window.open(slShareHref", "window.open(n.copyOpen",
+    )
+    remaining = [marker for marker in forbidden if marker in text]
+    if remaining:
+        raise BuildError("Copy-only sharing still contains an external destination: " + ", ".join(remaining))
+    if "STOCKLAND_USER_MANUAL_URL" not in text:
+        raise BuildError("The approved GitBook user manual reference was unexpectedly removed.")
+    if "slShareCopyText" not in text or "slShareCopyLink" not in text:
+        raise BuildError("Copy message and copy link controls must remain available.")
+    path.write_text(text, encoding="utf-8")
+    return {
+        "status": "PASS",
+        "policy": "copy_only_external_social_email_and_messaging_destinations_removed",
+        "retained": ["copy_message", "copy_link", "GitBook_user_manual", "Owner_configured_AI_provider_adapters"],
+    }
+
+
 def apply_production_gate_scope(plugin_root: Path) -> dict:
     """Scope two base release gates so they judge the ERP, not WordPress core or the Owner-configured agent layer."""
     path = plugin_root / "includes/rest/class-rest-app.php"
@@ -571,6 +662,17 @@ def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dic
         mi_css,
     )
 
+    app = read("assets/app.js")
+    exact("assets/app.js", "const SL_SHARE_NETWORKS=[];", 1, "copy-only ERP social share destinations")
+    exact("assets/app.js", "const SL_SHARE_PRIVATE=[];", 1, "copy-only private HR document sharing")
+    exact("assets/app.js", "id=\"slShareCopyText\"", 1, "copy-message action")
+    exact("assets/app.js", "id=\"slShareCopyLink\"", 1, "copy-link action")
+    for outbound in ("navigator.share(", "window.open(slShareHref", "window.open(n.copyOpen", "facebook.com/sharer", "x.com/intent/post", "mailto:?subject=", "business.facebook.com/", "instagram.com/", "tiktok.com/upload", "studio.youtube.com/"):
+        if outbound in app:
+            raise BuildError("Copy-only sharing has an external destination in the final ERP app.js: " + outbound)
+    if "STOCKLAND_USER_MANUAL_URL" not in app:
+        raise BuildError("The approved GitBook manual URL is missing from the final ERP app.")
+    checks.append("ERP social/email share destinations removed; copy controls and GitBook manual retained")
     mcp_gateway = read("includes/class-stockland-agent-gateway.php")
     mcp_protocol_evidence = validate_mcp_protocol_2026_07_28(mcp_gateway)
     checks.append("MCP 2026-07-28 discovery, result, header and A0 authorization contract")
@@ -1985,6 +2087,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
 
     management_intelligence_ui = apply_management_intelligence_presentation(plugin_out)
     workspace_theme_ui = apply_stockland_workspace_themes(plugin_out)
+    external_link_cleanup = apply_frontend_external_link_cleanup(plugin_out)
     business_integrity_hardening = apply_business_integrity_hardening(plugin_out)
     production_gate_scope = apply_production_gate_scope(plugin_out)
 
@@ -2671,6 +2774,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
     payload["exact_anchor_build_validation"] = exact_anchor_validation
 
     # Recompute inventory after adding the human-readable in-product upgrade note.
+    payload["external_link_cleanup"] = external_link_cleanup
     payload["file_inventory"] = inventory(plugin_out)
     write_text(plugin_out / MANIFEST_NAME, json.dumps(payload, indent=2, sort_keys=True) + "\n")
 
