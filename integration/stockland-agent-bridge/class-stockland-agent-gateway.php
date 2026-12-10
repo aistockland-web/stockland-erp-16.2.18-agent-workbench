@@ -1149,8 +1149,9 @@ class Stockland_Agent_Gateway {
 		if ( ! $this->provider_ready() ) {
 			return new WP_Error( 'stockland_agent_provider_unconfigured', 'The selected AI provider is not enabled or configured on the server.', array( 'status' => 503 ) );
 		}
-		if ( ! $this->consume_rate_limit() ) {
-			return new WP_Error( 'stockland_agent_rate_limited', 'Agent request limit reached. Wait briefly before sending another request.', array( 'status' => 429 ) );
+		$rate_limit = $this->consume_rate_limit();
+		if ( is_wp_error( $rate_limit ) ) {
+			return $rate_limit;
 		}
 
 		$message = trim( (string) $request->get_param( 'message' ) );
@@ -1329,8 +1330,9 @@ class Stockland_Agent_Gateway {
 		if ( ! $this->provider_ready() || ! Stockland_Agent_Provider_Config::realtime_ready() ) {
 			return new WP_Error( 'stockland_agent_voice_unavailable', 'Live voice is not enabled for the selected provider/model.', array( 'status' => 503 ) );
 		}
-		if ( ! $this->consume_rate_limit() ) {
-			return new WP_Error( 'stockland_agent_rate_limited', 'Voice session limit reached. Wait briefly before retrying.', array( 'status' => 429 ) );
+		$rate_limit = $this->consume_rate_limit();
+		if ( is_wp_error( $rate_limit ) ) {
+			return $rate_limit;
 		}
 		$offer_sdp = (string) $request->get_param( 'sdp' );
 		if ( '' === trim( $offer_sdp ) || strlen( $offer_sdp ) > 50000 || 0 !== strpos( trim( $offer_sdp ), 'v=' ) ) {
@@ -1371,8 +1373,9 @@ class Stockland_Agent_Gateway {
 			|| ! $this->tool_allowed( $name ) ) {
 			return new WP_Error( 'stockland_agent_voice_tool_rejected', 'The requested voice tool is not available for this Stockland role.', array( 'status' => 403 ) );
 		}
-		if ( ! $this->consume_rate_limit() ) {
-			return new WP_Error( 'stockland_agent_rate_limited', 'Voice tool request limit reached. Wait briefly before retrying.', array( 'status' => 429 ) );
+		$rate_limit = $this->consume_rate_limit();
+		if ( is_wp_error( $rate_limit ) ) {
+			return $rate_limit;
 		}
 		$args = $request->get_param( 'arguments' );
 		if ( is_string( $args ) ) { $args = json_decode( $args, true ); }
@@ -1514,18 +1517,12 @@ class Stockland_Agent_Gateway {
 		return Stockland_Agent_Provider_Config::ready();
 	}
 
-	/** Configurable provider-cost guard; normal usage defaults to 60 turns per five minutes. */
+	/** Atomic per-user fixed-window guard shared by chat and voice requests. */
 	private function consume_rate_limit() {
 		$user_id = get_current_user_id();
 		$window = max( 60, min( 3600, (int) apply_filters( 'stockland_agent_rate_window_seconds', 300, $user_id ) ) );
 		$limit = max( 10, min( 1000, (int) apply_filters( 'stockland_agent_rate_limit', 30, $user_id, $window ) ) );
-		$key = 'stockland_agent_rate_' . $user_id;
-		$count = (int) get_transient( $key );
-		if ( $count >= $limit ) {
-			return false;
-		}
-		set_transient( $key, $count + 1, $window );
-		return true;
+		return Stockland_Agent_Capability_Rate_Limiter::consume( $user_id, 'stockland_agent_chat', $limit, $window );
 	}
 
 	/** Normalize a supplied conversation key or generate a new one. */
