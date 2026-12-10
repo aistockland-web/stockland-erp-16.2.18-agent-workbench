@@ -102,7 +102,8 @@ route_public = route_store.split("public static function public_config()", 1)[1]
 require("'configured_agent_count'" in route_public and "'api_key_present'" in route_public and "'api_key_encrypted' =>" not in route_public, "public route configuration never returns ciphertext")
 require("Stockland_Agent_Route_Store::route_for_agent" in config and "Stockland_Agent_Compatible_Chat_Provider" in config, "agent-specific routes use the vendor-neutral compatible adapter while preserving multimodal fallback")
 require("class Stockland_Agent_OpenRouter_Provider extends Stockland_Agent_Compatible_Chat_Provider" in read("integration/stockland-agent-bridge/class-stockland-agent-openrouter-provider.php"), "the previous OpenRouter adapter class remains a backwards-compatible alias")
-require("$endpoint, $key" in read("integration/stockland-agent-bridge/class-stockland-agent-openrouter-provider.php"), "the compatible adapter uses each agent's own endpoint and key")
+compatible_adapter = read("integration/stockland-agent-bridge/class-stockland-agent-openrouter-provider.php")
+require("$endpoint, $key, $provider_id" in compatible_adapter and "if ( 'openrouter' === sanitize_key( (string) $provider_id ) )" in compatible_adapter, "the compatible adapter uses each specialist endpoint/key and sends vendor-specific extensions only to that vendor")
 gateway = read("integration/stockland-agent-bridge/class-stockland-agent-gateway.php")
 rate_guard = gateway.split("private function consume_rate_limit()", 1)[1].split("private function conversation_id", 1)[0]
 require("Stockland_Agent_Capability_Rate_Limiter::consume(" in rate_guard and "set_transient(" not in rate_guard, "chat and voice requests use the atomic fixed-window database limiter rather than a sliding transient")
