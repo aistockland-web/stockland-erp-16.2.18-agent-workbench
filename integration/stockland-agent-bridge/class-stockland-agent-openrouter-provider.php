@@ -7,10 +7,10 @@
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_Interface {
+class Stockland_Agent_Compatible_Chat_Provider implements Stockland_Agent_Provider_Interface {
 	const MAX_ROUNDS = 4;
 	const MAX_TOOL_CALLS = 12;
-	const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
+	const DEFAULT_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
 
 	private $gateway;
 	private $agent_id;
@@ -42,7 +42,7 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 
 	public function run( $history, $tools, $instructions, $attachments = array() ) {
 		if ( ! empty( $attachments ) ) {
-			throw new RuntimeException( 'The selected OpenRouter free-tier text model accepts text and ERP tool calls only. Use an image/document/audio-capable provider for attachments.' );
+			throw new RuntimeException( 'The selected selected compatible text model accepts text and ERP tool calls only. Use an image/document/audio-capable provider for attachments.' );
 		}
 		$route = class_exists( 'Stockland_Agent_Route_Store' ) ? Stockland_Agent_Route_Store::route_for_agent( $this->agent_id ) : null;
 		if ( is_array( $route ) ) {
@@ -55,7 +55,7 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 				throw new RuntimeException( 'The Owner has not configured an enabled provider route for this specialist.' );
 			}
 			$model = Stockland_Agent_Provider_Store::model_for_agent( $this->agent_id );
-			$endpoint = self::ENDPOINT;
+			$endpoint = self::DEFAULT_ENDPOINT;
 		}
 		$messages = array(
 			array( 'role' => 'system', 'content' => (string) $instructions ),
@@ -90,7 +90,7 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 			$response = $this->request( $model, $messages, $functions, $endpoint, $key );
 			$message = $response['choices'][0]['message'] ?? null;
 			if ( ! is_array( $message ) ) {
-				throw new RuntimeException( 'OpenRouter returned an invalid Chat Completions response.' );
+				throw new RuntimeException( 'The configured compatible provider returned an invalid Chat Completions response.' );
 			}
 			$tool_calls = isset( $message['tool_calls'] ) && is_array( $message['tool_calls'] ) ? $message['tool_calls'] : array();
 			if ( empty( $tool_calls ) ) {
@@ -174,12 +174,12 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 			'body' => wp_json_encode( $payload ),
 		) );
 		if ( is_wp_error( $response ) ) {
-			throw new RuntimeException( 'The configured OpenRouter provider could not be reached from the ERP server.' );
+			throw new RuntimeException( 'The configured compatible provider could not be reached from the ERP server.' );
 		}
 		$status = (int) wp_remote_retrieve_response_code( $response );
 		$data = json_decode( wp_remote_retrieve_body( $response ), true );
 		if ( $status < 200 || $status >= 300 || ! is_array( $data ) ) {
-			throw new RuntimeException( 'OpenRouter rejected the model request. Check the selected free model, account quota and provider response status (' . $status . ').' );
+			throw new RuntimeException( 'The configured compatible provider rejected the model request. Check the selected free model, account quota and provider response status (' . $status . ').' );
 		}
 		return $data;
 	}
@@ -197,6 +197,9 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 	}
 
 	public function create_realtime_session( $tools, $instructions, $offer_sdp = '' ) {
-		return new WP_Error( 'stockland_openrouter_realtime_unsupported', 'The selected OpenRouter free-tier model adapter currently supports text and ERP function calling, not live voice or camera streaming.', array( 'status' => 503 ) );
+		return new WP_Error( 'stockland_openrouter_realtime_unsupported', 'The selected compatible chat model adapter currently supports text and ERP function calling, not live voice or camera streaming.', array( 'status' => 503 ) );
 	}
 }
+
+/** Backward-compatible class name for the legacy shared OpenRouter adapter selection. */
+class Stockland_Agent_OpenRouter_Provider extends Stockland_Agent_Compatible_Chat_Provider {}
