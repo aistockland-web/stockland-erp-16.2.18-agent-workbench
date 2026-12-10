@@ -93,4 +93,5 @@ jobs:
         run: |
           set -euo pipefail
           gh workflow run codespaces-config.yml --ref main
+          gh workflow run container-install.yml --ref main
           echo "Dispatched Codespaces and offline sandbox verification for the published main-branch installer kit." >> "$GITHUB_STEP_SUMMARY"
