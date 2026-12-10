@@ -15,6 +15,7 @@ if ( defined( 'STOCKLAND_AGENT_GATEWAY_LOADED' ) ) {
 define( 'STOCKLAND_AGENT_GATEWAY_LOADED', true );
 require_once __DIR__ . '/class-stockland-agent-provider-interface.php';
 require_once __DIR__ . '/class-stockland-agent-provider-store.php';
+require_once __DIR__ . '/class-stockland-agent-route-store.php';
 require_once __DIR__ . '/class-stockland-agent-provider-config.php';
 require_once __DIR__ . '/class-stockland-agent-attachment-intake.php';
 require_once __DIR__ . '/class-stockland-agent-openai-provider.php';
@@ -25,6 +26,7 @@ require_once __DIR__ . '/class-stockland-agent-memory-store.php';
 require_once __DIR__ . '/class-stockland-agent-document-library.php';
 require_once __DIR__ . '/class-stockland-agent-observability.php';
 require_once __DIR__ . '/class-stockland-agent-capability-rate-limiter.php';
+add_filter( 'stockland_agent_provider_endpoint_allowed', array( 'Stockland_Agent_Route_Store', 'endpoint_allowed' ), 10, 3 );
 
 add_action(
 	'plugins_loaded',
@@ -1146,13 +1148,6 @@ class Stockland_Agent_Gateway {
 
 	/** Run one bounded, per-user conversation turn. */
 	public function chat( WP_REST_Request $request ) {
-		if ( ! $this->provider_ready() ) {
-			return new WP_Error( 'stockland_agent_provider_unconfigured', 'The selected AI provider is not enabled or configured on the server.', array( 'status' => 503 ) );
-		}
-		$rate_limit = $this->consume_rate_limit();
-		if ( is_wp_error( $rate_limit ) ) {
-			return $rate_limit;
-		}
 
 		$message = trim( (string) $request->get_param( 'message' ) );
 		if ( strlen( $message ) > self::MESSAGE_LIMIT ) {
@@ -1173,6 +1168,13 @@ class Stockland_Agent_Gateway {
 		$agent = $this->resolve_agent_for_user( $agent_id );
 		if ( ! is_array( $agent ) ) {
 			return new WP_Error( 'stockland_agent_specialist_forbidden', 'This assistant profile is not available to your current Stockland role.', array( 'status' => 403 ) );
+		}
+		if ( ! $this->provider_ready( $agent['id'] ) ) {
+			return new WP_Error( 'stockland_agent_provider_unconfigured', 'Configure an enabled provider route for this specialist or configure the shared ERP AI provider.', array( 'status' => 503 ) );
+		}
+		$rate_limit = $this->consume_rate_limit();
+		if ( is_wp_error( $rate_limit ) ) {
+			return $rate_limit;
 		}
 
 		$user_id = get_current_user_id();
@@ -1513,7 +1515,10 @@ class Stockland_Agent_Gateway {
 	}
 
 	/** Explicit server-side enable flag plus model and secret are all required. */
-	private function provider_ready() {
+	private function provider_ready( $agent_id = '' ) {
+		if ( '' !== (string) $agent_id && class_exists( 'Stockland_Agent_Route_Store' ) && Stockland_Agent_Route_Store::ready_for_agent( $agent_id ) ) {
+			return true;
+		}
 		return Stockland_Agent_Provider_Config::ready();
 	}
 
