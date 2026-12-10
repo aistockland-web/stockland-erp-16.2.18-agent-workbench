@@ -139,15 +139,15 @@ for attempt in $(seq 1 30); do
 done
 
 run_with_evidence_log integrated-plugin-install-smoke.log wp eval-file "$GITHUB_WORKSPACE/scripts/qa/verify-agent-plugin-install.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-role-e2e.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-registry-v2-integration.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-server-automation-queue-integration.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-conversation-store-integration.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-memory-mcp-observability-integration.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-document-library-integration.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-provider-settings-integration.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-provider-routes-integration.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-stock-lock-integration.php" --path="$WP_PATH"
+run_with_evidence_log "test-agent-role-e2e.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-role-e2e.php" --path="$WP_PATH"
+run_with_evidence_log "test-agent-registry-v2-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-registry-v2-integration.php" --path="$WP_PATH"
+run_with_evidence_log "test-server-automation-queue-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-server-automation-queue-integration.php" --path="$WP_PATH"
+run_with_evidence_log "test-agent-conversation-store-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-conversation-store-integration.php" --path="$WP_PATH"
+run_with_evidence_log "test-agent-memory-mcp-observability-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-memory-mcp-observability-integration.php" --path="$WP_PATH"
+run_with_evidence_log "test-agent-document-library-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-document-library-integration.php" --path="$WP_PATH"
+run_with_evidence_log "test-agent-provider-settings-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-provider-settings-integration.php" --path="$WP_PATH"
+run_with_evidence_log "test-agent-provider-routes-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-provider-routes-integration.php" --path="$WP_PATH"
+run_with_evidence_log "test-stock-lock-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-stock-lock-integration.php" --path="$WP_PATH"
 
 # The registry integration suite deliberately ends with a synthetic warehouse-e2e profile.
 # Restore the five shipped specialists before exercising the browser against the default Owner inbox.
@@ -234,7 +234,7 @@ if ( is_wp_error( $r ) || ! Stockland_Agent_Provider_Config::ready() || ! Stockl
 }
 echo "PASS: isolated OpenAI Responses, recorded-audio and Realtime provider fixture configured\\n";
 ' --path="$WP_PATH"
-run_with_evidence_log realtime-voice-integration.log wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-realtime-voice-integration.php" --path="$WP_PATH"
+run_with_evidence_log realtime-voice-integration.log run_with_evidence_log "test-agent-realtime-voice-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-realtime-voice-integration.php" --path="$WP_PATH"
 # Playwright 1.57 lacks a native build for the newest runner image; use its closest supported platform.
 export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE="${PLAYWRIGHT_HOST_PLATFORM_OVERRIDE:-ubuntu24.04-x64}"
 PLAYWRIGHT_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/stockland-playwright.XXXXXX")"
