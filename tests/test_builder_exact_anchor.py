@@ -111,14 +111,14 @@ class ExactAnchorPatchTests(unittest.TestCase):
             (plugin / "includes").mkdir(parents=True)
             db = plugin / "includes/class-stockland-db.php"
             db.write_text(
-                "public static function get_setting( $key, $fallback = null ) {\\n"
-                "\\t\\tglobal $wpdb;\\n"
-                "\\t\\t$table = self::table( 'settings' );\\n"
-                "\\t\\t$value = self::read_var(\\n"
-                "\\t\\t\\t$wpdb->prepare( 'SELECT setting_value FROM %i WHERE setting_key = %s', $table, $key )\\n"
-                "\\t\\t);\\n"
-                "\\t\\treturn null !== $value ? $value : $fallback;\\n"
-                "}\\n",
+                "public static function get_setting( $key, $fallback = null ) {\n"
+                "\t\tglobal $wpdb;\n"
+                "\t\t$table = self::table( 'settings' );\n"
+                "\t\t$value = self::read_var(\n"
+                "\t\t\t$wpdb->prepare( 'SELECT setting_value FROM %i WHERE setting_key = %s', $table, $key )\n"
+                "\t\t);\n"
+                "\t\treturn null !== $value ? $value : $fallback;\n"
+                "}\n",
                 encoding="utf-8",
             )
             result = BUILDER.apply_activation_schema_read_guard(plugin)
