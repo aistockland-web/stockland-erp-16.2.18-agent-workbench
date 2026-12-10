@@ -936,11 +936,12 @@ successMessage='Supplier invoice '+d.invoice_number+' created as PENDING for ETB
     app = replace_exact_anchor(app, old_load, new_load, "load approved received PO and pending AP metadata")
 
     # Register supplier invoice entry and correction controls in the normal ERP bind cycle.
-    bind_anchor = """if($('#supplierFinanceForm'))$('#supplierFinanceForm').onsubmit=financeSubmit;"""
+    bind_anchor = """    if($('#retForm')&&!$('#retForm').__slBound){$('#retForm').__slBound=1;$('#retForm').addEventListener('submit',submit)}
+    if($('#supplierFinanceForm'))$('#supplierFinanceForm').onsubmit=financeSubmit;"""
     bind_new = bind_anchor + """
-if($('#supplierInvoiceFinanceForm'))$('#supplierInvoiceFinanceForm').onsubmit=financeSubmit;
-document.querySelectorAll('[data-edit-supplier-invoice]').forEach(b=>b.onclick=()=>openSupplierInvoiceDraftEditor(b.dataset.editSupplierInvoice));"""
-    app = replace_exact_anchor(app, bind_anchor, bind_new, "bind front-end supplier-invoice forms")
+    if($('#supplierInvoiceFinanceForm'))$('#supplierInvoiceFinanceForm').onsubmit=financeSubmit;
+    document.querySelectorAll('[data-edit-supplier-invoice]').forEach(b=>b.onclick=()=>openSupplierInvoiceDraftEditor(b.dataset.editSupplierInvoice));"""
+    app = replace_exact_anchor(app, bind_anchor, bind_new, "bind front-end supplier-invoice forms in reusable ERP render cycle")
 
     invoice_edit_ui = r"""async function openSupplierInvoiceDraftEditor(id){
     const rows=Array.isArray(state.finance?.pending_supplier_invoices)?state.finance.pending_supplier_invoices:[];
