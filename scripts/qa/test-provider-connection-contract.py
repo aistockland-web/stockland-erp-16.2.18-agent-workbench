@@ -99,14 +99,16 @@ require("function route_for_agent(" in route_store and "function ready_for_agent
 require("function endpoint_allowed(" in route_store and "function valid_endpoint(" in route_store, "custom provider endpoints are exact-URL allow-listed and validated as HTTPS")
 require("function_calling" in route_store and "tool_choice" in route_store and "STOCKLAND_PROVIDER_TOOL_CALL_TEST" in route_store, "route testing requires actual function/tool-calling compatibility without ERP data")
 require("'configured_agent_count'" in route_public and "'api_key_present'" in route_public and "'api_key_encrypted'" not in route_public, "public route configuration never exposes secrets or ciphertext")
-require("Stockland_Agent_Route_Store::route_for_agent" in config and "Stockland_Agent_OpenRouter_Provider" in config, "agent-specific routes override the shared compatible provider while preserving multimodal fallback")
+require("Stockland_Agent_Route_Store::route_for_agent" in config and "Stockland_Agent_Compatible_Chat_Provider" in config, "agent-specific routes use the vendor-neutral compatible adapter while preserving multimodal fallback")
+require("class Stockland_Agent_OpenRouter_Provider extends Stockland_Agent_Compatible_Chat_Provider" in read("integration/stockland-agent-bridge/class-stockland-agent-openrouter-provider.php"), "the previous OpenRouter adapter class remains a backwards-compatible alias")
 require("$endpoint, $key" in read("integration/stockland-agent-bridge/class-stockland-agent-openrouter-provider.php"), "the compatible adapter uses each agent's own endpoint and key")
 gateway = read("integration/stockland-agent-bridge/class-stockland-agent-gateway.php")
 rate_guard = gateway.split("private function consume_rate_limit()", 1)[1].split("private function conversation_id", 1)[0]
 require("Stockland_Agent_Capability_Rate_Limiter::consume(" in rate_guard and "set_transient(" not in rate_guard, "chat and voice requests use the atomic fixed-window database limiter rather than a sliding transient")
 require("'/configuration/provider-routes'" in admin and "'/configuration/provider-routes/test'" in admin, "Owner-only route read/save/test REST endpoints are registered")
 require('id="slAgentProviderRoutesJson"' in admin and 'id="slAgentProviderRoutesTest"' in admin, "the ERP frontend renders the five-agent route JSON editor and test control")
-require("cloudflareFiveAgentRouteTemplate" in panel and "setupProviderRoutes()" in panel and "testProviderRoutes()" in panel, "the Owner route editor has a disabled Cloudflare example, authenticated save and five-route tests")
+require("cloudflareFiveAgentRouteTemplate" in panel and "'@cf/zai-org/glm-4.7-flash'" in panel and "setupProviderRoutes()" in panel and "testProviderRoutes()" in panel, "the Owner route editor has a disabled current Cloudflare tool-calling example, authenticated save and five-route tests")
+require("agent-provider-routes.schema.json" in builder and "AGENT_PROVIDER_ROUTE_CONFIGURATION.md" in read("docs/architecture/AGENT_PROVIDER_ROUTE_CONFIGURATION.md"), "the versioned route schema and owner setup guide are present")
 require("class-stockland-agent-route-store.php" in builder and "includes/class-stockland-agent-route-store.php" in builder, "the integrated builder packages and validates the five-agent route store")
 require("pre_http_request" in route_integration_test and "tool_calls" in route_integration_test and "api_key_encrypted" in route_integration_test, "runtime route tests verify encryption, per-agent dispatch and real tool-call envelope")
 
