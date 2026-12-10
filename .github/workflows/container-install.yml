@@ -1,6 +1,13 @@
 name: Container one-click install
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "deploy/docker/**"
+      - "dist/**"
+      - "installer/**"
+      - ".github/workflows/container-install.yml"
   pull_request:
     paths:
       - "deploy/docker/**"
@@ -17,10 +24,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Run install.sh
         working-directory: deploy/docker
-        run: ./install.sh --port 8080
+        run: bash ./install.sh --port 8080
       - name: Smoke checks
         working-directory: deploy/docker
         run: |
@@ -31,6 +38,20 @@ jobs:
           docker compose ps --format '{{.Service}} {{.State}}' | tee ps.txt
           grep -q '^worker running' ps.txt
           docker compose exec -T web wp --allow-root --path=/var/www/html eval 'echo defined("STOCKLAND_ERP_VERSION") || class_exists("Stockland_Agent_Gateway") ? "ok" : "missing";' | grep -q ok
+          plugin_version="$(docker compose exec -T web wp --allow-root --path=/var/www/html plugin get stockland-erp-app --field=version | tr -d '\\r')"
+          [[ "$plugin_version" == 16.2.18* ]]
+          docker compose exec -T web wp --allow-root --path=/var/www/html eval '$required = array("Stockland_Agent_Gateway", "Stockland_Developer_Agent_Admin"); $missing = array_filter($required, static function($name) { return ! class_exists($name); }); if ($missing) { fwrite(STDERR, "Missing integrated classes: " . implode(", ", $missing) . "\\n"); exit(1); } echo "Stockland ERP 16.2.18 integrated agent classes PASS\\n";' | grep -q 'integrated agent classes PASS'
+          printf '{"product":"Stockland ERP 16.2.18","plugin_version":"%s","database":"MariaDB 11.4","web":"WordPress PHP 8.3","worker":"running","integrated_agent_classes":"PASS"}\\n' "$plugin_version" > container-qa.json
+      - name: Retain non-secret container installation evidence
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: stockland-erp-16.2.18-container-install-evidence
+          path: |
+            deploy/docker/ps.txt
+            deploy/docker/container-qa.json
+          if-no-files-found: warn
+          retention-days: 30
       - name: Logs on failure
         if: failure()
         working-directory: deploy/docker
