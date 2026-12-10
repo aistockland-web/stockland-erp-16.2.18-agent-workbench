@@ -44,13 +44,14 @@ class Stockland_Agent_Compatible_Chat_Provider implements Stockland_Agent_Provid
 
 	public function run( $history, $tools, $instructions, $attachments = array() ) {
 		if ( ! empty( $attachments ) ) {
-			throw new RuntimeException( 'The selected selected compatible text model accepts text and ERP tool calls only. Use an image/document/audio-capable provider for attachments.' );
+			throw new RuntimeException( 'The selected compatible text model accepts text and ERP tool calls only. Use an image/document/audio-capable provider for attachments.' );
 		}
 		$route = class_exists( 'Stockland_Agent_Route_Store' ) ? Stockland_Agent_Route_Store::route_for_agent( $this->agent_id ) : null;
 		if ( is_array( $route ) ) {
 			$key = (string) $route['api_key'];
 			$model = (string) $route['model'];
 			$endpoint = (string) $route['endpoint'];
+			$provider_id = sanitize_key( (string) $route['provider'] );
 		} else {
 			$key = Stockland_Agent_Provider_Store::api_key();
 			if ( '' === $key || ! Stockland_Agent_Provider_Store::ready() ) {
@@ -58,6 +59,7 @@ class Stockland_Agent_Compatible_Chat_Provider implements Stockland_Agent_Provid
 			}
 			$model = Stockland_Agent_Provider_Store::model_for_agent( $this->agent_id );
 			$endpoint = self::DEFAULT_ENDPOINT;
+			$provider_id = 'openrouter';
 		}
 		$messages = array(
 			array( 'role' => 'system', 'content' => (string) $instructions ),
@@ -89,7 +91,7 @@ class Stockland_Agent_Compatible_Chat_Provider implements Stockland_Agent_Provid
 		$events = array();
 		$total_calls = 0;
 		for ( $round = 0; $round < self::MAX_ROUNDS; $round++ ) {
-			$response = $this->request( $model, $messages, $functions, $endpoint, $key );
+			$response = $this->request( $model, $messages, $functions, $endpoint, $key, $provider_id );
 			$message = $response['choices'][0]['message'] ?? null;
 			if ( ! is_array( $message ) ) {
 				throw new RuntimeException( 'The configured compatible provider returned an invalid Chat Completions response.' );
@@ -148,7 +150,7 @@ class Stockland_Agent_Compatible_Chat_Provider implements Stockland_Agent_Provid
 		);
 	}
 
-	private function request( $model, $messages, $tools, $endpoint, $key ) {
+	private function request( $model, $messages, $tools, $endpoint, $key, $provider_id ) {
 
 		$payload = array(
 			'model' => $model,
@@ -156,8 +158,11 @@ class Stockland_Agent_Compatible_Chat_Provider implements Stockland_Agent_Provid
 			'temperature' => 0.1,
 			'max_tokens' => 2048,
 			'parallel_tool_calls' => false,
-			'provider' => array( 'allow_fallbacks' => false ),
 		);
+		// OpenRouter's routing extension is emitted only for the legacy OpenRouter route.
+		if ( 'openrouter' === sanitize_key( (string) $provider_id ) ) {
+			$payload['provider'] = array( 'allow_fallbacks' => false );
+		}
 		if ( ! empty( $tools ) ) {
 			$payload['tools'] = $tools;
 			$payload['tool_choice'] = 'auto';
