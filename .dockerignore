@@ -1,0 +1,11 @@
+# Local-only credentials and private key material must never enter Docker build contexts.
+.env
+.env.*
+**/.env
+**/.env.*
+.devcontainer/.env
+.devcontainer/.env.*
+**/*.pem
+**/*.key
+**/id_rsa
+**/id_ed25519
