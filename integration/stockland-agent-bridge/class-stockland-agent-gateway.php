@@ -1228,7 +1228,7 @@ class Stockland_Agent_Gateway {
 		}
 
 		$tools = $this->tools_for_agent( $agent );
-		$provider = Stockland_Agent_Provider_Config::make_adapter( $this, $agent );
+		$provider = Stockland_Agent_Provider_Config::make_adapter( $this, $agent, $attachments );
 		if ( is_wp_error( $provider ) ) {
 			return $provider;
 		}
