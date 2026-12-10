@@ -109,7 +109,8 @@ require("Stockland_Agent_Capability_Rate_Limiter::consume(" in rate_guard and "s
 require("'/configuration/provider-routes'" in admin and "'/configuration/provider-routes/test'" in admin, "Owner-only route read/save/test REST endpoints are registered")
 require('id="slAgentProviderRoutesJson"' in admin and 'id="slAgentProviderRoutesTest"' in admin, "the ERP frontend renders the five-agent route JSON editor and test control")
 require("cloudflareFiveAgentRouteTemplate" in panel and "'@cf/zai-org/glm-4.7-flash'" in panel and "setupProviderRoutes()" in panel and "testProviderRoutes()" in panel, "the Owner route editor has a disabled current Cloudflare tool-calling example, authenticated save and five-route tests")
-require("agent-provider-routes.schema.json" in builder and "AGENT_PROVIDER_ROUTE_CONFIGURATION.md" in read("docs/architecture/AGENT_PROVIDER_ROUTE_CONFIGURATION.md"), "the versioned route schema and owner setup guide are present")
+route_doc = read("docs/architecture/AGENT_PROVIDER_ROUTE_CONFIGURATION.md")
+require("agent-provider-routes.schema.json" in builder and "Cloudflare Workers AI example" in route_doc and "Owner setup" in route_doc and "Route contract and boundaries" in route_doc, "the versioned route schema and Owner setup guide are present")
 require("class-stockland-agent-route-store.php" in builder and "includes/class-stockland-agent-route-store.php" in builder, "the integrated builder packages and validates the five-agent route store")
 require("pre_http_request" in route_integration_test and "tool_calls" in route_integration_test and "api_key_encrypted" in route_integration_test, "runtime route tests verify encryption, per-agent dispatch and real tool-call envelope")
 
