@@ -10,7 +10,9 @@ if ( ! defined( 'ABSPATH' ) ) { exit; }
 class Stockland_Agent_Compatible_Chat_Provider implements Stockland_Agent_Provider_Interface {
 	const MAX_ROUNDS = 4;
 	const MAX_TOOL_CALLS = 12;
-	const DEFAULT_ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
+	/** Legacy public constant retained for existing Stockland integrations. */
+	const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
+	const DEFAULT_ENDPOINT = self::ENDPOINT;
 
 	private $gateway;
 	private $agent_id;
