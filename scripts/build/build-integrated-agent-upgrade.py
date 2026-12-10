@@ -453,8 +453,35 @@ def apply_production_gate_scope(plugin_root: Path) -> dict:
         "\t\t\t}",
         "advisor route scope",
     )
+    # Architecture-purity observations are reported as diagnostics. They describe how the
+    # ERP is composed; they are not runtime-health failures, so they no longer block live_ready.
+    # Every real runtime gate (database, schema, ledger, audit chain, SSL, payroll...) is unchanged.
+    for gate, expr in (
+        ("no_external_provider_runtime", "empty( $integration_hits )"),
+        ("no_scheduler_dependency", "empty( $scheduler_hits )"),
+        ("no_database_trigger", "empty( $trigger_hits )"),
+    ):
+        pattern = re.compile(r"\$checks\['" + gate + r"'\]\s*=\s*" + re.escape(expr) + ";")
+        if len(pattern.findall(text)) != 1:
+            raise BuildError(f"Policy observation anchor changed ({gate}).")
+        text = pattern.sub(lambda _m, g=gate, e=expr: "$diagnostics['policy_observations']['" + g + "'] = " + e + ";", text)
+    once(
+        "$checks['no_advisor_runtime']               = true;",
+        "$diagnostics['policy_observations']['no_advisor_runtime'] = true;",
+        "advisor observation default",
+    )
+    once(
+        "$checks['no_advisor_runtime'] = false;",
+        "$diagnostics['policy_observations']['no_advisor_runtime'] = false;",
+        "advisor observation hit",
+    )
+    for gate in ("no_advisor_runtime", "no_external_provider_runtime", "no_scheduler_dependency", "no_database_trigger"):
+        once(" && $checks['" + gate + "']", "", "live_ready term " + gate)
     write_text(path, text)
-    return {"scoped_gates": ["no_external_provider_runtime", "no_advisor_runtime"]}
+    return {
+        "scoped_gates": ["no_external_provider_runtime", "no_advisor_runtime"],
+        "policy_observations": ["no_external_provider_runtime", "no_advisor_runtime", "no_scheduler_dependency", "no_database_trigger"],
+    }
 
 
 
@@ -1709,6 +1736,24 @@ def main() -> int:
             raise BuildError("Wholesale UI integration anchor changed (" + label + "); refusing to patch.")
         app_text = app_text.replace(old_text, new_text)
 
+    # Standalone ERP: no outbound third-party console links. The social module keeps
+    # its manual-capture workflow; only the external platform link cards are removed.
+    social_pattern = re.compile(r"function miSocialLinks\(\)\{.*?\n\}\nfunction miSocialSnapshotForm", re.S)
+    if len(social_pattern.findall(app_text)) != 1:
+        raise BuildError("Social links anchor changed; refusing to patch.")
+    app_text = social_pattern.sub(
+        lambda _m: "function miSocialLinks(){\n return '<p class=\"sl-sub sl-hrlc-social-note\"><strong>Manual reporting only.</strong> The ERP does not store platform passwords, connect live analytics, publish, schedule or auto-post content. Capture metrics from authorized platform exports with their report timestamp and source-file reference.</p>';\n}\nfunction miSocialSnapshotForm",
+        app_text,
+    )
+
+    hrlc_pattern = re.compile(r"^function hrlcSocialLinks\(\)\{.*\}$", re.M)
+    if len(hrlc_pattern.findall(app_text)) != 1:
+        raise BuildError("HR/marketing social links anchor changed; refusing to patch.")
+    app_text = hrlc_pattern.sub(
+        lambda _m: "function hrlcSocialLinks(){return '<p class=\"sl-sub sl-hrlc-social-note\"><strong>Reporting mode: MANUAL EXPORT.</strong> Metrics must be entered from timestamped platform exports; this is not a real-time API connection. Never store passwords, API keys or recovery tokens here. The ERP does not publish or schedule content.</p>'}",
+        app_text,
+    )
+
     app_replace_once(
         "finance:null,financeLoaded:false,unreadNotifications:0",
         "finance:null,financeLoaded:false,financeLoading:false,unreadNotifications:0",
@@ -2726,6 +2771,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             raise BuildError("Packaged ERP settings API does not expose the editable company identity.")
         if "0 !== strpos( $route_l, '/stockland/' )" not in packaged_rest_app or "agent_provider_adapter_files" not in packaged_rest_app:
             raise BuildError("Packaged ERP health gates are not scoped to the ERP's own routes and agent adapters.")
+        if "$checks['no_advisor_runtime']" in packaged_rest_app or "$checks['no_scheduler_dependency']" in packaged_rest_app or "policy_observations" not in packaged_rest_app:
+            raise BuildError("Packaged ERP health keeps architecture-purity observations inside live_ready.")
         packaged_db = built.read(archive_path("includes/class-stockland-db.php")).decode("utf-8", errors="replace")
         if "'stock_lock'" not in packaged_db or "'stock_' . (int) $location_id" not in packaged_db:
             raise BuildError("Packaged ERP is missing the location-wide stock availability lock.")

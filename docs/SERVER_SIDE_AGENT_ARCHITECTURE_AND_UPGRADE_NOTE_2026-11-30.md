@@ -26,9 +26,8 @@ The business system of record remains WordPress/PHP, MySQL/MariaDB, Stockland do
 
 | Area | Evidence in the repository | Accurate status |
 |---|---|---|
-| Server scheduler | `deploy/oracle-free/docker-compose.yml`, `config/cron-loop.sh`; WordPress sets `DISABLE_WP_CRON` | Scheduler configuration is present; no live-host execution evidence is attached |
+| Server scheduler | `deploy/docker/docker-compose.yml` (worker service), `deploy/docker/worker.sh`; WordPress sets `DISABLE_WP_CRON` | Scheduler configuration is present; no live-host execution evidence is attached |
 | Health schedule | The loop runs `wp stockland health` hourly | Command invocation is configured; alert delivery and operational response are not evidenced |
-| External trigger example | `deploy/oracle-free/n8n/gmail-pos-export-to-erp-api.workflow.json` | Importable starter template; placeholders, OAuth and activation still require configuration and test |
 | n8n/Postgres | Compose has n8n and a `pgvector/pgvector:pg16` database image | Workflow database infrastructure is described; no Stockland memory schema, embedding pipeline, access filter or retention job is present |
 | Import worker and API | Deployment README and prior architecture note describe `wp stockland import-commit` and the daily-sales Push API | Reported; implementation and exact test evidence are not verifiable from the reviewed workbench `main` tree |
 | Agent-native branch | `work/agent-native-integration` contains an initial gateway/provider/panel, specialist definitions and contract-test scripts | Separate branch implementation slice; not evidence of production deployment or a complete agent platform |
@@ -99,7 +98,7 @@ No pgvector schema, ingestion service, embedding job, retrieval authorization la
 
 ### 3.1 Scheduler that is actually configured
 
-The Compose configuration disables request-driven WordPress cron using `DISABLE_WP_CRON` and starts a dedicated `cron` container. `deploy/oracle-free/config/cron-loop.sh` waits for WordPress installation, then:
+The Compose configuration disables request-driven WordPress cron using `DISABLE_WP_CRON` and starts a dedicated `cron` container. `deploy/docker/worker.sh` waits for WordPress installation, then:
 - invokes `wp cron event run --due-now` approximately once per minute;
 - invokes `wp stockland health` hourly.
 
@@ -229,10 +228,6 @@ Upgrade isolation:
 
 ## 9. Files and branch references
 
-- Scheduler: `deploy/oracle-free/docker-compose.yml`, `deploy/oracle-free/config/cron-loop.sh`.
-- Backup loop: `deploy/oracle-free/config/backup-loop.sh`.
-- External trigger template: `deploy/oracle-free/n8n/gmail-pos-export-to-erp-api.workflow.json`.
-- Deployment instructions: `deploy/oracle-free/README.md`.
 - Agent sandbox policy: `agent/SELF_BUILDER_SANDBOX_POLICY.md`.
 - Acceptance/CAP status: `docs/ACCEPTANCE_POLICY_EVIDENCE_AND_ENGINEERING_GATES_2026-11-30.md`.
 - Separate agent-native reference: [`work/agent-native-integration`](https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench/tree/work/agent-native-integration), especially `docs/architecture/stockland-agent-native-integration.md`, `docs/architecture/technology-advancement-roadmap.md` and `integration/stockland-agent-bridge/`.

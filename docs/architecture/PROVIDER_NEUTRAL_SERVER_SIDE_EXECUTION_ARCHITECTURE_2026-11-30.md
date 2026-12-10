@@ -140,7 +140,6 @@ LLM/model calls are optional adapters. ERP operations must continue when a model
 
 The ERP core and provider-neutral worker contract must not depend on Oracle, Cloudflare, n8n, a named VM image, a proprietary queue, a proprietary vector service or a particular LLM provider.
 
-- The directory deploy/oracle-free is retained as an optional Oracle Cloud reference example only. Its VM sizing, container topology and setup steps are not mandatory Stockland architecture and are not evidence of a live Oracle deployment.
 - PR #164 in aistockland-web/Erp-version-16.1.89 currently contains a Cloudflare Workers/Workflows/D1/Wrangler implementation slice. Treat it as a provider-specific adapter candidate and security-contract reference, not as the provider-neutral core.
 - n8n may be an optional event adapter. The ERP cannot require n8n to post POS, move stock, run payroll or close finance.
 - A database or queue chosen by a provider is a dispatch/metadata adapter only. It must not replace the ERP ledger or authoritative task status.
