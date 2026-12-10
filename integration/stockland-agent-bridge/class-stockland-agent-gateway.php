@@ -797,7 +797,7 @@ class Stockland_Agent_Gateway {
 			'recorded_audio' => $shared_ready && ! empty( $declared['audio_file_transcription'] ),
 			'recorded_video_frames' => $shared_ready && ! empty( $declared['video_file_pipeline'] ) && ! empty( $declared['image_input'] ),
 			'live_voice' => $shared_ready && ! empty( $declared['realtime_audio_input'] ) && ! empty( $declared['speech_output'] ),
-			'live_camera_frames' => $shared_ready && ! empty( $declared['live_camera_frames'] ) && ! empty( $declared['realtime_audio_input'] ) && ! empty( $declared['speech_output'] ),
+			'live_camera_frames' => ! empty( $declared['live_camera_frames'] ) && $shared_ready && ! empty( $declared['realtime_audio_input'] ) && ! empty( $declared['speech_output'] ),
 			'native_video' => $shared_ready && ! empty( $declared['native_video_input'] ),
 		);
 		if ( ! $ready ) {
@@ -1536,7 +1536,12 @@ class Stockland_Agent_Gateway {
 		$user_id = get_current_user_id();
 		$window = max( 60, min( 3600, (int) apply_filters( 'stockland_agent_rate_window_seconds', 300, $user_id ) ) );
 		$limit = max( 10, min( 1000, (int) apply_filters( 'stockland_agent_rate_limit', 30, $user_id, $window ) ) );
-		return Stockland_Agent_Capability_Rate_Limiter::consume( $user_id, 'stockland_agent_chat', $limit, $window );
+		$result = Stockland_Agent_Capability_Rate_Limiter::consume( $user_id, 'stockland_agent_chat', $limit, $window );
+		if ( is_wp_error( $result ) && 'stockland_agent_capability_rate_limited' === $result->get_error_code() ) {
+			// Preserve the existing Agent REST error contract while using the atomic database limiter.
+			return new WP_Error( 'stockland_agent_rate_limited', $result->get_error_message(), $result->get_error_data() );
+		}
+		return $result;
 	}
 
 	/** Normalize a supplied conversation key or generate a new one. */
