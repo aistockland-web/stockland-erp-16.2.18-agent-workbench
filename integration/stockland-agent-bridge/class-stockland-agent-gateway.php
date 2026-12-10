@@ -778,36 +778,45 @@ class Stockland_Agent_Gateway {
 			: new WP_Error( 'stockland_agent_pos_forbidden', 'Daily POS preview is restricted to authorized Sales Employees and Branch Managers.', array( 'status' => 403 ) );
 	}
 
-	/** Report only provider availability; never return a key or secret metadata. */
+	/** Report provider availability without exposing route endpoints, keys or secret metadata. */
 	public function status() {
-		$ready = $this->provider_ready();
-		$adapter = Stockland_Agent_Provider_Config::make_adapter( $this );
-		$declared = is_wp_error( $adapter ) || ! method_exists( $adapter, 'capabilities' ) ? array() : (array) $adapter->capabilities();
+		$shared_ready = Stockland_Agent_Provider_Config::ready();
+		$route_config = class_exists( 'Stockland_Agent_Route_Store' ) ? Stockland_Agent_Route_Store::public_config() : array( 'configured_agent_count' => 0 );
+		$route_count = absint( $route_config['configured_agent_count'] ?? 0 );
+		$ready = $shared_ready || $route_count > 0;
+		$adapter = $shared_ready ? Stockland_Agent_Provider_Config::make_adapter( $this ) : null;
+		$declared = is_wp_error( $adapter ) || ! is_object( $adapter ) || ! method_exists( $adapter, 'capabilities' ) ? array() : (array) $adapter->capabilities();
+		if ( ! $shared_ready && $route_count > 0 ) {
+			$declared = array( 'text_input' => true, 'text_output' => true, 'function_calling' => true, 'provider_mode' => 'independent_per_agent_routes' );
+		}
 		$modalities = array(
 			'text' => ! empty( $declared['text_input'] ) && ! empty( $declared['text_output'] ),
-			'image' => ! empty( $declared['image_input'] ),
-			'document' => ! empty( $declared['document_input'] ),
-			'spreadsheet' => ! empty( $declared['spreadsheet_input'] ),
-			'recorded_audio' => ! empty( $declared['audio_file_transcription'] ),
-			'recorded_video_frames' => ! empty( $declared['video_file_pipeline'] ) && ! empty( $declared['image_input'] ),
-			'live_voice' => ! empty( $declared['realtime_audio_input'] ) && ! empty( $declared['speech_output'] ),
-			'live_camera_frames' => ! empty( $declared['live_camera_frames'] ) && ! empty( $declared['realtime_audio_input'] ) && ! empty( $declared['speech_output'] ),
-			'native_video' => ! empty( $declared['native_video_input'] ),
+			'image' => $shared_ready && ! empty( $declared['image_input'] ),
+			'document' => $shared_ready && ! empty( $declared['document_input'] ),
+			'spreadsheet' => $shared_ready && ! empty( $declared['spreadsheet_input'] ),
+			'recorded_audio' => $shared_ready && ! empty( $declared['audio_file_transcription'] ),
+			'recorded_video_frames' => $shared_ready && ! empty( $declared['video_file_pipeline'] ) && ! empty( $declared['image_input'] ),
+			'live_voice' => $shared_ready && ! empty( $declared['realtime_audio_input'] ) && ! empty( $declared['speech_output'] ),
+			'live_camera_frames' => $shared_ready && ! empty( $declared['live_camera_frames'] ) && ! empty( $declared['realtime_audio_input'] ) && ! empty( $declared['speech_output'] ),
+			'native_video' => $shared_ready && ! empty( $declared['native_video_input'] ),
 		);
 		if ( ! $ready ) {
 			$modalities = array_map( '__return_false', $modalities );
 		}
 		return rest_ensure_response(
 			array(
-				'available'         => $ready,
-				'provider'          => $ready ? Stockland_Agent_Provider_Config::provider_id() : 'not_configured',
-				'adapter'           => Stockland_Agent_Provider_Config::adapter_id(),
-				'modalities'        => $modalities,
+				'available' => $ready,
+				'provider' => $shared_ready ? Stockland_Agent_Provider_Config::provider_id() : ( $route_count > 0 ? 'independent_specialist_routes' : 'not_configured' ),
+				'adapter' => $shared_ready ? Stockland_Agent_Provider_Config::adapter_id() : ( $route_count > 0 ? 'openai_compatible_per_agent' : Stockland_Agent_Provider_Config::adapter_id() ),
+				'configured_agent_route_count' => $route_count,
+				'modalities' => $modalities,
 				'provider_capabilities' => $declared,
-				'erp_version'       => defined( 'STOCKLAND_VERSION' ) ? STOCKLAND_VERSION : 'unknown',
-				'agent_version'     => '0.5.0',
+				'erp_version' => defined( 'STOCKLAND_VERSION' ) ? STOCKLAND_VERSION : 'unknown',
+				'agent_version' => '0.5.0',
 				'normal_erp_online' => true,
-				'message'           => $ready ? 'The selected adapter is configured; only its declared modalities are enabled.' : 'Configure the selected provider securely on the server to enable model calls. The regular ERP remains available.',
+				'message' => $shared_ready
+					? 'The shared multimodal provider is configured; its declared modalities are available. Any specialist-specific route overrides that provider for its agent chat.'
+					: ( $route_count > 0 ? $route_count . ' specialist text/tool routes are configured. Attachments and live voice still require a configured multimodal provider. The regular ERP remains available.' : 'Configure a shared multimodal provider or one or more Owner-approved specialist routes. The regular ERP remains available.' ),
 			)
 		);
 	}
