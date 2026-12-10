@@ -116,6 +116,49 @@ if ( $po_id <= 0 ) {
 	fwrite( STDERR, 'FAIL: the synthetic wholesale test PO did not return an ID: ' . wp_json_encode( $po ) . PHP_EOL );
 	exit( 1 );
 }
+
+$draft_edit_payload = array(
+	'supplier_id' => $supplier_id,
+	'order_date' => $today,
+	'expected_date' => $today,
+	'notes' => 'Management draft correction ' . $run,
+	'lines' => array( array( 'sku' => $sku, 'quantity' => '20.00', 'unit_cost' => '12.50', 'tax_rate' => 0.15 ) ),
+);
+$draft_edit = call( 'POST', '/accounting/purchase-orders/' . $po_id . '/edit', $draft_edit_payload, $management_id );
+$check(
+	'Management creator edits its own unsubmitted DRAFT PO',
+	200 === (int) $draft_edit[0] && true === ( $draft_edit[1]['updated'] ?? false ) && 'DRAFT' === ( $draft_edit[1]['status'] ?? '' ),
+	'HTTP ' . (int) $draft_edit[0] . ' ' . wp_json_encode( $draft_edit[1] )
+);
+$draft_header = Stockland_DB::read_row(
+	$wpdb->prepare( 'SELECT * FROM %i WHERE id=%d', Stockland_DB::table( 'purchase_orders' ), $po_id ),
+	ARRAY_A
+);
+$draft_line = Stockland_DB::read_row(
+	$wpdb->prepare( 'SELECT * FROM %i WHERE po_id=%d AND sku=%s ORDER BY id DESC LIMIT 1', Stockland_DB::table( 'purchase_order_items' ), $po_id, $sku ),
+	ARRAY_A
+);
+$check(
+	'DRAFT PO edit recalculates subtotal, VAT and total with exact money arithmetic',
+	is_array( $draft_header )
+	&& is_array( $draft_line )
+	&& $eq( $draft_header['subtotal'], '250.00' )
+	&& $eq( $draft_header['tax_amount'], '37.50' )
+	&& $eq( $draft_header['total_amount'], '287.50' )
+	&& $eq( $draft_line['unit_cost'], '12.50' )
+	&& $eq( $draft_line['quantity_ordered'], '20.00' )
+);
+$owner_edit_attempt = call( 'POST', '/accounting/purchase-orders/' . $po_id . '/edit', $draft_edit_payload, $owner_id );
+$check( 'Owner cannot take over Management creator-only DRAFT PO editing', 403 === (int) $owner_edit_attempt[0], 'HTTP ' . (int) $owner_edit_attempt[0] );
+$po_number = (string) ( $draft_header['po_number'] ?? '' );
+$po_header_audit = (int) Stockland_DB::read_var(
+	$wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE action='PO_DRAFT_EDIT' AND reference=%s", Stockland_DB::table( 'audit_logs' ), $po_number )
+);
+$po_line_audit = (int) Stockland_DB::read_var(
+	$wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE action='PO_DRAFT_LINE_EDIT' AND reference=%s", Stockland_DB::table( 'audit_logs' ), $po_number )
+);
+$check( 'DRAFT PO header and changed line each append to the audit chain', $po_header_audit >= 1 && $po_line_audit >= 1, 'header=' . $po_header_audit . ' line=' . $po_line_audit );
+
 $must( 'PO submit', call( 'POST', '/accounting/purchase-orders/' . $po_id . '/status', array( 'status' => 'SUBMITTED' ), $management_id ) );
 $must( 'separate Owner approval', call( 'POST', '/accounting/purchase-orders/' . $po_id . '/status', array( 'status' => 'OWNER_APPROVED' ), $approver_id ) );
 $item_id = (int) Stockland_DB::read_var(
@@ -134,6 +177,119 @@ $must(
 		$warehouse_manager_id
 	)
 );
+
+$after_receipt_edit = call( 'POST', '/accounting/purchase-orders/' . $po_id . '/edit', $draft_edit_payload, $management_id );
+$received_line = Stockland_DB::read_row(
+	$wpdb->prepare( 'SELECT * FROM %i WHERE po_id=%d AND sku=%s ORDER BY id DESC LIMIT 1', Stockland_DB::table( 'purchase_order_items' ), $po_id, $sku ),
+	ARRAY_A
+);
+$received_header = Stockland_DB::read_row(
+	$wpdb->prepare( 'SELECT * FROM %i WHERE id=%d', Stockland_DB::table( 'purchase_orders' ), $po_id ),
+	ARRAY_A
+);
+$check(
+	'Creator cannot edit an approved/received PO after warehouse receipt',
+	409 === (int) $after_receipt_edit[0]
+	&& is_array( $received_line )
+	&& is_array( $received_header )
+	&& $eq( $received_line['unit_cost'], '12.50' )
+	&& $eq( $received_line['quantity_received'], '20.00' )
+	&& $eq( $received_header['total_amount'], '287.50' ),
+	'HTTP ' . (int) $after_receipt_edit[0] . ' ' . wp_json_encode( $after_receipt_edit[1] )
+);
+
+$invoice_number = 'WHP-AP-' . $run;
+$pending_invoice = call(
+	'POST',
+	'/accounting/supplier-invoices',
+	array(
+		'supplier_id' => $supplier_id,
+		'po_id' => $po_id,
+		'invoice_number' => $invoice_number,
+		'invoice_date' => $today,
+		'due_date' => $today,
+		'notes' => 'Generated from received approved PO',
+		'lines' => array(),
+	),
+	$management_id
+);
+$pending_invoice_id = (int) ( $pending_invoice[1]['id'] ?? 0 );
+$pending_invoice_row = $pending_invoice_id > 0 ? Stockland_DB::read_row(
+	$wpdb->prepare( 'SELECT * FROM %i WHERE id=%d', Stockland_DB::table( 'supplier_invoices' ), $pending_invoice_id ),
+	ARRAY_A
+) : null;
+$pending_invoice_line = $pending_invoice_id > 0 ? Stockland_DB::read_row(
+	$wpdb->prepare( 'SELECT * FROM %i WHERE invoice_id=%d ORDER BY id DESC LIMIT 1', Stockland_DB::table( 'supplier_invoice_items' ), $pending_invoice_id ),
+	ARRAY_A
+) : null;
+$check(
+	'Management creates a PENDING supplier invoice with server-derived received PO totals',
+	200 === (int) $pending_invoice[0]
+	&& is_array( $pending_invoice_row )
+	&& is_array( $pending_invoice_line )
+	&& 'PENDING' === (string) $pending_invoice_row['status']
+	&& $eq( $pending_invoice_row['subtotal'], '250.00' )
+	&& $eq( $pending_invoice_row['tax_amount'], '37.50' )
+	&& $eq( $pending_invoice_row['total_amount'], '287.50' )
+	&& $eq( $pending_invoice_line['quantity'], '20.00' )
+	&& $eq( $pending_invoice_line['unit_cost'], '12.50' ),
+	'HTTP ' . (int) $pending_invoice[0] . ' ' . wp_json_encode( $pending_invoice[1] )
+);
+
+$edited_invoice_number = $invoice_number . '-CORRECTED';
+$pending_invoice_edit = call(
+	'POST',
+	'/accounting/supplier-invoices/' . $pending_invoice_id . '/edit',
+	array(
+		'invoice_number' => $edited_invoice_number,
+		'invoice_date' => $today,
+		'due_date' => $today,
+		'notes' => 'Reference corrected before Owner approval',
+		'total_amount' => '999999.99',
+		'lines' => array( array( 'quantity' => '1.00', 'unit_cost' => '1.00', 'line_total' => '1.00' ) ),
+	),
+	$management_id
+);
+$edited_invoice_row = Stockland_DB::read_row(
+	$wpdb->prepare( 'SELECT * FROM %i WHERE id=%d', Stockland_DB::table( 'supplier_invoices' ), $pending_invoice_id ),
+	ARRAY_A
+);
+$edited_invoice_line = Stockland_DB::read_row(
+	$wpdb->prepare( 'SELECT * FROM %i WHERE invoice_id=%d ORDER BY id DESC LIMIT 1', Stockland_DB::table( 'supplier_invoice_items' ), $pending_invoice_id ),
+	ARRAY_A
+);
+$check(
+	'Management edits only PENDING supplier-invoice header metadata; supplied amount/line tampering is ignored',
+	200 === (int) $pending_invoice_edit[0]
+	&& true === ( $pending_invoice_edit[1]['updated'] ?? false )
+	&& is_array( $edited_invoice_row )
+	&& is_array( $edited_invoice_line )
+	&& $edited_invoice_row['invoice_number'] === $edited_invoice_number
+	&& 'PENDING' === (string) $edited_invoice_row['status']
+	&& $eq( $edited_invoice_row['total_amount'], '287.50' )
+	&& $eq( $edited_invoice_line['quantity'], '20.00' )
+	&& $eq( $edited_invoice_line['unit_cost'], '12.50' )
+	&& $eq( $edited_invoice_line['line_total'], '287.50' ),
+	'HTTP ' . (int) $pending_invoice_edit[0] . ' ' . wp_json_encode( $pending_invoice_edit[1] )
+);
+$warehouse_invoice_edit = call(
+	'POST',
+	'/accounting/supplier-invoices/' . $pending_invoice_id . '/edit',
+	array( 'invoice_number' => $edited_invoice_number . '-UNAUTH', 'invoice_date' => $today ),
+	$warehouse_manager_id
+);
+$check( 'Warehouse Manager cannot edit Management PENDING supplier-invoice metadata', 403 === (int) $warehouse_invoice_edit[0], 'HTTP ' . (int) $warehouse_invoice_edit[0] );
+$invoice_edit_audit = (int) Stockland_DB::read_var(
+	$wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE action='SUPPLIER_INVOICE_DRAFT_EDIT' AND reference=%s", Stockland_DB::table( 'audit_logs' ), 'AP' . $pending_invoice_id )
+);
+$invoice_journals = (int) Stockland_DB::read_var(
+	$wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE source_type='SUPPLIER_INVOICE' AND source_id=%s", Stockland_DB::table( 'gl_journals' ), (string) $pending_invoice_id )
+);
+$check(
+	'PENDING invoice correction is audited without posting a journal',
+	$invoice_edit_audit >= 1 && 0 === $invoice_journals
+);
+
 $customer_code = 'WHC' . $run;
 $customer = $must(
 	'Customer Master create',
