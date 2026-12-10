@@ -424,7 +424,17 @@ class Stockland_Agent_Provider_Config {
 		return (bool) apply_filters( 'stockland_agent_realtime_image_input_supported', $supported, $model, self::adapter_id() );
 	}
 
-	public static function make_adapter( $gateway, $agent = null ) {
+	public static function make_adapter( $gateway, $agent = null, $attachments = array() ) {
+		$agent_id = is_array( $agent ) ? sanitize_key( (string) ( $agent['id'] ?? '' ) ) : '';
+		$route = '' !== $agent_id && class_exists( 'Stockland_Agent_Route_Store' )
+			? Stockland_Agent_Route_Store::route_for_agent( $agent_id )
+			: null;
+		if ( is_array( $route ) && empty( $attachments ) ) {
+			return new Stockland_Agent_OpenRouter_Provider( $gateway, $agent );
+		}
+		if ( is_array( $route ) && ! empty( $attachments ) && ! in_array( self::adapter_id(), array( 'openai_responses', 'ollama_local' ), true ) ) {
+			return new WP_Error( 'stockland_agent_route_modality_unsupported', 'This specialist route supports text and ERP function calling only. Select the shared multimodal provider to process attachments, recorded audio or live voice.', array( 'status' => 400 ) );
+		}
 		$adapter_id = self::adapter_id();
 		$map = array(
 			'openai_responses' => 'Stockland_Agent_OpenAI_Responses_Provider',
