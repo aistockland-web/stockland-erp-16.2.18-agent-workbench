@@ -2601,6 +2601,10 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         plugin_out / "includes/operational-agent-defaults.json",
     )
     copy_required(
+        ROOT / "config/agent-provider-routes.schema.json",
+        plugin_out / "includes/agent-provider-routes.schema.json",
+    )
+    copy_required(
         ROOT / "config/operational-agent-registry.v2.schema.json",
         plugin_out / "includes/operational-agent-registry.v2.schema.json",
     )
@@ -3372,6 +3376,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/class-stockland-agent-provider-interface.php"),
             archive_path("includes/class-stockland-agent-provider-config.php"),
             archive_path("includes/class-stockland-agent-route-store.php"),
+            archive_path("includes/agent-provider-routes.schema.json"),
             archive_path("includes/class-stockland-agent-attachment-intake.php"),
             archive_path("includes/class-stockland-agent-openai-provider.php"),
             archive_path("includes/class-stockland-agent-ollama-provider.php"),
@@ -3616,6 +3621,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         if "/configuration/providers/test" not in packaged_admin or "slAgentProviderApiKey" not in packaged_admin or "AI Agents & Configuration" not in packaged_admin_js:
             raise BuildError("The Owner provider configuration room or standalone ERP launcher is incomplete.")
 
+        if "class Stockland_Agent_Compatible_Chat_Provider" not in packaged_openrouter or "class Stockland_Agent_OpenRouter_Provider extends Stockland_Agent_Compatible_Chat_Provider" not in packaged_openrouter:
+            raise BuildError("Per-agent routes must use a vendor-neutral compatible adapter while preserving the legacy OpenRouter name.")
         for marker in ("class Stockland_Agent_Route_Store", "aes-256-gcm", "public static function route_for_agent(", "public static function endpoint_allowed(", "public static function test_connection("):
             if marker not in packaged_route_store:
                 raise BuildError("Packaged per-agent provider routing is missing: " + marker)
@@ -3625,9 +3632,22 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         for marker in ("providerRoutesUrl", "cloudflareFiveAgentRouteTemplate", "testProviderRoutes()", "setupProviderRoutes()"):
             if marker not in packaged_admin_js:
                 raise BuildError("The five-agent provider route UI is missing: " + marker)
-        if "class-stockland-agent-route-store.php" not in packaged_gateway:
-            raise BuildError("The packaged Agent Gateway does not load the route store.")
+        if "class-stockland-agent-route-store.php" not in packaged_gateway or "Stockland_Agent_Compatible_Chat_Provider" not in packaged_provider_config:
+            raise BuildError("The packaged Agent Gateway does not load the per-agent route store and generic adapter.")
 
+        packaged_route_schema = json.loads(built.read(archive_path("includes/agent-provider-routes.schema.json")).decode("utf-8"))
+        if packaged_route_schema.get("properties", {}).get("routes", {}).get("required") != ["product-master", "warehouse-inventory", "retail-pos", "procurement-receiving", "management-intelligence"]:
+            raise BuildError("The packaged provider route JSON schema does not require all five Stockland specialists.")
+        packaged_database = built.read(archive_path("includes/class-stockland-db.php")).decode("utf-8", errors="replace")
+        if "if ( ! self::table_exists( $table ) )" not in packaged_database:
+            raise BuildError("Fresh activation must return the settings fallback before querying a not-yet-created table.")
+        packaged_conversation = built.read(archive_path("includes/class-stockland-agent-conversation-store.php")).decode("utf-8", errors="replace")
+        if "private static function storage_title(" not in packaged_conversation or "mb_substr( $title, 0, 191, 'UTF-8' )" not in packaged_conversation:
+            raise BuildError("Packaged conversation titles are not bounded to the database's 191-character column.")
+        packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
+        rate_guard = packaged_gateway.split("private function consume_rate_limit()", 1)[1].split("private function conversation_id", 1)[0]
+        if "Stockland_Agent_Capability_Rate_Limiter::consume(" not in rate_guard or "set_transient(" in rate_guard:
+            raise BuildError("Agent chat and voice must use the atomic fixed-window database rate limiter.")
         packaged_provider_config = built.read(archive_path("includes/class-stockland-agent-provider-config.php")).decode("utf-8", errors="replace")
         packaged_openai = built.read(archive_path("includes/class-stockland-agent-openai-provider.php")).decode("utf-8", errors="replace")
         packaged_admin = built.read(archive_path("includes/class-stockland-developer-agent-admin.php")).decode("utf-8", errors="replace")
