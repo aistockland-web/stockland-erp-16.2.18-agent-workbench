@@ -557,6 +557,13 @@ def apply_procurement_frontend_completion(plugin_root: Path) -> dict:
 			if ( strlen( $stored_notes ) > 500 ) {
 				throw new RuntimeException( 'PO notes exceed the supported length.' );
 			}
+			$old_lines = Stockland_DB::read_results(
+				$wpdb->prepare( 'SELECT sku,quantity_ordered,unit_cost,tax_rate FROM %i WHERE po_id=%d ORDER BY id FOR UPDATE', Stockland_DB::table( 'purchase_order_items' ), $id ),
+				ARRAY_A
+			);
+			if ( $wpdb->last_error || ! is_array( $old_lines ) ) {
+				throw new RuntimeException( 'Existing DRAFT PO lines could not be read for audit.' );
+			}
 			$total = Stockland_Money::add( $subtotal, $tax_total );
 			if ( false === Stockland_DB::update_record(
 				Stockland_DB::table( 'purchase_orders' ),
@@ -582,8 +589,43 @@ def apply_procurement_frontend_completion(plugin_root: Path) -> dict:
 					throw new RuntimeException( 'A replacement DRAFT PO line could not be saved.' );
 				}
 			}
-			if ( ! Stockland_Audit::log( $uid, (int) $po['location_id'], 'PO_DRAFT_EDIT', null, $total, (string) $po['total_amount'], (string) $total, 'Management amended an unsubmitted DRAFT purchase order', (string) $po['po_number'] ) ) {
+			if ( ! Stockland_Audit::log( $uid, (int) $po['location_id'], 'PO_DRAFT_EDIT', null, $total, (string) $po['total_amount'], (string) $total, 'Management amended an unsubmitted DRAFT purchase-order header; line-level changes follow', (string) $po['po_number'] ) ) {
 				throw new RuntimeException( 'The draft PO amendment could not be appended to the audit chain.' );
+			}
+			$line_count = max( count( $old_lines ), count( $clean ) );
+			for ( $line_index = 0; $line_index < $line_count; $line_index++ ) {
+				$old_line = $old_lines[ $line_index ] ?? null;
+				$new_line = $clean[ $line_index ] ?? null;
+				$old_snapshot = is_array( $old_line ) ? array(
+					'sku' => (string) $old_line['sku'],
+					'quantity' => number_format( (float) $old_line['quantity_ordered'], 2, '.', '' ),
+					'unit_cost' => number_format( (float) $old_line['unit_cost'], 2, '.', '' ),
+					'tax_rate' => number_format( (float) $old_line['tax_rate'], 4, '.', '' ),
+				) : null;
+				$new_snapshot = is_array( $new_line ) ? array(
+					'sku' => (string) $new_line['sku'],
+					'quantity' => number_format( (float) $new_line['quantity_ordered'], 2, '.', '' ),
+					'unit_cost' => number_format( (float) $new_line['unit_cost'], 2, '.', '' ),
+					'tax_rate' => number_format( (float) $new_line['tax_rate'], 4, '.', '' ),
+				) : null;
+				if ( $old_snapshot === $new_snapshot ) {
+					continue;
+				}
+				$line_sku = (string) ( $new_snapshot['sku'] ?? $old_snapshot['sku'] ?? '' );
+				$line_quantity = (string) ( $new_snapshot['quantity'] ?? $old_snapshot['quantity'] ?? '0.00' );
+				if ( ! Stockland_Audit::log(
+					$uid,
+					(int) $po['location_id'],
+					'PO_DRAFT_LINE_EDIT',
+					$line_sku,
+					$line_quantity,
+					$old_snapshot,
+					$new_snapshot,
+					'Management amended unsubmitted DRAFT PO line ' . ( $line_index + 1 ) . '; no stock or AP posting occurred',
+					(string) $po['po_number']
+				) ) {
+					throw new RuntimeException( 'A DRAFT PO line change could not be appended to the audit chain.' );
+				}
 			}
 			if ( false === Stockland_DB::execute_query( 'COMMIT' ) ) {
 				throw new RuntimeException( 'The DRAFT PO update could not be committed.' );
@@ -728,7 +770,19 @@ def apply_procurement_frontend_completion(plugin_root: Path) -> dict:
 			) ) {
 				throw new RuntimeException( 'The pending invoice header could not be updated.' );
 			}
-			if ( ! Stockland_Audit::log( $uid, null, 'SUPPLIER_INVOICE_DRAFT_EDIT', null, (string) $invoice['total_amount'], (string) $invoice['invoice_number'], $number, 'Management corrected pending supplier-invoice reference/date metadata; line values remain approved-PO-derived', 'AP' . $id ) ) {
+			$old_metadata = array(
+				'invoice_number' => (string) $invoice['invoice_number'],
+				'invoice_date' => (string) $invoice['invoice_date'],
+				'due_date' => (string) ( $invoice['due_date'] ?? '' ),
+				'notes_sha256' => hash( 'sha256', (string) ( $invoice['notes'] ?? '' ) ),
+			);
+			$new_metadata = array(
+				'invoice_number' => $number,
+				'invoice_date' => (string) $date,
+				'due_date' => (string) ( $due ?? '' ),
+				'notes_sha256' => hash( 'sha256', $notes ),
+			);
+			if ( ! Stockland_Audit::log( $uid, null, 'SUPPLIER_INVOICE_DRAFT_EDIT', null, (string) $invoice['total_amount'], $old_metadata, $new_metadata, 'Management corrected PENDING supplier-invoice header metadata; PO-derived quantities, cost, tax and total remain unchanged', 'AP' . $id ) ) {
 				throw new RuntimeException( 'The supplier-invoice amendment could not be appended to the audit chain.' );
 			}
 			if ( ! Stockland_Notifications::push_role( 'owner', null, 'supplier_invoice_approval', 'Supplier invoice details amended', $number . ' metadata was corrected; the pending PO-derived value remains ETB ' . number_format( (float) $invoice['total_amount'], 2, '.', '' ) . '.', 'supplier_invoice', $id, 'action' ) ) {
