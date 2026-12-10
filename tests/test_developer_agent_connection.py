@@ -80,6 +80,19 @@ class DeveloperAgentConnectionContracts(unittest.TestCase):
         self.assertIn("api(cfg.developerConnectionTestUrl, 'POST'", UI)
         self.assertIn("connectControl.dataset.githubConnected", UI)
 
+    def test_developer_agent_executes_inside_the_restricted_docker_sandbox(self):
+        self.assertTrue((ROOT / ".devcontainer/Sandbox.Dockerfile").is_file())
+        self.assertIn("docker build --pull -f .devcontainer/Sandbox.Dockerfile", WORKFLOW)
+        for marker in (
+            "--read-only", "--cap-drop ALL", "--security-opt no-new-privileges:true",
+            "--memory 2g", "--cpus 1.5", "--pids-limit 128", "--tmpfs",
+            "--user", "--network bridge", "type=bind,source=", "target=/workspace",
+        ):
+            self.assertIn(marker, WORKFLOW)
+        self.assertIn("python3 scripts/developer-agent/run_task.py", WORKFLOW)
+        self.assertNotIn("/var/run/docker.sock", WORKFLOW)
+        self.assertNotIn("run: python3 scripts/developer-agent/run_task.py", WORKFLOW)
+
     def test_owner_setup_guide_uses_in_product_configuration_not_manual_secrets(self):
         self.assertIn("Connect and sync", GUIDE)
         self.assertIn("Actions: read and write", GUIDE)

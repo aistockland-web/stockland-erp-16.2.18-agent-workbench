@@ -8,8 +8,21 @@ on:
       - "dist/**"
       - "config/codespaces-source.json"
       - "scripts/qa/bootstrap-codespace.sh"
+      - "scripts/build/build-integrated-agent-upgrade.py"
+      - "config/source-package.json"
+      - "installer/**"
+      - "integration/stockland-agent-bridge/class-stockland-agent-gateway.php"
+      - "scripts/qa/test-agent-memory-mcp-observability-integration.php"
+      - "scripts/qa/test-integrated-agent-upgrade-contract.py"
+      - "tests/test_builder_exact_anchor.py"
       - "scripts/qa/verify-codespaces-installer.py"
       - "scripts/qa/test-codespaces-contract.py"
+      - "scripts/qa/run-codespaces-sandbox-smoke.sh"
+      - "scripts/qa/sandbox/**"
+      - "tests/test_sandbox_execution_contract.py"
+      - "tests/test_developer_agent_connection.py"
+      - "agent/SELF_BUILDER_SANDBOX_POLICY.md"
+      - "docs/engineering/AGENT_WORKBENCH_SANDBOX.md"
       - "scripts/qa/complete-baseline-disposable.php"
       - "scripts/qa/verify-baseline-disposable.php"
       - "scripts/qa/run-static-tests.sh"
@@ -33,6 +46,9 @@ jobs:
     steps:
       - name: Check out workbench
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
 
       - name: Set up PHP 8.3
         uses: shivammathur/setup-php@v2
@@ -89,19 +105,27 @@ jobs:
           STOCKLAND_CODESPACES_CI: "1"
         run: |
           set -euo pipefail
+          mkdir -p build/verification
           set -a
           source .devcontainer/.env
           set +a
-          bash scripts/qa/bootstrap-codespace.sh
+          bash scripts/qa/bootstrap-codespace.sh 2>&1 | tee build/verification/codespaces-bootstrap.log
           curl --fail --silent --show-error --retry 10 --retry-all-errors http://127.0.0.1:8080/wp-login.php -o /dev/null
 
       - name: Upload the non-secret Codespaces QA receipt
-        if: success()
+        if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: stockland-codespaces-qa-receipt
-          path: build/verification/codespaces-setup.json
-          retention-days: 14
+          name: stockland-codespaces-qa-evidence
+          path: |
+            build/verification/codespaces-setup.json
+            build/verification/sandbox-smoke.json
+            build/verification/codespaces-bootstrap.log
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+            build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json
+          if-no-files-found: warn
+          retention-days: 30
 
       - name: Stop and remove disposable Compose volumes
         if: always()

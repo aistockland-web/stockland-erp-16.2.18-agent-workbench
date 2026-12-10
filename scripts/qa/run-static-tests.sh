@@ -6,36 +6,23 @@ cd "$ROOT"
 echo "== PHP syntax =="
 find integration scripts/build scripts/qa tests -name '*.php' -print0 | xargs -0 -n1 php -l
 
-echo "== JavaScript syntax =="
-node --check integration/stockland-agent-bridge/assets/agent-panel.js
-node --check integration/stockland-agent-bridge/assets/admin-agent.js
-node --check integration/stockland-agent-bridge/device-vendor-entry.js
-node --check scripts/qa/browser/agent-assistant-e2e.js
-if [[ -f build/stockland-device-kit.min.js ]]; then
-  node --check build/stockland-device-kit.min.js
-fi
+echo "== JavaScript syntax: complete application, tooling, runtime and tests =="
+find integration scripts runtime tests .devcontainer -type f -name '*.js' -not -path '*/node_modules/*' -print0 | xargs -0 -r -n1 node --check
 
-echo "== Shell/Python syntax =="
-bash -n scripts/qa/*.sh
-bash -n scripts/codex/*.sh
-python3 -m py_compile scripts/developer-agent/run_task.py
-python3 -m py_compile scripts/build/build-integrated-agent-upgrade.py
-python3 -m py_compile scripts/qa/test-integrated-agent-upgrade-contract.py
-python3 -m py_compile scripts/qa/test-standalone-agent-mount.py
-python3 -m py_compile scripts/qa/test-release-runtime-hardening.py
-python3 -m py_compile scripts/qa/test-management-intelligence-presentation.py
-python3 -m py_compile scripts/qa/test-first-party-php-worker.py
-python3 -m py_compile scripts/qa/test-developer-agent-runner.py
-python3 -m py_compile scripts/qa/test-provider-connection-contract.py
-python3 -m py_compile tests/test_agent_provider_workbench.py
+echo "== Shell and Python syntax: complete engineering source tree =="
+find scripts .devcontainer tests -type f -name '*.sh' -print0 | xargs -0 -r -n1 bash -n
+find scripts .devcontainer tests -type f -name '*.py' -print0 | xargs -0 -r python3 -m py_compile
 
-echo "== JSON syntax =="
+echo "== JSON syntax: application, toolchain, Dev Container and configuration manifests =="
 python3 - <<'PY'
 import json
-import pathlib
-for path in pathlib.Path("config").glob("*.json"):
-    json.loads(path.read_text(encoding="utf-8"))
-    print("PASS", path)
+from pathlib import Path
+paths = [Path("package.json"), Path("package-lock.json"), Path(".devcontainer/devcontainer.json"), Path("runtime/core/package.json")]
+paths.extend(Path("config").glob("*.json"))
+for path in paths:
+    if path.is_file():
+        json.loads(path.read_text(encoding="utf-8"))
+        print("PASS", path)
 PY
 
 python3 scripts/qa/test-first-party-php-worker.py
@@ -50,6 +37,7 @@ python3 scripts/qa/test-release-runtime-hardening.py
 python3 scripts/qa/test-management-intelligence-presentation.py
 python3 scripts/qa/test-developer-agent-runner.py
 python3 scripts/qa/test-provider-connection-contract.py
+python3 scripts/qa/test-codespaces-contract.py
 python3 -m unittest discover -s tests -p 'test_*.py'
 php scripts/qa/test-server-automation-runtime.php
 php tests/test_agent_capability_guard_runtime.php

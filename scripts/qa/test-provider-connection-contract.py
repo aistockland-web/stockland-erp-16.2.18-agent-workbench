@@ -73,15 +73,14 @@ require('id="slAgentRuntimeProviderApiKey"' in admin and 'id="slAgentRuntimeProv
 require("cfg.providerConfigUrl" in panel and "cfg.providerTestUrl" in panel and "testProviderConnection()" in panel, "the specialist UI calls its authenticated save and test routes")
 require("cfg.runtimeProviderTestUrl" in panel and "testRuntimeProviderConnection()" in panel, "the multimodal UI calls its authenticated connection-test route")
 require('id="slAgentProviderConnect"' in admin, "the Owner workspace renders a frontend OpenRouter account-connect action")
-require('href="https://openrouter.ai/settings/keys"' in admin and 'href="https://platform.openai.com/api-keys"' in admin, "provider cards link to official OpenRouter and OpenAI key management")
-require('target="_blank" rel="noopener noreferrer"' in admin, "external provider links use safe new-tab attributes")
+require("openrouter.ai/settings/keys" not in admin and "platform.openai.com/api-keys" not in admin, "the Owner workspace renders no external provider-console links; keys are entered or connected in the ERP front end")
 require("https://openrouter.ai/auth" in panel and "code_challenge_method" in panel and "code_verifier" in panel, "OpenRouter account connection uses the PKCE authorization flow")
 require("callbackUrl.searchParams.set('state', state)" in panel and "state !== pending.state" in panel, "OAuth callback validates its one-time session state")
 require("window.crypto.subtle.digest('SHA-256'" in panel and "randomUrlSafe(32)" in panel, "OAuth verifier and S256 challenge use cryptographic randomness")
 require("https://openrouter.ai/api/v1/auth/keys" in panel and "credentials: 'omit'" in panel and "redirect: 'error'" in panel, "OAuth code exchange omits ERP cookies and rejects redirects")
 require("window.sessionStorage.removeItem(OPENROUTER_OAUTH_SESSION_KEY)" in panel, "OAuth state is consumed once from same-tab session storage")
 require("await saveProviderConfiguration()" in panel and "api_key: apiKey" in panel, "OAuth key is handed to the existing authenticated encrypted ERP save path")
-require(".sl-agent-provider-links" in admin_css and "#slAgentProviderConnect" in admin_css, "provider account controls have responsive frontend styles")
+require("#slAgentProviderConnect" in admin_css, "provider account controls have responsive frontend styles")
 require(".sl-agent-provider-card" in admin_css, "provider controls have dedicated responsive product styling")
 
 # Integration tests cover encrypted storage, key omission, redirect disabling,
