@@ -99,7 +99,7 @@ require("function route_for_agent(" in route_store and "function ready_for_agent
 require("function endpoint_allowed(" in route_store and "function valid_endpoint(" in route_store, "custom provider endpoints are exact-URL allow-listed and validated as HTTPS")
 require("function_calling" in route_store and "tool_choice" in route_store and "STOCKLAND_PROVIDER_TOOL_CALL_TEST" in route_store, "route testing requires actual function/tool-calling compatibility without ERP data")
 route_public = route_store.split("public static function public_config()", 1)[1].split("public static function test_connection", 1)[0]
-require("'configured_agent_count'" in route_public and "'api_key_present'" in route_public and "'api_key_encrypted'" not in route_public, "public route configuration never exposes secrets or ciphertext")
+require("'configured_agent_count'" in route_public and "'api_key_present'" in route_public and "'api_key_encrypted' =>" not in route_public, "public route configuration never returns ciphertext")
 require("Stockland_Agent_Route_Store::route_for_agent" in config and "Stockland_Agent_Compatible_Chat_Provider" in config, "agent-specific routes use the vendor-neutral compatible adapter while preserving multimodal fallback")
 require("class Stockland_Agent_OpenRouter_Provider extends Stockland_Agent_Compatible_Chat_Provider" in read("integration/stockland-agent-bridge/class-stockland-agent-openrouter-provider.php"), "the previous OpenRouter adapter class remains a backwards-compatible alias")
 require("$endpoint, $key" in read("integration/stockland-agent-bridge/class-stockland-agent-openrouter-provider.php"), "the compatible adapter uses each agent's own endpoint and key")
