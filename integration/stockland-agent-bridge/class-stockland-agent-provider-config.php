@@ -430,7 +430,7 @@ class Stockland_Agent_Provider_Config {
 			? Stockland_Agent_Route_Store::route_for_agent( $agent_id )
 			: null;
 		if ( is_array( $route ) && empty( $attachments ) ) {
-			return new Stockland_Agent_OpenRouter_Provider( $gateway, $agent );
+			return new Stockland_Agent_Compatible_Chat_Provider( $gateway, $agent );
 		}
 		if ( is_array( $route ) && ! empty( $attachments ) ) {
 			$shared_adapter = self::adapter_id();
