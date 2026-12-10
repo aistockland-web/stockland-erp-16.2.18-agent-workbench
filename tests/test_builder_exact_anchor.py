@@ -91,8 +91,8 @@ class ExactAnchorPatchTests(unittest.TestCase):
                 "\n".join((
                     "public function purchase_order_draft_update(",
                     "public function supplier_invoice_draft_update(",
-                    "'/accounting/purchase-orders/(?P<id>\\\\d+)/edit'",
-                    "'/accounting/supplier-invoices/(?P<id>\\\\d+)/edit'",
+                    "'/accounting/purchase-orders/(?P<id>\\d+)/edit'",
+                    "'/accounting/supplier-invoices/(?P<id>\\d+)/edit'",
                     "if ( $total <= 0 && ! empty( $p['lines'] ) )",
                 )),
                 encoding="utf-8",
