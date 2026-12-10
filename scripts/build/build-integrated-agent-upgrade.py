@@ -3613,6 +3613,8 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         if "slThemeOptions.find(item=>item.id===requested)" not in packaged_app_js:
             raise BuildError("The ERP theme picker does not apply the Owner-selected palette ID.")
         packaged_provider_store = built.read(archive_path("includes/class-stockland-agent-provider-store.php")).decode("utf-8", errors="replace")
+        packaged_provider_config = built.read(archive_path("includes/class-stockland-agent-provider-config.php")).decode("utf-8", errors="replace")
+        packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
         packaged_route_store = built.read(archive_path("includes/class-stockland-agent-route-store.php")).decode("utf-8", errors="replace")
         packaged_openrouter = built.read(archive_path("includes/class-stockland-agent-openrouter-provider.php")).decode("utf-8", errors="replace")
         packaged_admin = built.read(archive_path("includes/class-stockland-developer-agent-admin.php")).decode("utf-8", errors="replace")
@@ -3645,11 +3647,9 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         packaged_conversation = built.read(archive_path("includes/class-stockland-agent-conversation-store.php")).decode("utf-8", errors="replace")
         if "private static function storage_title(" not in packaged_conversation or "mb_substr( $title, 0, 191, 'UTF-8' )" not in packaged_conversation:
             raise BuildError("Packaged conversation titles are not bounded to the database's 191-character column.")
-        packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
         rate_guard = packaged_gateway.split("private function consume_rate_limit()", 1)[1].split("private function conversation_id", 1)[0]
         if "Stockland_Agent_Capability_Rate_Limiter::consume(" not in rate_guard or "set_transient(" in rate_guard:
             raise BuildError("Agent chat and voice must use the atomic fixed-window database rate limiter.")
-        packaged_provider_config = built.read(archive_path("includes/class-stockland-agent-provider-config.php")).decode("utf-8", errors="replace")
         packaged_openai = built.read(archive_path("includes/class-stockland-agent-openai-provider.php")).decode("utf-8", errors="replace")
         packaged_admin = built.read(archive_path("includes/class-stockland-developer-agent-admin.php")).decode("utf-8", errors="replace")
         packaged_admin_js = built.read(archive_path("assets/admin-agent.js")).decode("utf-8", errors="replace")
