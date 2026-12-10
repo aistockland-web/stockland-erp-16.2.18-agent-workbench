@@ -684,7 +684,7 @@
         provider: 'cloudflare_workers_ai',
         label: 'Cloudflare Workers AI',
         endpoint: 'https://api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions',
-        model: '@cf/meta/llama-3.1-8b-instruct',
+        model: '@cf/zai-org/glm-4.7-flash',
         api_key: '',
         function_calling: true
       };
