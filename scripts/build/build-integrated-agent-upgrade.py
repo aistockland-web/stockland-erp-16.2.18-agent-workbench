@@ -411,6 +411,27 @@ def apply_release_scope_and_frontend_hardening(plugin_root: Path) -> dict:
         "erp_frontend_node_syntax": "PASS",
     }
 
+
+def apply_activation_schema_read_guard(plugin_root: Path) -> dict:
+    """Avoid querying the ERP settings table before its installer has created it."""
+    path = plugin_root / "includes/class-stockland-db.php"
+    if not path.is_file():
+        raise BuildError("Activation schema guard cannot find includes/class-stockland-db.php.")
+    source = path.read_text(encoding="utf-8")
+    anchor = "\t\t$table = self::table( 'settings' );\n\t\t$value = self::read_var("
+    guarded = "\t\t$table = self::table( 'settings' );\n\t\tif ( ! self::table_exists( $table ) ) {\n\t\t\treturn $fallback;\n\t\t}\n\t\t$value = self::read_var("
+    if source.count(anchor) == 1:
+        source = source.replace(anchor, guarded, 1)
+        path.write_text(source, encoding="utf-8")
+        status = "PATCHED"
+    elif source.count(guarded) == 1:
+        status = "ALREADY_PATCHED"
+    else:
+        raise BuildError("Activation schema guard expected one settings-table read anchor or one already-patched guard.")
+    if source.count("if ( ! self::table_exists( $table ) )") != 1:
+        raise BuildError("Activation schema guard is missing or duplicated in class-stockland-db.php.")
+    return {"status": "PASS", "change": status, "file": "includes/class-stockland-db.php", "behavior": "return fallback before querying a not-yet-created settings table"}
+
 def apply_procurement_frontend_completion(plugin_root: Path) -> dict:
     """Add governed DRAFT PO and PENDING supplier-invoice editing in the existing ERP frontend."""
     rest_path = plugin_root / "includes/rest/class-rest-accounting.php"
@@ -832,8 +853,8 @@ def apply_procurement_frontend_completion(plugin_root: Path) -> dict:
     po_line_markup = """if(type==='po')div.innerHTML='<div class="sl-field"><label>SKU</label>'+skuPickerField('sku',optsSku,{label:'SKU'})+'</div><div class="sl-field"><label>Qty</label><input name="quantity" type="number" min="0.01" step="0.01" value="1"></div><div class="sl-field"><label>Unit cost</label><input name="unit_cost" type="number" min="0.01" step="0.01" placeholder="Required" required></div><div class="sl-field"><label>Tax rate</label><input name="tax_rate" type="number" min="0" step="0.0001" value="'+esc(state.boot.settings.vat_rate||0)+'"></div><button type="button" class="sl-btn" data-remove-fin-line>Remove</button>';"""
     po_line_markup_new = """if(type==='po')div.innerHTML='<div class="sl-field"><label>SKU</label>'+skuPickerField('sku',optsSku,{label:'SKU'})+'</div><div class="sl-field"><label>Qty</label><input name="quantity" type="number" min="0.01" step="0.01" value="'+esc(p.quantity||1)+'"></div><div class="sl-field"><label>Unit cost</label><input name="unit_cost" type="number" min="0.01" step="0.01" value="'+esc(p.unit_cost||'')+'" placeholder="Required" required></div><div class="sl-field"><label>Tax rate</label><input name="tax_rate" type="number" min="0" step="0.0001" value="'+esc(p.tax_rate!==undefined?p.tax_rate:(state.boot.settings.vat_rate||0))+'"></div><button type="button" class="sl-btn" data-remove-fin-line>Remove</button>';"""
     app = replace_exact_anchor(app, po_line_markup, po_line_markup_new, "prefill PO edit lines")
-    create_po_form = """'<div class="sl-field"><label>Supplier</label><select name="supplier_id" required>'+supplierOptions+'</select></div><div class="sl-field"><label>Expected date</label><input name="expected_date" type="date"></div><div id="poFinanceLines" class="full"></div>"""
-    create_po_form_new = """'<div class="sl-field"><label>Supplier</label><select name="supplier_id" required>'+supplierOptions+'</select></div><div class="sl-field"><label>Order date</label><input name="order_date" type="date" value="'+esc(localDate())+'" required></div><div class="sl-field"><label>Expected date</label><input name="expected_date" type="date"></div><div class="sl-field full"><label>Notes</label><textarea name="notes" rows="2" maxlength="350"></textarea></div><div id="poFinanceLines" class="full">"""
+    create_po_form = """<div class="sl-field"><label>Supplier</label><select name="supplier_id" required>'+supplierOptions+'</select></div><div class="sl-field"><label>Expected date</label><input name="expected_date" type="date"></div><div id="poFinanceLines" class="full"></div>"""
+    create_po_form_new = """<div class="sl-field"><label>Supplier</label><select name="supplier_id" required>'+supplierOptions+'</select></div><div class="sl-field"><label>Order date</label><input name="order_date" type="date" value="'+esc(localDate())+'" required></div><div class="sl-field"><label>Expected date</label><input name="expected_date" type="date"></div><div class="sl-field full"><label>Notes</label><textarea name="notes" rows="2" maxlength="350"></textarea></div><div id="poFinanceLines" class="full">"""
     app = replace_exact_anchor(app, create_po_form, create_po_form_new, "include PO order date and notes on front-end entry")
 
     po_edit_ui = r"""async function openPODraftEditDialog(id){
@@ -2645,6 +2666,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     procurement_frontend = apply_procurement_frontend_completion(plugin_out)
     business_integrity_hardening = apply_business_integrity_hardening(plugin_out)
     production_gate_scope = apply_production_gate_scope(plugin_out)
+    activation_schema_read_guard = apply_activation_schema_read_guard(plugin_out)
 
     # Preserve the exact root device-kit dependency resolution inside the upgrade.
     device_build_dependencies = plugin_out / "agent-runtime/build-dependencies/device-kit"
@@ -3329,6 +3351,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
     payload["exact_anchor_build_validation"] = exact_anchor_validation
 
     # Recompute inventory after adding the human-readable in-product upgrade note.
+    payload["activation_schema_read_guard"] = activation_schema_read_guard
     payload["external_link_cleanup"] = external_link_cleanup
     payload["procurement_frontend"] = procurement_frontend
     payload["file_inventory"] = inventory(plugin_out)
