@@ -88,3 +88,10 @@ The Developer Agent creates code only in its isolated versioned branch. It runs 
 The runner has no production database or business-system credentials. Operational agents do not receive source-editing tools. Existing QA, security, policy and business regression gates remain read-only to the Developer Agent. All operational agent writes continue through the authenticated Stockland ERP domain services and their existing role/location checks, confirmations and audit trail.
 
 For the full provider lifecycle, five specialist commissioning steps, backup/recovery and troubleshooting, see [first-five-agents-provider-installation.md](first-five-agents-provider-installation.md) and [provider-configuration.md](provider-configuration.md).
+
+
+## Execution sandbox
+
+The Owner-triggered GitHub Developer Agent builds \`.devcontainer/Sandbox.Dockerfile\` and runs its task process inside a disposable Docker container with a read-only root filesystem, all capabilities dropped, no-new-privileges, 2 GiB memory, 1.5 CPU and a 128-process limit. Only the checked-out repository workspace is mounted read-write; the Docker socket and host root are not mounted. The runner receives the Owner-configured provider, repository token and signed callback values, but its build/test child processes use a sanitized environment without those credentials. Provider/callback transport uses exact HTTPS host allow-lists and rejects non-public DNS destinations and redirects. The Docker bridge network is required for those fixed remote HTTPS calls; it is not an OS-level egress firewall.
+
+The Codespaces stack also starts a separate offline \`sandbox\` service. It has no network, host mounts, persistent volume, Docker socket or credentials. Run \`bash scripts/qa/run-codespaces-sandbox-smoke.sh\` to recreate it, transfer a secret-filtered source snapshot and run syntax, contract and worker tests inside the constrained container. That local offline service cannot push branches or contact providers.
