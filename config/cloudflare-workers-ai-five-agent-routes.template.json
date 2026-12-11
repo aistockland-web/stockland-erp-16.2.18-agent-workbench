@@ -1,0 +1,56 @@
+{
+  "schema_version": "1.0.0",
+  "data_handling_acknowledged": false,
+  "routes": {
+    "product-master": {
+      "enabled": false,
+      "protocol": "openai_chat_completions",
+      "provider": "cloudflare_workers_ai",
+      "label": "Stockland Cloudflare Workers AI",
+      "endpoint": "https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions",
+      "model": "@cf/zai-org/glm-4.7-flash",
+      "api_key": "",
+      "function_calling": true
+    },
+    "warehouse-inventory": {
+      "enabled": false,
+      "protocol": "openai_chat_completions",
+      "provider": "cloudflare_workers_ai",
+      "label": "Stockland Cloudflare Workers AI",
+      "endpoint": "https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions",
+      "model": "@cf/zai-org/glm-4.7-flash",
+      "api_key": "",
+      "function_calling": true
+    },
+    "retail-pos": {
+      "enabled": false,
+      "protocol": "openai_chat_completions",
+      "provider": "cloudflare_workers_ai",
+      "label": "Stockland Cloudflare Workers AI",
+      "endpoint": "https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions",
+      "model": "@cf/zai-org/glm-4.7-flash",
+      "api_key": "",
+      "function_calling": true
+    },
+    "procurement-receiving": {
+      "enabled": false,
+      "protocol": "openai_chat_completions",
+      "provider": "cloudflare_workers_ai",
+      "label": "Stockland Cloudflare Workers AI",
+      "endpoint": "https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions",
+      "model": "@cf/zai-org/glm-4.7-flash",
+      "api_key": "",
+      "function_calling": true
+    },
+    "management-intelligence": {
+      "enabled": false,
+      "protocol": "openai_chat_completions",
+      "provider": "cloudflare_workers_ai",
+      "label": "Stockland Cloudflare Workers AI",
+      "endpoint": "https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions",
+      "model": "@cf/zai-org/glm-4.7-flash",
+      "api_key": "",
+      "function_calling": true
+    }
+  }
+}

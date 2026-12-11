@@ -684,7 +684,7 @@
         protocol: 'openai_chat_completions',
         provider: 'cloudflare_workers_ai',
         label: 'Cloudflare Workers AI',
-        endpoint: 'https://api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions',
+        endpoint: 'https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions',
         model: '@cf/zai-org/glm-4.7-flash',
         api_key: '',
         function_calling: true
