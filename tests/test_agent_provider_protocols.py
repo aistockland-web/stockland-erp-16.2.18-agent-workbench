@@ -165,6 +165,9 @@ class ReportPresetContracts(unittest.TestCase):
         ):
             self.assertIn(marker, INTEGRATION)
         self.assertIn("test-report-presets-integration.php", RUNNER)
+        self.assertIn("SELECT wp_user_id FROM %i WHERE role=%s AND is_active=1 ORDER BY id ASC LIMIT 1", INTEGRATION)
+        self.assertIn("wp_set_current_user( $owner_id )", INTEGRATION)
+        self.assertIn("Stockland_Authority::role( $owner_id )", INTEGRATION)
 
 
 if __name__ == "__main__":

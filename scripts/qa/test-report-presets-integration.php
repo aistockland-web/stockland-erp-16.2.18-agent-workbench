@@ -16,8 +16,26 @@ function stockland_report_preset_assert( $condition, $message ) {
 	}
 	echo 'PASS: ' . $message . PHP_EOL;
 }
+// Each WP-CLI eval-file invocation starts without a browser login. Authenticate
+// the already-seeded Stockland Owner from the real ERP role table, not a guessed WP user ID.
+global $wpdb;
+$owner_id = (int) Stockland_DB::read_var(
+	$wpdb->prepare(
+		'SELECT wp_user_id FROM %i WHERE role=%s AND is_active=1 ORDER BY id ASC LIMIT 1',
+		Stockland_DB::table( 'users' ),
+		'owner'
+	)
+);
+stockland_report_preset_assert(
+	$owner_id > 0 && get_user_by( 'id', $owner_id ),
+	'the disposable installer has an active seeded Stockland Owner'
+);
+wp_set_current_user( $owner_id );
 $owner_id = get_current_user_id();
-stockland_report_preset_assert( $owner_id > 0, 'the disposable installer has an authenticated ERP test user' );
+stockland_report_preset_assert(
+	$owner_id > 0 && 'owner' === Stockland_Authority::role( $owner_id ),
+	'the report-preset test authenticates the actual Stockland Owner profile'
+);
 $controller = new Stockland_REST_App();
 stockland_report_preset_assert( $controller->report_presets_permission(), 'report preset permission follows existing Reports capability checks' );
 $meta_key = '_stockland_report_presets_v1';
@@ -76,6 +94,9 @@ wp_set_current_user( $other_id );
 $other_list = $controller->report_presets_list();
 $other_data = $other_list instanceof WP_REST_Response ? $other_list->get_data() : array();
 stockland_report_preset_assert( empty( $other_data['presets'] ), 'another ERP user cannot list or read the first user\'s private report presets' );
+
+// Restore the original Owner before running Owner-only and location-scope checks.
+wp_set_current_user( $owner_id );
 
 $forbidden = new WP_REST_Request( 'POST', '/stockland/v16/app/reports/presets' );
 $forbidden->set_header( 'Content-Type', 'application/json' );
