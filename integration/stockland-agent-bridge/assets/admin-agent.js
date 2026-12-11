@@ -813,20 +813,25 @@
         return;
       }
       try {
+        let copied = false;
         if (navigator.clipboard && window.isSecureContext) {
           await navigator.clipboard.writeText(safeText);
+          copied = true;
         } else {
-          ui.json.focus();
-          ui.json.select();
-          if (!document.execCommand || !document.execCommand('copy')) {
-            throw new Error('Clipboard access is unavailable.');
-          }
+          const exportField = document.createElement('textarea');
+          exportField.value = safeText;
+          exportField.setAttribute('readonly', '');
+          exportField.setAttribute('aria-hidden', 'true');
+          exportField.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+          document.body.appendChild(exportField);
+          exportField.select();
+          copied = !!document.execCommand && document.execCommand('copy');
+          exportField.remove();
         }
+        if (!copied) throw new Error('Clipboard permission is unavailable.');
         if (ui.message) ui.message.textContent = 'Provider JSON copied. All API-key fields were blanked and data-handling approval was reset; add credentials only inside the destination ERP.';
       } catch (_error) {
-        ui.json.focus();
-        ui.json.select();
-        if (ui.message) ui.message.textContent = 'The secret-free JSON is selected. Copy it with Ctrl+C or your device copy command; API-key fields are blank.';
+        if (ui.message) ui.message.textContent = 'The browser blocked clipboard access. Allow clipboard access for this ERP page and retry; the route editor and saved credentials were left unchanged.';
       }
     });
     if (ui.save) ui.save.addEventListener('click', saveProviderRoutes);

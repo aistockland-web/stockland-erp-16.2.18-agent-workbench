@@ -155,7 +155,9 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertIn("route.api_key = ''", self.admin_js)
         self.assertIn("payload.data_handling_acknowledged = false", self.admin_js)
         self.assertIn("navigator.clipboard.writeText(safeText)", self.admin_js)
+        self.assertIn("exportField.value = safeText", self.admin_js)
         self.assertIn("document.execCommand('copy')", self.admin_js)
+        self.assertNotIn("ui.json.select();", self.admin_js)
         self.assertIn("function cloudflareFiveAgentRouteTemplate()", self.admin_js)
         self.assertIn("Stockland_Agent_Route_Store::route_for_agent", self.provider_config)
 
