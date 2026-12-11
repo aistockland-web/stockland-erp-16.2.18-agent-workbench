@@ -136,5 +136,36 @@ class ExactAnchorPatchTests(unittest.TestCase):
                 BUILDER.validate_exact_anchor_build(plugin, BOOTSTRAP_ANCHOR)
 
 
+    def test_vacancy_share_guidance_normalizes_only_known_states(self):
+        original = (
+            "Posts to each platform open in a new tab with your message. Instagram, TikTok, "
+            "YouTube and Google Business Profile have no web share link, so the message is copied for you to paste."
+        )
+        earlier = "Copy the message and link, or use the share sheet on this device to send it with any app you choose."
+        approved = (
+            "Copy the announcement and link. Stockland ERP does not open third-party social, "
+            "email or messaging destinations."
+        )
+        self.assertEqual(approved, BUILDER.replace_vacancy_share_copy_guidance(original))
+        self.assertEqual(approved, BUILDER.replace_vacancy_share_copy_guidance(earlier))
+        self.assertEqual(approved, BUILDER.replace_vacancy_share_copy_guidance(approved))
+
+    def test_vacancy_share_guidance_fails_closed_on_unknown_or_ambiguous_text(self):
+        original = (
+            "Posts to each platform open in a new tab with your message. Instagram, TikTok, "
+            "YouTube and Google Business Profile have no web share link, so the message is copied for you to paste."
+        )
+        approved = (
+            "Copy the announcement and link. Stockland ERP does not open third-party social, "
+            "email or messaging destinations."
+        )
+        with self.assertRaisesRegex(BUILDER.BuildError, "exactly one recognized source state"):
+            BUILDER.replace_vacancy_share_copy_guidance("unrecognized vacancy-share text")
+        with self.assertRaisesRegex(BUILDER.BuildError, "exactly one recognized source state"):
+            BUILDER.replace_vacancy_share_copy_guidance(original + "\\n" + original)
+        with self.assertRaisesRegex(BUILDER.BuildError, "exactly one recognized source state"):
+            BUILDER.replace_vacancy_share_copy_guidance(original + "\\n" + approved)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

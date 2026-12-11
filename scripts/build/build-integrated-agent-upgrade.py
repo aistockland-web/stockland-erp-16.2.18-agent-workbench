@@ -1056,6 +1056,35 @@ successMessage='Supplier invoice '+d.invoice_number+' created as PENDING for ETB
         "financial_integrity": ["audit_chain_append", "no_posted_journal_edit", "no_receipt_edit", "approved_PO_line_values_immutable"],
     }
 
+def replace_vacancy_share_copy_guidance(text: str) -> str:
+    """Normalize only the original and known earlier-builder vacancy-copy variants."""
+    original = (
+        "Posts to each platform open in a new tab with your message. Instagram, TikTok, "
+        "YouTube and Google Business Profile have no web share link, so the message is copied for you to paste."
+    )
+    earlier_builder_variant = (
+        "Copy the message and link, or use the share sheet on this device to send it with any app you choose."
+    )
+    approved_copy_only = (
+        "Copy the announcement and link. Stockland ERP does not open third-party social, "
+        "email or messaging destinations."
+    )
+    known_states = (original, earlier_builder_variant, approved_copy_only)
+    occurrences = [text.count(anchor) for anchor in known_states]
+    if sum(occurrences) != 1:
+        raise BuildError(
+            "Vacancy-share guidance must contain exactly one recognized source state; "
+            f"found {sum(occurrences)} across the known states."
+        )
+    if occurrences[2] == 1:
+        return text
+    source = original if occurrences[0] == 1 else earlier_builder_variant
+    text = text.replace(source, approved_copy_only, 1)
+    if text.count(approved_copy_only) != 1:
+        raise BuildError("Vacancy-share guidance did not normalize to the approved copy-only state.")
+    return text
+
+
 def apply_frontend_external_link_cleanup(plugin_root: Path) -> dict:
     """Replace external social/email share navigation with copy-only controls."""
     path = plugin_root / "assets/app.js"
@@ -1106,10 +1135,7 @@ def apply_frontend_external_link_cleanup(plugin_root: Path) -> dict:
         raise BuildError("The native share handler anchor changed.")
     text = text.replace(native_handler, " const nat=null;", 1)
 
-    old_vacancy_note = "Posts to each platform open in a new tab with your message. Instagram, TikTok, YouTube and Google Business Profile have no web share link, so the message is copied for you to paste."
-    if text.count(old_vacancy_note) != 1:
-        raise BuildError("The vacancy-share copy guidance anchor changed.")
-    text = text.replace(old_vacancy_note, "Copy the announcement and link. Stockland ERP does not open third-party social, email or messaging destinations.", 1)
+    text = replace_vacancy_share_copy_guidance(text)
 
     social_start = "function hrlcSocialLinks(){"
     if text.count(social_start) != 1:
