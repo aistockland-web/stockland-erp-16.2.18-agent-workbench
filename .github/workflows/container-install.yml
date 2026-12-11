@@ -26,7 +26,8 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsS -o /dev/null http://127.0.0.1:8080/wp-login.php
-          curl -fsS http://127.0.0.1:8080/?stockland_erp=1 | grep -qi 'stockland'
+          curl -fsS -o erp-smoke.html 'http://127.0.0.1:8080/?stockland_erp=1'
+          grep -qi 'stockland' erp-smoke.html
           docker compose exec -T web wp --allow-root --path=/var/www/html plugin is-active stockland-erp-app
           docker compose ps --format '{{.Service}} {{.State}}' | tee ps.txt
           grep -q '^worker running' ps.txt
