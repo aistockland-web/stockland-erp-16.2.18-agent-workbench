@@ -78,12 +78,12 @@ class StocklandWorkspaceThemeTests(unittest.TestCase):
 
 
     def test_responsive_sidebar_keeps_the_selected_palette(self):
-        import re
-
-        responsive_blocks = re.findall(
-            r"@media\\(max-width:1100px\\)\\s*\\{([^}]*)\\}",
-            THEME_CSS,
-        )
+        marker = "@media(max-width:1100px)"
+        self.assertGreaterEqual(THEME_CSS.count(marker), 1)
+        responsive_blocks = [
+            segment.split("}", 1)[0]
+            for segment in THEME_CSS.split(marker)[1:]
+        ]
         sidebar_blocks = [block for block in responsive_blocks if "#stockland-app .sl-sidebar" in block]
         self.assertTrue(sidebar_blocks, "tablet breakpoint must keep an explicit sidebar rule")
         sidebar_css = "\\n".join(sidebar_blocks)
@@ -93,8 +93,6 @@ class StocklandWorkspaceThemeTests(unittest.TestCase):
         )
         self.assertNotIn("--sl-navy", sidebar_css)
         self.assertIn("@media(max-width:560px)", THEME_CSS)
-
-
 
     def test_failed_theme_assertion_always_closes_modal_and_restores_sapphire(self):
         self.assertIn("try {\n      await page.evaluate(() => {", BROWSER_E2E)
