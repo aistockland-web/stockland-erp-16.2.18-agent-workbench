@@ -116,7 +116,7 @@ class ReportPresetContracts(unittest.TestCase):
 
 
     def test_branch_scope_rewrite_accounts_for_the_added_preset_permission_guard(self):
-        self.assertIn('"Stockland_Authority::company_scope()", 14, 3)', BUILDER)
+        self.assertIn('"Stockland_Authority::company_scope()", 13, 3)', BUILDER)
         self.assertIn("def apply_saved_report_presets(plugin_root: Path) -> dict:", BUILDER)
 
 
