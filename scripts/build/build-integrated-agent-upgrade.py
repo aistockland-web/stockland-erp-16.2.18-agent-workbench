@@ -411,6 +411,87 @@ def apply_release_scope_and_frontend_hardening(plugin_root: Path) -> dict:
         "erp_frontend_node_syntax": "PASS",
     }
 
+def apply_private_vault_autoprovision(plugin_root: Path) -> dict:
+    """Private HR documents work from the front end: no wp-config constant is needed.
+
+    wp-config constants still win when present. Otherwise the vault key is generated once and
+    stored as a non-autoloaded option, and the vault folder is created beside the web root (or
+    in uploads behind a deny rule). Every object is AES-256-GCM encrypted at rest.
+    """
+    path = plugin_root / "includes/class-stockland-hr-private-vault.php"
+    if not path.is_file():
+        raise BuildError("The private HR vault class is missing.")
+    text = path.read_text(encoding="utf-8")
+
+    def once(old: str, new: str, label: str) -> None:
+        nonlocal text
+        if text.count(old) != 1:
+            raise BuildError(f"Private vault anchor changed ({label}); expected 1 match, found {text.count(old)}.")
+        text = text.replace(old, new, 1)
+
+    once(
+        "\t\tif ( ! $keys ) {\n\t\t\treturn self::error( 'hr_private_vault_key_missing'",
+        "\t\tif ( ! $keys ) {\n\t\t\t$auto_key = self::auto_key();\n\t\t\tif ( false !== $auto_key ) { $keys['auto-1'] = $auto_key; }\n\t\t}\n"
+        "\t\tif ( ! $keys ) {\n\t\t\treturn self::error( 'hr_private_vault_key_missing'",
+        "auto key",
+    )
+    once(
+        "(string) STOCKLAND_PRIVATE_VAULT_ACTIVE_KEY_ID : 'legacy-default';",
+        "(string) STOCKLAND_PRIVATE_VAULT_ACTIVE_KEY_ID : ( isset( $keys['auto-1'] ) && ! isset( $keys['legacy-default'] ) ? 'auto-1' : 'legacy-default' );",
+        "active key id",
+    )
+    once(
+        "\tprivate static function decode_key( $value ) {",
+        "\t/** Generate the vault key once and keep it out of autoloaded options. wp-config keys take precedence. */\n"
+        "\tprivate static function auto_key() {\n"
+        "\t\t$stored = get_option( 'stockland_private_vault_auto_key', '' );\n"
+        "\t\t$key    = self::decode_key( is_string( $stored ) ? $stored : '' );\n"
+        "\t\tif ( false !== $key ) { return $key; }\n"
+        "\t\ttry { $raw = random_bytes( 32 ); } catch ( Exception $e ) { return false; }\n"
+        "\t\tif ( ! add_option( 'stockland_private_vault_auto_key', bin2hex( $raw ), '', false ) ) {\n"
+        "\t\t\t$stored = get_option( 'stockland_private_vault_auto_key', '' );\n"
+        "\t\t\treturn self::decode_key( is_string( $stored ) ? $stored : '' );\n"
+        "\t\t}\n"
+        "\t\treturn $raw;\n"
+        "\t}\n\n"
+        "\t/** Default vault folder: beside the web root when writable, else uploads behind a deny rule. */\n"
+        "\tprivate static function auto_root_path() {\n"
+        "\t\t$parent = dirname( rtrim( ABSPATH, '/\\\\' ) );\n"
+        "\t\tif ( '' !== $parent && is_dir( $parent ) && is_writable( $parent ) ) { return $parent . DIRECTORY_SEPARATOR . 'stockland-private-vault'; }\n"
+        "\t\t$uploads = wp_upload_dir( null, false );\n"
+        "\t\treturn rtrim( (string) $uploads['basedir'], '/\\\\' ) . DIRECTORY_SEPARATOR . 'stockland-private-vault';\n"
+        "\t}\n\n"
+        "\tprivate static function decode_key( $value ) {",
+        "auto helpers",
+    )
+    old_root = text[text.index("\t\tif ( ! defined( 'STOCKLAND_PRIVATE_VAULT_DIR' )"):text.index("\t\tif ( ! str_starts_with( $path, DIRECTORY_SEPARATOR ) ) {")]
+    once(
+        old_root,
+        "\t\t$auto_root = false;\n"
+        "\t\tif ( defined( 'STOCKLAND_PRIVATE_VAULT_DIR' ) && is_string( STOCKLAND_PRIVATE_VAULT_DIR ) && '' !== trim( STOCKLAND_PRIVATE_VAULT_DIR ) ) {\n"
+        "\t\t\t$path = STOCKLAND_PRIVATE_VAULT_DIR;\n"
+        "\t\t} else {\n"
+        "\t\t\t$path      = self::auto_root_path();\n"
+        "\t\t\t$auto_root = true;\n"
+        "\t\t}\n",
+        "root selection",
+    )
+    once("|| ( false !== $web &&", "|| ( ! $auto_root && false !== $web &&", "web-root rule")
+    once("|| ( false !== $doc &&", "|| ( ! $auto_root && false !== $doc &&", "document-root rule")
+    once(
+        "\t\tif ( ! is_writable( $real ) ) {\n\t\t\treturn self::error( 'hr_private_vault_not_writable'",
+        "\t\tif ( $auto_root ) {\n"
+        "\t\t\t// Defence in depth if the folder is inside the web root: deny direct requests (objects are also encrypted).\n"
+        "\t\t\tif ( ! file_exists( $real . DIRECTORY_SEPARATOR . '.htaccess' ) ) { @file_put_contents( $real . DIRECTORY_SEPARATOR . '.htaccess', \"Require all denied\\nDeny from all\\n\" ); }\n"
+        "\t\t\tif ( ! file_exists( $real . DIRECTORY_SEPARATOR . 'index.php' ) ) { @file_put_contents( $real . DIRECTORY_SEPARATOR . 'index.php', \"<?php\\n// Silence is golden.\\n\" ); }\n"
+        "\t\t}\n"
+        "\t\tif ( ! is_writable( $real ) ) {\n\t\t\treturn self::error( 'hr_private_vault_not_writable'",
+        "auto folder protection",
+    )
+    write_text(path, text)
+    return {"private_vault": "auto-provisioned from the ERP front end; wp-config constants optional"}
+
+
 def apply_production_gate_scope(plugin_root: Path) -> dict:
     """Scope two base release gates so they judge the ERP, not WordPress core or the Owner-configured agent layer."""
     path = plugin_root / "includes/rest/class-rest-app.php"
@@ -1754,6 +1835,19 @@ def main() -> int:
         app_text,
     )
 
+    app_text, share_n = re.subn(r"const SL_SHARE_NETWORKS=\[.*?\n\];", "const SL_SHARE_NETWORKS=[];", app_text, count=1, flags=re.S)
+    if share_n != 1:
+        raise BuildError("Share network list anchor changed; refusing to patch.")
+    app_replace_once(
+        "Posts to each platform open in a new tab with your message. Instagram, TikTok, YouTube and Google Business Profile have no web share link, so the message is copied for you to paste.",
+        "Copy the message and link, or use the share sheet on this device to send it with any app you choose.",
+        "vacancy share note",
+    )
+    app_replace_once(
+        "Uploads require STOCKLAND_PRIVATE_VAULT_DIR outside the web root. Downloads are authenticated",
+        "Uploads are encrypted at rest (AES-256-GCM) in a private folder created by the ERP. Downloads are authenticated",
+        "vault copy",
+    )
     app_replace_once(
         "finance:null,financeLoaded:false,unreadNotifications:0",
         "finance:null,financeLoaded:false,financeLoading:false,unreadNotifications:0",
@@ -1987,6 +2081,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     workspace_theme_ui = apply_stockland_workspace_themes(plugin_out)
     business_integrity_hardening = apply_business_integrity_hardening(plugin_out)
     production_gate_scope = apply_production_gate_scope(plugin_out)
+    private_vault_scope = apply_private_vault_autoprovision(plugin_out)
 
     # Preserve the exact root device-kit dependency resolution inside the upgrade.
     device_build_dependencies = plugin_out / "agent-runtime/build-dependencies/device-kit"
@@ -2773,6 +2868,12 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             raise BuildError("Packaged ERP health gates are not scoped to the ERP's own routes and agent adapters.")
         if "$checks['no_advisor_runtime']" in packaged_rest_app or "$checks['no_scheduler_dependency']" in packaged_rest_app or "policy_observations" not in packaged_rest_app:
             raise BuildError("Packaged ERP health keeps architecture-purity observations inside live_ready.")
+        packaged_vault = built.read(archive_path("includes/class-stockland-hr-private-vault.php")).decode("utf-8", errors="replace")
+        packaged_app_js = built.read(archive_path("assets/app.js")).decode("utf-8", errors="replace")
+        if "auto_root_path" not in packaged_vault or "stockland_private_vault_auto_key" not in packaged_vault:
+            raise BuildError("Packaged private HR vault still requires wp-config constants.")
+        if "const SL_SHARE_NETWORKS=[];" not in packaged_app_js or "STOCKLAND_PRIVATE_VAULT_DIR" in packaged_app_js:
+            raise BuildError("Packaged app still carries outside share networks or wp-config instructions.")
         packaged_db = built.read(archive_path("includes/class-stockland-db.php")).decode("utf-8", errors="replace")
         if "'stock_lock'" not in packaged_db or "'stock_' . (int) $location_id" not in packaged_db:
             raise BuildError("Packaged ERP is missing the location-wide stock availability lock.")
