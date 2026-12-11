@@ -85,6 +85,7 @@ class AgentProviderProtocolTests(unittest.TestCase):
 
     def test_real_wordpress_route_test_is_invoked_by_disposable_installer(self):
         self.assertIn("test-agent-provider-routes-integration.php", RUNNER)
+        self.assertIn("run_with_evidence_log provider-routes-integration.log", RUNNER)
         self.assertIn("http_request_args", ROUTE_TEST)
         self.assertIn("protocol-specific function-calling handshakes", ROUTE_TEST)
         self.assertIn("anthropic-version", ROUTE_TEST)
