@@ -1319,8 +1319,25 @@ def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dic
         raise BuildError("Packaged route store is missing its direct Anthropic Messages compatibility probe.")
     if "anthropic_tool_calls" not in route_provider or "tool_result" not in route_provider:
         raise BuildError("Packaged provider adapter is missing Anthropic Messages tool-use translation.")
-    if route_schema.count("anthropic_messages") != 5 or route_schema.count("openai_chat_completions") < 5:
-        raise BuildError("Packaged five-agent route schema must define both request protocols for all five profiles.")
+    try:
+        route_schema_data = json.loads(route_schema)
+    except json.JSONDecodeError as exc:
+        raise BuildError(f"Packaged five-agent route schema is not valid JSON: {exc}") from exc
+    route_definitions = route_schema_data.get("properties", {}).get("routes", {}).get("properties", {})
+    expected_route_ids = (
+        "product-master",
+        "warehouse-inventory",
+        "retail-pos",
+        "procurement-receiving",
+        "management-intelligence",
+    )
+    if set(route_definitions) != set(expected_route_ids):
+        raise BuildError("Packaged five-agent route schema must contain exactly the five installed specialist profiles.")
+    required_protocols = {"openai_chat_completions", "anthropic_messages"}
+    for route_id in expected_route_ids:
+        protocol_schema = route_definitions[route_id].get("properties", {}).get("protocol", {})
+        if not required_protocols.issubset(set(protocol_schema.get("enum", []))):
+            raise BuildError(f"Packaged provider route {route_id} must explicitly support OpenAI-compatible and Anthropic Messages protocols.")
     checks.append("five independent encrypted provider routes and explicit OpenAI/Anthropic protocol adapters")
 
     return {
