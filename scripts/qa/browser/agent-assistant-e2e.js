@@ -768,8 +768,29 @@ const waitForMediaTools = async (page) => {
       await page.click('#slAgentNew');
       const messages = await page.locator('#slAgentMessages .sl-agent-message').count();
       if (messages !== 0) throw new Error('new conversation did not clear the active view');
+      await page.waitForFunction(
+        () => {
+          const drawer = document.querySelector('#slAgentToolsDrawer');
+          const drafts = document.querySelector('#slAgentDraftList');
+          return !!drawer && drawer.hidden && !!drafts && drafts.hidden;
+        },
+        null,
+        { timeout: 5000 }
+      );
       await page.click('#slAgentHistory');
-      await page.waitForSelector('#slAgentDraftList .sl-agent-history-card', { state: 'visible', timeout: 10000 });
+      await page.waitForFunction(
+        () => {
+          const drawer = document.querySelector('#slAgentToolsDrawer');
+          const drafts = document.querySelector('#slAgentDraftList');
+          const card = drafts && drafts.querySelector('.sl-agent-history-card');
+          if (!drawer || drawer.hidden || !drafts || drafts.hidden || !card) return false;
+          const rect = card.getBoundingClientRect();
+          const style = window.getComputedStyle(card);
+          return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility === 'visible';
+        },
+        null,
+        { timeout: 15000 }
+      );
     });
 
     await step('Floating inbox fits a narrow phone viewport with every control reachable', async () => {
