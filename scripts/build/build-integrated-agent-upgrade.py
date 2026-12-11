@@ -330,7 +330,7 @@ def apply_release_scope_and_frontend_hardening(plugin_root: Path) -> dict:
          "if ( Stockland_Authority::company_scope( $user_id ) ) {", 1),
         ("includes/rest/class-rest-app.php",
          "current_user_can( 'stockland_view_all_branches' )",
-         "Stockland_Authority::company_scope()", 13, 3),
+         "Stockland_Authority::company_scope()", 14, 3),  # 13 immutable-base checks plus the report-preset authorization guard
         ("includes/rest/class-rest-transfers.php",
          "current_user_can( 'stockland_view_all_branches' )",
          "Stockland_Authority::company_scope()", 3, 1),
