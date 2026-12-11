@@ -802,7 +802,8 @@ const waitForMediaTools = async (page) => {
       await page.click('#slAgentToolsToggle');
       await page.waitForSelector('#slAgentToolsMenu[open] #slAgentAttach', { state: 'visible', timeout: 5000 });
       const menuOptions = await page.locator('#slAgentToolsMenu[open] .sl-agent-tools-menu-items button').count();
-      if (menuOptions !== 6) throw new Error('plus menu must expose five media actions and the ERP tools drawer; found ' + menuOptions);
+      if (menuOptions !== 7) throw new Error('plus menu must expose five media actions, the device check and the ERP tools drawer; found ' + menuOptions);
+      if (!(await page.locator('#slAgentDeviceCheck').count())) throw new Error('plus menu is missing Check this device');
       await page.click('#slAgentOpenTools');
       await page.waitForSelector('#slAgentToolsDrawer:not([hidden])', { state: 'visible', timeout: 5000 });
       await page.click('#slAgentToolsClose');
