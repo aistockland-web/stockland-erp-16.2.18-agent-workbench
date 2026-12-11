@@ -146,6 +146,7 @@ wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-conversation-store-integra
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-memory-mcp-observability-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-document-library-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-provider-settings-integration.php" --path="$WP_PATH"
+wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-provider-routes-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-stock-lock-integration.php" --path="$WP_PATH"
 
 # The registry integration suite deliberately ends with a synthetic warehouse-e2e profile.

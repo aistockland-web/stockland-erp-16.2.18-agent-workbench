@@ -1310,6 +1310,19 @@ def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dic
     mcp_protocol_evidence = validate_mcp_protocol_2026_07_28(mcp_gateway)
     checks.append("MCP 2026-07-28 discovery, result, header and A0 authorization contract")
 
+    route_store = read("includes/class-stockland-agent-route-store.php")
+    route_provider = read("includes/class-stockland-agent-openrouter-provider.php")
+    route_schema = read("includes/agent-provider-routes.schema.json")
+    if "class Stockland_Agent_Route_Store" not in route_store or "ready_for_agent" not in route_store:
+        raise BuildError("Packaged five-agent route store is missing its independent readiness contract.")
+    if "anthropic_messages" not in route_store or "x-api-key" not in route_store:
+        raise BuildError("Packaged route store is missing its direct Anthropic Messages compatibility probe.")
+    if "anthropic_tool_calls" not in route_provider or "tool_result" not in route_provider:
+        raise BuildError("Packaged provider adapter is missing Anthropic Messages tool-use translation.")
+    if route_schema.count("anthropic_messages") != 5 or route_schema.count("openai_chat_completions") < 5:
+        raise BuildError("Packaged five-agent route schema must define both request protocols for all five profiles.")
+    checks.append("five independent encrypted provider routes and explicit OpenAI/Anthropic protocol adapters")
+
     return {
         "status": "PASS",
         "schema_version": "1.0.0",
@@ -2628,6 +2641,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
         "class-rest-sop-library.php": plugin_out / "includes/rest/class-rest-sop-library.php",
         "class-stockland-agent-provider-interface.php": plugin_out / "includes/class-stockland-agent-provider-interface.php",
         "class-stockland-agent-provider-config.php": plugin_out / "includes/class-stockland-agent-provider-config.php",
+        "class-stockland-agent-route-store.php": plugin_out / "includes/class-stockland-agent-route-store.php",
         "class-stockland-agent-provider-store.php": plugin_out / "includes/class-stockland-agent-provider-store.php",
         "class-stockland-agent-openrouter-provider.php": plugin_out / "includes/class-stockland-agent-openrouter-provider.php",
         "class-stockland-agent-attachment-intake.php": plugin_out / "includes/class-stockland-agent-attachment-intake.php",
@@ -2673,6 +2687,14 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     copy_required(
         ROOT / "config/operational-agent-registry.v2.schema.json",
         plugin_out / "includes/operational-agent-registry.v2.schema.json",
+    )
+    copy_required(
+        ROOT / "config/agent-provider-routes.schema.json",
+        plugin_out / "includes/agent-provider-routes.schema.json",
+    )
+    copy_required(
+        ROOT / "docs/architecture/AGENT_PROVIDER_ROUTE_CONFIGURATION.md",
+        plugin_out / "docs/agent-provider-route-configuration.md",
     )
     copy_required(
         ROOT / "docs/operations/agent-runtime-security-and-operations.md",
