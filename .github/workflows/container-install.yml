@@ -26,11 +26,65 @@ jobs:
         run: |
           set -euo pipefail
           curl -fsS -o /dev/null http://127.0.0.1:8080/wp-login.php
-          curl -fsS http://127.0.0.1:8080/?stockland_erp=1 | grep -qi 'stockland'
+          curl -fsS -o smoke-erp.html 'http://127.0.0.1:8080/?stockland_erp=1'
+          grep -qi 'stockland' smoke-erp.html
           docker compose exec -T web wp --allow-root --path=/var/www/html plugin is-active stockland-erp-app
           docker compose ps --format '{{.Service}} {{.State}}' | tee ps.txt
           grep -q '^worker running' ps.txt
           docker compose exec -T web wp --allow-root --path=/var/www/html eval 'echo defined("STOCKLAND_ERP_VERSION") || class_exists("Stockland_Agent_Gateway") ? "ok" : "missing";' | grep -q ok
+      - name: Verify Docker restart idempotency and changed-artifact upgrade
+        working-directory: deploy/docker
+        run: |
+          set -euo pipefail
+          PLUGIN_DIR=/var/www/html/wp-content/plugins/stockland-erp-app
+          PRESERVE_MARKER="$PLUGIN_DIR/.stockland-ci-preserve-on-restart"
+          docker compose exec -T web sh -lc "printf 'managed-update\\n' > '$PRESERVE_MARKER'"
+          docker compose restart web worker
+          for attempt in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8080/wp-login.php && docker compose exec -T web test -f "$PRESERVE_MARKER"; then break; fi
+            sleep 2
+          done
+          docker compose exec -T web test -f "$PRESERVE_MARKER"
+          echo "PASS: ordinary container restarts preserve WordPress-managed plugin files."
+
+          # Change only the ZIP archive comment: the plugin payload is identical, but
+          # the package checksum changes. This exercises the one-time upgrade receipt.
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          import os
+          target = Path("artifacts/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip")
+          temp = target.with_suffix(".ci-upgrade.zip")
+          with ZipFile(target, "r") as source, ZipFile(temp, "w") as output:
+              for info in source.infolist():
+                  output.writestr(info, source.read(info.filename))
+              output.comment = b"Stockland CI checksum-change restart test"
+          os.replace(temp, target)
+          PY
+          sha256sum artifacts/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip > artifacts/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+          ./install.sh --no-wait
+          docker compose restart web worker
+          for attempt in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8080/wp-login.php; then break; fi
+            sleep 2
+          done
+          if docker compose exec -T web test -f "$PRESERVE_MARKER"; then
+            echo "FAIL: a changed integrated ZIP did not replace the installed plugin." >&2
+            exit 1
+          fi
+          EXPECTED_SHA="$(sha256sum artifacts/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip | awk '{print $1}')"
+          ACTUAL_SHA="$(docker compose exec -T web wp --allow-root --path=/var/www/html option get stockland_integrated_upgrade_sha256 | tr -d '\\r')"
+          test "$ACTUAL_SHA" = "$EXPECTED_SHA"
+          echo "PASS: changed package checksum is applied and recorded once."
+
+          docker compose exec -T web sh -lc "printf 'managed-update-after-new-release\\n' > '$PRESERVE_MARKER'"
+          docker compose restart web worker
+          for attempt in $(seq 1 60); do
+            if curl -fsS -o /dev/null http://127.0.0.1:8080/wp-login.php && docker compose exec -T web test -f "$PRESERVE_MARKER"; then break; fi
+            sleep 2
+          done
+          docker compose exec -T web test -f "$PRESERVE_MARKER"
+          echo "PASS: subsequent restart does not reapply the same new artifact."
       - name: Logs on failure
         if: failure()
         working-directory: deploy/docker

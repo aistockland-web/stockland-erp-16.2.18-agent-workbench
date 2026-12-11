@@ -343,10 +343,10 @@ const waitForMediaTools = async (page) => {
       });
       await page.waitForSelector('#slThemePicker [data-sl-theme-choice="orange"]', { state: 'visible', timeout: 10000 });
       const expected = {
-        sapphire: { canvas: '#edf2fa', navy: '#0b1730', paper: '#ffffff', panelSoft: '#edf3fd', field: '#ffffff', surfaceSoft: '#edf3fd', panel: '#fbfdff', accent: '#295ff3' },
-        orange: { canvas: '#f7efe7', navy: '#2b190e', paper: '#fffdf9', panelSoft: '#f8ebdf', field: '#fffefd', surfaceSoft: '#f8ebdf', panel: '#fffaf5', accent: '#df741b' },
-        purple: { canvas: '#f1edf8', navy: '#211532', paper: '#fffefe', panelSoft: '#f2edff', field: '#ffffff', surfaceSoft: '#f2edff', panel: '#fdfaff', accent: '#8053d7' },
-        leaf: { canvas: '#edf5ef', navy: '#102b1c', paper: '#fcfffd', panelSoft: '#eaf7ef', field: '#ffffff', surfaceSoft: '#eaf7ef', panel: '#f7fcf8', accent: '#25834d' }
+        sapphire: { canvas: '#edf2fa', sidebar: '#10234a', paper: '#ffffff', panelSoft: '#edf3fd', field: '#ffffff', surfaceSoft: '#edf3fd', panel: '#fbfdff', accent: '#295ff3' },
+        orange: { canvas: '#f7efe7', sidebar: '#431407', paper: '#fffdf9', panelSoft: '#f8ebdf', field: '#fffefd', surfaceSoft: '#f8ebdf', panel: '#fffaf5', accent: '#df741b' },
+        purple: { canvas: '#f1edf8', sidebar: '#24143c', paper: '#fffefe', panelSoft: '#f2edff', field: '#ffffff', surfaceSoft: '#f2edff', panel: '#fdfaff', accent: '#8053d7' },
+        leaf: { canvas: '#edf5ef', sidebar: '#0c2818', paper: '#fcfffd', panelSoft: '#eaf7ef', field: '#ffffff', surfaceSoft: '#eaf7ef', panel: '#f7fcf8', accent: '#25834d' }
       };
       const toRgb = hex => {
         const value = hex.replace('#','');
@@ -363,7 +363,7 @@ const waitForMediaTools = async (page) => {
             theme: document.documentElement.getAttribute('data-sl-theme'),
             saved: localStorage.getItem('stockland_erp_theme'),
             canvas: q('#stockland-app .sl-main').backgroundColor,
-            navy: q('#stockland-theme-e2e-fixture .sl-sidebar').backgroundColor,
+            sidebar: q('#stockland-theme-e2e-fixture .sl-sidebar').backgroundColor,
             paper: q('#stockland-theme-e2e-fixture .sl-card').backgroundColor,
             panelSoft: q('#stockland-theme-e2e-fixture .sl-block-head').backgroundColor,
             surfaceSoft: q('#stockland-theme-even-cell').backgroundColor,
@@ -379,7 +379,7 @@ const waitForMediaTools = async (page) => {
           theme: palette,
           saved: palette,
           canvas: toRgb(target.canvas),
-          navy: toRgb(target.navy),
+          sidebar: toRgb(target.sidebar),
           paper: toRgb(target.paper),
           panelSoft: toRgb(target.panelSoft),
           surfaceSoft: toRgb(target.surfaceSoft),
@@ -768,8 +768,29 @@ const waitForMediaTools = async (page) => {
       await page.click('#slAgentNew');
       const messages = await page.locator('#slAgentMessages .sl-agent-message').count();
       if (messages !== 0) throw new Error('new conversation did not clear the active view');
+      await page.waitForFunction(
+        () => {
+          const drawer = document.querySelector('#slAgentToolsDrawer');
+          const drafts = document.querySelector('#slAgentDraftList');
+          return !!drawer && drawer.hidden && !!drafts && drafts.hidden;
+        },
+        null,
+        { timeout: 5000 }
+      );
       await page.click('#slAgentHistory');
-      await page.waitForSelector('#slAgentDraftList .sl-agent-history-card', { state: 'visible', timeout: 10000 });
+      await page.waitForFunction(
+        () => {
+          const drawer = document.querySelector('#slAgentToolsDrawer');
+          const drafts = document.querySelector('#slAgentDraftList');
+          const card = drafts && drafts.querySelector('.sl-agent-history-card');
+          if (!drawer || drawer.hidden || !drafts || drafts.hidden || !card) return false;
+          const rect = card.getBoundingClientRect();
+          const style = window.getComputedStyle(card);
+          return rect.width > 0 && rect.height > 0 && style.display !== 'none' && style.visibility === 'visible';
+        },
+        null,
+        { timeout: 15000 }
+      );
     });
 
     await step('Floating inbox fits a narrow phone viewport with every control reachable', async () => {
@@ -868,6 +889,36 @@ const waitForMediaTools = async (page) => {
       await page.waitForSelector('#sl-nav [data-agent-room="configuration"]', { timeout: 15000 });
       await page.click('#sl-nav [data-agent-room="configuration"]');
       await page.waitForSelector('#slAdminAgentWorkbench:not([hidden]) [data-agent-view="configuration"]:not([hidden])', { timeout: 10000 });
+      await page.waitForSelector('#slAgentProviderRoutesJson', { state: 'visible', timeout: 10000 });
+      const routeIds = ['product-master', 'warehouse-inventory', 'retail-pos', 'procurement-receiving', 'management-intelligence'];
+      const routeCopyFixture = { schema_version: '1.0.0', data_handling_acknowledged: true, routes: {} };
+      for (const routeId of routeIds) routeCopyFixture.routes[routeId] = { enabled: false, api_key: 'synthetic-copy-test-' + routeId };
+      await page.locator('#slAgentProviderRoutesJson').fill(JSON.stringify(routeCopyFixture));
+      await page.evaluate(() => {
+        window.__stocklandCopiedRoutesJson = '';
+        Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: async value => { window.__stocklandCopiedRoutesJson = String(value); } }
+        });
+      });
+      await page.click('#slAgentProviderRoutesCopy');
+      await page.waitForFunction(() => !!window.__stocklandCopiedRoutesJson, null, { timeout: 5000 });
+      const copiedRoutes = await page.evaluate(() => ({
+        payload: JSON.parse(window.__stocklandCopiedRoutesJson),
+        editor: document.getElementById('slAgentProviderRoutesJson')?.value || ''
+      }));
+      if (copiedRoutes.payload.data_handling_acknowledged !== false) {
+        throw new Error('provider-route JSON export retained external-data approval from the source installation');
+      }
+      for (const routeId of routeIds) {
+        if (copiedRoutes.payload.routes?.[routeId]?.api_key !== '') {
+          throw new Error('provider-route JSON export leaked an API-key field for ' + routeId);
+        }
+        if (!copiedRoutes.editor.includes('synthetic-copy-test-' + routeId)) {
+          throw new Error('copy export altered the original in-editor route values for ' + routeId);
+        }
+      }
       const hiddenLauncher = await page.evaluate(() => getComputedStyle(document.getElementById('slAgentLauncher')).display);
       if (hiddenLauncher !== 'none') throw new Error('floating launcher still covers the open Configuration Room');
       await page.click('#slAdminAgentClose');

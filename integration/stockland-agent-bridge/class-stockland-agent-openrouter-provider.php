@@ -7,10 +7,12 @@
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_Interface {
+class Stockland_Agent_Compatible_Chat_Provider implements Stockland_Agent_Provider_Interface {
 	const MAX_ROUNDS = 4;
 	const MAX_TOOL_CALLS = 12;
+	/** Legacy public constant retained for existing Stockland integrations. */
 	const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
+	const DEFAULT_ENDPOINT = self::ENDPOINT;
 
 	private $gateway;
 	private $agent_id;
@@ -42,13 +44,23 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 
 	public function run( $history, $tools, $instructions, $attachments = array() ) {
 		if ( ! empty( $attachments ) ) {
-			throw new RuntimeException( 'The selected OpenRouter free-tier text model accepts text and ERP tool calls only. Use an image/document/audio-capable provider for attachments.' );
+			throw new RuntimeException( 'The selected compatible text model accepts text and ERP tool calls only. Use an image/document/audio-capable provider for attachments.' );
 		}
-		$key = Stockland_Agent_Provider_Store::api_key();
-		if ( '' === $key || ! Stockland_Agent_Provider_Store::ready() ) {
-			throw new RuntimeException( 'The Owner has not configured an OpenRouter free-tier provider key.' );
+		$route = class_exists( 'Stockland_Agent_Route_Store' ) ? Stockland_Agent_Route_Store::route_for_agent( $this->agent_id ) : null;
+		if ( is_array( $route ) ) {
+			$key = (string) $route['api_key'];
+			$model = (string) $route['model'];
+			$endpoint = (string) $route['endpoint'];
+			$provider_id = sanitize_key( (string) $route['provider'] );
+		} else {
+			$key = Stockland_Agent_Provider_Store::api_key();
+			if ( '' === $key || ! Stockland_Agent_Provider_Store::ready() ) {
+				throw new RuntimeException( 'The Owner has not configured an enabled provider route for this specialist.' );
+			}
+			$model = Stockland_Agent_Provider_Store::model_for_agent( $this->agent_id );
+			$endpoint = self::DEFAULT_ENDPOINT;
+			$provider_id = 'openrouter';
 		}
-		$model = Stockland_Agent_Provider_Store::model_for_agent( $this->agent_id );
 		$messages = array(
 			array( 'role' => 'system', 'content' => (string) $instructions ),
 		);
@@ -79,10 +91,10 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 		$events = array();
 		$total_calls = 0;
 		for ( $round = 0; $round < self::MAX_ROUNDS; $round++ ) {
-			$response = $this->request( $model, $messages, $functions );
+			$response = $this->request( $model, $messages, $functions, $endpoint, $key, $provider_id );
 			$message = $response['choices'][0]['message'] ?? null;
 			if ( ! is_array( $message ) ) {
-				throw new RuntimeException( 'OpenRouter returned an invalid Chat Completions response.' );
+				throw new RuntimeException( 'The configured compatible provider returned an invalid Chat Completions response.' );
 			}
 			$tool_calls = isset( $message['tool_calls'] ) && is_array( $message['tool_calls'] ) ? $message['tool_calls'] : array();
 			if ( empty( $tool_calls ) ) {
@@ -138,24 +150,24 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 		);
 	}
 
-	private function request( $model, $messages, $tools ) {
-		$key = Stockland_Agent_Provider_Store::api_key();
-		if ( '' === $key ) {
-			throw new RuntimeException( 'The OpenRouter provider key is not available on the ERP server.' );
-		}
+	private function request( $model, $messages, $tools, $endpoint, $key, $provider_id ) {
+
 		$payload = array(
 			'model' => $model,
 			'messages' => $messages,
 			'temperature' => 0.1,
 			'max_tokens' => 2048,
 			'parallel_tool_calls' => false,
-			'provider' => array( 'allow_fallbacks' => false ),
 		);
+		// OpenRouter's routing extension is emitted only for the legacy OpenRouter route.
+		if ( 'openrouter' === sanitize_key( (string) $provider_id ) ) {
+			$payload['provider'] = array( 'allow_fallbacks' => false );
+		}
 		if ( ! empty( $tools ) ) {
 			$payload['tools'] = $tools;
 			$payload['tool_choice'] = 'auto';
 		}
-		$response = Stockland_Agent_Provider_Config::remote_post( self::ENDPOINT, array(
+		$response = Stockland_Agent_Provider_Config::remote_post( $endpoint, array(
 			'timeout' => 45,
 			'redirection' => 0,
 			'reject_unsafe_urls' => true,
@@ -169,12 +181,12 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 			'body' => wp_json_encode( $payload ),
 		) );
 		if ( is_wp_error( $response ) ) {
-			throw new RuntimeException( 'The configured OpenRouter provider could not be reached from the ERP server.' );
+			throw new RuntimeException( 'The configured compatible provider could not be reached from the ERP server.' );
 		}
 		$status = (int) wp_remote_retrieve_response_code( $response );
 		$data = json_decode( wp_remote_retrieve_body( $response ), true );
 		if ( $status < 200 || $status >= 300 || ! is_array( $data ) ) {
-			throw new RuntimeException( 'OpenRouter rejected the model request. Check the selected free model, account quota and provider response status (' . $status . ').' );
+			throw new RuntimeException( 'The configured compatible provider rejected the model request. Check the selected free model, account quota and provider response status (' . $status . ').' );
 		}
 		return $data;
 	}
@@ -192,6 +204,9 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 	}
 
 	public function create_realtime_session( $tools, $instructions, $offer_sdp = '' ) {
-		return new WP_Error( 'stockland_openrouter_realtime_unsupported', 'The selected OpenRouter free-tier model adapter currently supports text and ERP function calling, not live voice or camera streaming.', array( 'status' => 503 ) );
+		return new WP_Error( 'stockland_openrouter_realtime_unsupported', 'The selected compatible chat model adapter currently supports text and ERP function calling, not live voice or camera streaming.', array( 'status' => 503 ) );
 	}
 }
+
+/** Backward-compatible class name for the legacy shared OpenRouter adapter selection. */
+class Stockland_Agent_OpenRouter_Provider extends Stockland_Agent_Compatible_Chat_Provider {}

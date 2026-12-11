@@ -1,0 +1,268 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://stockland.example/schemas/agent-provider-routes-1.0.0.json",
+  "title": "Stockland ERP five-agent provider routes",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "data_handling_acknowledged",
+    "routes"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0.0"
+    },
+    "data_handling_acknowledged": {
+      "const": true
+    },
+    "routes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "product-master",
+        "warehouse-inventory",
+        "retail-pos",
+        "procurement-receiving",
+        "management-intelligence"
+      ],
+      "properties": {
+        "product-master": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "provider",
+            "label",
+            "endpoint",
+            "model",
+            "api_key",
+            "function_calling"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "provider": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 48,
+              "pattern": "^[a-z0-9_-]+$"
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "endpoint": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://"
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "pattern": "^[A-Za-z0-9_@./:-]+$"
+            },
+            "api_key": {
+              "type": "string",
+              "maxLength": 4096,
+              "description": "Single-line provider token. Leave empty to retain an already saved encrypted token."
+            },
+            "function_calling": {
+              "type": "boolean"
+            }
+          }
+        },
+        "warehouse-inventory": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "provider",
+            "label",
+            "endpoint",
+            "model",
+            "api_key",
+            "function_calling"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "provider": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 48,
+              "pattern": "^[a-z0-9_-]+$"
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "endpoint": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://"
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "pattern": "^[A-Za-z0-9_@./:-]+$"
+            },
+            "api_key": {
+              "type": "string",
+              "maxLength": 4096,
+              "description": "Single-line provider token. Leave empty to retain an already saved encrypted token."
+            },
+            "function_calling": {
+              "type": "boolean"
+            }
+          }
+        },
+        "retail-pos": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "provider",
+            "label",
+            "endpoint",
+            "model",
+            "api_key",
+            "function_calling"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "provider": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 48,
+              "pattern": "^[a-z0-9_-]+$"
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "endpoint": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://"
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "pattern": "^[A-Za-z0-9_@./:-]+$"
+            },
+            "api_key": {
+              "type": "string",
+              "maxLength": 4096,
+              "description": "Single-line provider token. Leave empty to retain an already saved encrypted token."
+            },
+            "function_calling": {
+              "type": "boolean"
+            }
+          }
+        },
+        "procurement-receiving": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "provider",
+            "label",
+            "endpoint",
+            "model",
+            "api_key",
+            "function_calling"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "provider": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 48,
+              "pattern": "^[a-z0-9_-]+$"
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "endpoint": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://"
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "pattern": "^[A-Za-z0-9_@./:-]+$"
+            },
+            "api_key": {
+              "type": "string",
+              "maxLength": 4096,
+              "description": "Single-line provider token. Leave empty to retain an already saved encrypted token."
+            },
+            "function_calling": {
+              "type": "boolean"
+            }
+          }
+        },
+        "management-intelligence": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "enabled",
+            "provider",
+            "label",
+            "endpoint",
+            "model",
+            "api_key",
+            "function_calling"
+          ],
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "provider": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 48,
+              "pattern": "^[a-z0-9_-]+$"
+            },
+            "label": {
+              "type": "string",
+              "maxLength": 100
+            },
+            "endpoint": {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^https://"
+            },
+            "model": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160,
+              "pattern": "^[A-Za-z0-9_@./:-]+$"
+            },
+            "api_key": {
+              "type": "string",
+              "maxLength": 4096,
+              "description": "Single-line provider token. Leave empty to retain an already saved encrypted token."
+            },
+            "function_calling": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    }
+  }
+}

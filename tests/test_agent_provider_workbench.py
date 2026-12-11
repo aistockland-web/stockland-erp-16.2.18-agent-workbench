@@ -110,7 +110,8 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
 
     def test_each_chat_uses_agent_model_and_same_permissioned_erp_gateway(self):
         self.assertIn("'openrouter' => 'Stockland_Agent_OpenRouter_Provider'", self.provider_config)
-        self.assertIn("make_adapter( $this, $agent )", self.gateway)
+        self.assertIn("Stockland_Agent_Provider_Config::make_adapter( $this, $agent, $attachments )", self.gateway)
+        self.assertIn("Stockland_Agent_Route_Store::route_for_agent", self.provider_config)
         self.assertIn("$this->gateway->invoke_capability( $name, $args )", self.adapter)
         self.assertIn("Stockland_Agent_Observability::begin_tool_call", self.gateway)
         self.assertIn("Stockland_Agent_Capability_Rate_Limiter::consume", self.gateway)
@@ -143,6 +144,22 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertIn("function addNavLaunchers()", self.admin_js)
         self.assertIn("const observer = new MutationObserver(function () { addProfileLaunchers(); addNavLaunchers(); });", self.admin_js)
         self.assertIn("data-stockland-agent-room-launcher", self.admin_js)
+
+    def test_independent_routes_are_provider_neutral_and_copy_export_removes_secrets(self):
+        self.assertIn("slAgentProviderRoutesJson", self.admin)
+        self.assertIn("slAgentProviderRoutesCopy", self.admin)
+        self.assertIn("Copy JSON without API keys", self.admin)
+        self.assertIn("Optional shared multimodal provider and compatibility fallback", self.admin)
+        self.assertIn("You do not need OpenRouter to use those independent routes.", self.admin)
+        self.assertIn("Object.values(payload.routes).forEach(route =>", self.admin_js)
+        self.assertIn("route.api_key = ''", self.admin_js)
+        self.assertIn("payload.data_handling_acknowledged = false", self.admin_js)
+        self.assertIn("navigator.clipboard.writeText(safeText)", self.admin_js)
+        self.assertIn("exportField.value = safeText", self.admin_js)
+        self.assertIn("document.execCommand('copy')", self.admin_js)
+        self.assertNotIn("ui.json.select();", self.admin_js)
+        self.assertIn("function cloudflareFiveAgentRouteTemplate()", self.admin_js)
+        self.assertIn("Stockland_Agent_Route_Store::route_for_agent", self.provider_config)
 
     def test_admin_ui_handles_unreadable_responses_and_skips_hidden_polling(self):
         self.assertIn("unreadable response", self.admin_js)

@@ -74,6 +74,26 @@ class ExactAnchorPatchTests(unittest.TestCase):
                     "id:'purple'",
                     "id:'leaf'",
                     "function applySlTheme(",
+                    "const SL_SHARE_NETWORKS=[];",
+                    "const SL_SHARE_PRIVATE=[];",
+                    'id="slShareCopyText"',
+                    'id="slShareCopyLink"',
+                    "async function openPODraftEditDialog(",
+                    "async function openSupplierInvoiceDraftEditor(",
+                    "canInvoice=role==='management'&&!!c.manage_payables&&!!c.view_financials",
+                    'id="supplierInvoiceFinanceForm"',
+                    "data-edit-supplier-invoice=",
+                    "STOCKLAND_USER_MANUAL_URL",
+                )),
+                encoding="utf-8",
+            )
+            (plugin / "includes/rest/class-rest-accounting.php").write_text(
+                "\n".join((
+                    "public function purchase_order_draft_update(",
+                    "public function supplier_invoice_draft_update(",
+                    "'/accounting/purchase-orders/(?P<id>\\d+)/edit'",
+                    "'/accounting/supplier-invoices/(?P<id>\\d+)/edit'",
+                    "if ( $total <= 0 && ! empty( $p['lines'] ) )",
                 )),
                 encoding="utf-8",
             )
@@ -84,6 +104,28 @@ class ExactAnchorPatchTests(unittest.TestCase):
             result = BUILDER.validate_exact_anchor_build(plugin, BOOTSTRAP_ANCHOR)
             self.assertEqual("PASS", result["status"])
             self.assertGreaterEqual(result["checks_passed"], 12)
+
+    def test_activation_settings_read_guard_is_added_before_query(self):
+        with tempfile.TemporaryDirectory() as directory:
+            plugin = Path(directory)
+            (plugin / "includes").mkdir(parents=True)
+            db = plugin / "includes/class-stockland-db.php"
+            db.write_text(
+                "public static function get_setting( $key, $fallback = null ) {\n"
+                "\t\tglobal $wpdb;\n"
+                "\t\t$table = self::table( 'settings' );\n"
+                "\t\t$value = self::read_var(\n"
+                "\t\t\t$wpdb->prepare( 'SELECT setting_value FROM %i WHERE setting_key = %s', $table, $key )\n"
+                "\t\t);\n"
+                "\t\treturn null !== $value ? $value : $fallback;\n"
+                "}\n",
+                encoding="utf-8",
+            )
+            result = BUILDER.apply_activation_schema_read_guard(plugin)
+            packaged = db.read_text(encoding="utf-8")
+            self.assertEqual("PASS", result["status"])
+            self.assertLess(packaged.index("self::table_exists( $table )"), packaged.index("self::read_var("))
+            self.assertEqual(1, packaged.count("self::table_exists( $table )"))
 
     def test_packaged_mcp_gateway_passes_protocol_contract(self):
         source = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php").read_text(encoding="utf-8")

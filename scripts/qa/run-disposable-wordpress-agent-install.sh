@@ -60,7 +60,7 @@ wp config create \
   --skip-check \
   --force
 wp config set WP_ENVIRONMENT_TYPE local --path="$WP_PATH"
-wp core install \
+run_with_evidence_log wordpress-core-install.log wp core install \
   --path="$WP_PATH" \
   --url="http://127.0.0.1:8080" \
   --title="Stockland ERP disposable install" \
@@ -77,14 +77,14 @@ export STOCKLAND_AGENT_DOCUMENT_KEY="$(php -r 'echo bin2hex(random_bytes(32));')
 export STOCKLAND_OLLAMA_VISION_ENABLED=1
 
 # Install and initialize the exact Owner-verified 16.2.18 plugin before upgrading it.
-wp plugin install "$BASELINE_ERP_INSTALLER_ZIP" --path="$WP_PATH" --activate
+run_with_evidence_log immutable-baseline-plugin-install.log wp plugin install "$BASELINE_ERP_INSTALLER_ZIP" --path="$WP_PATH" --activate
 
 # Complete the original 16.2.18 schema only in this disposable database.
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/complete-baseline-disposable.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/verify-baseline-disposable.php" --path="$WP_PATH"
+run_with_evidence_log baseline-schema-completion.log wp eval-file "$GITHUB_WORKSPACE/scripts/qa/complete-baseline-disposable.php" --path="$WP_PATH"
+run_with_evidence_log baseline-schema-verification.log wp eval-file "$GITHUB_WORKSPACE/scripts/qa/verify-baseline-disposable.php" --path="$WP_PATH"
 
 # Apply the additive agent/technology update over the already-installed plugin slug.
-wp plugin install "$INTEGRATED_UPGRADE_ZIP" --path="$WP_PATH" --force --activate
+run_with_evidence_log integrated-upgrade-install-activation.log wp plugin install "$INTEGRATED_UPGRADE_ZIP" --path="$WP_PATH" --force --activate
 
 cat > "$WP_PATH/router.php" <<'PHP'
 <?php
@@ -138,15 +138,16 @@ for attempt in $(seq 1 30); do
   sleep 1
 done
 
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/verify-agent-plugin-install.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-role-e2e.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-registry-v2-integration.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-server-automation-queue-integration.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-conversation-store-integration.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-memory-mcp-observability-integration.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-document-library-integration.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-provider-settings-integration.php" --path="$WP_PATH"
-wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-stock-lock-integration.php" --path="$WP_PATH"
+run_with_evidence_log integrated-plugin-install-smoke.log wp eval-file "$GITHUB_WORKSPACE/scripts/qa/verify-agent-plugin-install.php" --path="$WP_PATH"
+run_with_evidence_log "test-agent-role-e2e.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-role-e2e.php" --path="$WP_PATH"
+run_with_evidence_log "test-agent-registry-v2-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-registry-v2-integration.php" --path="$WP_PATH"
+run_with_evidence_log "test-server-automation-queue-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-server-automation-queue-integration.php" --path="$WP_PATH"
+run_with_evidence_log "test-agent-conversation-store-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-conversation-store-integration.php" --path="$WP_PATH"
+run_with_evidence_log "test-agent-memory-mcp-observability-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-memory-mcp-observability-integration.php" --path="$WP_PATH"
+run_with_evidence_log "test-agent-document-library-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-document-library-integration.php" --path="$WP_PATH"
+run_with_evidence_log "test-agent-provider-settings-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-provider-settings-integration.php" --path="$WP_PATH"
+run_with_evidence_log "test-agent-provider-routes-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-provider-routes-integration.php" --path="$WP_PATH"
+run_with_evidence_log "test-stock-lock-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-stock-lock-integration.php" --path="$WP_PATH"
 
 # The registry integration suite deliberately ends with a synthetic warehouse-e2e profile.
 # Restore the five shipped specialists before exercising the browser against the default Owner inbox.
@@ -233,7 +234,7 @@ if ( is_wp_error( $r ) || ! Stockland_Agent_Provider_Config::ready() || ! Stockl
 }
 echo "PASS: isolated OpenAI Responses, recorded-audio and Realtime provider fixture configured\\n";
 ' --path="$WP_PATH"
-run_with_evidence_log realtime-voice-integration.log wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-realtime-voice-integration.php" --path="$WP_PATH"
+run_with_evidence_log realtime-voice-integration.log run_with_evidence_log "test-agent-realtime-voice-integration.log" wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-realtime-voice-integration.php" --path="$WP_PATH"
 # Playwright 1.57 lacks a native build for the newest runner image; use its closest supported platform.
 export PLAYWRIGHT_HOST_PLATFORM_OVERRIDE="${PLAYWRIGHT_HOST_PLATFORM_OVERRIDE:-ubuntu24.04-x64}"
 PLAYWRIGHT_DIR="$(mktemp -d "${RUNNER_TEMP:-/tmp}/stockland-playwright.XXXXXX")"

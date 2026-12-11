@@ -1,0 +1,320 @@
+<?php
+/**
+ * Owner-managed per-specialist OpenAI-compatible provider routes.
+ *
+ * Secrets are encrypted at rest. The route endpoint is an Owner-controlled
+ * exact HTTPS URL, and all network calls still use the central safe transport.
+ *
+ * @package Stockland_ERP
+ */
+if ( ! defined( 'ABSPATH' ) ) { exit; }
+
+final class Stockland_Agent_Route_Store {
+	const OPTION = 'stockland_agent_provider_routes_v1';
+	const CIPHER_VERSION = 'v1';
+
+	private static function agent_ids() {
+		return array(
+			'product-master',
+			'warehouse-inventory',
+			'retail-pos',
+			'procurement-receiving',
+			'management-intelligence',
+		);
+	}
+
+	private static function stored() {
+		$value = get_option( self::OPTION, array() );
+		return is_array( $value ) ? $value : array();
+	}
+
+	private static function encryption_key() {
+		if ( ! function_exists( 'openssl_encrypt' ) || ! function_exists( 'openssl_decrypt' ) || ! function_exists( 'wp_salt' ) ) {
+			return '';
+		}
+		$external = getenv( 'STOCKLAND_AGENT_PROVIDER_ENCRYPTION_KEY' );
+		$material = false !== $external && '' !== trim( (string) $external )
+			? trim( (string) $external )
+			: wp_salt( 'auth' ) . '|' . wp_salt( 'secure_auth' ) . '|' . wp_salt( 'logged_in' );
+		if ( '' === trim( (string) $material ) ) { return ''; }
+		return hash_hmac( 'sha256', 'Stockland Agent Route Store v1', $material, true );
+	}
+
+	private static function encrypt_secret( $plain ) {
+		$key = self::encryption_key();
+		if ( '' === $key || ! function_exists( 'openssl_random_pseudo_bytes' ) ) {
+			return new WP_Error( 'stockland_route_encryption_unavailable', 'Server-side route-secret encryption is unavailable.', array( 'status' => 503 ) );
+		}
+		try { $iv = random_bytes( 12 ); }
+		catch ( Throwable $error ) {
+			return new WP_Error( 'stockland_route_encryption_unavailable', 'A secure route-secret nonce could not be generated.', array( 'status' => 503 ) );
+		}
+		$tag = '';
+		$ciphertext = openssl_encrypt( (string) $plain, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, 'Stockland ERP Agent Route Store v1', 16 );
+		if ( false === $ciphertext || 16 !== strlen( $tag ) ) {
+			return new WP_Error( 'stockland_route_encryption_failed', 'The route secret could not be encrypted.', array( 'status' => 500 ) );
+		}
+		return self::CIPHER_VERSION . ':' . base64_encode( $iv . $tag . $ciphertext );
+	}
+
+	private static function decrypt_secret( $stored ) {
+		if ( ! is_string( $stored ) || 0 !== strpos( $stored, self::CIPHER_VERSION . ':' ) ) { return ''; }
+		$key = self::encryption_key();
+		$raw = base64_decode( substr( $stored, strlen( self::CIPHER_VERSION ) + 1 ), true );
+		if ( '' === $key || false === $raw || strlen( $raw ) < 29 ) { return ''; }
+		$iv = substr( $raw, 0, 12 );
+		$tag = substr( $raw, 12, 16 );
+		$ciphertext = substr( $raw, 28 );
+		$plain = openssl_decrypt( $ciphertext, 'aes-256-gcm', $key, OPENSSL_RAW_DATA, $iv, $tag, 'Stockland ERP Agent Route Store v1' );
+		return is_string( $plain ) ? $plain : '';
+	}
+
+	private static function valid_endpoint( $endpoint ) {
+		$endpoint = trim( (string) $endpoint );
+		if ( '' === $endpoint || strlen( $endpoint ) > 2048 || ! filter_var( $endpoint, FILTER_VALIDATE_URL ) ) { return false; }
+		$parts = wp_parse_url( $endpoint );
+		if ( ! is_array( $parts ) || 'https' !== strtolower( (string) ( $parts['scheme'] ?? '' ) )
+			|| empty( $parts['host'] ) || isset( $parts['user'] ) || isset( $parts['pass'] )
+			|| isset( $parts['query'] ) || isset( $parts['fragment'] )
+			|| ( isset( $parts['port'] ) && 443 !== (int) $parts['port'] ) ) {
+			return false;
+		}
+		$host = strtolower( rtrim( (string) $parts['host'], '.' ) );
+		if ( 'localhost' === $host || substr( $host, -6 ) === '.local' || substr( $host, -9 ) === '.internal'
+			|| filter_var( $host, FILTER_VALIDATE_IP )
+			|| ! filter_var( $host, FILTER_VALIDATE_DOMAIN, FILTER_FLAG_HOSTNAME ) ) {
+			return false;
+		}
+		return true;
+	}
+
+	private static function valid_model( $model ) {
+		return is_string( $model ) && strlen( $model ) <= 160
+			&& (bool) preg_match( '/^[A-Za-z0-9_@.\/:-]{1,160}$/', $model );
+	}
+
+	private static function valid_secret( $secret ) {
+		return is_string( $secret ) && strlen( $secret ) >= 16 && strlen( $secret ) <= 4096
+			&& ! preg_match( '/[\r\n\t ]/', $secret );
+	}
+
+	/** Save the complete five-agent route map. A blank secret retains its saved encrypted value. */
+	public static function save( $input, $user_id ) {
+		if ( ! is_array( $input ) || array_diff( array_keys( $input ), array( 'schema_version', 'routes', 'data_handling_acknowledged' ) ) ) {
+			return new WP_Error( 'stockland_routes_payload_invalid', 'Submit only schema_version, routes and data_handling_acknowledged.', array( 'status' => 400 ) );
+		}
+		if ( true !== ( $input['data_handling_acknowledged'] ?? false ) ) {
+			return new WP_Error( 'stockland_routes_data_ack_required', 'Confirm that the selected external model providers may process prompts and ERP results before saving.', array( 'status' => 400 ) );
+		}
+		$routes = $input['routes'] ?? null;
+		if ( ! is_array( $routes ) || array_diff( self::agent_ids(), array_keys( $routes ) ) || array_diff( array_keys( $routes ), self::agent_ids() ) ) {
+			return new WP_Error( 'stockland_routes_five_agents_required', 'The route JSON must define exactly the five installed Stockland specialist IDs.', array( 'status' => 400 ) );
+		}
+		$existing = self::stored();
+		$old_routes = is_array( $existing['routes'] ?? null ) ? $existing['routes'] : array();
+		$next_routes = array();
+		$allowed_fields = array( 'enabled', 'provider', 'label', 'endpoint', 'model', 'api_key', 'function_calling' );
+		foreach ( self::agent_ids() as $agent_id ) {
+			$route = $routes[ $agent_id ];
+			if ( ! is_array( $route ) || array_diff( array_keys( $route ), $allowed_fields ) ) {
+				return new WP_Error( 'stockland_route_fields_invalid', 'Each route may contain only enabled, provider, label, endpoint, model, api_key and function_calling.', array( 'status' => 400 ) );
+			}
+			$enabled = true === ( $route['enabled'] ?? false );
+			$provider = sanitize_key( (string) ( $route['provider'] ?? 'openai_compatible' ) );
+			$label = sanitize_text_field( (string) ( $route['label'] ?? $provider ) );
+			$endpoint = trim( (string) ( $route['endpoint'] ?? '' ) );
+			$model = trim( (string) ( $route['model'] ?? '' ) );
+			$function_calling = true === ( $route['function_calling'] ?? false );
+			if ( '' === $provider || strlen( $provider ) > 48 || strlen( $label ) > 100 ) {
+				return new WP_Error( 'stockland_route_identity_invalid', 'A route provider ID or label is invalid.', array( 'status' => 400 ) );
+			}
+			if ( ! self::valid_endpoint( $endpoint ) ) {
+				return new WP_Error( 'stockland_route_endpoint_invalid', 'Every route needs an HTTPS endpoint without credentials, query parameters, fragments, nonstandard ports or local/private addresses.', array( 'status' => 400 ) );
+			}
+			if ( ! self::valid_model( $model ) ) {
+				return new WP_Error( 'stockland_route_model_invalid', 'Each specialist model ID must be 1–160 characters using letters, numbers, @, dot, slash, underscore, colon or hyphen.', array( 'status' => 400 ) );
+			}
+			if ( $enabled && ! $function_calling ) {
+				return new WP_Error( 'stockland_route_tools_required', 'All five operational agents require a model that supports function/tool calling. Do not enable a text-only route.', array( 'status' => 400 ) );
+			}
+			$previous = is_array( $old_routes[ $agent_id ] ?? null ) ? $old_routes[ $agent_id ] : array();
+			$encrypted = (string) ( $previous['api_key_encrypted'] ?? '' );
+			$secret = $route['api_key'] ?? '';
+			if ( '' !== $secret ) {
+				if ( ! self::valid_secret( $secret ) ) {
+					return new WP_Error( 'stockland_route_secret_invalid', 'A provider API token must be a single non-whitespace string between 16 and 4096 characters.', array( 'status' => 400 ) );
+				}
+				$sealed = self::encrypt_secret( $secret );
+				if ( is_wp_error( $sealed ) ) { return $sealed; }
+				$encrypted = $sealed;
+			}
+			if ( $enabled && '' === self::decrypt_secret( $encrypted ) ) {
+				return new WP_Error( 'stockland_route_secret_required', 'Enter a server-side API token for every enabled specialist route.', array( 'status' => 400 ) );
+			}
+			$next_routes[ $agent_id ] = array(
+				'enabled' => $enabled,
+				'provider' => $provider,
+				'label' => $label,
+				'endpoint' => esc_url_raw( $endpoint ),
+				'model' => $model,
+				'api_key_encrypted' => $encrypted,
+				'function_calling' => $function_calling,
+			);
+		}
+		$next = array(
+			'schema_version' => '1.0.0',
+			'data_handling_acknowledged' => true,
+			'routes' => $next_routes,
+			'updated_at_gmt' => current_time( 'mysql', true ),
+			'updated_by' => absint( $user_id ),
+		);
+		update_option( self::OPTION, $next, false );
+		$saved = self::stored();
+		if ( ! hash_equals( hash( 'sha256', wp_json_encode( $next ) ), hash( 'sha256', wp_json_encode( $saved ) ) ) ) {
+			return new WP_Error( 'stockland_routes_save_failed', 'Provider routes could not be verified after saving.', array( 'status' => 500 ) );
+		}
+		return self::public_config();
+	}
+
+	public static function route_for_agent( $agent_id ) {
+		$agent_id = sanitize_key( (string) $agent_id );
+		$stored = self::stored();
+		$route = $stored['routes'][ $agent_id ] ?? null;
+		if ( ! is_array( $route ) || empty( $route['enabled'] ) ) { return null; }
+		$secret = self::decrypt_secret( (string) ( $route['api_key_encrypted'] ?? '' ) );
+		if ( '' === $secret || ! self::valid_endpoint( (string) ( $route['endpoint'] ?? '' ) )
+			|| ! self::valid_model( (string) ( $route['model'] ?? '' ) ) || empty( $route['function_calling'] ) ) {
+			return null;
+		}
+		return array(
+			'agent_id' => $agent_id,
+			'provider' => (string) ( $route['provider'] ?? 'openai_compatible' ),
+			'label' => (string) ( $route['label'] ?? '' ),
+			'endpoint' => (string) $route['endpoint'],
+			'model' => (string) $route['model'],
+			'api_key' => $secret,
+			'function_calling' => true,
+		);
+	}
+
+	public static function ready_for_agent( $agent_id ) {
+		return is_array( self::route_for_agent( $agent_id ) );
+	}
+
+	/** Exact URL allow-list; a saved route cannot authorize another path or host. */
+	public static function endpoint_allowed( $allowed, $host, $url ) {
+		if ( $allowed ) { return true; }
+		$stored = self::stored();
+		foreach ( self::agent_ids() as $agent_id ) {
+			$route = self::route_for_agent( $agent_id );
+			if ( is_array( $route ) && hash_equals( (string) $route['endpoint'], (string) $url ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	public static function public_config() {
+		$stored = self::stored();
+		$routes = is_array( $stored['routes'] ?? null ) ? $stored['routes'] : array();
+		$public = array();
+		$configured = 0;
+		foreach ( self::agent_ids() as $agent_id ) {
+			$route = is_array( $routes[ $agent_id ] ?? null ) ? $routes[ $agent_id ] : array();
+			$ready = self::ready_for_agent( $agent_id );
+			if ( $ready ) { $configured++; }
+			$public[ $agent_id ] = array(
+				'enabled' => ! empty( $route['enabled'] ),
+				'provider' => (string) ( $route['provider'] ?? 'openai_compatible' ),
+				'label' => (string) ( $route['label'] ?? '' ),
+				'endpoint' => (string) ( $route['endpoint'] ?? '' ),
+				'model' => (string) ( $route['model'] ?? '' ),
+				'api_key_present' => '' !== self::decrypt_secret( (string) ( $route['api_key_encrypted'] ?? '' ) ),
+				'function_calling' => ! empty( $route['function_calling'] ),
+				'ready' => $ready,
+			);
+		}
+		return array(
+			'schema_version' => '1.0.0',
+			'configured_agent_count' => $configured,
+			'data_handling_acknowledged' => ! empty( $stored['data_handling_acknowledged'] ),
+			'updated_at_gmt' => (string) ( $stored['updated_at_gmt'] ?? '' ),
+			'routes' => $public,
+		);
+	}
+
+	/** Test that a configured model can perform the same function-calling protocol without ERP data. */
+	public static function test_connection( $agent_id ) {
+		$user_id = get_current_user_id();
+		$agent_id = sanitize_key( (string) $agent_id );
+		$route = self::route_for_agent( $agent_id );
+		if ( ! is_array( $route ) ) {
+			return new WP_Error( 'stockland_route_not_ready', 'Save an enabled route, API token and tool-capable model for this specialist first.', array( 'status' => 503 ) );
+		}
+		$lock = 'stockland_route_test_' . absint( $user_id ) . '_' . $agent_id;
+		if ( get_transient( $lock ) ) {
+			return new WP_Error( 'stockland_route_test_rate_limited', 'This specialist route was tested recently. Wait 30 seconds before testing again.', array( 'status' => 429 ) );
+		}
+		set_transient( $lock, 1, 30 );
+		$probe = 'stockland_provider_route_probe';
+		$payload = array(
+			'model' => $route['model'],
+			'messages' => array(
+				array( 'role' => 'system', 'content' => 'This is a Stockland provider compatibility test. Call the provided function exactly once with {"passed":true}. Do not provide any other response.' ),
+				array( 'role' => 'user', 'content' => 'STOCKLAND_PROVIDER_TOOL_CALL_TEST' ),
+			),
+			'temperature' => 0,
+			'max_tokens' => 64,
+			'parallel_tool_calls' => false,
+			'tools' => array( array(
+				'type' => 'function',
+				'function' => array(
+					'name' => $probe,
+					'description' => 'A harmless compatibility probe. It has no ERP side effects.',
+					'parameters' => array(
+						'type' => 'object',
+						'properties' => array( 'passed' => array( 'type' => 'boolean' ) ),
+						'required' => array( 'passed' ),
+						'additionalProperties' => false,
+					),
+				),
+			) ),
+			'tool_choice' => array( 'type' => 'function', 'function' => array( 'name' => $probe ) ),
+		);
+		$response = Stockland_Agent_Provider_Config::remote_post( $route['endpoint'], array(
+			'timeout' => 30,
+			'redirection' => 0,
+			'reject_unsafe_urls' => true,
+			'sslverify' => true,
+			'headers' => array(
+				'Authorization' => 'Bearer ' . $route['api_key'],
+				'Content-Type' => 'application/json',
+				'Accept' => 'application/json',
+				'X-Title' => 'Stockland Ethiopia ERP Agent Workbench',
+			),
+			'body' => wp_json_encode( $payload ),
+		) );
+		if ( is_wp_error( $response ) ) {
+			return new WP_Error( 'stockland_route_connection_failed', 'The configured HTTPS provider endpoint could not be reached using the ERP safe HTTP transport.', array( 'status' => 502 ) );
+		}
+		$status = (int) wp_remote_retrieve_response_code( $response );
+		$data = json_decode( wp_remote_retrieve_body( $response ), true );
+		$calls = $data['choices'][0]['message']['tool_calls'] ?? array();
+		$called = false;
+		foreach ( (array) $calls as $call ) {
+			$name = (string) ( $call['function']['name'] ?? '' );
+			if ( $probe === $name ) { $called = true; break; }
+		}
+		if ( $status < 200 || $status >= 300 || ! $called ) {
+			return new WP_Error( 'stockland_route_tool_call_test_failed', 'The endpoint did not complete the OpenAI-compatible function-calling probe. Check its model, account quota and tool-call support. HTTP ' . $status . '.', array( 'status' => 502 ) );
+		}
+		return array(
+			'passed' => true,
+			'agent_id' => $agent_id,
+			'provider' => $route['provider'],
+			'label' => $route['label'],
+			'model' => $route['model'],
+			'message' => 'The endpoint passed the function-calling compatibility probe. No Stockland business records or ERP tools were sent.',
+		);
+	}
+}

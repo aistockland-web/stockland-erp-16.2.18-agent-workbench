@@ -15,6 +15,7 @@ if ( defined( 'STOCKLAND_AGENT_GATEWAY_LOADED' ) ) {
 define( 'STOCKLAND_AGENT_GATEWAY_LOADED', true );
 require_once __DIR__ . '/class-stockland-agent-provider-interface.php';
 require_once __DIR__ . '/class-stockland-agent-provider-store.php';
+require_once __DIR__ . '/class-stockland-agent-route-store.php';
 require_once __DIR__ . '/class-stockland-agent-provider-config.php';
 require_once __DIR__ . '/class-stockland-agent-attachment-intake.php';
 require_once __DIR__ . '/class-stockland-agent-openai-provider.php';
@@ -25,6 +26,7 @@ require_once __DIR__ . '/class-stockland-agent-memory-store.php';
 require_once __DIR__ . '/class-stockland-agent-document-library.php';
 require_once __DIR__ . '/class-stockland-agent-observability.php';
 require_once __DIR__ . '/class-stockland-agent-capability-rate-limiter.php';
+add_filter( 'stockland_agent_provider_endpoint_allowed', array( 'Stockland_Agent_Route_Store', 'endpoint_allowed' ), 10, 3 );
 
 add_action(
 	'plugins_loaded',
@@ -776,36 +778,45 @@ class Stockland_Agent_Gateway {
 			: new WP_Error( 'stockland_agent_pos_forbidden', 'Daily POS preview is restricted to authorized Sales Employees and Branch Managers.', array( 'status' => 403 ) );
 	}
 
-	/** Report only provider availability; never return a key or secret metadata. */
+	/** Report provider availability without exposing route endpoints, keys or secret metadata. */
 	public function status() {
-		$ready = $this->provider_ready();
-		$adapter = Stockland_Agent_Provider_Config::make_adapter( $this );
-		$declared = is_wp_error( $adapter ) || ! method_exists( $adapter, 'capabilities' ) ? array() : (array) $adapter->capabilities();
+		$shared_ready = Stockland_Agent_Provider_Config::ready();
+		$route_config = class_exists( 'Stockland_Agent_Route_Store' ) ? Stockland_Agent_Route_Store::public_config() : array( 'configured_agent_count' => 0 );
+		$route_count = absint( $route_config['configured_agent_count'] ?? 0 );
+		$ready = $shared_ready || $route_count > 0;
+		$adapter = $shared_ready ? Stockland_Agent_Provider_Config::make_adapter( $this ) : null;
+		$declared = is_wp_error( $adapter ) || ! is_object( $adapter ) || ! method_exists( $adapter, 'capabilities' ) ? array() : (array) $adapter->capabilities();
+		if ( ! $shared_ready && $route_count > 0 ) {
+			$declared = array( 'text_input' => true, 'text_output' => true, 'function_calling' => true, 'provider_mode' => 'independent_per_agent_routes' );
+		}
 		$modalities = array(
 			'text' => ! empty( $declared['text_input'] ) && ! empty( $declared['text_output'] ),
-			'image' => ! empty( $declared['image_input'] ),
-			'document' => ! empty( $declared['document_input'] ),
-			'spreadsheet' => ! empty( $declared['spreadsheet_input'] ),
-			'recorded_audio' => ! empty( $declared['audio_file_transcription'] ),
-			'recorded_video_frames' => ! empty( $declared['video_file_pipeline'] ) && ! empty( $declared['image_input'] ),
-			'live_voice' => ! empty( $declared['realtime_audio_input'] ) && ! empty( $declared['speech_output'] ),
-			'live_camera_frames' => ! empty( $declared['live_camera_frames'] ) && ! empty( $declared['realtime_audio_input'] ) && ! empty( $declared['speech_output'] ),
-			'native_video' => ! empty( $declared['native_video_input'] ),
+			'image' => $shared_ready && ! empty( $declared['image_input'] ),
+			'document' => $shared_ready && ! empty( $declared['document_input'] ),
+			'spreadsheet' => $shared_ready && ! empty( $declared['spreadsheet_input'] ),
+			'recorded_audio' => $shared_ready && ! empty( $declared['audio_file_transcription'] ),
+			'recorded_video_frames' => $shared_ready && ! empty( $declared['video_file_pipeline'] ) && ! empty( $declared['image_input'] ),
+			'live_voice' => $shared_ready && ! empty( $declared['realtime_audio_input'] ) && ! empty( $declared['speech_output'] ),
+			'live_camera_frames' => ! empty( $declared['live_camera_frames'] ) && $shared_ready && ! empty( $declared['realtime_audio_input'] ) && ! empty( $declared['speech_output'] ),
+			'native_video' => $shared_ready && ! empty( $declared['native_video_input'] ),
 		);
 		if ( ! $ready ) {
 			$modalities = array_map( '__return_false', $modalities );
 		}
 		return rest_ensure_response(
 			array(
-				'available'         => $ready,
-				'provider'          => $ready ? Stockland_Agent_Provider_Config::provider_id() : 'not_configured',
-				'adapter'           => Stockland_Agent_Provider_Config::adapter_id(),
-				'modalities'        => $modalities,
+				'available' => $ready,
+				'provider' => $shared_ready ? Stockland_Agent_Provider_Config::provider_id() : ( $route_count > 0 ? 'independent_specialist_routes' : 'not_configured' ),
+				'adapter' => $shared_ready ? Stockland_Agent_Provider_Config::adapter_id() : ( $route_count > 0 ? 'openai_compatible_per_agent' : Stockland_Agent_Provider_Config::adapter_id() ),
+				'configured_agent_route_count' => $route_count,
+				'modalities' => $modalities,
 				'provider_capabilities' => $declared,
-				'erp_version'       => defined( 'STOCKLAND_VERSION' ) ? STOCKLAND_VERSION : 'unknown',
-				'agent_version'     => '0.5.0',
+				'erp_version' => defined( 'STOCKLAND_VERSION' ) ? STOCKLAND_VERSION : 'unknown',
+				'agent_version' => '0.5.0',
 				'normal_erp_online' => true,
-				'message'           => $ready ? 'The selected adapter is configured; only its declared modalities are enabled.' : 'Configure the selected provider securely on the server to enable model calls. The regular ERP remains available.',
+				'message' => $shared_ready
+					? 'The shared multimodal provider is configured; its declared modalities are available. Any specialist-specific route overrides that provider for its agent chat.'
+					: ( $route_count > 0 ? $route_count . ' specialist text/tool routes are configured. Attachments and live voice still require a configured multimodal provider. The regular ERP remains available.' : 'Configure a shared multimodal provider or one or more Owner-approved specialist routes. The regular ERP remains available.' ),
 			)
 		);
 	}
@@ -1146,12 +1157,6 @@ class Stockland_Agent_Gateway {
 
 	/** Run one bounded, per-user conversation turn. */
 	public function chat( WP_REST_Request $request ) {
-		if ( ! $this->provider_ready() ) {
-			return new WP_Error( 'stockland_agent_provider_unconfigured', 'The selected AI provider is not enabled or configured on the server.', array( 'status' => 503 ) );
-		}
-		if ( ! $this->consume_rate_limit() ) {
-			return new WP_Error( 'stockland_agent_rate_limited', 'Agent request limit reached. Wait briefly before sending another request.', array( 'status' => 429 ) );
-		}
 
 		$message = trim( (string) $request->get_param( 'message' ) );
 		if ( strlen( $message ) > self::MESSAGE_LIMIT ) {
@@ -1172,6 +1177,13 @@ class Stockland_Agent_Gateway {
 		$agent = $this->resolve_agent_for_user( $agent_id );
 		if ( ! is_array( $agent ) ) {
 			return new WP_Error( 'stockland_agent_specialist_forbidden', 'This assistant profile is not available to your current Stockland role.', array( 'status' => 403 ) );
+		}
+		if ( ! $this->provider_ready( $agent['id'] ) ) {
+			return new WP_Error( 'stockland_agent_provider_unconfigured', 'Configure an enabled provider route for this specialist or configure the shared ERP AI provider.', array( 'status' => 503 ) );
+		}
+		$rate_limit = $this->consume_rate_limit();
+		if ( is_wp_error( $rate_limit ) ) {
+			return $rate_limit;
 		}
 
 		$user_id = get_current_user_id();
@@ -1225,7 +1237,7 @@ class Stockland_Agent_Gateway {
 		}
 
 		$tools = $this->tools_for_agent( $agent );
-		$provider = Stockland_Agent_Provider_Config::make_adapter( $this, $agent );
+		$provider = Stockland_Agent_Provider_Config::make_adapter( $this, $agent, $attachments );
 		if ( is_wp_error( $provider ) ) {
 			return $provider;
 		}
@@ -1329,8 +1341,9 @@ class Stockland_Agent_Gateway {
 		if ( ! $this->provider_ready() || ! Stockland_Agent_Provider_Config::realtime_ready() ) {
 			return new WP_Error( 'stockland_agent_voice_unavailable', 'Live voice is not enabled for the selected provider/model.', array( 'status' => 503 ) );
 		}
-		if ( ! $this->consume_rate_limit() ) {
-			return new WP_Error( 'stockland_agent_rate_limited', 'Voice session limit reached. Wait briefly before retrying.', array( 'status' => 429 ) );
+		$rate_limit = $this->consume_rate_limit();
+		if ( is_wp_error( $rate_limit ) ) {
+			return $rate_limit;
 		}
 		$offer_sdp = (string) $request->get_param( 'sdp' );
 		if ( '' === trim( $offer_sdp ) || strlen( $offer_sdp ) > 50000 || 0 !== strpos( trim( $offer_sdp ), 'v=' ) ) {
@@ -1371,8 +1384,14 @@ class Stockland_Agent_Gateway {
 			|| ! $this->tool_allowed( $name ) ) {
 			return new WP_Error( 'stockland_agent_voice_tool_rejected', 'The requested voice tool is not available for this Stockland role.', array( 'status' => 403 ) );
 		}
-		if ( ! $this->consume_rate_limit() ) {
-			return new WP_Error( 'stockland_agent_rate_limited', 'Voice tool request limit reached. Wait briefly before retrying.', array( 'status' => 429 ) );
+		$rate_limit = $this->consume_rate_limit();
+		if ( is_wp_error( $rate_limit ) ) {
+			if ( 'stockland_agent_rate_limited' === $rate_limit->get_error_code() ) {
+				$rate_data = $rate_limit->get_error_data();
+				$rate_data = array_merge( is_array( $rate_data ) ? $rate_data : array(), array( 'status' => 429 ) );
+				return new WP_Error( 'stockland_agent_rate_limited', $rate_limit->get_error_message(), $rate_data );
+			}
+			return $rate_limit;
 		}
 		$args = $request->get_param( 'arguments' );
 		if ( is_string( $args ) ) { $args = json_decode( $args, true ); }
@@ -1510,22 +1529,24 @@ class Stockland_Agent_Gateway {
 	}
 
 	/** Explicit server-side enable flag plus model and secret are all required. */
-	private function provider_ready() {
+	private function provider_ready( $agent_id = '' ) {
+		if ( '' !== (string) $agent_id && class_exists( 'Stockland_Agent_Route_Store' ) && Stockland_Agent_Route_Store::ready_for_agent( $agent_id ) ) {
+			return true;
+		}
 		return Stockland_Agent_Provider_Config::ready();
 	}
 
-	/** Configurable provider-cost guard; normal usage defaults to 60 turns per five minutes. */
+	/** Atomic per-user fixed-window guard shared by chat and voice requests. */
 	private function consume_rate_limit() {
 		$user_id = get_current_user_id();
 		$window = max( 60, min( 3600, (int) apply_filters( 'stockland_agent_rate_window_seconds', 300, $user_id ) ) );
 		$limit = max( 10, min( 1000, (int) apply_filters( 'stockland_agent_rate_limit', 30, $user_id, $window ) ) );
-		$key = 'stockland_agent_rate_' . $user_id;
-		$count = (int) get_transient( $key );
-		if ( $count >= $limit ) {
-			return false;
+		$result = Stockland_Agent_Capability_Rate_Limiter::consume( $user_id, 'stockland_agent_chat', $limit, $window );
+		if ( is_wp_error( $result ) && 'stockland_agent_capability_rate_limited' === $result->get_error_code() ) {
+			// Preserve the existing Agent REST error contract while using the atomic database limiter.
+			return new WP_Error( 'stockland_agent_rate_limited', $result->get_error_message(), $result->get_error_data() );
 		}
-		set_transient( $key, $count + 1, $window );
-		return true;
+		return $result;
 	}
 
 	/** Normalize a supplied conversation key or generate a new one. */

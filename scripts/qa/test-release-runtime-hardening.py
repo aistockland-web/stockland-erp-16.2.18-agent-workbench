@@ -84,7 +84,20 @@ def main() -> None:
         second = BUILDER.apply_release_scope_and_frontend_hardening(root)
         require(second["status"] == "PASS", "re-running the patch is safe and idempotent")
 
-    print("ERP BRANCH SCOPE AND FRONTEND HARDENING TESTS PASS")
+    docker_bootstrap = (ROOT / "deploy/docker/bootstrap.sh").read_text(encoding="utf-8")
+    require('INTEGRATED_SHA="$(sha256sum "$INTEGRATED_ZIP" | awk \'{print $1}\')"' in docker_bootstrap,
+            "Docker bootstrap records the exact integrated release checksum")
+    require('option get stockland_integrated_upgrade_sha256' in docker_bootstrap
+            and 'option update stockland_integrated_upgrade_sha256' in docker_bootstrap,
+            "Docker bootstrap reads and writes the installed integrated artifact receipt")
+    require('if [ "$APPLIED_SHA" != "$INTEGRATED_SHA" ]; then' in docker_bootstrap,
+            "the Docker integrated plugin install is guarded by the artifact checksum")
+    require('option delete stockland_integrated_upgrade_sha256' in docker_bootstrap,
+            "removing the plugin resets its stale upgrade receipt before restoring the base")
+    require('docker compose restart web worker' in (ROOT / "deploy/docker/README.md").read_text(encoding="utf-8"),
+            "Docker upgrade instructions restart both web and worker after artifact replacement")
+
+    print("ERP BRANCH SCOPE, FRONTEND AND DOCKER RUNTIME HARDENING TESTS PASS")
 
 
 if __name__ == "__main__":
