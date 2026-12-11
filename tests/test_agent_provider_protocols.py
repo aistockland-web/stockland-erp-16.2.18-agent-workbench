@@ -162,7 +162,8 @@ class ReportPresetContracts(unittest.TestCase):
             "another ERP user cannot list",
             "the Stockland Owner may save a critical-reorder preset",
             "a non-Owner is denied critical-reorder presets",
-            "location outside the current user",
+            "the Branch Manager assigned to Goro is not authorized for Central Warehouse",
+            "a Branch Manager cannot save a report preset scoped to Central Warehouse",
         ):
             self.assertIn(marker, INTEGRATION)
         self.assertIn("test-report-presets-integration.php", RUNNER)

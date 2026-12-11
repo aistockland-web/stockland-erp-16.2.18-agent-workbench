@@ -124,17 +124,39 @@ stockland_report_preset_assert(
 	'a non-Owner is denied critical-reorder presets even when calling the REST handler directly'
 );
 
-wp_set_current_user( $owner_id );
+// Exercise location isolation with the real synthetic Branch Manager created by
+// test-agent-role-e2e.php: assigned to Goro and explicitly not authorized for Central Warehouse.
+$branch_manager_id = (int) Stockland_DB::read_var(
+	$wpdb->prepare(
+		'SELECT wp_user_id FROM %i WHERE role=%s AND is_active=1 ORDER BY id ASC LIMIT 1',
+		Stockland_DB::table( 'users' ),
+		'branch_manager'
+	)
+);
+$central_location_id = (int) Stockland_DB::get_location_id( 'Central Warehouse' );
+stockland_report_preset_assert(
+	$branch_manager_id > 0 && $central_location_id > 0,
+	'the disposable ERP contains a seeded Branch Manager and Central Warehouse location for scope testing'
+);
+wp_set_current_user( $branch_manager_id );
+stockland_report_preset_assert(
+	'branch_manager' === Stockland_Authority::role( $branch_manager_id ),
+	'the location-scope test authenticates the actual Stockland Branch Manager'
+);
+stockland_report_preset_assert(
+	! Stockland_Authority::can_access_location( $central_location_id, $branch_manager_id ),
+	'the Branch Manager assigned to Goro is not authorized for Central Warehouse'
+);
 $location_forbidden = new WP_REST_Request( 'POST', '/stockland/v16/app/reports/presets' );
 $location_forbidden->set_header( 'Content-Type', 'application/json' );
 $location_forbidden->set_body( wp_json_encode( array(
-	'name' => 'Foreign location preset',
-	'filters' => array( 'type' => 'branch_performance', 'period' => 'today', 'location_id' => '99999999' ),
+	'name' => 'Foreign Central Warehouse preset',
+	'filters' => array( 'type' => 'branch_performance', 'period' => 'today', 'location_id' => (string) $central_location_id ),
 ) ) );
 $location_result = $controller->report_presets_save( $location_forbidden );
 stockland_report_preset_assert(
 	is_wp_error( $location_result ) && 'report_preset_location_forbidden' === $location_result->get_error_code(),
-	'a saved preset cannot retain a location outside the current user\'s authorized ERP scope'
+	'a Branch Manager cannot save a report preset scoped to Central Warehouse outside the assigned Goro location'
 );
 
 wp_set_current_user( $owner_id );
