@@ -4,6 +4,7 @@
  *
  * @package Stockland_ERP_QA
  */
+require_once ABSPATH . 'wp-admin/includes/user.php';
 if ( ! defined( 'ABSPATH' ) || ! class_exists( 'Stockland_REST_App' ) || ! class_exists( 'Stockland_Authority' ) ) {
 	fwrite( STDERR, "FAIL: WordPress and the Stockland REST/Authority classes must be loaded.\n" );
 	exit( 1 );
