@@ -70,6 +70,8 @@ class AgentProviderProtocolTests(unittest.TestCase):
         self.assertIn("current.protocol", ADMIN_JS)
         self.assertIn("anthropic_messages", ADMIN_JS)
         self.assertIn("cloudflareFiveAgentRouteTemplate", ADMIN_JS)
+        self.assertIn("https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions", ADMIN_JS)
+        self.assertNotIn("api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions", ADMIN_JS)
 
     def test_integrated_builder_packages_and_validates_the_route_adapter(self):
         for marker in (
