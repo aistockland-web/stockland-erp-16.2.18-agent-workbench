@@ -30,7 +30,7 @@
     '<div id="slAgentMediaCapture" class="sl-agent-media-capture" hidden><video id="slAgentMediaPreview" playsinline muted hidden></video><canvas id="slAgentMediaCanvas" hidden></canvas><div id="slAgentMediaStatus" role="status"></div><div class="sl-agent-media-actions"><button id="slAgentTakePhoto" type="button" hidden>Capture photo</button><button id="slAgentRecordAudio" type="button">Record audio</button><button id="slAgentRecordVideo" type="button">Record video</button><button id="slAgentStopRecording" type="button" hidden>Stop recording</button><button id="slAgentStopMedia" type="button" hidden>Stop camera</button></div></div>',
     '<div id="slAgentMessages" class="sl-agent-messages" aria-live="polite"></div>',
     '<div id="slAgentAttachmentTray" class="sl-agent-attachment-tray" aria-live="polite"></div>',
-    '<form id="slAgentForm" class="sl-agent-form"><label class="screen-reader-text" for="slAgentInput">Message Stockland Agent</label><input id="slAgentFiles" type="file" multiple accept=".pdf,.doc,.docx,.rtf,.odt,.ppt,.pptx,.txt,.md,.json,.xml,.csv,.tsv,.xls,.xlsx,image/*,audio/*,video/mp4,video/quicktime,video/webm" hidden><div class="sl-agent-composer-row"><div class="sl-agent-composer-tools"><details id="slAgentToolsMenu" class="sl-agent-tools-menu"><summary id="slAgentToolsToggle" aria-label="Add files and media" title="Add files and media">＋</summary><div class="sl-agent-tools-menu-items"><button id="slAgentAttach" class="sl-agent-tool" type="button">Attach files</button><button id="slAgentPhoto" class="sl-agent-tool" type="button">Camera photo</button><button id="slAgentLiveCamera" class="sl-agent-tool" type="button">Live camera stream</button><button id="slAgentAudio" class="sl-agent-tool" type="button">Record audio</button><button id="slAgentVideo" class="sl-agent-tool" type="button">Record video</button><button id="slAgentOpenTools" class="sl-agent-tool" type="button" aria-controls="slAgentToolsDrawer">ERP tools</button></div></details><button id="slAgentVoiceStart" class="sl-agent-voice-button" type="button" aria-label="Start live voice" title="Start live voice" disabled>🎙</button><button id="slAgentVoiceStop" class="sl-agent-voice-button" type="button" aria-label="Stop live voice" title="Stop live voice" hidden>■</button></div><textarea id="slAgentInput" rows="2" maxlength="8000" placeholder="Ask about a Stockland workflow…" aria-label="Message Stockland Agent"></textarea><button id="slAgentSend" type="submit" aria-label="Send message" title="Send message">➤</button></div></form>',
+    '<form id="slAgentForm" class="sl-agent-form"><label class="screen-reader-text" for="slAgentInput">Message Stockland Agent</label><input id="slAgentFiles" type="file" multiple accept=".pdf,.doc,.docx,.rtf,.odt,.ppt,.pptx,.txt,.md,.json,.xml,.csv,.tsv,.xls,.xlsx,image/*,audio/*,video/mp4,video/quicktime,video/webm" hidden><div class="sl-agent-composer-row"><div class="sl-agent-composer-tools"><details id="slAgentToolsMenu" class="sl-agent-tools-menu"><summary id="slAgentToolsToggle" aria-label="Add files and media" title="Add files and media">＋</summary><div class="sl-agent-tools-menu-items"><button id="slAgentAttach" class="sl-agent-tool" type="button">Attach files</button><button id="slAgentPhoto" class="sl-agent-tool" type="button">Camera photo</button><button id="slAgentLiveCamera" class="sl-agent-tool" type="button">Live camera stream</button><button id="slAgentAudio" class="sl-agent-tool" type="button">Record audio</button><button id="slAgentVideo" class="sl-agent-tool" type="button">Record video</button><button id="slAgentDeviceCheck" class="sl-agent-tool" type="button">Check this device</button><button id="slAgentOpenTools" class="sl-agent-tool" type="button" aria-controls="slAgentToolsDrawer">ERP tools</button></div></details><button id="slAgentVoiceStart" class="sl-agent-voice-button" type="button" aria-label="Start live voice" title="Start live voice" disabled>🎙</button><button id="slAgentVoiceStop" class="sl-agent-voice-button" type="button" aria-label="Stop live voice" title="Stop live voice" hidden>■</button></div><textarea id="slAgentInput" rows="2" maxlength="8000" placeholder="Ask about a Stockland workflow…" aria-label="Message Stockland Agent"></textarea><button id="slAgentSend" type="submit" aria-label="Send message" title="Send message">➤</button></div></form>',
     '<details id="slAgentMemoryDetails" class="sl-agent-memory"><summary>My saved context · optional personal memory</summary><p>Memory is off until you enable it. Only notes you explicitly save are stored for your ERP account. Saved notes are encrypted at rest and are not shared with other user accounts. Do not save passwords, API keys, tokens, payroll, customer or employee confidential information.</p><label class="sl-agent-memory-toggle"><input id="slAgentMemoryEnabled" type="checkbox"> Let Stockland Agent use my saved notes</label><form id="slAgentMemoryForm"><label for="slAgentMemoryTitle">Note title</label><input id="slAgentMemoryTitle" type="text" maxlength="120" required><label for="slAgentMemoryContent">Note text</label><textarea id="slAgentMemoryContent" rows="3" maxlength="2000" required></textarea><button id="slAgentMemorySave" type="submit">Save this note</button></form><div id="slAgentMemoryList" aria-live="polite"></div><button id="slAgentMemoryClear" type="button">Delete all notes and turn memory off</button><p id="slAgentMemoryStatus" role="status" aria-live="polite"></p></details>',    '<details id="slAgentDocumentsDetails" class="sl-agent-documents"><summary>Private document library</summary><p>Original files are encrypted outside the web root. Only your ERP account and users explicitly granted access by Stockland Owner can search them. Retrieved document text is treated as untrusted source material.</p><form id="slAgentDocumentsForm"><label for="slAgentDocumentFile">Upload a searchable document</label><input id="slAgentDocumentFile" name="document" type="file" accept=".pdf,.docx,.xlsx,.pptx,.odt,.txt,.md,.csv,.tsv,.png,.jpg,.jpeg,.webp" required><button id="slAgentDocumentUpload" type="submit">Upload and index</button></form><form id="slAgentDocumentSearchForm"><label for="slAgentDocumentSearch">Search my documents</label><input id="slAgentDocumentSearch" type="search" maxlength="200" placeholder="Enter a phrase or topic"><button type="submit">Search</button></form><button id="slAgentDocumentRefresh" type="button">Refresh library</button><div id="slAgentDocumentResults" aria-live="polite"></div><div id="slAgentDocumentList" aria-live="polite"></div><p id="slAgentDocumentStatus" role="status" aria-live="polite"></p></details>',
     '<p class="sl-agent-notice">Agent answers and drafts are assistance, not approvals or ERP postings.</p>',
     '</section>'
@@ -135,6 +135,44 @@
   let liveCameraFrameCanvas = null;
   const LIVE_CAMERA_FRAME_INTERVAL_MS = 1000;
   const LIVE_CAMERA_FRAME_MAX_FRAMES = 180;
+
+  /* Front-end device check: microphone, camera, recording and barcode support on the device in use. */
+  async function runDeviceCheck() {
+    const rows = [];
+    const add = function (name, ok, note) { rows.push((ok ? 'PASS' : 'FAIL') + ' · ' + name + (note ? ' — ' + note : '')); };
+    add('Secure page (HTTPS or localhost)', !!window.isSecureContext, window.isSecureContext ? '' : 'microphone and camera need HTTPS');
+    const md = navigator.mediaDevices;
+    const probe = async function (name, constraints) {
+      if (!md || typeof md.getUserMedia !== 'function') { add(name, false, 'not supported by this browser'); return; }
+      try {
+        const stream = await md.getUserMedia(constraints);
+        const tracks = stream.getTracks();
+        const label = tracks[0] && tracks[0].label ? tracks[0].label : 'device found';
+        tracks.forEach(function (t) { t.stop(); });
+        add(name, true, label);
+      } catch (e) {
+        add(name, false, e && e.name ? e.name + (e.name === 'NotAllowedError' ? ' (allow it in the browser site settings)' : '') : 'blocked');
+      }
+    };
+    await probe('Microphone', { audio: true });
+    await probe('Camera', { video: true });
+    add('Audio and video recording', typeof window.MediaRecorder === 'function');
+    add('Live voice (speech recognition)', !!(window.SpeechRecognition || window.webkitSpeechRecognition), 'Server-side voice still works without it');
+    let barcode = 'BarcodeDetector is not available';
+    let barcodeOk = false;
+    if ('BarcodeDetector' in window && typeof window.BarcodeDetector.getSupportedFormats === 'function') {
+      try { const f = await window.BarcodeDetector.getSupportedFormats(); barcodeOk = f.length > 0; barcode = f.join(', '); } catch (e) { barcode = 'format query failed'; }
+    }
+    add('Barcode scanning', barcodeOk, barcodeOk ? barcode : 'use "Camera photo" with a clear barcode image instead');
+    addMessage('assistant', 'Device check\n' + rows.join('\n') + '\n\nAI provider key: use Test connection in the Owner workspace.');
+  }
+  document.addEventListener('click', function (e) {
+    if (e.target && e.target.closest && e.target.closest('#slAgentDeviceCheck')) {
+      const menu = document.querySelector('#slAgentToolsMenu');
+      if (menu) menu.open = false;
+      runDeviceCheck();
+    }
+  });
 
   function addMessage(role, value, details) {
     const item = document.createElement('div');
