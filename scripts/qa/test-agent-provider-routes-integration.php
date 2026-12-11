@@ -167,6 +167,7 @@ remove_all_filters( 'pre_http_request' );
 
 $dispatches_match = true;
 $protocols_match = true;
+$dispatch_diagnostics = array();
 foreach ( $http_calls as $index => $call ) {
 	$agent_id = STOCKLAND_ROUTE_QA_AGENTS[ $index ];
 	$expected_route = $expected_routes[ $agent_id ];
@@ -180,6 +181,13 @@ foreach ( $http_calls as $index => $call ) {
 		|| 0 !== (int) ( $safe['redirection'] ?? -1 )
 		|| true !== ( $safe['reject_unsafe_urls'] ?? false ) ) {
 		$dispatches_match = false;
+		$dispatch_diagnostics[] = array(
+			'agent_id' => $agent_id,
+			'actual_url' => (string) $call['url'],
+			'expected_url' => (string) $expected_route['endpoint'],
+			'redirection' => $safe['redirection'] ?? null,
+			'reject_unsafe_urls' => $safe['reject_unsafe_urls'] ?? null,
+		);
 	}
 	if ( $is_anthropic ) {
 		if ( (string) ( $headers['x-api-key'] ?? '' ) !== $secrets[ $agent_id ]
@@ -200,6 +208,9 @@ foreach ( $http_calls as $index => $call ) {
 			$protocols_match = false;
 		}
 	}
+}
+if ( ! $dispatches_match ) {
+	echo 'ROUTE_DISPATCH_DIAGNOSTICS=' . wp_json_encode( $dispatch_diagnostics ) . PHP_EOL;
 }
 stockland_route_assert( $dispatches_match, 'provider routes preserve the Owner-selected exact HTTPS endpoint, disable redirects and keep WordPress safe-URL validation active' );
 stockland_route_assert( $protocols_match, 'Cloudflare/OpenAI-compatible and direct Anthropic Messages routes use their distinct payloads and credential headers' );
