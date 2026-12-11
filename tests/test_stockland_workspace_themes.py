@@ -68,7 +68,8 @@ class StocklandWorkspaceThemeTests(unittest.TestCase):
         self.assertIn("sidebarStart: '#16a34a'", BROWSER_E2E)
         self.assertIn("sidebarEnd: '#0c2818'", BROWSER_E2E)
         self.assertIn("sidebarBackgroundImage: q('#stockland-theme-e2e-fixture .sl-sidebar').backgroundImage", BROWSER_E2E)
-        self.assertIn("sidebarBackgroundImage: 'linear-gradient(180deg, '", BROWSER_E2E)
+        self.assertIn("sidebarBackgroundImage.includes(toRgb(target.sidebarStart))", BROWSER_E2E)
+        self.assertIn("sidebarBackgroundImage.includes(toRgb(target.sidebarEnd))", BROWSER_E2E)
 
     def test_sidebar_uses_a_distinct_full_palette_for_each_theme(self):
         sidebar_palettes = {

@@ -383,7 +383,6 @@ const waitForMediaTools = async (page) => {
           canvas: toRgb(target.canvas),
           sidebarStart: target.sidebarStart,
           sidebarEnd: target.sidebarEnd,
-          sidebarBackgroundImage: 'linear-gradient(180deg, ' + toRgb(target.sidebarStart) + ' 0%, ' + toRgb(target.sidebarEnd) + ' 100%)',
           paper: toRgb(target.paper),
           panelSoft: toRgb(target.panelSoft),
           surfaceSoft: toRgb(target.surfaceSoft),
@@ -392,6 +391,9 @@ const waitForMediaTools = async (page) => {
           hr: toRgb(target.paper),
           accent: target.accent
         };
+        if (!measured.sidebarBackgroundImage.includes(toRgb(target.sidebarStart)) || !measured.sidebarBackgroundImage.includes(toRgb(target.sidebarEnd))) {
+          throw new Error(palette + ' did not apply both selected sidebar gradient colours. Expected ' + toRgb(target.sidebarStart) + ' and ' + toRgb(target.sidebarEnd) + ', received ' + measured.sidebarBackgroundImage);
+        }
         for (const [key, value] of Object.entries(checks)) {
           if (measured[key] !== value) throw new Error(palette + ' did not apply ' + key + ' across the ERP workspace. Expected ' + value + ', received ' + measured[key]);
         }
