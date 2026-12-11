@@ -70,10 +70,14 @@ class AgentProviderProtocolTests(unittest.TestCase):
         self.assertIn("current.protocol", ADMIN_JS)
         self.assertIn("anthropic_messages", ADMIN_JS)
         self.assertIn("cloudflareFiveAgentRouteTemplate", ADMIN_JS)
-        self.assertIn("https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions", ADMIN_JS)
-        self.assertNotIn("api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions", ADMIN_JS)
+        self.assertIn("anthropicFiveAgentRouteTemplate", ADMIN_JS)
+        self.assertIn("slAgentProviderRoutesAnthropicTemplate", ADMIN_PHP)
+        self.assertIn("https://api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions", ADMIN_JS)
+        self.assertIn("https://api.anthropic.com/v1/messages", ADMIN_JS)
+        self.assertNotIn("stockland-agent-router.aistockland.workers.dev", ADMIN_JS)
+        self.assertIn("Workers AI Read permission", ADMIN_JS)
 
-    def test_cloudflare_worker_template_is_real_optional_and_fails_closed_until_configured(self):
+    def test_optional_cloudflare_worker_is_separate_from_default_direct_route(self):
         worker_path = ROOT / "cloudflare/stockland-agent-router/worker.js"
         readme_path = ROOT / "cloudflare/stockland-agent-router/README.md"
         wrangler_path = ROOT / "cloudflare/stockland-agent-router/wrangler.jsonc"
@@ -86,10 +90,12 @@ class AgentProviderProtocolTests(unittest.TestCase):
         for route in routes.values():
             self.assertFalse(route["enabled"])
             self.assertEqual("openai_chat_completions", route["protocol"])
-            self.assertEqual("https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions", route["endpoint"])
+            self.assertEqual("https://api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions", route["endpoint"])
             self.assertEqual("@cf/zai-org/glm-4.7-flash", route["model"])
             self.assertEqual("", route["api_key"])
             self.assertTrue(route["function_calling"])
+        self.assertIn("api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions", ADMIN_JS)
+        self.assertNotIn("stockland-agent-router.aistockland.workers.dev", ADMIN_JS)
         self.assertEqual("stockland-agent-router", wrangler["name"])
         self.assertEqual("AI", wrangler["ai"]["binding"])
         self.assertIn("env.AI.run(model, input)", worker)
