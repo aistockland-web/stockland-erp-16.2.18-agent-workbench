@@ -93,6 +93,7 @@ unset( $bad['routes']['management-intelligence'] );
 $rejected = Stockland_Agent_Route_Store::save( $bad, get_current_user_id() );
 stockland_route_assert( is_wp_error( $rejected ) && 'stockland_routes_five_agents_required' === $rejected->get_error_code(), 'partial route JSON cannot silently disable or omit one of the five specialists' );
 
+$expected_routes = $payload['routes'];
 $http_calls = array();
 add_filter(
 	'pre_http_request',
@@ -133,12 +134,12 @@ stockland_route_assert( $all_probes_passed && 5 === count( $http_calls ), 'all f
 $dispatches_match = true;
 foreach ( $http_calls as $index => $call ) {
 	$agent_id = STOCKLAND_ROUTE_QA_AGENTS[ $index ];
-	$expected_url = $payload['routes'][ $agent_id ]['endpoint'];
+	$expected_url = $expected_routes[ $agent_id ]['endpoint'];
 	$headers = $call['args']['headers'] ?? array();
 	$authorization = (string) ( $headers['Authorization'] ?? '' );
-	$payload = json_decode( (string) ( $call['args']['body'] ?? '' ), true );
+	$request_payload = json_decode( (string) ( $call['args']['body'] ?? '' ), true );
 	if ( $call['url'] !== $expected_url || 'Bearer ' . $secrets[ $agent_id ] !== $authorization
-		|| ! is_array( $payload ) || isset( $payload['provider'] )
+		|| ! is_array( $request_payload ) || isset( $request_payload['provider'] )
 		|| 0 !== (int) ( $call['args']['redirection'] ?? -1 )
 		|| true !== ( $call['args']['reject_unsafe_urls'] ?? false ) ) {
 		$dispatches_match = false;
