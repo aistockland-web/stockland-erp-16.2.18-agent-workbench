@@ -2735,8 +2735,8 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     workspace_theme_ui = apply_stockland_workspace_themes(plugin_out)
     activation_schema_read_guard = apply_activation_schema_read_guard(plugin_out)
     procurement_frontend = apply_procurement_frontend_completion(plugin_out)
-    external_link_cleanup = apply_frontend_external_link_cleanup(plugin_out)
     business_integrity_hardening = apply_business_integrity_hardening(plugin_out)
+    external_link_cleanup = apply_frontend_external_link_cleanup(plugin_out)
     production_gate_scope = apply_production_gate_scope(plugin_out)
     private_vault_scope = apply_private_vault_autoprovision(plugin_out)
 
