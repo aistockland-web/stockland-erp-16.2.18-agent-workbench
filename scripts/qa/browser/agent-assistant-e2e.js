@@ -343,10 +343,10 @@ const waitForMediaTools = async (page) => {
       });
       await page.waitForSelector('#slThemePicker [data-sl-theme-choice="orange"]', { state: 'visible', timeout: 10000 });
       const expected = {
-        sapphire: { canvas: '#edf2fa', navy: '#0b1730', paper: '#ffffff', panelSoft: '#edf3fd', field: '#ffffff', surfaceSoft: '#edf3fd', panel: '#fbfdff', accent: '#295ff3' },
-        orange: { canvas: '#f7efe7', navy: '#2b190e', paper: '#fffdf9', panelSoft: '#f8ebdf', field: '#fffefd', surfaceSoft: '#f8ebdf', panel: '#fffaf5', accent: '#df741b' },
-        purple: { canvas: '#f1edf8', navy: '#211532', paper: '#fffefe', panelSoft: '#f2edff', field: '#ffffff', surfaceSoft: '#f2edff', panel: '#fdfaff', accent: '#8053d7' },
-        leaf: { canvas: '#edf5ef', navy: '#102b1c', paper: '#fcfffd', panelSoft: '#eaf7ef', field: '#ffffff', surfaceSoft: '#eaf7ef', panel: '#f7fcf8', accent: '#25834d' }
+        sapphire: { canvas: '#edf2fa', sidebarStart: '#2563eb', sidebarEnd: '#10234a', paper: '#ffffff', panelSoft: '#edf3fd', field: '#ffffff', surfaceSoft: '#edf3fd', panel: '#fbfdff', accent: '#295ff3' },
+        orange: { canvas: '#f7efe7', sidebarStart: '#ea580c', sidebarEnd: '#431407', paper: '#fffdf9', panelSoft: '#f8ebdf', field: '#fffefd', surfaceSoft: '#f8ebdf', panel: '#fffaf5', accent: '#df741b' },
+        purple: { canvas: '#f1edf8', sidebarStart: '#7c3aed', sidebarEnd: '#24143c', paper: '#fffefe', panelSoft: '#f2edff', field: '#ffffff', surfaceSoft: '#f2edff', panel: '#fdfaff', accent: '#8053d7' },
+        leaf: { canvas: '#edf5ef', sidebarStart: '#16a34a', sidebarEnd: '#0c2818', paper: '#fcfffd', panelSoft: '#eaf7ef', field: '#ffffff', surfaceSoft: '#eaf7ef', panel: '#f7fcf8', accent: '#25834d' }
       };
       const toRgb = hex => {
         const value = hex.replace('#','');
@@ -363,7 +363,9 @@ const waitForMediaTools = async (page) => {
             theme: document.documentElement.getAttribute('data-sl-theme'),
             saved: localStorage.getItem('stockland_erp_theme'),
             canvas: q('#stockland-app .sl-main').backgroundColor,
-            navy: q('#stockland-theme-e2e-fixture .sl-sidebar').backgroundColor,
+            sidebarStart: css('--sl-sidebar-start'),
+            sidebarEnd: css('--sl-sidebar-end'),
+            sidebarBackgroundImage: q('#stockland-theme-e2e-fixture .sl-sidebar').backgroundImage,
             paper: q('#stockland-theme-e2e-fixture .sl-card').backgroundColor,
             panelSoft: q('#stockland-theme-e2e-fixture .sl-block-head').backgroundColor,
             surfaceSoft: q('#stockland-theme-even-cell').backgroundColor,
@@ -379,7 +381,9 @@ const waitForMediaTools = async (page) => {
           theme: palette,
           saved: palette,
           canvas: toRgb(target.canvas),
-          navy: toRgb(target.navy),
+          sidebarStart: target.sidebarStart,
+          sidebarEnd: target.sidebarEnd,
+          sidebarBackgroundImage: 'linear-gradient(180deg, ' + toRgb(target.sidebarStart) + ' 0%, ' + toRgb(target.sidebarEnd) + ' 100%)',
           paper: toRgb(target.paper),
           panelSoft: toRgb(target.panelSoft),
           surfaceSoft: toRgb(target.surfaceSoft),

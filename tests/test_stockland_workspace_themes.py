@@ -58,6 +58,18 @@ class StocklandWorkspaceThemeTests(unittest.TestCase):
         self.assertIn("#stockland-app .sl-table thead th", THEME_CSS)
         self.assertIn("body .sl-overlay", THEME_CSS)
 
+    def test_browser_e2e_asserts_both_sidebar_gradient_colours_for_each_theme(self):
+        self.assertIn("sidebarStart: '#2563eb'", BROWSER_E2E)
+        self.assertIn("sidebarEnd: '#10234a'", BROWSER_E2E)
+        self.assertIn("sidebarStart: '#ea580c'", BROWSER_E2E)
+        self.assertIn("sidebarEnd: '#431407'", BROWSER_E2E)
+        self.assertIn("sidebarStart: '#7c3aed'", BROWSER_E2E)
+        self.assertIn("sidebarEnd: '#24143c'", BROWSER_E2E)
+        self.assertIn("sidebarStart: '#16a34a'", BROWSER_E2E)
+        self.assertIn("sidebarEnd: '#0c2818'", BROWSER_E2E)
+        self.assertIn("sidebarBackgroundImage: q('#stockland-theme-e2e-fixture .sl-sidebar').backgroundImage", BROWSER_E2E)
+        self.assertIn("sidebarBackgroundImage: 'linear-gradient(180deg, '", BROWSER_E2E)
+
     def test_sidebar_uses_a_distinct_full_palette_for_each_theme(self):
         sidebar_palettes = {
             "sapphire": ("#2563eb", "#10234a", "#93c5fd"),
