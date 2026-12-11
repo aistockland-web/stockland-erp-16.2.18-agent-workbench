@@ -670,6 +670,7 @@
       json: document.getElementById('slAgentProviderRoutesJson'),
       acknowledge: document.getElementById('slAgentProviderRoutesDataAck'),
       template: document.getElementById('slAgentProviderRoutesTemplate'),
+      anthropicTemplate: document.getElementById('slAgentProviderRoutesAnthropicTemplate'),
       save: document.getElementById('slAgentProviderRoutesSave'),
       test: document.getElementById('slAgentProviderRoutesTest'),
       message: document.getElementById('slAgentProviderRoutesMessage')
@@ -684,8 +685,25 @@
         protocol: 'openai_chat_completions',
         provider: 'cloudflare_workers_ai',
         label: 'Cloudflare Workers AI',
-        endpoint: 'https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions',
+        endpoint: 'https://api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions',
         model: '@cf/zai-org/glm-4.7-flash',
+        api_key: '',
+        function_calling: true
+      };
+    });
+    return { schema_version: '1.0.0', data_handling_acknowledged: false, routes };
+  }
+
+  function anthropicFiveAgentRouteTemplate() {
+    const routes = {};
+    ROUTE_SPECIALISTS.forEach(([id]) => {
+      routes[id] = {
+        enabled: false,
+        protocol: 'anthropic_messages',
+        provider: 'anthropic',
+        label: 'Anthropic Claude',
+        endpoint: 'https://api.anthropic.com/v1/messages',
+        model: 'REPLACE_WITH_ANTHROPIC_MODEL_ID',
         api_key: '',
         function_calling: true
       };
@@ -795,7 +813,12 @@
     if (ui.template) ui.template.addEventListener('click', () => {
       ui.json.value = JSON.stringify(cloudflareFiveAgentRouteTemplate(), null, 2);
       if (ui.acknowledge) ui.acknowledge.checked = false;
-      if (ui.message) ui.message.textContent = 'Cloudflare Worker routes loaded. First add the STOCKLAND_ROUTER_API_KEY secret to the stockland-agent-router Worker, then paste the same key into each route api_key field. Keep all routes disabled until the ERP test confirms every route.';
+      if (ui.message) ui.message.textContent = 'Direct Cloudflare Workers AI routes loaded. Replace REPLACE_ACCOUNT_ID with your Cloudflare Account ID and enter a Cloudflare API token with Workers AI Read permission in each route api_key field. No custom Stockland Worker or router secret is required. All five routes remain disabled until saved and tested.';
+    });
+    if (ui.anthropicTemplate) ui.anthropicTemplate.addEventListener('click', () => {
+      ui.json.value = JSON.stringify(anthropicFiveAgentRouteTemplate(), null, 2);
+      if (ui.acknowledge) ui.acknowledge.checked = false;
+      if (ui.message) ui.message.textContent = 'Direct Anthropic Messages routes loaded. Replace REPLACE_WITH_ANTHROPIC_MODEL_ID with a model available to your Anthropic account and enter the Anthropic API key in each route. All five routes remain disabled until saved and tested.';
     });
     if (ui.save) ui.save.addEventListener('click', saveProviderRoutes);
     if (ui.test) ui.test.addEventListener('click', testProviderRoutes);
