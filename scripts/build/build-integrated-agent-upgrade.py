@@ -1060,12 +1060,101 @@ def apply_frontend_external_link_cleanup(plugin_root: Path) -> dict:
         raise BuildError("The approved GitBook user manual reference was unexpectedly removed.")
     if "slShareCopyText" not in text or "slShareCopyLink" not in text:
         raise BuildError("Copy message and copy link controls must remain available.")
+    vault_note = "Uploads require STOCKLAND_PRIVATE_VAULT_DIR outside the web root. Downloads are authenticated"
+    vault_note_replacement = "Uploads are encrypted at rest (AES-256-GCM) in a private folder created by the ERP. Downloads are authenticated"
+    if text.count(vault_note) > 1:
+        raise BuildError("Private vault setup note is duplicated; refusing an ambiguous replacement.")
+    if text.count(vault_note) == 1:
+        text = text.replace(vault_note, vault_note_replacement, 1)
+
     path.write_text(text, encoding="utf-8")
     return {
         "status": "PASS",
         "policy": "copy_only_external_social_email_and_messaging_destinations_removed",
         "retained": ["copy_message", "copy_link", "GitBook_user_manual", "Owner_configured_AI_provider_adapters"],
     }
+
+
+def apply_private_vault_autoprovision(plugin_root: Path) -> dict:
+    """Private HR documents work from the front end: no wp-config constant is needed.
+
+    wp-config constants still win when present. Otherwise the vault key is generated once and
+    stored as a non-autoloaded option, and the vault folder is created beside the web root (or
+    in uploads behind a deny rule). Every object is AES-256-GCM encrypted at rest.
+    """
+    path = plugin_root / "includes/class-stockland-hr-private-vault.php"
+    if not path.is_file():
+        raise BuildError("The private HR vault class is missing.")
+    text = path.read_text(encoding="utf-8")
+
+    def once(old: str, new: str, label: str) -> None:
+        nonlocal text
+        if text.count(old) != 1:
+            raise BuildError(f"Private vault anchor changed ({label}); expected 1 match, found {text.count(old)}.")
+        text = text.replace(old, new, 1)
+
+    once(
+        "\t\tif ( ! $keys ) {\n\t\t\treturn self::error( 'hr_private_vault_key_missing'",
+        "\t\tif ( ! $keys ) {\n\t\t\t$auto_key = self::auto_key();\n\t\t\tif ( false !== $auto_key ) { $keys['auto-1'] = $auto_key; }\n\t\t}\n"
+        "\t\tif ( ! $keys ) {\n\t\t\treturn self::error( 'hr_private_vault_key_missing'",
+        "auto key",
+    )
+    once(
+        "(string) STOCKLAND_PRIVATE_VAULT_ACTIVE_KEY_ID : 'legacy-default';",
+        "(string) STOCKLAND_PRIVATE_VAULT_ACTIVE_KEY_ID : ( isset( $keys['auto-1'] ) && ! isset( $keys['legacy-default'] ) ? 'auto-1' : 'legacy-default' );",
+        "active key id",
+    )
+    once(
+        "\tprivate static function decode_key( $value ) {",
+        "\t/** Generate the vault key once and keep it out of autoloaded options. wp-config keys take precedence. */\n"
+        "\tprivate static function auto_key() {\n"
+        "\t\t$stored = get_option( 'stockland_private_vault_auto_key', '' );\n"
+        "\t\t$key    = self::decode_key( is_string( $stored ) ? $stored : '' );\n"
+        "\t\tif ( false !== $key ) { return $key; }\n"
+        "\t\ttry { $raw = random_bytes( 32 ); } catch ( Exception $e ) { return false; }\n"
+        "\t\tif ( ! add_option( 'stockland_private_vault_auto_key', bin2hex( $raw ), '', false ) ) {\n"
+        "\t\t\t$stored = get_option( 'stockland_private_vault_auto_key', '' );\n"
+        "\t\t\treturn self::decode_key( is_string( $stored ) ? $stored : '' );\n"
+        "\t\t}\n"
+        "\t\treturn $raw;\n"
+        "\t}\n\n"
+        "\t/** Default vault folder: beside the web root when writable, else uploads behind a deny rule. */\n"
+        "\tprivate static function auto_root_path() {\n"
+        "\t\t$parent = dirname( rtrim( ABSPATH, '/\\\\' ) );\n"
+        "\t\tif ( '' !== $parent && is_dir( $parent ) && is_writable( $parent ) ) { return $parent . DIRECTORY_SEPARATOR . 'stockland-private-vault'; }\n"
+        "\t\t$uploads = wp_upload_dir( null, false );\n"
+        "\t\treturn rtrim( (string) $uploads['basedir'], '/\\\\' ) . DIRECTORY_SEPARATOR . 'stockland-private-vault';\n"
+        "\t}\n\n"
+        "\tprivate static function decode_key( $value ) {",
+        "auto helpers",
+    )
+    old_root = text[text.index("\t\tif ( ! defined( 'STOCKLAND_PRIVATE_VAULT_DIR' )"):text.index("\t\tif ( ! str_starts_with( $path, DIRECTORY_SEPARATOR ) ) {")]
+    once(
+        old_root,
+        "\t\t$auto_root = false;\n"
+        "\t\tif ( defined( 'STOCKLAND_PRIVATE_VAULT_DIR' ) && is_string( STOCKLAND_PRIVATE_VAULT_DIR ) && '' !== trim( STOCKLAND_PRIVATE_VAULT_DIR ) ) {\n"
+        "\t\t\t$path = STOCKLAND_PRIVATE_VAULT_DIR;\n"
+        "\t\t} else {\n"
+        "\t\t\t$path      = self::auto_root_path();\n"
+        "\t\t\t$auto_root = true;\n"
+        "\t\t}\n",
+        "root selection",
+    )
+    once("|| ( false !== $web &&", "|| ( ! $auto_root && false !== $web &&", "web-root rule")
+    once("|| ( false !== $doc &&", "|| ( ! $auto_root && false !== $doc &&", "document-root rule")
+    once(
+        "\t\tif ( ! is_writable( $real ) ) {\n\t\t\treturn self::error( 'hr_private_vault_not_writable'",
+        "\t\tif ( $auto_root ) {\n"
+        "\t\t\t// Defence in depth if the folder is inside the web root: deny direct requests (objects are also encrypted).\n"
+        "\t\t\tif ( ! file_exists( $real . DIRECTORY_SEPARATOR . '.htaccess' ) ) { @file_put_contents( $real . DIRECTORY_SEPARATOR . '.htaccess', \"Require all denied\\nDeny from all\\n\" ); }\n"
+        "\t\t\tif ( ! file_exists( $real . DIRECTORY_SEPARATOR . 'index.php' ) ) { @file_put_contents( $real . DIRECTORY_SEPARATOR . 'index.php', \"<?php\\n// Silence is golden.\\n\" ); }\n"
+        "\t\t}\n"
+        "\t\tif ( ! is_writable( $real ) ) {\n\t\t\treturn self::error( 'hr_private_vault_not_writable'",
+        "auto folder protection",
+    )
+    write_text(path, text)
+    return {"private_vault": "auto-provisioned from the ERP front end; wp-config constants optional"}
+
 
 
 def apply_production_gate_scope(plugin_root: Path) -> dict:
@@ -2672,6 +2761,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     procurement_frontend = apply_procurement_frontend_completion(plugin_out)
     business_integrity_hardening = apply_business_integrity_hardening(plugin_out)
     production_gate_scope = apply_production_gate_scope(plugin_out)
+    private_vault_scope = apply_private_vault_autoprovision(plugin_out)
     activation_schema_read_guard = apply_activation_schema_read_guard(plugin_out)
 
     # Preserve the exact root device-kit dependency resolution inside the upgrade.
@@ -3464,6 +3554,13 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             raise BuildError("Packaged ERP health gates are not scoped to the ERP's own routes and agent adapters.")
         if "$checks['no_advisor_runtime']" in packaged_rest_app or "$checks['no_scheduler_dependency']" in packaged_rest_app or "policy_observations" not in packaged_rest_app:
             raise BuildError("Packaged ERP health keeps architecture-purity observations inside live_ready.")
+        packaged_vault = built.read(archive_path("includes/class-stockland-hr-private-vault.php")).decode("utf-8", errors="replace")
+        packaged_app_js = built.read(archive_path("assets/app.js")).decode("utf-8", errors="replace")
+        if "auto_root_path" not in packaged_vault or "stockland_private_vault_auto_key" not in packaged_vault:
+            raise BuildError("Packaged private HR vault still requires wp-config constants.")
+        if "STOCKLAND_PRIVATE_VAULT_DIR" in packaged_app_js:
+            raise BuildError("Packaged HR document UI still tells the Owner to edit wp-config.")
+
         packaged_db = built.read(archive_path("includes/class-stockland-db.php")).decode("utf-8", errors="replace")
         if "'stock_lock'" not in packaged_db or "'stock_' . (int) $location_id" not in packaged_db:
             raise BuildError("Packaged ERP is missing the location-wide stock availability lock.")

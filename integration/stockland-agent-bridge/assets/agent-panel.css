@@ -337,3 +337,5 @@ body.sl-admin-agent-open .sl-agent-launcher,body.sl-admin-agent-open .sl-agent-p
 
 /* The standalone ERP document does not load WordPress core CSS: hide visually-hidden labels ourselves. */
 .sl-agent-panel .screen-reader-text{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0}
+
+.sl-agent-message p{white-space:pre-line}
