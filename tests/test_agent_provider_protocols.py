@@ -115,8 +115,11 @@ class ReportPresetContracts(unittest.TestCase):
             self.assertIn(marker, BUILDER)
 
 
-    def test_branch_scope_rewrite_accounts_for_the_added_preset_permission_guard(self):
-        self.assertIn('"Stockland_Authority::company_scope()", 14, 3)', BUILDER)
+    def test_branch_scope_rewrite_counts_the_immutable_base_before_the_preset_overlay(self):
+        self.assertIn('"Stockland_Authority::company_scope()", 13, 3)', BUILDER)
+        scope_pass = BUILDER.index("release_scope_hardening = apply_release_scope_and_frontend_hardening(plugin_out)")
+        report_preset_pass = BUILDER.index("saved_report_presets = apply_saved_report_presets(plugin_out)")
+        self.assertLess(scope_pass, report_preset_pass)
         self.assertIn("def apply_saved_report_presets(plugin_root: Path) -> dict:", BUILDER)
 
 
