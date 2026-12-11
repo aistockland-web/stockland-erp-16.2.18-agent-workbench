@@ -111,11 +111,11 @@ class Stockland_Developer_Agent_Admin {
 					<h3>Configure operational specialists</h3>
 					<p class="description">The generic Stockland assistant does not depend on named profiles. Import a complete v2 JSON registry to replace all optional specialists. Profiles may select implemented capabilities but cannot create permissions, routes, SQL or provider credentials.</p>
 					<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentProviderConfig">
-						<h4>Live AI provider and five specialist models</h4>
-						<p class="description">Connect the first replaceable free-tier provider. Each Stockland specialist has its own model assignment while the ERP keeps the same guarded tools, roles, branch scope and audit trail.</p>
+						<h4>Optional shared multimodal provider and compatibility fallback</h4>
+						<p class="description">Optional shared provider for multimodal inbox features and a fallback when a specialist has no independent route. The five specialist routes in the next section can each use a different provider domain, router, model and credential. You do not need OpenRouter to use those independent routes.</p>
 						<div class="sl-agent-provider-status" id="slAgentProviderStatus" role="status" aria-live="polite">Loading provider configuration…</div>
 						<div class="sl-agent-provider-key">
-							<label for="slAgentProviderApiKey"><strong>OpenRouter API key</strong></label>
+							<label for="slAgentProviderApiKey"><strong>Optional shared OpenRouter API key</strong></label>
 							<input type="password" id="slAgentProviderApiKey" autocomplete="new-password" spellcheck="false" placeholder="Paste your OpenRouter key; saved encrypted on the ERP server">
 							<small>The key is sent only to the authenticated ERP server, encrypted before storage, never returned to the browser and never included in agent profiles or prompts.</small>
 						</div>
@@ -144,6 +144,7 @@ class Stockland_Developer_Agent_Admin {
 						<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentProviderRoutesDataAck"> I approve sending prompts and requested ERP tool results to the external providers configured above, subject to Stockland data policy.</label>
 						<div class="sl-agent-registry-toolbar">
 							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesTemplate">Load Cloudflare five-agent example</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesCopy">Copy JSON without API keys</button>
 							<button type="button" class="sl-admin-agent-primary" id="slAgentProviderRoutesSave">Save independent routes</button>
 							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesTest" disabled>Test all five routes</button>
 						</div>

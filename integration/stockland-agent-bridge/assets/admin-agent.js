@@ -670,6 +670,7 @@
       json: document.getElementById('slAgentProviderRoutesJson'),
       acknowledge: document.getElementById('slAgentProviderRoutesDataAck'),
       template: document.getElementById('slAgentProviderRoutesTemplate'),
+      copy: document.getElementById('slAgentProviderRoutesCopy'),
       save: document.getElementById('slAgentProviderRoutesSave'),
       test: document.getElementById('slAgentProviderRoutesTest'),
       message: document.getElementById('slAgentProviderRoutesMessage')
@@ -794,6 +795,39 @@
       ui.json.value = JSON.stringify(cloudflareFiveAgentRouteTemplate(), null, 2);
       if (ui.acknowledge) ui.acknowledge.checked = false;
       if (ui.message) ui.message.textContent = 'Example loaded. Replace REPLACE_ACCOUNT_ID, paste the Owner API token and set enabled=true only after reviewing the provider data policy.';
+    });
+    if (ui.copy) ui.copy.addEventListener('click', async () => {
+      let safeText = '';
+      try {
+        const payload = JSON.parse(ui.json.value);
+        if (!payload || typeof payload !== 'object' || !payload.routes || typeof payload.routes !== 'object') {
+          throw new Error('The route JSON is not a valid object.');
+        }
+        Object.values(payload.routes).forEach(route => {
+          if (route && typeof route === 'object') route.api_key = '';
+        });
+        payload.data_handling_acknowledged = false;
+        safeText = JSON.stringify(payload, null, 2);
+      } catch (error) {
+        if (ui.message) ui.message.textContent = 'Cannot copy invalid route JSON: ' + error.message;
+        return;
+      }
+      try {
+        if (navigator.clipboard && window.isSecureContext) {
+          await navigator.clipboard.writeText(safeText);
+        } else {
+          ui.json.focus();
+          ui.json.select();
+          if (!document.execCommand || !document.execCommand('copy')) {
+            throw new Error('Clipboard access is unavailable.');
+          }
+        }
+        if (ui.message) ui.message.textContent = 'Provider JSON copied. All API-key fields were blanked and data-handling approval was reset; add credentials only inside the destination ERP.';
+      } catch (_error) {
+        ui.json.focus();
+        ui.json.select();
+        if (ui.message) ui.message.textContent = 'The secret-free JSON is selected. Copy it with Ctrl+C or your device copy command; API-key fields are blank.';
+      }
     });
     if (ui.save) ui.save.addEventListener('click', saveProviderRoutes);
     if (ui.test) ui.test.addEventListener('click', testProviderRoutes);
