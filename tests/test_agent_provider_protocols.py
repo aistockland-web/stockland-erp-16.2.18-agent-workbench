@@ -109,6 +109,23 @@ class AgentProviderProtocolTests(unittest.TestCase):
         self.assertNotIn("stockland/v16", worker)
         self.assertNotIn("$wpdb", worker)
 
+    def test_route_export_is_allowlisted_key_scrubbed_and_disabled_for_another_erp(self):
+        self.assertIn('id="slAgentProviderRoutesCopy"', ADMIN_PHP)
+        self.assertIn("Copy JSON without API keys", ADMIN_PHP)
+        self.assertIn("function safeProviderRoutesExport(payload)", ADMIN_JS)
+        safe_export = ADMIN_JS.split("function safeProviderRoutesExport(payload)", 1)[1].split(
+            "async function copyProviderRoutesWithoutSecrets()", 1
+        )[0]
+        self.assertIn("ROUTE_SPECIALISTS.forEach", safe_export)
+        self.assertIn("enabled: false", safe_export)
+        self.assertIn("api_key: ''", safe_export)
+        self.assertIn("data_handling_acknowledged: false", safe_export)
+        self.assertNotIn("route.api_key", safe_export)
+        self.assertNotIn("api_key_encrypted", safe_export)
+        self.assertIn("ui.copy.addEventListener('click', copyProviderRoutesWithoutSecrets)", ADMIN_JS)
+        self.assertIn("navigator.clipboard.writeText(safeText)", ADMIN_JS)
+        self.assertIn("document.execCommand('copy')", ADMIN_JS)
+
     def test_integrated_builder_packages_and_validates_the_route_adapter(self):
         for marker in (
             '"class-stockland-agent-route-store.php": plugin_out / "includes/class-stockland-agent-route-store.php"',
