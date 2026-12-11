@@ -795,7 +795,7 @@
     if (ui.template) ui.template.addEventListener('click', () => {
       ui.json.value = JSON.stringify(cloudflareFiveAgentRouteTemplate(), null, 2);
       if (ui.acknowledge) ui.acknowledge.checked = false;
-      if (ui.message) ui.message.textContent = 'Example loaded. Replace REPLACE_ACCOUNT_ID, paste the Owner API token and set enabled=true only after reviewing the provider data policy.';
+      if (ui.message) ui.message.textContent = 'Cloudflare Worker routes loaded. First add the STOCKLAND_ROUTER_API_KEY secret to the stockland-agent-router Worker, then paste the same key into each route api_key field. Keep all routes disabled until the ERP test confirms every route.';
     });
     if (ui.save) ui.save.addEventListener('click', saveProviderRoutes);
     if (ui.test) ui.test.addEventListener('click', testProviderRoutes);

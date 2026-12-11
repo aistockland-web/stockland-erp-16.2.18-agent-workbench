@@ -1,0 +1,27 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "stockland-agent-router",
+  "main": "./worker.js",
+  "compatibility_date": "2026-12-11",
+  "workers_dev": true,
+  "ai": {
+    "binding": "AI"
+  },
+  "vars": {
+    "DEFAULT_MODEL": "@cf/zai-org/glm-4.7-flash",
+    "ALLOWED_MODELS": "@cf/zai-org/glm-4.7-flash"
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 0.1,
+      "persist": false,
+      "invocation_logs": true
+    },
+    "traces": {
+      "enabled": false
+    }
+  }
+}

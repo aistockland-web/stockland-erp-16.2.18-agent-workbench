@@ -73,6 +73,34 @@ class AgentProviderProtocolTests(unittest.TestCase):
         self.assertIn("https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions", ADMIN_JS)
         self.assertNotIn("api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions", ADMIN_JS)
 
+    def test_cloudflare_worker_template_is_real_optional_and_fails_closed_until_configured(self):
+        worker_path = ROOT / "cloudflare/stockland-agent-router/worker.js"
+        readme_path = ROOT / "cloudflare/stockland-agent-router/README.md"
+        wrangler_path = ROOT / "cloudflare/stockland-agent-router/wrangler.jsonc"
+        template_path = ROOT / "config/cloudflare-workers-ai-five-agent-routes.template.json"
+        worker = worker_path.read_text(encoding="utf-8")
+        readme = readme_path.read_text(encoding="utf-8")
+        wrangler = json.loads(wrangler_path.read_text(encoding="utf-8"))
+        routes = json.loads(template_path.read_text(encoding="utf-8"))["routes"]
+        self.assertEqual(5, len(routes))
+        for route in routes.values():
+            self.assertFalse(route["enabled"])
+            self.assertEqual("openai_chat_completions", route["protocol"])
+            self.assertEqual("https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions", route["endpoint"])
+            self.assertEqual("@cf/zai-org/glm-4.7-flash", route["model"])
+            self.assertEqual("", route["api_key"])
+            self.assertTrue(route["function_calling"])
+        self.assertEqual("stockland-agent-router", wrangler["name"])
+        self.assertEqual("AI", wrangler["ai"]["binding"])
+        self.assertIn("env.AI.run(model, input)", worker)
+        self.assertIn("STOCKLAND_ROUTER_API_KEY", worker)
+        self.assertIn("expectedKey.length < 48", worker)
+        self.assertIn("Authentication required", worker)
+        self.assertIn("ALLOWED_MODELS", worker)
+        self.assertIn("The ERP Gateway remains responsible", readme)
+        self.assertIn("secret is not yet configured", readme)
+        self.assertNotRegex(worker, r"wp_remote_|stockland/v16|\\$wpdb")
+
     def test_integrated_builder_packages_and_validates_the_route_adapter(self):
         for marker in (
             '"class-stockland-agent-route-store.php": plugin_out / "includes/class-stockland-agent-route-store.php"',
