@@ -1,4 +1,4 @@
-"""Contract checks for the optional, real Cloudflare Workers AI provider router."""
+"""Contract checks for direct Workers AI routes and the optional Cloudflare router."""
 from __future__ import annotations
 
 import json
@@ -60,22 +60,24 @@ class CloudflareWorkersAIRouterTests(unittest.TestCase):
             self.assertEqual("openai_chat_completions", route["protocol"])
             self.assertEqual("cloudflare_workers_ai", route["provider"])
             self.assertEqual(
-                "https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions",
+                "https://api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions",
                 route["endpoint"],
             )
             self.assertEqual("@cf/zai-org/glm-4.7-flash", route["model"])
             self.assertEqual("", route["api_key"])
             self.assertTrue(route["function_calling"])
 
-    def test_floating_configuration_uses_worker_gateway_not_account_api_token_endpoint(self):
+    def test_floating_configuration_uses_direct_cloudflare_api_not_custom_router(self):
         self.assertIn(
-            "https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions",
+            "https://api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions",
             ADMIN_JS,
         )
         self.assertNotIn(
-            "api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions",
+            "stockland-agent-router.aistockland.workers.dev",
             ADMIN_JS,
         )
+        self.assertIn("Workers AI Read permission", ADMIN_JS)
+        self.assertIn("anthropicFiveAgentRouteTemplate", ADMIN_JS)
 
     def test_wrangler_observability_matches_the_verified_host_configuration(self):
         observability = WRANGLER["observability"]
