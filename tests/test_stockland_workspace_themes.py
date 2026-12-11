@@ -76,6 +76,20 @@ class StocklandWorkspaceThemeTests(unittest.TestCase):
         self.assertIn("#stockland-app .sl-sidebar .sl-nav .sl-subnav button.active", THEME_CSS)
         self.assertIn("@media(max-width:560px)", THEME_CSS)
 
+
+    def test_responsive_sidebar_keeps_the_selected_palette(self):
+        marker = "@media(max-width:1100px)"
+        self.assertEqual(1, THEME_CSS.count(marker))
+        responsive_rule = THEME_CSS.split(marker, 1)[1].split("}", 1)[0]
+        self.assertIn(
+            "background-image:linear-gradient(180deg,var(--sl-sidebar-start) 0%,var(--sl-sidebar-end) 100%)!important",
+            responsive_rule,
+        )
+        self.assertNotIn("--sl-navy", responsive_rule)
+        self.assertIn("@media(max-width:560px)", THEME_CSS)
+
+
+
     def test_failed_theme_assertion_always_closes_modal_and_restores_sapphire(self):
         self.assertIn("try {\n      await page.evaluate(() => {", BROWSER_E2E)
         self.assertIn("} finally {", BROWSER_E2E)

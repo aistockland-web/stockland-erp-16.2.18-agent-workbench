@@ -330,7 +330,7 @@ final class Stockland_Agent_Route_Store {
 			$name = $anthropic ? (string) ( $call['name'] ?? '' ) : (string) ( $call['function']['name'] ?? '' );
 			$input = $anthropic ? ( $call['input'] ?? array() ) : json_decode( (string) ( $call['function']['arguments'] ?? '{}' ), true );
 			if ( 'tool_use' === ( $call['type'] ?? '' ) && $anthropic && $probe === $name && is_array( $input ) && true === ( $input['passed'] ?? false ) ) { $called = true; break; }
-			if ( ! $anthropic && $probe === $name ) { $called = true; break; }
+			if ( ! $anthropic && 'function' === ( $call['type'] ?? '' ) && $probe === $name && is_array( $input ) && true === ( $input['passed'] ?? false ) ) { $called = true; break; }
 		}
 		if ( $status < 200 || $status >= 300 || ! $called ) {
 			return new WP_Error( 'stockland_route_tool_call_test_failed', 'The endpoint did not complete the selected function-calling protocol probe. Check its protocol, model, account quota and tool-call support. HTTP ' . $status . '.', array( 'status' => 502 ) );

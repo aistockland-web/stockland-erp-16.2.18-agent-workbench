@@ -49,6 +49,14 @@ class AgentProviderProtocolTests(unittest.TestCase):
         self.assertIn("'Authorization' => 'Bearer ' . $key", ADAPTER)
         self.assertIn("$payload['tool_choice'] = 'auto';", ADAPTER)
 
+
+    def test_connection_validates_the_openai_probe_payload_not_only_its_function_name(self):
+        self.assertIn("'function' === ( $call['type'] ?? '' )", STORE)
+        self.assertIn("is_array( $input ) && true === ( $input['passed'] ?? false )", STORE)
+        self.assertIn("$invalid_openai_probe = true;", ROUTE_TEST)
+        self.assertIn("stockland_route_tool_call_test_failed", STORE)
+
+
     def test_agent_route_is_resolved_after_stockland_user_authorization(self):
         self.assertIn("require_once __DIR__ . '/class-stockland-agent-route-store.php';", GATEWAY)
         self.assertIn("Stockland_Agent_Route_Store::ready_for_agent( $agent_id )", GATEWAY)
@@ -106,6 +114,12 @@ class ReportPresetContracts(unittest.TestCase):
         ):
             self.assertIn(marker, BUILDER)
 
+
+    def test_branch_scope_rewrite_accounts_for_the_added_preset_permission_guard(self):
+        self.assertIn('"Stockland_Authority::company_scope()", 14, 3)', BUILDER)
+        self.assertIn("def apply_saved_report_presets(plugin_root: Path) -> dict:", BUILDER)
+
+
     def test_saved_presets_never_replace_or_edit_report_result_rows(self):
         for marker in (
             "current_user_user_meta_only",
@@ -140,10 +154,6 @@ class ReportPresetContracts(unittest.TestCase):
         ):
             self.assertIn(marker, INTEGRATION)
         self.assertIn("test-report-presets-integration.php", RUNNER)
-
-
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
 
 
 if __name__ == "__main__":

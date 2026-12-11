@@ -102,6 +102,7 @@ stockland_route_assert( is_wp_error( $rejected ) && 'stockland_routes_five_agent
 $expected_routes = $payload['routes'];
 $http_calls = array();
 $safe_request_args = array();
+$invalid_openai_probe = false;
 add_filter(
 	'http_request_args',
 	static function ( $args, $url ) use ( &$safe_request_args ) {
@@ -116,7 +117,7 @@ add_filter(
 );
 add_filter(
 	'pre_http_request',
-	static function ( $preempt, $args, $url ) use ( &$http_calls ) {
+	static function ( $preempt, $args, $url ) use ( &$http_calls, &$invalid_openai_probe ) {
 		$request = json_decode( (string) ( $args['body'] ?? '' ), true );
 		if ( false !== strpos( $url, '/v1/messages' ) ) {
 			$body = array(
@@ -134,7 +135,7 @@ add_filter(
 				'choices' => array(
 					array( 'message' => array(
 						'tool_calls' => array(
-							array( 'id' => 'call_stockland_route_probe', 'type' => 'function', 'function' => array( 'name' => 'stockland_provider_route_probe', 'arguments' => '{"passed":true}' ) ),
+							array( 'id' => 'call_stockland_route_probe', 'type' => 'function', 'function' => array( 'name' => 'stockland_provider_route_probe', 'arguments' => $invalid_openai_probe ? '{"passed":false}' : '{"passed":true}' ) ),
 						),
 					) ),
 				),
@@ -160,10 +161,23 @@ foreach ( STOCKLAND_ROUTE_QA_AGENTS as $agent_id ) {
 		$all_probes_passed = false;
 	}
 }
+stockland_route_assert( $all_probes_passed && 5 === count( $http_calls ), 'all five independent provider routes complete protocol-specific function-calling handshakes using local HTTP fixtures' );
+
+$openai_agent_id = '';
+foreach ( $expected_routes as $candidate_id => $candidate_route ) {
+    if ( 'openai_chat_completions' === ( $candidate_route['protocol'] ?? '' ) ) { $openai_agent_id = $candidate_id; break; }
+}
+stockland_route_assert( '' !== $openai_agent_id, 'the route fixture includes an OpenAI-compatible specialist for negative probe validation' );
+delete_transient( 'stockland_route_test_' . absint( get_current_user_id() ) . '_' . $openai_agent_id );
+$invalid_openai_probe = true;
+$invalid_probe_result = Stockland_Agent_Route_Store::test_connection( $openai_agent_id );
+stockland_route_assert(
+    is_wp_error( $invalid_probe_result ) && 'stockland_route_tool_call_test_failed' === $invalid_probe_result->get_error_code(),
+    'an OpenAI-compatible function name with a false probe argument is rejected'
+);
+
 remove_all_filters( 'pre_http_request' );
 remove_all_filters( 'http_request_args' );
-
-stockland_route_assert( $all_probes_passed && 5 === count( $http_calls ), 'all five independent provider routes complete protocol-specific function-calling handshakes using local HTTP fixtures' );
 
 $dispatches_match = true;
 $protocols_match = true;
