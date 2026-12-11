@@ -101,20 +101,7 @@ stockland_route_assert( is_wp_error( $rejected ) && 'stockland_routes_five_agent
 
 $expected_routes = $payload['routes'];
 $http_calls = array();
-$safe_request_args = array();
 $invalid_openai_probe = false;
-add_filter(
-	'http_request_args',
-	static function ( $args, $url ) use ( &$safe_request_args ) {
-		$safe_request_args[ $url ] = array(
-			'reject_unsafe_urls' => (bool) ( $args['reject_unsafe_urls'] ?? false ),
-			'redirection' => (int) ( $args['redirection'] ?? -1 ),
-		);
-		return $args;
-	},
-	10,
-	2
-);
 add_filter(
 	'pre_http_request',
 	static function ( $preempt, $args, $url ) use ( &$http_calls, &$invalid_openai_probe ) {
@@ -177,7 +164,6 @@ stockland_route_assert(
 );
 
 remove_all_filters( 'pre_http_request' );
-remove_all_filters( 'http_request_args' );
 
 $dispatches_match = true;
 $protocols_match = true;
@@ -186,7 +172,9 @@ foreach ( $http_calls as $index => $call ) {
 	$expected_route = $expected_routes[ $agent_id ];
 	$headers = $call['args']['headers'] ?? array();
 	$request_payload = is_array( $call['payload'] ?? null ) ? $call['payload'] : array();
-	$safe = $safe_request_args[ $call['url'] ] ?? array();
+	// pre_http_request receives the final arguments passed to wp_safe_remote_post().
+	// Read those exact dispatched arguments: http_request_args runs after the preempt hook.
+	$safe = is_array( $call['args'] ?? null ) ? $call['args'] : array();
 	$is_anthropic = 'anthropic_messages' === ( $expected_route['protocol'] ?? '' );
 	if ( $call['url'] !== $expected_route['endpoint']
 		|| 0 !== (int) ( $safe['redirection'] ?? -1 )
