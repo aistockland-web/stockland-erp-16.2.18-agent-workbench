@@ -671,6 +671,7 @@
       acknowledge: document.getElementById('slAgentProviderRoutesDataAck'),
       template: document.getElementById('slAgentProviderRoutesTemplate'),
       anthropicTemplate: document.getElementById('slAgentProviderRoutesAnthropicTemplate'),
+      copy: document.getElementById('slAgentProviderRoutesCopy'),
       save: document.getElementById('slAgentProviderRoutesSave'),
       test: document.getElementById('slAgentProviderRoutesTest'),
       message: document.getElementById('slAgentProviderRoutesMessage')
@@ -807,6 +808,64 @@
     }
   }
 
+  function safeProviderRoutesExport(payload) {
+    if (!payload || typeof payload !== 'object' || !payload.routes || typeof payload.routes !== 'object' || Array.isArray(payload.routes)) {
+      throw new Error('Expected a complete five-agent route object.');
+    }
+    const routes = {};
+    ROUTE_SPECIALISTS.forEach(([id]) => {
+      const route = payload.routes[id];
+      if (!route || typeof route !== 'object' || Array.isArray(route)) {
+        throw new Error('Missing route configuration for ' + id + '.');
+      }
+      const protocol = route.protocol === 'anthropic_messages' ? 'anthropic_messages' : 'openai_chat_completions';
+      routes[id] = {
+        enabled: false,
+        protocol,
+        provider: String(route.provider || (protocol === 'anthropic_messages' ? 'anthropic' : 'openai_compatible')),
+        label: String(route.label || ''),
+        endpoint: String(route.endpoint || ''),
+        model: String(route.model || ''),
+        api_key: '',
+        function_calling: !!route.function_calling
+      };
+    });
+    return { schema_version: '1.0.0', data_handling_acknowledged: false, routes };
+  }
+
+  async function copyProviderRoutesWithoutSecrets() {
+    const ui = providerRoutesElements();
+    if (!ui.copy || !ui.json || !ui.message) return;
+    let safeText;
+    try {
+      safeText = JSON.stringify(safeProviderRoutesExport(JSON.parse(ui.json.value)), null, 2);
+    } catch (error) {
+      ui.message.textContent = 'Cannot copy invalid route JSON: ' + (error.message || 'Invalid configuration.');
+      return;
+    }
+    try {
+      let copied = false;
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(safeText);
+        copied = true;
+      } else {
+        const exportField = document.createElement('textarea');
+        exportField.value = safeText;
+        exportField.setAttribute('readonly', '');
+        exportField.setAttribute('aria-hidden', 'true');
+        exportField.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+        document.body.appendChild(exportField);
+        exportField.select();
+        copied = !!document.execCommand && document.execCommand('copy');
+        exportField.remove();
+      }
+      if (!copied) throw new Error('Clipboard permission is unavailable.');
+      ui.message.textContent = 'Safe five-agent JSON copied. All API keys are blank, all routes are disabled and provider-data approval is reset. Add keys and review consent only inside the destination ERP.';
+    } catch (_error) {
+      ui.message.textContent = 'The browser blocked clipboard access. Allow clipboard access for this ERP page and retry. The route editor and saved credentials were not changed.';
+    }
+  }
+
   function setupProviderRoutes() {
     const ui = providerRoutesElements();
     if (!ui.json) return;
@@ -815,6 +874,7 @@
       if (ui.acknowledge) ui.acknowledge.checked = false;
       if (ui.message) ui.message.textContent = 'Direct Cloudflare Workers AI routes loaded. Replace REPLACE_ACCOUNT_ID with your Cloudflare Account ID and enter a Cloudflare API token with Workers AI Read permission in each route api_key field. No custom Stockland Worker or router secret is required. All five routes remain disabled until saved and tested.';
     });
+    if (ui.copy) ui.copy.addEventListener('click', copyProviderRoutesWithoutSecrets);
     if (ui.anthropicTemplate) ui.anthropicTemplate.addEventListener('click', () => {
       ui.json.value = JSON.stringify(anthropicFiveAgentRouteTemplate(), null, 2);
       if (ui.acknowledge) ui.acknowledge.checked = false;
