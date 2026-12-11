@@ -108,6 +108,13 @@ stockland_report_preset_assert(
 	$owner_critical_result instanceof WP_REST_Response,
 	'the Stockland Owner may save a critical-reorder preset'
 );
+$owner_critical_preset_id = $owner_critical_result instanceof WP_REST_Response
+	? (string) ( $owner_critical_result->get_data()['preset']['id'] ?? '' )
+	: '';
+stockland_report_preset_assert(
+	(bool) preg_match( '/^[0-9a-f-]{36}$/', $owner_critical_preset_id ),
+	'the Owner critical-reorder preset receives its own UUID'
+);
 
 // A different authenticated WP user is not a Stockland Owner and must be denied.
 wp_set_current_user( $other_id );
@@ -160,6 +167,17 @@ stockland_report_preset_assert(
 );
 
 wp_set_current_user( $owner_id );
+
+// Remove the additional Owner-only critical-reorder preset created by the
+// positive authorization check, then remove the original report preset below.
+$critical_delete_request = new WP_REST_Request( 'DELETE', '/stockland/v16/app/reports/presets/' . $owner_critical_preset_id );
+$critical_delete_request->set_param( 'id', $owner_critical_preset_id );
+$critical_deleted = $controller->report_presets_delete( $critical_delete_request );
+stockland_report_preset_assert(
+	$critical_deleted instanceof WP_REST_Response && true === ( $critical_deleted->get_data()['deleted'] ?? false ),
+	'the Owner can delete the critical-reorder preset created by the positive authorization check'
+);
+
 $delete_request = new WP_REST_Request( 'DELETE', '/stockland/v16/app/reports/presets/' . $preset_id );
 $delete_request->set_param( 'id', $preset_id );
 $deleted = $controller->report_presets_delete( $delete_request );

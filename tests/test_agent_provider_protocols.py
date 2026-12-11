@@ -161,6 +161,8 @@ class ReportPresetContracts(unittest.TestCase):
             "report_presets_delete",
             "another ERP user cannot list",
             "the Stockland Owner may save a critical-reorder preset",
+            "the Owner critical-reorder preset receives its own UUID",
+            "the Owner can delete the critical-reorder preset created by the positive authorization check",
             "a non-Owner is denied critical-reorder presets",
             "the Branch Manager assigned to Goro is not authorized for Central Warehouse",
             "a Branch Manager cannot save a report preset scoped to Central Warehouse",
