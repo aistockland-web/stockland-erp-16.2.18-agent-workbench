@@ -1454,7 +1454,10 @@
   });
 
   root.querySelector('#slAgentNew').addEventListener('click', function () {
-    // Starting a new chat never deletes the previous persistent conversation.
+    // Return to the composer before starting a clean conversation. The archive
+    // remains server-side and can be reopened from History at any time.
+    if (toolsDrawer && !toolsDrawer.hidden) closeToolsDrawer();
+    draftsPanel.hidden = true;
     conversationId = '';
     historyCursor = 0;
     historyOlderButton.hidden = true;

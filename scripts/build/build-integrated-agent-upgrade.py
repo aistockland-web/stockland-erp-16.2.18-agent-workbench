@@ -492,6 +492,660 @@ def apply_private_vault_autoprovision(plugin_root: Path) -> dict:
     return {"private_vault": "auto-provisioned from the ERP front end; wp-config constants optional"}
 
 
+def apply_activation_schema_read_guard(plugin_root: Path) -> dict:
+    """Avoid querying the ERP settings table before its installer has created it."""
+    path = plugin_root / "includes/class-stockland-db.php"
+    if not path.is_file():
+        raise BuildError("Activation schema guard cannot find includes/class-stockland-db.php.")
+    source = path.read_text(encoding="utf-8")
+    anchor = "\t\t$table = self::table( 'settings' );\n\t\t$value = self::read_var("
+    guarded = "\t\t$table = self::table( 'settings' );\n\t\tif ( ! self::table_exists( $table ) ) {\n\t\t\treturn $fallback;\n\t\t}\n\t\t$value = self::read_var("
+    if source.count(anchor) == 1:
+        source = source.replace(anchor, guarded, 1)
+        path.write_text(source, encoding="utf-8")
+        status = "PATCHED"
+    elif source.count(guarded) == 1:
+        status = "ALREADY_PATCHED"
+    else:
+        raise BuildError("Activation schema guard expected one settings-table read anchor or one already-patched guard.")
+    if source.count("if ( ! self::table_exists( $table ) )") != 1:
+        raise BuildError("Activation schema guard is missing or duplicated in class-stockland-db.php.")
+    return {"status": "PASS", "change": status, "file": "includes/class-stockland-db.php", "behavior": "return fallback before querying a not-yet-created settings table"}
+
+def apply_procurement_frontend_completion(plugin_root: Path) -> dict:
+    """Add governed DRAFT PO and PENDING supplier-invoice editing in the existing ERP frontend."""
+    rest_path = plugin_root / "includes/rest/class-rest-accounting.php"
+    app_path = plugin_root / "assets/app.js"
+    if not rest_path.is_file() or not app_path.is_file():
+        raise BuildError("The accounting controller or ERP frontend is missing.")
+    rest = rest_path.read_text(encoding="utf-8")
+    app = app_path.read_text(encoding="utf-8")
+
+    # DRAFT PO action is available only to its Management creator.
+    po_action = """\t\t\tif ( 'DRAFT' === $status && $can_create && $creator === $uid && $created_by_management ) {
+\t\t\t\t$actions[] = 'SUBMIT';
+\t\t\t}"""
+    po_action_new = """\t\t\tif ( 'DRAFT' === $status && $can_create && $creator === $uid && $created_by_management ) {
+\t\t\t\t$actions[] = 'EDIT';
+\t\t\t\t$actions[] = 'SUBMIT';
+\t\t\t}"""
+    rest = replace_exact_anchor(rest, po_action, po_action_new, "creator-only draft PO edit action")
+
+    po_route_anchor = """\t\tregister_rest_route(
+\t\t\tself::NAMESPACE_V1,
+\t\t\t'/accounting/purchase-orders/(?P<id>\\d+)',
+"""
+    po_edit_route = """\t\tregister_rest_route(
+\t\t\tself::NAMESPACE_V1,
+\t\t\t'/accounting/purchase-orders/(?P<id>\\d+)/edit',
+\t\t\tarray(
+\t\t\t\t'methods'             => 'POST',
+\t\t\t\t'callback'            => array( $this, 'purchase_order_draft_update' ),
+\t\t\t\t'permission_callback' => function () {
+\t\t\t\t\treturn Stockland_Authority::can_create_external_purchase_order();
+\t\t\t\t},
+\t\t\t)
+\t\t);
+"""
+    rest = replace_exact_anchor(rest, po_route_anchor, po_edit_route + po_route_anchor, "register draft PO update endpoint")
+
+    po_method = r"""
+	/**
+	 * Edit a Management-created, unsubmitted DRAFT purchase order only.
+	 * Posted receipts, approved orders and any invoiced PO are immutable here.
+	 *
+	 * @param WP_REST_Request $r REST request.
+	 * @return mixed Updated DRAFT PO or a REST error.
+	 */
+	public function purchase_order_draft_update( WP_REST_Request $r ) {
+		if ( ! Stockland_Authority::can_create_external_purchase_order() ) {
+			return new WP_Error( 'forbidden', 'Only the active Management procurement profile may edit a purchase order.', array( 'status' => 403 ) );
+		}
+		global $wpdb;
+		$id = (int) $r['id'];
+		$uid = get_current_user_id();
+		if ( $id <= 0 ) {
+			return new WP_Error( 'invalid_po', 'A valid purchase-order ID is required.', array( 'status' => 400 ) );
+		}
+		$lock = Stockland_DB::acquire_named_lock( 'po_draft_edit_' . $id, 10 );
+		if ( empty( $lock['ok'] ) ) {
+			return new WP_Error( 'po_busy', 'This draft purchase order is being updated. Refresh and retry.', array( 'status' => 409 ) );
+		}
+		$transaction = false;
+		try {
+			if ( false === Stockland_DB::execute_query( 'START TRANSACTION' ) ) {
+				throw new RuntimeException( 'Could not start the draft purchase-order update.' );
+			}
+			$transaction = true;
+			$po = Stockland_DB::read_row(
+				$wpdb->prepare( 'SELECT * FROM %i WHERE id=%d FOR UPDATE', Stockland_DB::table( 'purchase_orders' ), $id ),
+				ARRAY_A
+			);
+			if ( $wpdb->last_error || ! is_array( $po ) ) {
+				throw new RuntimeException( 'Purchase order not found or could not be read.' );
+			}
+			if ( 'DRAFT' !== (string) $po['status'] || (int) $po['created_by'] !== $uid || 'management' !== Stockland_Authority::role( $uid ) ) {
+				throw new RuntimeException( 'Only the Management creator may edit its own unsubmitted DRAFT purchase order.' );
+			}
+			$central = (int) Stockland_DB::get_location_id( 'Central Warehouse' );
+			if ( $central <= 0 || (int) $po['location_id'] !== $central ) {
+				throw new RuntimeException( 'External-supply purchase orders must remain assigned to Central Warehouse.' );
+			}
+			$received = Stockland_DB::read_var(
+				$wpdb->prepare( 'SELECT COALESCE(SUM(quantity_received),0) FROM %i WHERE po_id=%d', Stockland_DB::table( 'purchase_order_items' ), $id )
+			);
+			if ( $wpdb->last_error || null === $received || (float) $received > 0.00001 ) {
+				throw new RuntimeException( 'A purchase order with any recorded receipt cannot be edited.' );
+			}
+			$invoice_count = Stockland_DB::read_var(
+				$wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE po_id=%d', Stockland_DB::table( 'supplier_invoices' ), $id )
+			);
+			if ( $wpdb->last_error || null === $invoice_count || (int) $invoice_count > 0 ) {
+				throw new RuntimeException( 'A purchase order linked to a supplier invoice cannot be edited.' );
+			}
+
+			$p = $r->get_json_params();
+			$supplier = (int) ( $p['supplier_id'] ?? $po['supplier_id'] );
+			if ( $supplier <= 0 || ! Stockland_DB::read_var( $wpdb->prepare( 'SELECT id FROM %i WHERE id=%d AND is_active=1', Stockland_DB::table( 'suppliers' ), $supplier ) ) ) {
+				throw new RuntimeException( 'Select an active supplier.' );
+			}
+			$lines = is_array( $p['lines'] ?? null ) ? $p['lines'] : array();
+			if ( empty( $lines ) || count( $lines ) > 500 ) {
+				throw new RuntimeException( 'A DRAFT PO must contain between one and 500 stock lines.' );
+			}
+			$subtotal = '0.00';
+			$tax_total = '0.00';
+			$clean = array();
+			foreach ( $lines as $line ) {
+				if ( ! is_array( $line ) ) {
+					throw new RuntimeException( 'Every PO line must be a valid object.' );
+				}
+				$sku = sanitize_text_field( $line['sku'] ?? '' );
+				$quantity = (float) ( $line['quantity'] ?? 0 );
+				$unit_cost = $this->money( $line['unit_cost'] ?? 0 );
+				$tax_rate = (float) ( $line['tax_rate'] ?? Stockland_DB::get_vat_rate() );
+				$product = Stockland_DB::get_product( $sku );
+				if ( ! $product || ( $product['product_type'] ?? 'SIMPLE' ) === 'STYLE' || $quantity <= 0 || $unit_cost <= 0 || abs( $quantity - round( $quantity, 2 ) ) > 0.000001 || $tax_rate < 0 || $tax_rate > 1 ) {
+					throw new RuntimeException( 'Every PO line needs a stockable SKU, a positive quantity to two decimals, a positive unit cost and tax from 0 to 1.' );
+				}
+				$line_subtotal = Stockland_Money::multiply( $quantity, $unit_cost );
+				$line_tax = Stockland_Money::percentage( $line_subtotal, $tax_rate );
+				$subtotal = Stockland_Money::add( $subtotal, $line_subtotal );
+				$tax_total = Stockland_Money::add( $tax_total, $line_tax );
+				$clean[] = array(
+					'sku' => $sku,
+					'variant_id' => (int) $product['variant_id'],
+					'description' => $product['product_name'],
+					'quantity_ordered' => number_format( $quantity, 2, '.', '' ),
+					'unit_cost' => $unit_cost,
+					'tax_rate' => number_format( $tax_rate, 4, '.', '' ),
+					'line_subtotal' => $line_subtotal,
+					'line_tax' => $line_tax,
+					'line_total' => Stockland_Money::add( $line_subtotal, $line_tax ),
+				);
+			}
+			$order_date = $this->date( $p['order_date'] ?? $po['order_date'] );
+			$expected_date = $this->date( $p['expected_date'] ?? $po['expected_date'], null );
+			if ( ! $order_date ) {
+				throw new RuntimeException( 'The purchase-order date is invalid.' );
+			}
+			$note = sanitize_text_field( $p['notes'] ?? '' );
+			$marker = '';
+			if ( preg_match( '/^(\\[\\[SLPOREQ:[A-Fa-f0-9-]{16,80}:[a-f0-9]{64}\\]\\])/', (string) ( $po['notes'] ?? '' ), $match ) ) {
+				$marker = $match[1];
+			}
+			$stored_notes = trim( ( '' !== $marker ? $marker . ' ' : '' ) . $note );
+			if ( strlen( $stored_notes ) > 500 ) {
+				throw new RuntimeException( 'PO notes exceed the supported length.' );
+			}
+			$old_lines = Stockland_DB::read_results(
+				$wpdb->prepare( 'SELECT sku,quantity_ordered,unit_cost,tax_rate FROM %i WHERE po_id=%d ORDER BY id FOR UPDATE', Stockland_DB::table( 'purchase_order_items' ), $id ),
+				ARRAY_A
+			);
+			if ( $wpdb->last_error || ! is_array( $old_lines ) ) {
+				throw new RuntimeException( 'Existing DRAFT PO lines could not be read for audit.' );
+			}
+			$total = Stockland_Money::add( $subtotal, $tax_total );
+			if ( false === Stockland_DB::update_record(
+				Stockland_DB::table( 'purchase_orders' ),
+				array(
+					'supplier_id' => $supplier,
+					'order_date' => $order_date,
+					'expected_date' => $expected_date,
+					'subtotal' => $subtotal,
+					'tax_amount' => $tax_total,
+					'total_amount' => $total,
+					'notes' => $stored_notes,
+				),
+				array( 'id' => $id, 'status' => 'DRAFT', 'created_by' => $uid )
+			) ) {
+				throw new RuntimeException( 'The DRAFT PO header could not be updated.' );
+			}
+			if ( false === Stockland_DB::delete_record( Stockland_DB::table( 'purchase_order_items' ), array( 'po_id' => $id ) ) ) {
+				throw new RuntimeException( 'Existing DRAFT PO lines could not be replaced.' );
+			}
+			foreach ( $clean as $line ) {
+				$line['po_id'] = $id;
+				if ( false === Stockland_DB::insert_record( Stockland_DB::table( 'purchase_order_items' ), $line ) ) {
+					throw new RuntimeException( 'A replacement DRAFT PO line could not be saved.' );
+				}
+			}
+			if ( ! Stockland_Audit::log( $uid, (int) $po['location_id'], 'PO_DRAFT_EDIT', null, $total, (string) $po['total_amount'], (string) $total, 'Management amended an unsubmitted DRAFT purchase-order header; line-level changes follow', (string) $po['po_number'] ) ) {
+				throw new RuntimeException( 'The draft PO amendment could not be appended to the audit chain.' );
+			}
+			$line_count = max( count( $old_lines ), count( $clean ) );
+			for ( $line_index = 0; $line_index < $line_count; $line_index++ ) {
+				$old_line = $old_lines[ $line_index ] ?? null;
+				$new_line = $clean[ $line_index ] ?? null;
+				$old_snapshot = is_array( $old_line ) ? array(
+					'sku' => (string) $old_line['sku'],
+					'quantity' => number_format( (float) $old_line['quantity_ordered'], 2, '.', '' ),
+					'unit_cost' => number_format( (float) $old_line['unit_cost'], 2, '.', '' ),
+					'tax_rate' => number_format( (float) $old_line['tax_rate'], 4, '.', '' ),
+				) : null;
+				$new_snapshot = is_array( $new_line ) ? array(
+					'sku' => (string) $new_line['sku'],
+					'quantity' => number_format( (float) $new_line['quantity_ordered'], 2, '.', '' ),
+					'unit_cost' => number_format( (float) $new_line['unit_cost'], 2, '.', '' ),
+					'tax_rate' => number_format( (float) $new_line['tax_rate'], 4, '.', '' ),
+				) : null;
+				if ( $old_snapshot === $new_snapshot ) {
+					continue;
+				}
+				$line_sku = (string) ( $new_snapshot['sku'] ?? $old_snapshot['sku'] ?? '' );
+				$line_quantity = (string) ( $new_snapshot['quantity'] ?? $old_snapshot['quantity'] ?? '0.00' );
+				if ( ! Stockland_Audit::log(
+					$uid,
+					(int) $po['location_id'],
+					'PO_DRAFT_LINE_EDIT',
+					$line_sku,
+					$line_quantity,
+					$old_snapshot,
+					$new_snapshot,
+					'Management amended unsubmitted DRAFT PO line ' . ( $line_index + 1 ) . '; no stock or AP posting occurred',
+					(string) $po['po_number']
+				) ) {
+					throw new RuntimeException( 'A DRAFT PO line change could not be appended to the audit chain.' );
+				}
+			}
+			if ( false === Stockland_DB::execute_query( 'COMMIT' ) ) {
+				throw new RuntimeException( 'The DRAFT PO update could not be committed.' );
+			}
+			$transaction = false;
+			return rest_ensure_response( array(
+				'id' => $id,
+				'po_number' => $po['po_number'],
+				'status' => 'DRAFT',
+				'total' => $total,
+				'updated' => true,
+			) );
+		} catch ( Throwable $error ) {
+			if ( $transaction ) {
+				Stockland_DB::execute_query( 'ROLLBACK' );
+			}
+			return new WP_Error( 'po_draft_edit_failed', $error->getMessage(), array( 'status' => 409 ) );
+		} finally {
+			Stockland_DB::release_named_lock( $lock );
+		}
+	}
+
+"""
+    rest = replace_exact_anchor(
+        rest,
+        "\tpublic function purchase_order_detail( WP_REST_Request $r ) {",
+        po_method + "\tpublic function purchase_order_detail( WP_REST_Request $r ) {",
+        "insert audited creator-only DRAFT PO update handler",
+    )
+
+    # A generated supplier invoice must derive its header totals from its locked,
+    # approved PO receipt lines. Do not require the browser to send derived amounts.
+    invoice_total_guard = """\t\tif ( $total <= 0 ) {
+\t\t\treturn new WP_Error( 'invalid', 'Invoice total must be positive.', array( 'status' => 400 ) );
+\t\t}"""
+    invoice_total_guard_new = """\t\tif ( $total <= 0 && ! empty( $p['lines'] ) ) {
+\t\t\treturn new WP_Error( 'invalid', 'Invoice total must be positive.', array( 'status' => 400 ) );
+\t\t}"""
+    rest = replace_exact_anchor(rest, invoice_total_guard, invoice_total_guard_new, "allow server-derived PO invoice totals")
+    generated_invoice_anchor = """\t\t\tif ( ! $invoice_lines ) {
+\t\t\t\tthrow new Exception( 'No invoice lines were supplied and no uninvoiced received PO quantity is available.' );
+\t\t\t}
+\t\t\tStockland_DB::execute_query( 'SAVEPOINT supplier_invoice_before_header' );"""
+    generated_invoice_replacement = """\t\t\tif ( ! $invoice_lines ) {
+\t\t\t\tthrow new Exception( 'No invoice lines were supplied and no uninvoiced received PO quantity is available.' );
+\t\t\t}
+\t\t\tif ( empty( $p['lines'] ) ) {
+\t\t\t\t$sub = '0.00';
+\t\t\t\t$tax = '0.00';
+\t\t\t\tforeach ( $invoice_lines as $generated_line ) {
+\t\t\t\t\t$sub = Stockland_Money::add( $sub, $generated_line['line_subtotal'] );
+\t\t\t\t\t$tax = Stockland_Money::add( $tax, $generated_line['line_tax'] );
+\t\t\t\t}
+\t\t\t\t$total = Stockland_Money::add( $sub, $tax );
+\t\t\t\tif ( Stockland_Money::minor( $total ) <= 0 ) {
+\t\t\t\t\tthrow new Exception( 'The approved PO has no positive, uninvoiced received value available for invoicing.' );
+\t\t\t\t}
+\t\t\t}
+\t\t\tStockland_DB::execute_query( 'SAVEPOINT supplier_invoice_before_header' );"""
+    rest = replace_exact_anchor(rest, generated_invoice_anchor, generated_invoice_replacement, "derive generated supplier invoice totals from accepted received PO lines")
+
+    # Edit only the invoice header while the invoice remains PENDING and unallocated.
+    invoice_route_anchor = """\t\tregister_rest_route(
+\t\t\tself::NAMESPACE_V1,
+\t\t\t'/accounting/customer-invoices',"""
+    invoice_edit_route = """\t\tregister_rest_route(
+\t\t\tself::NAMESPACE_V1,
+\t\t\t'/accounting/supplier-invoices/(?P<id>\\d+)/edit',
+\t\t\tarray(
+\t\t\t\t'methods'             => 'POST',
+\t\t\t\t'callback'            => array( $this, 'supplier_invoice_draft_update' ),
+\t\t\t\t'permission_callback' => function () {
+\t\t\t\t\treturn Stockland_Authority::can_prepare_finance( 'stockland_manage_payables' );
+\t\t\t\t},
+\t\t\t)
+\t\t);
+"""
+    rest = replace_exact_anchor(rest, invoice_route_anchor, invoice_edit_route + invoice_route_anchor, "register pending supplier-invoice header edit route")
+
+    invoice_edit_method = r"""
+	/**
+	 * Correct the reference/date/note fields of a Management-created PENDING AP invoice.
+	 * Amounts and PO-linked quantities remain derived from the approved receipt and are never editable here.
+	 *
+	 * @param WP_REST_Request $r REST request.
+	 * @return mixed Updated pending invoice or a REST error.
+	 */
+	public function supplier_invoice_draft_update( WP_REST_Request $r ) {
+		if ( ! Stockland_Authority::can_prepare_finance( 'stockland_manage_payables' ) ) {
+			return new WP_Error( 'forbidden', 'Supplier invoice editing is Management-only.', array( 'status' => 403 ) );
+		}
+		global $wpdb;
+		$id = (int) $r['id'];
+		$uid = get_current_user_id();
+		if ( $id <= 0 ) {
+			return new WP_Error( 'invalid_invoice', 'A valid supplier-invoice ID is required.', array( 'status' => 400 ) );
+		}
+		$lock = Stockland_DB::acquire_named_lock( 'supplier_invoice_draft_edit_' . $id, 10 );
+		if ( empty( $lock['ok'] ) ) {
+			return new WP_Error( 'invoice_busy', 'This supplier invoice is being updated. Refresh and retry.', array( 'status' => 409 ) );
+		}
+		$transaction = false;
+		try {
+			if ( false === Stockland_DB::execute_query( 'START TRANSACTION' ) ) {
+				throw new RuntimeException( 'Could not start the supplier-invoice update.' );
+			}
+			$transaction = true;
+			$invoice = Stockland_DB::read_row(
+				$wpdb->prepare( 'SELECT * FROM %i WHERE id=%d FOR UPDATE', Stockland_DB::table( 'supplier_invoices' ), $id ),
+				ARRAY_A
+			);
+			if ( $wpdb->last_error || ! is_array( $invoice ) ) {
+				throw new RuntimeException( 'Supplier invoice not found or could not be read.' );
+			}
+			if ( 'PENDING' !== (string) $invoice['status'] || (int) $invoice['created_by'] !== $uid || 'management' !== Stockland_Authority::role( $uid ) ) {
+				throw new RuntimeException( 'Only the Management creator may edit its own PENDING supplier invoice before Owner approval.' );
+			}
+			$allocations = Stockland_DB::read_var(
+				$wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE invoice_type=%s AND invoice_id=%d', Stockland_DB::table( 'payment_allocations' ), 'AP', $id )
+			);
+			if ( $wpdb->last_error || null === $allocations || (int) $allocations > 0 ) {
+				throw new RuntimeException( 'A supplier invoice with payment allocations cannot be edited.' );
+			}
+			$p = $r->get_json_params();
+			$number = sanitize_text_field( $p['invoice_number'] ?? '' );
+			$date = $this->date( $p['invoice_date'] ?? $invoice['invoice_date'] );
+			$due = $this->date( $p['due_date'] ?? $invoice['due_date'], null );
+			$notes = sanitize_text_field( $p['notes'] ?? ( $invoice['notes'] ?? '' ) );
+			if ( '' === $number || strlen( $number ) > 80 || ! $date || strlen( $notes ) > 500 ) {
+				throw new RuntimeException( 'Invoice number, invoice date or notes are invalid.' );
+			}
+			$duplicate = Stockland_DB::read_var(
+				$wpdb->prepare( 'SELECT id FROM %i WHERE supplier_id=%d AND invoice_number=%s AND id<>%d LIMIT 1', Stockland_DB::table( 'supplier_invoices' ), (int) $invoice['supplier_id'], $number, $id )
+			);
+			if ( $wpdb->last_error || null !== $duplicate ) {
+				throw new RuntimeException( 'That supplier invoice number is already used for this supplier.' );
+			}
+			if ( false === Stockland_DB::update_record(
+				Stockland_DB::table( 'supplier_invoices' ),
+				array( 'invoice_number' => $number, 'invoice_date' => $date, 'due_date' => $due, 'notes' => $notes ),
+				array( 'id' => $id, 'status' => 'PENDING', 'created_by' => $uid )
+			) ) {
+				throw new RuntimeException( 'The pending invoice header could not be updated.' );
+			}
+			$old_metadata = array(
+				'invoice_number' => (string) $invoice['invoice_number'],
+				'invoice_date' => (string) $invoice['invoice_date'],
+				'due_date' => (string) ( $invoice['due_date'] ?? '' ),
+				'notes_sha256' => hash( 'sha256', (string) ( $invoice['notes'] ?? '' ) ),
+			);
+			$new_metadata = array(
+				'invoice_number' => $number,
+				'invoice_date' => (string) $date,
+				'due_date' => (string) ( $due ?? '' ),
+				'notes_sha256' => hash( 'sha256', $notes ),
+			);
+			if ( ! Stockland_Audit::log( $uid, null, 'SUPPLIER_INVOICE_DRAFT_EDIT', null, (string) $invoice['total_amount'], $old_metadata, $new_metadata, 'Management corrected PENDING supplier-invoice header metadata; PO-derived quantities, cost, tax and total remain unchanged', 'AP' . $id ) ) {
+				throw new RuntimeException( 'The supplier-invoice amendment could not be appended to the audit chain.' );
+			}
+			if ( ! Stockland_Notifications::push_role( 'owner', null, 'supplier_invoice_approval', 'Supplier invoice details amended', $number . ' metadata was corrected; the pending PO-derived value remains ETB ' . number_format( (float) $invoice['total_amount'], 2, '.', '' ) . '.', 'supplier_invoice', $id, 'action' ) ) {
+				throw new RuntimeException( 'Owner notification could not be queued; invoice amendment was rolled back.' );
+			}
+			if ( false === Stockland_DB::execute_query( 'COMMIT' ) ) {
+				throw new RuntimeException( 'Supplier-invoice edit commit failed.' );
+			}
+			$transaction = false;
+			return rest_ensure_response( array(
+				'id' => $id,
+				'invoice_number' => $number,
+				'status' => 'PENDING',
+				'total' => (string) $invoice['total_amount'],
+				'updated' => true,
+			) );
+		} catch ( Throwable $error ) {
+			if ( $transaction ) {
+				Stockland_DB::execute_query( 'ROLLBACK' );
+			}
+			return new WP_Error( 'supplier_invoice_draft_edit_failed', $error->getMessage(), array( 'status' => 409 ) );
+		} finally {
+			Stockland_DB::release_named_lock( $lock );
+		}
+	}
+
+"""
+    rest = replace_exact_anchor(
+        rest,
+        "\tpublic function supplier_invoice_create( WP_REST_Request $r ) {",
+        invoice_edit_method + "\tpublic function supplier_invoice_create( WP_REST_Request $r ) {",
+        "insert audited PENDING supplier-invoice metadata correction handler",
+    )
+    rest_path.write_text(rest, encoding="utf-8")
+
+    # Frontend: show and dispatch the DRAFT-only edit action.
+    action_label = "const labels={SUBMIT:'SUBMIT TO OWNER',APPROVE:'OWNER APPROVE',OWNER_REVIEW:'OWNER RE-REVIEW',REJECT:'REJECT',CANCEL:'CANCEL',RECEIVE:'ACCEPT RECEIVED QTY',CLOSE:'CLOSE'};"
+    action_label_new = "const labels={EDIT:'EDIT DRAFT',SUBMIT:'SUBMIT TO OWNER',APPROVE:'OWNER APPROVE',OWNER_REVIEW:'OWNER RE-REVIEW',REJECT:'REJECT',CANCEL:'CANCEL',RECEIVE:'ACCEPT RECEIVED QTY',CLOSE:'CLOSE'};"
+    app = replace_exact_anchor(app, action_label, action_label_new, "draft PO action label")
+    po_dispatch = """            if(action==='VIEW'){await openPODetail(id);return;}
+            if(action==='RECEIVE'){await openPOReceiveDialog(id);return;}"""
+    po_dispatch_new = """            if(action==='VIEW'){await openPODetail(id);return;}
+            if(action==='EDIT'){await openPODraftEditDialog(id);return;}
+            if(action==='RECEIVE'){await openPOReceiveDialog(id);return;}"""
+    app = replace_exact_anchor(app, po_dispatch, po_dispatch_new, "draft PO edit action dispatch")
+
+    po_line_markup = """if(type==='po')div.innerHTML='<div class="sl-field"><label>SKU</label>'+skuPickerField('sku',optsSku,{label:'SKU'})+'</div><div class="sl-field"><label>Qty</label><input name="quantity" type="number" min="0.01" step="0.01" value="1"></div><div class="sl-field"><label>Unit cost</label><input name="unit_cost" type="number" min="0.01" step="0.01" placeholder="Required" required></div><div class="sl-field"><label>Tax rate</label><input name="tax_rate" type="number" min="0" step="0.0001" value="'+esc(state.boot.settings.vat_rate||0)+'"></div><button type="button" class="sl-btn" data-remove-fin-line>Remove</button>';"""
+    po_line_markup_new = """if(type==='po')div.innerHTML='<div class="sl-field"><label>SKU</label>'+skuPickerField('sku',optsSku,{label:'SKU'})+'</div><div class="sl-field"><label>Qty</label><input name="quantity" type="number" min="0.01" step="0.01" value="'+esc(p.quantity||1)+'"></div><div class="sl-field"><label>Unit cost</label><input name="unit_cost" type="number" min="0.01" step="0.01" value="'+esc(p.unit_cost||'')+'" placeholder="Required" required></div><div class="sl-field"><label>Tax rate</label><input name="tax_rate" type="number" min="0" step="0.0001" value="'+esc(p.tax_rate!==undefined?p.tax_rate:(state.boot.settings.vat_rate||0))+'"></div><button type="button" class="sl-btn" data-remove-fin-line>Remove</button>';"""
+    app = replace_exact_anchor(app, po_line_markup, po_line_markup_new, "prefill PO edit lines")
+    create_po_form = """<div class="sl-field"><label>Supplier</label><select name="supplier_id" required>'+supplierOptions+'</select></div><div class="sl-field"><label>Expected date</label><input name="expected_date" type="date"></div><div id="poFinanceLines" class="full"></div>"""
+    create_po_form_new = """<div class="sl-field"><label>Supplier</label><select name="supplier_id" required>'+supplierOptions+'</select></div><div class="sl-field"><label>Order date</label><input name="order_date" type="date" value="'+esc(localDate())+'" required></div><div class="sl-field"><label>Expected date</label><input name="expected_date" type="date"></div><div class="sl-field full"><label>Notes</label><textarea name="notes" rows="2" maxlength="350"></textarea></div><div id="poFinanceLines" class="full">"""
+    app = replace_exact_anchor(app, create_po_form, create_po_form_new, "include PO order date and notes on front-end entry")
+
+    po_edit_ui = r"""async function openPODraftEditDialog(id){
+    let p;
+    try{p=await api('/accounting/purchase-orders/'+encodeURIComponent(id));}catch(error){toast(error.message||'The draft PO could not be loaded.',true);return;}
+    if(String(p.status||'').toUpperCase()!=='DRAFT'||Number(p.created_by)!==Number(state.boot?.user?.id||0)||String(state.boot?.user?.role||'')!=='management'){
+        toast('Only your own unsubmitted DRAFT purchase order can be edited.',true);return;
+    }
+    const suppliers=Array.isArray(state.finance?.supplier_rows)?state.finance.supplier_rows:[];
+    let supplierOptions=suppliers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.supplier_name)+'</option>').join('');
+    if(!suppliers.some(x=>Number(x.id)===Number(p.supplier_id)))supplierOptions+='<option value="'+esc(p.supplier_id)+'">'+esc(p.supplier_name||'Current supplier')+'</option>';
+    const ov=document.createElement('div');ov.className='sl-overlay';
+    ov.innerHTML='<div class="sl-drawer"><div class="sl-page-title"><div><div class="sl-eyebrow">UNSUBMITTED PROCUREMENT DRAFT</div><h2 style="font-size:21px">Edit '+esc(p.po_number||('PO-'+id))+'</h2><p>Only this Management-created DRAFT is editable. Submitting it to Owner approval locks its business values.</p></div><button type="button" class="sl-btn" id="closePODraftEdit">Close</button></div><form id="slPODraftEditForm" class="sl-form"><div class="sl-field"><label>Supplier</label><select name="supplier_id" required>'+supplierOptions+'</select></div><div class="sl-field"><label>Order date</label><input name="order_date" type="date" required value="'+esc(p.order_date||localDate())+'"></div><div class="sl-field"><label>Expected date</label><input name="expected_date" type="date" value="'+esc(p.expected_date||'')+'"></div><div class="sl-field full"><label>Notes</label><textarea name="notes" rows="2" maxlength="350">'+esc(String(p.notes||'').replace(/^\[\[SLPOREQ:[A-Fa-f0-9-]{16,80}:[a-f0-9]{64}\]\]\s*/i,''))+'</textarea></div><div id="slPODraftEditLines" class="full"></div><div class="sl-field full"><button type="button" class="sl-btn" id="addPODraftEditLine">+ Add line</button> <button type="submit" class="sl-btn primary">SAVE DRAFT CHANGES</button></div><div class="sl-sub">This update is audited. No receipt, stock, approval or ledger posting occurs.</div></form></div>';
+    document.body.appendChild(ov);
+    const form=ov.querySelector('#slPODraftEditForm');form.elements.supplier_id.value=String(p.supplier_id||'');
+    const addLine=item=>addFinanceLine('slPODraftEditLines','po',item||{});
+    (Array.isArray(p.items)?p.items:[]).forEach(item=>addLine({sku:item.sku,quantity:item.quantity_ordered,unit_cost:item.unit_cost,tax_rate:item.tax_rate}));
+    ov.querySelector('#addPODraftEditLine').onclick=()=>addLine({});
+    const close=()=>ov.remove();ov.querySelector('#closePODraftEdit').onclick=close;ov.addEventListener('click',event=>{if(event.target===ov)close()});
+    form.onsubmit=async event=>{
+        event.preventDefault();if(form.dataset.busy==='1')return;
+        const button=form.querySelector('button[type="submit"]'),original=button?.textContent;
+        const data=Object.fromEntries(new FormData(form));
+        const lines=[...form.querySelectorAll('#slPODraftEditLines .sl-fin-line')].map(row=>({sku:String(row.querySelector('[name="sku"]')?.value||'').trim(),quantity:Number(row.querySelector('[name="quantity"]')?.value),unit_cost:Number(row.querySelector('[name="unit_cost"]')?.value),tax_rate:Number(row.querySelector('[name="tax_rate"]')?.value)}));
+        if(!lines.length||lines.some(x=>!x.sku||!Number.isFinite(x.quantity)||x.quantity<=0||!Number.isFinite(x.unit_cost)||x.unit_cost<=0||!Number.isFinite(x.tax_rate)||x.tax_rate<0||x.tax_rate>1)){toast('Every PO line needs a stockable SKU, positive quantity and positive unit cost, with tax from 0 to 1.',true);return;}
+        data.supplier_id=Number(data.supplier_id);data.lines=lines;
+        form.dataset.busy='1';if(button){button.disabled=true;button.textContent='SAVING…'}
+        try{
+            const result=await api('/accounting/purchase-orders/'+encodeURIComponent(id)+'/edit',{method:'POST',body:JSON.stringify(data)});
+            if(!result||Number(result.id)!==Number(id)||String(result.status||'').toUpperCase()!=='DRAFT'||result.updated!==true)throw new Error('The server did not confirm the amended DRAFT purchase order.');
+            toast('Draft '+result.po_number+' updated and appended to the audit chain. It remains unsubmitted.');
+            close();await loadPurchaseOrders();state.financeLoaded=false;await loadFinance(true);
+        }catch(error){toast((error.message||'DRAFT PO update failed')+' Reload the current draft before retrying.',true)}
+        finally{form.dataset.busy='0';if(button){button.disabled=false;button.textContent=original||'SAVE DRAFT CHANGES'}}
+    };
+}
+"""
+    app = replace_exact_anchor(
+        app,
+        "async function openPODetail(id){",
+        po_edit_ui + "\nasync function openPODetail(id){",
+        "add DRAFT PO edit modal to the ERP frontend",
+    )
+
+    # Existing generated PO-invoice path supplied an empty header total before
+    # calculating the authoritative total from receipt quantities; show a real
+    # Management entry form and allow only metadata corrections while PENDING.
+    finance_cap_anchor = "const f=state.finance||{},c=state.boot.user.capabilities||{},role=state.boot.user.role,canPO=role==='management'&&!!c.po_create,canPay="
+    finance_cap_replacement = "const f=state.finance||{},c=state.boot.user.capabilities||{},role=state.boot.user.role,canPO=role==='management'&&!!c.po_create,canInvoice=role==='management'&&!!c.manage_payables&&!!c.view_financials,canPay="
+    app = replace_exact_anchor(app, finance_cap_anchor, finance_cap_replacement, "gate supplier invoice entry by AP capability")
+
+    finance_state_anchor = """const supplierOptions=(f.supplier_rows||[]).map(x=>'<option value="'+esc(x.id)+'">'+esc(x.supplier_name)+' — '+money(x.balance)+'</option>').join('');"""
+    finance_state_new = finance_state_anchor + """
+    const eligibleSupplierPOs=(f.po_rows||[]).filter(x=>x.approval_integrity_ok&&['PARTIALLY_RECEIVED','RECEIVED','CLOSED'].includes(String(x.status||'').toUpperCase()));
+    const supplierInvoicePoOptions=eligibleSupplierPOs.map(x=>'<option value="'+esc(x.id)+'" data-supplier="'+esc(x.supplier_id)+'">'+esc(x.po_number)+' · '+esc(x.supplier_name)+' · '+esc(x.status)+'</option>').join('');
+    const ownPendingSupplierInvoices=(f.pending_supplier_invoices||[]).filter(x=>Number(x.created_by)===Number(state.boot.user.id));"""
+    app = replace_exact_anchor(app, finance_state_anchor, finance_state_new, "prepare Management-visible eligible PO and own pending AP rows")
+
+    invoice_entry_html = """      (canInvoice?'<div class="sl-panel"><div class="sl-block-head"><h3>Supplier Invoice Entry</h3><small>Management creates a PENDING invoice from received quantities on an Owner-approved Central Warehouse PO. The server derives amounts from approved PO lines.</small></div><form id="supplierInvoiceFinanceForm" class="sl-form"><div class="sl-field full"><label>Eligible approved PO</label><select name="po_id" id="supplierInvoicePO" required><option value="">Select received PO…</option>'+supplierInvoicePoOptions+'</select></div><div class="sl-field"><label>Supplier invoice number</label><input name="invoice_number" maxlength="80" required></div><div class="sl-field"><label>Invoice date</label><input name="invoice_date" type="date" value="'+esc(localDate())+'" required></div><div class="sl-field"><label>Due date</label><input name="due_date" type="date"></div><div class="sl-field full"><label>Notes</label><textarea name="notes" rows="2" maxlength="500"></textarea></div><div class="sl-field full"><div class="sl-notice sl-notice-soft">Invoice quantities, VAT and totals are calculated against received-but-not-yet-invoiced PO lines. This action does not post the journal; the Owner approves the pending invoice separately.</div><button class="sl-btn primary">CREATE PENDING SUPPLIER INVOICE</button></div></form></div>':'')+
+      (role==='management'&&ownPendingSupplierInvoices.length?'<div class="sl-panel"><div class="sl-block-head"><h3>My Pending Supplier Invoices</h3><small>Only invoice reference/date metadata can be changed before Owner approval. Approved-PO line values are preserved.</small></div><div class="sl-table-wrap"><table class="sl-table"><thead><tr><th>Invoice</th><th>Supplier / PO</th><th>Date</th><th>Total ETB</th><th>Action</th></tr></thead><tbody>'+ownPendingSupplierInvoices.map(x=>'<tr><td>'+esc(x.invoice_number)+'</td><td>'+esc(x.supplier_name||'')+' · '+esc(x.po_number||'')+'</td><td>'+esc(x.invoice_date||'')+'</td><td>'+money(x.total_amount||0)+'</td><td><button type="button" class="sl-btn" data-edit-supplier-invoice="'+esc(x.id)+'">EDIT PENDING DETAILS</button></td></tr>').join('')+'</tbody></table></div></div>':'')+
+"""
+    po_insert_anchor = """      (canPay||canExp?'<div class="sl-two">"""
+    app = replace_exact_anchor(app, po_insert_anchor, invoice_entry_html + po_insert_anchor, "add Management supplier-invoice entry and pending correction list")
+
+    supplier_invoice_submit = """}else if(f.id==='supplierInvoiceFinanceForm'){
+const d=Object.fromEntries(new FormData(f));
+const selected=f.querySelector('#supplierInvoicePO option:checked');
+d.po_id=Number(d.po_id||0);d.supplier_id=Number(selected?.dataset.supplier||0);d.lines=[];
+if(!d.po_id||!d.supplier_id||!String(d.invoice_number||'').trim())throw new Error('Select an eligible approved received PO and enter the supplier invoice reference.');
+result=await api('/accounting/supplier-invoices',{method:'POST',body:JSON.stringify(d)});
+if(!result||Number(result.id)<=0||String(result.status||'').toUpperCase()!=='PENDING'||Number(result.total||0)<=0)throw new Error('The server did not confirm a positive PENDING supplier invoice. Refresh the approval queue before retrying.');
+successMessage='Supplier invoice '+d.invoice_number+' created as PENDING for ETB '+money(result.total)+'. It is awaiting separate Owner approval; no GL posting has occurred.';
+}else if(f.id==='customerFinanceForm'){"""
+    app = replace_exact_anchor(app, "}else if(f.id==='customerFinanceForm'){", supplier_invoice_submit, "create supplier invoices in the front-end finance form")
+
+    # Load procurement rows and pending invoices in the Management finance workspace.
+    old_load = """const d=await api('/accounting/bootstrap');let rows=[];try{rows=await api('/accounting/expenses')}catch(reportError){toast('Expense report could not load: '+reportError.message,true)}state.finance={...d,expense_rows:Array.isArray(rows)?rows:[]};"""
+    new_load = """const d=await api('/accounting/bootstrap');let rows=[];try{rows=await api('/accounting/expenses')}catch(reportError){toast('Expense report could not load: '+reportError.message,true)}let poRows=[],pendingSupplierInvoices=[];if(role==='management'){const sources=await Promise.allSettled([api('/accounting/purchase-orders'),api('/accounting/supplier-invoices?status=PENDING')]);if(sources[0].status==='fulfilled'&&Array.isArray(sources[0].value))poRows=sources[0].value;else toast('Purchase-order choices could not load; supplier-invoice entry remains unavailable until refreshed.',true);if(sources[1].status==='fulfilled'&&Array.isArray(sources[1].value))pendingSupplierInvoices=sources[1].value;else toast('Pending supplier-invoice list could not load; correction controls are hidden until refresh.',true)}state.finance={...d,expense_rows:Array.isArray(rows)?rows:[],po_rows:poRows,pending_supplier_invoices:pendingSupplierInvoices};"""
+    app = replace_exact_anchor(app, old_load, new_load, "load approved received PO and pending AP metadata")
+
+    # Register supplier invoice entry and correction controls in the normal ERP bind cycle.
+    bind_anchor = """    if($('#retForm')&&!$('#retForm').__slBound){$('#retForm').__slBound=1;$('#retForm').addEventListener('submit',submit)}
+    if($('#supplierFinanceForm'))$('#supplierFinanceForm').onsubmit=financeSubmit;"""
+    bind_new = bind_anchor + """
+    if($('#supplierInvoiceFinanceForm'))$('#supplierInvoiceFinanceForm').onsubmit=financeSubmit;
+    document.querySelectorAll('[data-edit-supplier-invoice]').forEach(b=>b.onclick=()=>openSupplierInvoiceDraftEditor(b.dataset.editSupplierInvoice));"""
+    app = replace_exact_anchor(app, bind_anchor, bind_new, "bind front-end supplier-invoice forms in reusable ERP render cycle")
+
+    invoice_edit_ui = r"""async function openSupplierInvoiceDraftEditor(id){
+    const rows=Array.isArray(state.finance?.pending_supplier_invoices)?state.finance.pending_supplier_invoices:[];
+    const invoice=rows.find(x=>Number(x.id)===Number(id));
+    if(!invoice||String(invoice.status||'').toUpperCase()!=='PENDING'||Number(invoice.created_by)!==Number(state.boot?.user?.id||0)||String(state.boot?.user?.role||'')!=='management'){
+        toast('Only your own PENDING supplier invoice may be corrected before Owner approval.',true);return;
+    }
+    const ov=document.createElement('div');ov.className='sl-overlay';
+    ov.innerHTML='<div class="sl-drawer"><div class="sl-page-title"><div><div class="sl-eyebrow">PENDING AP INVOICE</div><h2 style="font-size:21px">Edit '+esc(invoice.invoice_number||('AP-'+id))+'</h2><p>Only reference/date/notes can change. Approved-PO quantities, tax and value are server-derived and locked.</p></div><button class="sl-btn" type="button" id="closeSupplierInvoiceEdit">Close</button></div><form id="supplierInvoiceEditForm" class="sl-form"><div class="sl-field"><label>Invoice number</label><input name="invoice_number" maxlength="80" required value="'+esc(invoice.invoice_number||'')+'"></div><div class="sl-field"><label>Invoice date</label><input name="invoice_date" type="date" required value="'+esc(invoice.invoice_date||localDate())+'"></div><div class="sl-field"><label>Due date</label><input name="due_date" type="date" value="'+esc(invoice.due_date||'')+'"></div><div class="sl-field full"><label>Notes</label><textarea name="notes" rows="3" maxlength="500">'+esc(invoice.notes||'')+'</textarea></div><div class="sl-field full"><div class="sl-notice">Current PO-derived total: <b>'+money(invoice.total_amount||0)+'</b>. The supplier, PO, line quantities, unit costs, VAT and total cannot be changed in this editor.</div><button type="submit" class="sl-btn primary">SAVE PENDING INVOICE DETAILS</button></div></form></div>';
+    document.body.appendChild(ov);const close=()=>ov.remove();
+    ov.querySelector('#closeSupplierInvoiceEdit').onclick=close;ov.addEventListener('click',e=>{if(e.target===ov)close()});
+    const form=ov.querySelector('#supplierInvoiceEditForm');form.onsubmit=async e=>{
+        e.preventDefault();if(form.dataset.busy==='1')return;form.dataset.busy='1';
+        const button=form.querySelector('[type="submit"]'),original=button.textContent;button.disabled=true;button.textContent='SAVING…';
+        try{
+            const result=await api('/accounting/supplier-invoices/'+encodeURIComponent(id)+'/edit',{method:'POST',body:JSON.stringify(Object.fromEntries(new FormData(form)))});
+            if(!result||Number(result.id)!==Number(id)||String(result.status||'').toUpperCase()!=='PENDING'||result.updated!==true)throw new Error('The server did not confirm the amended PENDING invoice.');
+            toast('Pending supplier invoice details updated and audited. Approved-PO value is unchanged.');close();state.financeLoaded=false;await loadFinance(true);await loadFinanceApprovals();
+        }catch(error){toast(error.message||'Supplier invoice update failed. Reload before retrying.',true)}
+        finally{form.dataset.busy='0';button.disabled=false;button.textContent=original}
+    };
+}
+"""
+    app = replace_exact_anchor(app, "function finance(){", invoice_edit_ui + "\nfunction finance(){", "add pending supplier invoice front-end metadata editor")
+
+    app_path.write_text(app, encoding="utf-8")
+    return {
+        "status": "PASS",
+        "purchase_order_edit": "creator_only_DRAFT_before_submission_receipt_or_invoice",
+        "supplier_invoice_entry": "Management_only_PO_received_owner_approved_PENDING",
+        "supplier_invoice_edit": "creator_only_PENDING_header_metadata_only_before_allocation",
+        "financial_integrity": ["audit_chain_append", "no_posted_journal_edit", "no_receipt_edit", "approved_PO_line_values_immutable"],
+    }
+
+def apply_frontend_external_link_cleanup(plugin_root: Path) -> dict:
+    """Replace external social/email share navigation with copy-only controls."""
+    path = plugin_root / "assets/app.js"
+    if not path.is_file():
+        raise BuildError("The ERP frontend app.js is missing; cannot apply copy-only sharing.")
+    text = path.read_text(encoding="utf-8")
+    start_anchor = "const SL_SHARE_NETWORKS=["
+    end_anchor = "async function slCopyText("
+    if text.count(start_anchor) != 1 or text.count(end_anchor) != 1:
+        raise BuildError("The shared ERP dialog anchors changed; refusing to leave unreviewed share destinations.")
+    start = text.find(start_anchor)
+    end = text.find(end_anchor, start)
+    if end <= start:
+        raise BuildError("The ERP share helpers are out of order.")
+    text = text[:start] + "const SL_SHARE_NETWORKS=[];\nconst SL_SHARE_PRIVATE=[];\nfunction slShareHref(){return '';}\n" + text[end:]
+
+    network_anchor = "  +'<div class=\"sl-share-grid\" role=\"group\" aria-label=\"Share to\">'"
+    action_anchor = "  +'<div class=\"sl-action-row\"><button type=\"button\" class=\"sl-btn\" id=\"slShareCopyText\">Copy message</button>"
+    if text.count(network_anchor) != 1 or text.count(action_anchor) != 1:
+        raise BuildError("The shared dialog network/action markup changed.")
+    nstart = text.find(network_anchor)
+    astart = text.find(action_anchor, nstart)
+    if astart <= nstart:
+        raise BuildError("The shared dialog network markup is not in the expected order.")
+    notice = (
+        "  +'<div class=\"sl-notice sl-notice-soft\">External social, email and messaging destinations are not opened from Stockland ERP. "
+        "Use Copy message or Copy link to share from an application you open yourself.</div>'\n"
+    )
+    text = text[:nstart] + notice + text[astart:]
+
+    native_button = "+(navigator.share?'<button type=\"button\" class=\"sl-btn\" id=\"slShareNative\">More apps…</button>':'')+"
+    if text.count(native_button) != 1:
+        raise BuildError("The native share button anchor changed.")
+    text = text.replace(native_button, "+", 1)
+
+    handler_start = " ov.querySelectorAll('[data-network]').forEach(b=>b.addEventListener('click',async()=>{"
+    handler_end = "\n g('slShareCopyText').onclick="
+    if text.count(handler_start) != 1 or text.count(handler_end) != 1:
+        raise BuildError("The external network click-handler anchors changed.")
+    hstart = text.find(handler_start)
+    hend = text.find(handler_end, hstart)
+    if hend <= hstart:
+        raise BuildError("The external network click handler is not in the expected order.")
+    text = text[:hstart] + text[hend:]
+
+    native_handler = " const nat=g('slShareNative');if(nat)nat.onclick=async()=>{try{await navigator.share({title:opts.title||'',text:ta.value,url:slHttpsUrl(urlEl.value)||undefined})}catch(e){}};"
+    if text.count(native_handler) != 1:
+        raise BuildError("The native share handler anchor changed.")
+    text = text.replace(native_handler, " const nat=null;", 1)
+
+    old_vacancy_note = "Posts to each platform open in a new tab with your message. Instagram, TikTok, YouTube and Google Business Profile have no web share link, so the message is copied for you to paste."
+    if text.count(old_vacancy_note) != 1:
+        raise BuildError("The vacancy-share copy guidance anchor changed.")
+    text = text.replace(old_vacancy_note, "Copy the announcement and link. Stockland ERP does not open third-party social, email or messaging destinations.", 1)
+
+    social_start = "function hrlcSocialLinks(){"
+    if text.count(social_start) != 1:
+        raise BuildError("The HR social-link section changed.")
+    sstart = text.find(social_start)
+    send = text.find("\n", sstart)
+    if send < 0:
+        raise BuildError("The HR social-link function has no terminating line boundary.")
+    replacement = (
+        "function hrlcSocialLinks(){return '<div class=\"sl-notice sl-notice-soft\"><b>Social reporting:</b> "
+        "Record metrics from timestamped exports in the ERP. No third-party social account or external platform is opened here.</div>'}"
+    )
+    text = text[:sstart] + replacement + text[send:]
+
+    forbidden = (
+        "facebook.com/sharer", "x.com/intent/post", "twitter.com/intent",
+        "linkedin.com/feed/?shareActive", "t.me/share/url", "wa.me/?text",
+        "pinterest.com/pin/create", "threads.net/intent/post", "snapchat.com/scan?attachmentUrl",
+        "mailto:?subject=", "instagram.com/", "tiktok.com/upload",
+        "studio.youtube.com/", "business.google.com/", "navigator.share(",
+        "window.open(slShareHref", "window.open(n.copyOpen",
+    )
+    remaining = [marker for marker in forbidden if marker in text]
+    if remaining:
+        raise BuildError("Copy-only sharing still contains an external destination: " + ", ".join(remaining))
+    if "STOCKLAND_USER_MANUAL_URL" not in text:
+        raise BuildError("The approved GitBook user manual reference was unexpectedly removed.")
+    if "slShareCopyText" not in text or "slShareCopyLink" not in text:
+        raise BuildError("Copy message and copy link controls must remain available.")
+    path.write_text(text, encoding="utf-8")
+    return {
+        "status": "PASS",
+        "policy": "copy_only_external_social_email_and_messaging_destinations_removed",
+        "retained": ["copy_message", "copy_link", "GitBook_user_manual", "Owner_configured_AI_provider_adapters"],
+    }
+
 def apply_production_gate_scope(plugin_root: Path) -> dict:
     """Scope two base release gates so they judge the ERP, not WordPress core or the Owner-configured agent layer."""
     path = plugin_root / "includes/rest/class-rest-app.php"
@@ -2079,6 +2733,9 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
 
     management_intelligence_ui = apply_management_intelligence_presentation(plugin_out)
     workspace_theme_ui = apply_stockland_workspace_themes(plugin_out)
+    activation_schema_read_guard = apply_activation_schema_read_guard(plugin_out)
+    procurement_frontend = apply_procurement_frontend_completion(plugin_out)
+    external_link_cleanup = apply_frontend_external_link_cleanup(plugin_out)
     business_integrity_hardening = apply_business_integrity_hardening(plugin_out)
     production_gate_scope = apply_production_gate_scope(plugin_out)
     private_vault_scope = apply_private_vault_autoprovision(plugin_out)
@@ -3094,6 +3751,9 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "required_agent_components": "PASS",
         "management_intelligence_ui": management_intelligence_ui.get("status", "FAIL"),
         "workspace_theme_ui": workspace_theme_ui.get("status", "FAIL"),
+        "activation_schema_read_guard": activation_schema_read_guard.get("status", "FAIL"),
+        "procurement_frontend": procurement_frontend.get("status", "FAIL"),
+        "external_link_cleanup": external_link_cleanup.get("status", "FAIL"),
         "business_integrity_hardening": business_integrity_hardening,
         "standalone_agent_mount": standalone_agent_mount.get("status", "FAIL"),
         "standalone_agent_realtime_csp": standalone_agent_mount.get("realtime_csp", "FAIL"),
