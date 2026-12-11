@@ -145,10 +145,11 @@ class Stockland_Developer_Agent_Admin {
 						<div class="sl-agent-registry-toolbar">
 							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesTemplate">Load direct Cloudflare five-agent example</button>
 							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesAnthropicTemplate">Load direct Claude five-agent example</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesCopy">Copy JSON without API keys</button>
 							<button type="button" class="sl-admin-agent-primary" id="slAgentProviderRoutesSave">Save independent routes</button>
 							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesTest" disabled>Test all five routes</button>
 						</div>
-						<p class="description">Both examples are disabled and contain placeholders with blank keys. Direct Cloudflare needs an Account ID and a token with Workers AI Read permission; direct Claude needs a model ID and an Anthropic API key. Replace placeholders and enter credentials only here, inside the ERP Owner screen. Save, acknowledge provider data handling and test all five routes before enabling them. The route test sends a harmless function-call probe and no Stockland business records.</p>
+						<p class="description">Both examples are disabled and contain placeholders with blank keys. Direct Cloudflare needs an Account ID and a token with Workers AI Read permission; direct Claude needs a model ID and an Anthropic API key. Replace placeholders and enter credentials only here, inside the ERP Owner screen. Use Copy JSON without API keys to move the five route definitions to another ERP domain: export strips credentials, disables routes and resets data-handling approval. Save, acknowledge provider data handling and test all five routes before enabling them. The route test sends a harmless function-call probe and no Stockland business records.</p>
 						<pre id="slAgentProviderRoutesMessage" aria-live="polite"></pre>
 					</section>
 					<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentRuntimeProviderConfig">
