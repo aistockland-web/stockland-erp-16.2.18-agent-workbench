@@ -78,14 +78,20 @@ class StocklandWorkspaceThemeTests(unittest.TestCase):
 
 
     def test_responsive_sidebar_keeps_the_selected_palette(self):
-        marker = "@media(max-width:1100px)"
-        self.assertEqual(1, THEME_CSS.count(marker))
-        responsive_rule = THEME_CSS.split(marker, 1)[1].split("}", 1)[0]
+        import re
+
+        responsive_blocks = re.findall(
+            r"@media\\(max-width:1100px\\)\\s*\\{([\\s\\S]*?)\\n\\}",
+            THEME_CSS,
+        )
+        sidebar_blocks = [block for block in responsive_blocks if "#stockland-app .sl-sidebar{" in block]
+        self.assertEqual(1, len(sidebar_blocks))
+        sidebar_rule = sidebar_blocks[0]
         self.assertIn(
             "background-image:linear-gradient(180deg,var(--sl-sidebar-start) 0%,var(--sl-sidebar-end) 100%)!important",
-            responsive_rule,
+            sidebar_rule,
         )
-        self.assertNotIn("--sl-navy", responsive_rule)
+        self.assertNotIn("--sl-navy", sidebar_rule)
         self.assertIn("@media(max-width:560px)", THEME_CSS)
 
 
