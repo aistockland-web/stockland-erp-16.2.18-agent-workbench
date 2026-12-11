@@ -12,6 +12,9 @@ ADMIN_JS = (ROOT / "integration/stockland-agent-bridge/assets/admin-agent.js").r
 TEMPLATE = json.loads(
     (ROOT / "config/cloudflare-workers-ai-five-agent-routes.template.json").read_text(encoding="utf-8")
 )
+WRANGLER = json.loads(
+    (ROOT / "cloudflare/stockland-agent-router/wrangler.jsonc").read_text(encoding="utf-8")
+)
 
 
 class CloudflareWorkersAIRouterTests(unittest.TestCase):
@@ -73,6 +76,18 @@ class CloudflareWorkersAIRouterTests(unittest.TestCase):
             "api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions",
             ADMIN_JS,
         )
+
+    def test_wrangler_observability_matches_the_verified_host_configuration(self):
+        observability = WRANGLER["observability"]
+        self.assertTrue(observability["enabled"])
+        self.assertEqual(1, observability["head_sampling_rate"])
+        self.assertFalse(observability["redact_query_string"])
+        self.assertTrue(observability["logs"]["enabled"])
+        self.assertFalse(observability["logs"]["persist"])
+        self.assertTrue(observability["logs"]["invocation_logs"])
+        self.assertTrue(observability["traces"]["enabled"])
+        self.assertTrue(observability["traces"]["persist"])
+        self.assertEqual(0.1, observability["traces"]["head_sampling_rate"])
 
 
 if __name__ == "__main__":
