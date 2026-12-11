@@ -47,7 +47,7 @@ class AgentProviderProtocolTests(unittest.TestCase):
         self.assertIn("'tool_use_id'", ADAPTER)
         self.assertIn("anthropic_messages", ADAPTER)
         self.assertIn("'Authorization' => 'Bearer ' . $key", ADAPTER)
-        self.assertIn("'tool_choice' => 'auto'", ADAPTER)
+        self.assertIn("$payload['tool_choice'] = 'auto';", ADAPTER)
 
     def test_agent_route_is_resolved_after_stockland_user_authorization(self):
         self.assertIn("require_once __DIR__ . '/class-stockland-agent-route-store.php';", GATEWAY)

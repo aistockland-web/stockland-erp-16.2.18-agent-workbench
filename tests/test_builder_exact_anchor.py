@@ -53,6 +53,12 @@ class ExactAnchorPatchTests(unittest.TestCase):
             (plugin / "assets/css").mkdir(parents=True)
             gateway_source = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-gateway.php").read_text(encoding="utf-8")
             (plugin / "includes/class-stockland-agent-gateway.php").write_text(gateway_source, encoding="utf-8")
+            route_store_source = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-route-store.php").read_text(encoding="utf-8")
+            (plugin / "includes/class-stockland-agent-route-store.php").write_text(route_store_source, encoding="utf-8")
+            route_provider_source = (ROOT / "integration/stockland-agent-bridge/class-stockland-agent-openrouter-provider.php").read_text(encoding="utf-8")
+            (plugin / "includes/class-stockland-agent-openrouter-provider.php").write_text(route_provider_source, encoding="utf-8")
+            route_schema_source = (ROOT / "config/agent-provider-routes.schema.json").read_text(encoding="utf-8")
+            (plugin / "includes/agent-provider-routes.schema.json").write_text(route_schema_source, encoding="utf-8")
             (plugin / BUILDER.EXPECTED_PLUGIN).write_text(
                 "\n".join((BRAND, FRONTEND, BOOTSTRAP_ANCHOR, GATEWAY, DEVELOPER, AUTOMATION)),
                 encoding="utf-8",
