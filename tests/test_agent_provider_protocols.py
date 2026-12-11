@@ -99,7 +99,9 @@ class AgentProviderProtocolTests(unittest.TestCase):
         self.assertIn("ALLOWED_MODELS", worker)
         self.assertIn("The ERP Gateway remains responsible", readme)
         self.assertIn("secret is not yet configured", readme)
-        self.assertNotRegex(worker, r"wp_remote_|stockland/v16|\\$wpdb")
+        self.assertNotIn("wp_remote_", worker)
+        self.assertNotIn("stockland/v16", worker)
+        self.assertNotIn("$wpdb", worker)
 
     def test_integrated_builder_packages_and_validates_the_route_adapter(self):
         for marker in (
