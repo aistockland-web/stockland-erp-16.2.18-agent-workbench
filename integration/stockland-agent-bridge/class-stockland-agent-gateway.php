@@ -16,6 +16,7 @@ define( 'STOCKLAND_AGENT_GATEWAY_LOADED', true );
 require_once __DIR__ . '/class-stockland-agent-provider-interface.php';
 require_once __DIR__ . '/class-stockland-agent-provider-store.php';
 require_once __DIR__ . '/class-stockland-agent-provider-config.php';
+require_once __DIR__ . '/class-stockland-agent-route-store.php';
 require_once __DIR__ . '/class-stockland-agent-attachment-intake.php';
 require_once __DIR__ . '/class-stockland-agent-openai-provider.php';
 require_once __DIR__ . '/class-stockland-agent-ollama-provider.php';
@@ -24,6 +25,8 @@ require_once __DIR__ . '/class-stockland-agent-conversation-store.php';
 require_once __DIR__ . '/class-stockland-agent-memory-store.php';
 require_once __DIR__ . '/class-stockland-agent-document-library.php';
 require_once __DIR__ . '/class-stockland-agent-observability.php';
+
+add_filter( 'stockland_agent_provider_endpoint_allowed', array( 'Stockland_Agent_Route_Store', 'endpoint_allowed' ), 10, 3 );
 require_once __DIR__ . '/class-stockland-agent-capability-rate-limiter.php';
 
 add_action(
@@ -1146,9 +1149,6 @@ class Stockland_Agent_Gateway {
 
 	/** Run one bounded, per-user conversation turn. */
 	public function chat( WP_REST_Request $request ) {
-		if ( ! $this->provider_ready() ) {
-			return new WP_Error( 'stockland_agent_provider_unconfigured', 'The selected AI provider is not enabled or configured on the server.', array( 'status' => 503 ) );
-		}
 		if ( ! $this->consume_rate_limit() ) {
 			return new WP_Error( 'stockland_agent_rate_limited', 'Agent request limit reached. Wait briefly before sending another request.', array( 'status' => 429 ) );
 		}
@@ -1172,6 +1172,9 @@ class Stockland_Agent_Gateway {
 		$agent = $this->resolve_agent_for_user( $agent_id );
 		if ( ! is_array( $agent ) ) {
 			return new WP_Error( 'stockland_agent_specialist_forbidden', 'This assistant profile is not available to your current Stockland role.', array( 'status' => 403 ) );
+		}
+		if ( ! $this->provider_ready( $agent['id'] ) ) {
+			return new WP_Error( 'stockland_agent_provider_unconfigured', 'Configure an enabled provider route for this specialist or a shared multimodal provider for the floating inbox.', array( 'status' => 503 ) );
 		}
 
 		$user_id = get_current_user_id();
@@ -1225,7 +1228,7 @@ class Stockland_Agent_Gateway {
 		}
 
 		$tools = $this->tools_for_agent( $agent );
-		$provider = Stockland_Agent_Provider_Config::make_adapter( $this, $agent );
+		$provider = Stockland_Agent_Provider_Config::make_adapter( $this, $agent, $attachments );
 		if ( is_wp_error( $provider ) ) {
 			return $provider;
 		}
@@ -1510,8 +1513,13 @@ class Stockland_Agent_Gateway {
 	}
 
 	/** Explicit server-side enable flag plus model and secret are all required. */
-	private function provider_ready() {
-		return Stockland_Agent_Provider_Config::ready();
+	private function provider_ready( $agent_id = '' ) {
+		if ( Stockland_Agent_Provider_Config::ready() ) {
+			return true;
+		}
+		return '' !== (string) $agent_id
+			&& class_exists( 'Stockland_Agent_Route_Store' )
+			&& Stockland_Agent_Route_Store::ready_for_agent( $agent_id );
 	}
 
 	/** Configurable provider-cost guard; normal usage defaults to 60 turns per five minutes. */

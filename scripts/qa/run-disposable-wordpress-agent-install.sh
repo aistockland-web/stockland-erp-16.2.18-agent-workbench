@@ -35,6 +35,7 @@ This directory is separated by PHP version and database engine.
 agent-assistant/ contains browser screenshots and the machine-readable browser results.json.
 *.log files contain the exact test command output for role, load, realtime and business E2E.
 Provider responses in CI are deterministic local fixtures; they do not verify a live external AI account.
+provider-routes-integration.log records the exact per-route URL and transport-option diagnostics without secrets.
 EOF
 fi
 run_with_evidence_log() {
@@ -146,6 +147,8 @@ wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-conversation-store-integra
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-memory-mcp-observability-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-document-library-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-provider-settings-integration.php" --path="$WP_PATH"
+run_with_evidence_log provider-routes-integration.log wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-agent-provider-routes-integration.php" --path="$WP_PATH"
+wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-report-presets-integration.php" --path="$WP_PATH"
 wp eval-file "$GITHUB_WORKSPACE/scripts/qa/test-stock-lock-integration.php" --path="$WP_PATH"
 
 # The registry integration suite deliberately ends with a synthetic warehouse-e2e profile.

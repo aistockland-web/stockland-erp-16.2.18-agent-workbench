@@ -58,6 +58,55 @@ class StocklandWorkspaceThemeTests(unittest.TestCase):
         self.assertIn("#stockland-app .sl-table thead th", THEME_CSS)
         self.assertIn("body .sl-overlay", THEME_CSS)
 
+    def test_browser_e2e_asserts_both_sidebar_gradient_colours_for_each_theme(self):
+        self.assertIn("sidebarStart: '#2563eb'", BROWSER_E2E)
+        self.assertIn("sidebarEnd: '#10234a'", BROWSER_E2E)
+        self.assertIn("sidebarStart: '#ea580c'", BROWSER_E2E)
+        self.assertIn("sidebarEnd: '#431407'", BROWSER_E2E)
+        self.assertIn("sidebarStart: '#7c3aed'", BROWSER_E2E)
+        self.assertIn("sidebarEnd: '#24143c'", BROWSER_E2E)
+        self.assertIn("sidebarStart: '#16a34a'", BROWSER_E2E)
+        self.assertIn("sidebarEnd: '#0c2818'", BROWSER_E2E)
+        self.assertIn("sidebarBackgroundImage: q('#stockland-theme-e2e-fixture .sl-sidebar').backgroundImage", BROWSER_E2E)
+        self.assertIn("sidebarBackgroundImage.includes(toRgb(target.sidebarStart))", BROWSER_E2E)
+        self.assertIn("sidebarBackgroundImage.includes(toRgb(target.sidebarEnd))", BROWSER_E2E)
+
+    def test_sidebar_uses_a_distinct_full_palette_for_each_theme(self):
+        sidebar_palettes = {
+            "sapphire": ("#2563eb", "#10234a", "#93c5fd"),
+            "orange": ("#ea580c", "#431407", "#fed7aa"),
+            "purple": ("#7c3aed", "#24143c", "#ddd6fe"),
+            "leaf": ("#16a34a", "#0c2818", "#86efac"),
+        }
+        for palette, (start, end, accent) in sidebar_palettes.items():
+            self.assertIn(f'html[data-sl-theme="{palette}"]', THEME_CSS)
+            self.assertIn(f"--sl-sidebar-start:{start}", THEME_CSS)
+            self.assertIn(f"--sl-sidebar-end:{end}", THEME_CSS)
+            self.assertIn(f"--sl-sidebar-accent:{accent}", THEME_CSS)
+        self.assertIn("background-image:linear-gradient(180deg,var(--sl-sidebar-start) 0%,var(--sl-sidebar-end) 100%)!important", THEME_CSS)
+        self.assertIn("#stockland-app .sl-sidebar .sl-nav button:hover", THEME_CSS)
+        self.assertIn("#stockland-app .sl-sidebar .sl-nav button.active", THEME_CSS)
+        self.assertIn("#stockland-app .sl-sidebar .sl-nav .sl-subnav button.active", THEME_CSS)
+        self.assertIn("@media(max-width:560px)", THEME_CSS)
+
+
+    def test_responsive_sidebar_keeps_the_selected_palette(self):
+        marker = "@media(max-width:1100px)"
+        self.assertGreaterEqual(THEME_CSS.count(marker), 1)
+        responsive_blocks = [
+            segment.split("}", 1)[0]
+            for segment in THEME_CSS.split(marker)[1:]
+        ]
+        sidebar_blocks = [block for block in responsive_blocks if "#stockland-app .sl-sidebar" in block]
+        self.assertTrue(sidebar_blocks, "tablet breakpoint must keep an explicit sidebar rule")
+        sidebar_css = "\\n".join(sidebar_blocks)
+        self.assertIn(
+            "background-image:linear-gradient(180deg,var(--sl-sidebar-start) 0%,var(--sl-sidebar-end) 100%)!important",
+            sidebar_css,
+        )
+        self.assertNotIn("--sl-navy", sidebar_css)
+        self.assertIn("@media(max-width:560px)", THEME_CSS)
+
     def test_failed_theme_assertion_always_closes_modal_and_restores_sapphire(self):
         self.assertIn("try {\n      await page.evaluate(() => {", BROWSER_E2E)
         self.assertIn("} finally {", BROWSER_E2E)

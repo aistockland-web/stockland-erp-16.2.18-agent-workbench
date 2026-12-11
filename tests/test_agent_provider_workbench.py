@@ -110,7 +110,8 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
 
     def test_each_chat_uses_agent_model_and_same_permissioned_erp_gateway(self):
         self.assertIn("'openrouter' => 'Stockland_Agent_OpenRouter_Provider'", self.provider_config)
-        self.assertIn("make_adapter( $this, $agent )", self.gateway)
+        self.assertIn("Stockland_Agent_Provider_Config::make_adapter( $this, $agent, $attachments )", self.gateway)
+        self.assertIn("Stockland_Agent_Route_Store::route_for_agent", self.provider_config)
         self.assertIn("$this->gateway->invoke_capability( $name, $args )", self.adapter)
         self.assertIn("Stockland_Agent_Observability::begin_tool_call", self.gateway)
         self.assertIn("Stockland_Agent_Capability_Rate_Limiter::consume", self.gateway)

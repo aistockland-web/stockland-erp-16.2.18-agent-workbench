@@ -424,7 +424,31 @@ class Stockland_Agent_Provider_Config {
 		return (bool) apply_filters( 'stockland_agent_realtime_image_input_supported', $supported, $model, self::adapter_id() );
 	}
 
-	public static function make_adapter( $gateway, $agent = null ) {
+	public static function make_adapter( $gateway, $agent = null, $attachments = array() ) {
+		$agent_id = is_array( $agent ) ? sanitize_key( (string) ( $agent['id'] ?? '' ) ) : '';
+		$route = '' !== $agent_id && class_exists( 'Stockland_Agent_Route_Store' )
+			? Stockland_Agent_Route_Store::route_for_agent( $agent_id )
+			: null;
+		if ( is_array( $route ) && empty( $attachments ) ) {
+			return new Stockland_Agent_Compatible_Chat_Provider( $gateway, $agent );
+		}
+		if ( is_array( $route ) && ! empty( $attachments ) ) {
+			$shared_adapter = self::adapter_id();
+			$shared_ready = self::ready();
+			$ollama_images_only = 'ollama_local' === $shared_adapter && Stockland_Agent_Provider_Config::ollama_vision_enabled();
+			if ( $ollama_images_only ) {
+				foreach ( (array) $attachments as $attachment ) {
+					if ( ! is_array( $attachment ) || 'image' !== ( $attachment['kind'] ?? '' ) ) {
+						$ollama_images_only = false;
+						break;
+					}
+				}
+			}
+			$usable_shared_fallback = $shared_ready && ( 'openai_responses' === $shared_adapter || $ollama_images_only );
+			if ( ! $usable_shared_fallback ) {
+				return new WP_Error( 'stockland_agent_route_modality_unsupported', 'This specialist route supports text and ERP function calling only. Configure and test an eligible multimodal provider before sending documents, images, recorded audio or live voice.', array( 'status' => 503 ) );
+			}
+		}
 		$adapter_id = self::adapter_id();
 		$map = array(
 			'openai_responses' => 'Stockland_Agent_OpenAI_Responses_Provider',

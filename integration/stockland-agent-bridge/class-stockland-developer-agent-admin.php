@@ -52,6 +52,8 @@ class Stockland_Developer_Agent_Admin {
 			'data-configuration-url' => esc_url( rest_url( self::NS . '/configuration/agents' ) ),
 			'data-providers-url' => esc_url( rest_url( self::NS . '/configuration/providers' ) ),
 			'data-provider-test-url' => esc_url( rest_url( self::NS . '/configuration/providers/test' ) ),
+			'data-provider-routes-url' => esc_url( rest_url( self::NS . '/configuration/provider-routes' ) ),
+			'data-provider-routes-test-url' => esc_url( rest_url( self::NS . '/configuration/provider-routes/test' ) ),
 			'data-runtime-provider-url' => esc_url( rest_url( self::NS . '/configuration/runtime-provider' ) ),
 			'data-runtime-provider-test-url' => esc_url( rest_url( self::NS . '/configuration/runtime-provider/test' ) ),
 			'data-registry-url' => esc_url( rest_url( self::NS . '/configuration/agents/registry' ) ),
@@ -132,6 +134,21 @@ class Stockland_Developer_Agent_Admin {
 						</div>
 						<p class="description">Free-model availability and quotas can change. This adapter is text plus guarded ERP function calling; it does not claim image, document, audio, live voice or video support. Keep the existing multimodal provider adapter available when those modalities are required.</p>
 						<span id="slAgentProviderMessage" aria-live="polite"></span>
+					</section>
+					<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentProviderRoutes">
+						<h4>Independent provider and router for each of the five specialists</h4>
+						<p class="description">Import a complete route JSON to assign a separate OpenAI-compatible HTTPS endpoint, provider label, model and API token to each specialist. This supports Cloudflare Workers AI, OpenRouter, OpenAI-compatible services and your own router domain. Credentials are encrypted on this ERP server and never returned. The route must support function/tool calling. Use the multimodal provider section separately for camera, documents, audio and live voice.</p>
+						<div id="slAgentProviderRoutesStatus" class="sl-agent-provider-status" role="status" aria-live="polite">Loading five-agent route settings…</div>
+						<label for="slAgentProviderRoutesJson"><strong>Five-agent provider routes JSON</strong></label>
+						<textarea id="slAgentProviderRoutesJson" rows="18" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder='{"schema_version":"1.0.0","routes":{}}'></textarea>
+						<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentProviderRoutesDataAck"> I approve sending prompts and requested ERP tool results to the external providers configured above, subject to Stockland data policy.</label>
+						<div class="sl-agent-registry-toolbar">
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesTemplate">Load Cloudflare five-agent example</button>
+							<button type="button" class="sl-admin-agent-primary" id="slAgentProviderRoutesSave">Save independent routes</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesTest" disabled>Test all five routes</button>
+						</div>
+						<p class="description">The example is disabled and contains a placeholder Account ID and blank keys. Replace the endpoint Account ID and paste each key inside this ERP screen before enabling a route. Free-tier catalogues, quotas and tool support vary by model and can change; the test button checks actual function calling and no Stockland business data is sent.</p>
+						<pre id="slAgentProviderRoutesMessage" aria-live="polite"></pre>
 					</section>
 					<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentRuntimeProviderConfig">
 						<h4>Multimodal provider for the floating inbox</h4>
@@ -264,6 +281,15 @@ class Stockland_Developer_Agent_Admin {
 			'callback' => array( $this, 'test_provider_connection' ),
 			'permission_callback' => array( $this, 'admin_permission' ),
 		) );
+		register_rest_route( self::NS, '/configuration/provider-routes', array(
+			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'get_provider_routes' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'save_provider_routes' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
+		) );
+		register_rest_route( self::NS, '/configuration/provider-routes/test', array(
+			'methods' => WP_REST_Server::CREATABLE,
+			'callback' => array( $this, 'test_provider_route' ),
+			'permission_callback' => array( $this, 'admin_permission' ),
+		) );
 		register_rest_route( self::NS, '/configuration/runtime-provider', array(
 			array( 'methods' => WP_REST_Server::READABLE, 'callback' => array( $this, 'get_runtime_provider_configuration' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
 			array( 'methods' => WP_REST_Server::CREATABLE, 'callback' => array( $this, 'save_runtime_provider_configuration' ), 'permission_callback' => array( $this, 'admin_permission' ) ),
@@ -309,6 +335,35 @@ class Stockland_Developer_Agent_Admin {
 		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
 	}
 
+
+	/** Return sanitized independent specialist routes. No key or ciphertext leaves the ERP server. */
+	public function get_provider_routes() {
+		return rest_ensure_response( Stockland_Agent_Route_Store::public_config() );
+	}
+
+	/** Save the Owner's complete per-specialist route JSON over HTTPS. */
+	public function save_provider_routes( WP_REST_Request $request ) {
+		if ( ! is_ssl() ) {
+			return new WP_Error( 'stockland_provider_https_required', 'Provider credentials can only be saved over HTTPS.', array( 'status' => 400 ) );
+		}
+		$body = $request->get_json_params();
+		if ( ! is_array( $body ) ) {
+			return new WP_Error( 'stockland_routes_payload_invalid', 'Submit a valid five-agent route JSON object.', array( 'status' => 400 ) );
+		}
+		$result = Stockland_Agent_Route_Store::save( $body, get_current_user_id() );
+		return is_wp_error( $result ) ? $result : rest_ensure_response( array(
+			'configuration' => $result,
+			'message' => 'The five specialist routes were saved. Each API token is encrypted on the ERP server and is never returned to the browser.',
+		) );
+	}
+
+	/** Verify one Owner-configured provider using a harmless function-calling probe. */
+	public function test_provider_route( WP_REST_Request $request ) {
+		$body = $request->get_json_params();
+		$agent_id = sanitize_key( (string) ( is_array( $body ) ? ( $body['agent_id'] ?? '' ) : '' ) );
+		$result = Stockland_Agent_Route_Store::test_connection( $agent_id );
+		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
+	}
 
 	/** Return the primary provider configuration without exposing its API key or ciphertext. */
 	public function get_runtime_provider_configuration() {

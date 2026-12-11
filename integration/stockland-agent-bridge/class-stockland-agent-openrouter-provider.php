@@ -7,10 +7,12 @@
  */
 if ( ! defined( 'ABSPATH' ) ) { exit; }
 
-class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_Interface {
+class Stockland_Agent_Compatible_Chat_Provider implements Stockland_Agent_Provider_Interface {
 	const MAX_ROUNDS = 4;
 	const MAX_TOOL_CALLS = 12;
+	/** Legacy public constant retained for existing Stockland integrations. */
 	const ENDPOINT = 'https://openrouter.ai/api/v1/chat/completions';
+	const DEFAULT_ENDPOINT = self::ENDPOINT;
 
 	private $gateway;
 	private $agent_id;
@@ -42,13 +44,25 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 
 	public function run( $history, $tools, $instructions, $attachments = array() ) {
 		if ( ! empty( $attachments ) ) {
-			throw new RuntimeException( 'The selected OpenRouter free-tier text model accepts text and ERP tool calls only. Use an image/document/audio-capable provider for attachments.' );
+			throw new RuntimeException( 'The selected compatible text model accepts text and ERP tool calls only. Use an image/document/audio-capable provider for attachments.' );
 		}
-		$key = Stockland_Agent_Provider_Store::api_key();
-		if ( '' === $key || ! Stockland_Agent_Provider_Store::ready() ) {
-			throw new RuntimeException( 'The Owner has not configured an OpenRouter free-tier provider key.' );
+		$route = class_exists( 'Stockland_Agent_Route_Store' ) ? Stockland_Agent_Route_Store::route_for_agent( $this->agent_id ) : null;
+		if ( is_array( $route ) ) {
+			$key = (string) $route['api_key'];
+			$model = (string) $route['model'];
+			$endpoint = (string) $route['endpoint'];
+			$provider_id = sanitize_key( (string) $route['provider'] );
+			$protocol = (string) ( $route['protocol'] ?? 'openai_chat_completions' );
+		} else {
+			$key = Stockland_Agent_Provider_Store::api_key();
+			if ( '' === $key || ! Stockland_Agent_Provider_Store::ready() ) {
+				throw new RuntimeException( 'The Owner has not configured an enabled provider route for this specialist.' );
+			}
+			$model = Stockland_Agent_Provider_Store::model_for_agent( $this->agent_id );
+			$endpoint = self::DEFAULT_ENDPOINT;
+			$provider_id = 'openrouter';
+			$protocol = 'openai_chat_completions';
 		}
-		$model = Stockland_Agent_Provider_Store::model_for_agent( $this->agent_id );
 		$messages = array(
 			array( 'role' => 'system', 'content' => (string) $instructions ),
 		);
@@ -79,20 +93,29 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 		$events = array();
 		$total_calls = 0;
 		for ( $round = 0; $round < self::MAX_ROUNDS; $round++ ) {
-			$response = $this->request( $model, $messages, $functions );
-			$message = $response['choices'][0]['message'] ?? null;
-			if ( ! is_array( $message ) ) {
-				throw new RuntimeException( 'OpenRouter returned an invalid Chat Completions response.' );
+			$response = $this->request( $model, $messages, $functions, $endpoint, $key, $provider_id, $protocol );
+			$anthropic = 'anthropic_messages' === $protocol;
+			if ( $anthropic ) {
+				$content_blocks = isset( $response['content'] ) && is_array( $response['content'] ) ? $response['content'] : array();
+				$tool_calls = $this->anthropic_tool_calls( $content_blocks );
+				if ( empty( $tool_calls ) ) {
+					$text = $this->message_text( $content_blocks );
+					return array( 'text' => '' !== $text ? $text : 'The selected model returned no readable answer.', 'tool_events' => $events );
+				}
+				$messages[] = array( 'role' => 'assistant', 'content' => $content_blocks );
+				$tool_results = array();
+			} else {
+				$message = $response['choices'][0]['message'] ?? null;
+				if ( ! is_array( $message ) ) {
+					throw new RuntimeException( 'The configured compatible provider returned an invalid Chat Completions response.' );
+				}
+				$tool_calls = isset( $message['tool_calls'] ) && is_array( $message['tool_calls'] ) ? $message['tool_calls'] : array();
+				if ( empty( $tool_calls ) ) {
+					$text = $this->message_text( $message['content'] ?? '' );
+					return array( 'text' => '' !== $text ? $text : 'The selected model returned no readable answer.', 'tool_events' => $events );
+				}
+				$messages[] = $message;
 			}
-			$tool_calls = isset( $message['tool_calls'] ) && is_array( $message['tool_calls'] ) ? $message['tool_calls'] : array();
-			if ( empty( $tool_calls ) ) {
-				$text = $this->message_text( $message['content'] ?? '' );
-				return array(
-					'text' => '' !== $text ? $text : 'The selected model returned no readable answer.',
-					'tool_events' => $events,
-				);
-			}
-			$messages[] = $message;
 			foreach ( $tool_calls as $call ) {
 				$total_calls++;
 				if ( $total_calls > self::MAX_TOOL_CALLS ) {
@@ -102,8 +125,8 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 					);
 				}
 				$function = is_array( $call ) && is_array( $call['function'] ?? null ) ? $call['function'] : array();
-				$name = isset( $function['name'] ) ? (string) $function['name'] : '';
-				$arguments_raw = isset( $function['arguments'] ) ? $function['arguments'] : '{}';
+				$name = $anthropic ? (string) ( $call['name'] ?? '' ) : ( isset( $function['name'] ) ? (string) $function['name'] : '' );
+				$arguments_raw = $anthropic ? ( $call['input'] ?? array() ) : ( isset( $function['arguments'] ) ? $function['arguments'] : '{}' );
 				$args = is_array( $arguments_raw ) ? $arguments_raw : json_decode( (string) $arguments_raw, true );
 				$call_id = sanitize_text_field( (string) ( $call['id'] ?? '' ) );
 				if ( '' === $call_id || ! preg_match( '/^[a-zA-Z0-9_-]{1,128}$/', $call_id ) ) {
@@ -125,11 +148,14 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 					'name' => $event_name,
 					'status' => ! empty( $result['requires_confirmation'] ) ? 'awaiting_confirmation' : ( ! empty( $result['ok'] ) ? 'success' : 'rejected' ),
 				);
-				$messages[] = array(
-					'role' => 'tool',
-					'tool_call_id' => $call_id,
-					'content' => wp_json_encode( $result ),
-				);
+				if ( $anthropic ) {
+					$tool_results[] = array( 'type' => 'tool_result', 'tool_use_id' => $call_id, 'content' => wp_json_encode( $result ) );
+				} else {
+					$messages[] = array( 'role' => 'tool', 'tool_call_id' => $call_id, 'content' => wp_json_encode( $result ) );
+				}
+			}
+			if ( $anthropic && ! empty( $tool_results ) ) {
+				$messages[] = array( 'role' => 'user', 'content' => $tool_results );
 			}
 		}
 		return array(
@@ -138,45 +164,67 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 		);
 	}
 
-	private function request( $model, $messages, $tools ) {
-		$key = Stockland_Agent_Provider_Store::api_key();
-		if ( '' === $key ) {
-			throw new RuntimeException( 'The OpenRouter provider key is not available on the ERP server.' );
-		}
+	private function request( $model, $messages, $tools, $endpoint, $key, $provider_id, $protocol = 'openai_chat_completions' ) {
+
+		if ( 'anthropic_messages' === $protocol ) {
+			$system = '';
+			if ( isset( $messages[0]['role'] ) && 'system' === $messages[0]['role'] ) {
+				$system = (string) ( $messages[0]['content'] ?? '' );
+				$messages = array_slice( $messages, 1 );
+			}
+			$anthropic_tools = array();
+			foreach ( (array) $tools as $tool ) {
+				$fn = is_array( $tool['function'] ?? null ) ? $tool['function'] : array();
+				if ( empty( $fn['name'] ) || ! is_array( $fn['parameters'] ?? null ) ) { continue; }
+				$anthropic_tools[] = array( 'name' => (string) $fn['name'], 'description' => (string) ( $fn['description'] ?? '' ), 'input_schema' => $fn['parameters'] );
+			}
+			$payload = array( 'model' => $model, 'max_tokens' => 2048, 'system' => $system, 'messages' => $messages, 'temperature' => 0.1 );
+			if ( $anthropic_tools ) { $payload['tools'] = $anthropic_tools; $payload['tool_choice'] = array( 'type' => 'auto' ); }
+			$headers = array( 'x-api-key' => $key, 'anthropic-version' => '2023-06-01', 'Content-Type' => 'application/json', 'Accept' => 'application/json' );
+		} else {
 		$payload = array(
 			'model' => $model,
 			'messages' => $messages,
 			'temperature' => 0.1,
 			'max_tokens' => 2048,
 			'parallel_tool_calls' => false,
-			'provider' => array( 'allow_fallbacks' => false ),
 		);
+		// OpenRouter's routing extension is emitted only for the legacy OpenRouter route.
+		if ( 'openrouter' === sanitize_key( (string) $provider_id ) ) {
+			$payload['provider'] = array( 'allow_fallbacks' => false );
+		}
 		if ( ! empty( $tools ) ) {
 			$payload['tools'] = $tools;
 			$payload['tool_choice'] = 'auto';
 		}
-		$response = Stockland_Agent_Provider_Config::remote_post( self::ENDPOINT, array(
+		$headers = array( 'Authorization' => 'Bearer ' . $key, 'Content-Type' => 'application/json', 'Accept' => 'application/json', 'X-Title' => 'Stockland Ethiopia ERP Agent Workbench' );
+		}
+		$response = Stockland_Agent_Provider_Config::remote_post( $endpoint, array(
 			'timeout' => 45,
 			'redirection' => 0,
 			'reject_unsafe_urls' => true,
 			'sslverify' => true,
-			'headers' => array(
-				'Authorization' => 'Bearer ' . $key,
-				'Content-Type' => 'application/json',
-				'Accept' => 'application/json',
-				'X-Title' => 'Stockland Ethiopia ERP Agent Workbench',
-			),
+			'headers' => $headers,
 			'body' => wp_json_encode( $payload ),
 		) );
 		if ( is_wp_error( $response ) ) {
-			throw new RuntimeException( 'The configured OpenRouter provider could not be reached from the ERP server.' );
+			throw new RuntimeException( 'The configured compatible provider could not be reached from the ERP server.' );
 		}
 		$status = (int) wp_remote_retrieve_response_code( $response );
 		$data = json_decode( wp_remote_retrieve_body( $response ), true );
 		if ( $status < 200 || $status >= 300 || ! is_array( $data ) ) {
-			throw new RuntimeException( 'OpenRouter rejected the model request. Check the selected free model, account quota and provider response status (' . $status . ').' );
+			throw new RuntimeException( 'The configured compatible provider rejected the model request. Check the selected free model, account quota and provider response status (' . $status . ').' );
 		}
 		return $data;
+	}
+
+	private function anthropic_tool_calls( $blocks ) {
+		$calls = array();
+		foreach ( (array) $blocks as $block ) {
+			if ( ! is_array( $block ) || 'tool_use' !== ( $block['type'] ?? '' ) ) { continue; }
+			$calls[] = array( 'id' => (string) ( $block['id'] ?? '' ), 'name' => (string) ( $block['name'] ?? '' ), 'input' => is_array( $block['input'] ?? null ) ? $block['input'] : array() );
+		}
+		return $calls;
 	}
 
 	private function message_text( $content ) {
@@ -192,6 +240,9 @@ class Stockland_Agent_OpenRouter_Provider implements Stockland_Agent_Provider_In
 	}
 
 	public function create_realtime_session( $tools, $instructions, $offer_sdp = '' ) {
-		return new WP_Error( 'stockland_openrouter_realtime_unsupported', 'The selected OpenRouter free-tier model adapter currently supports text and ERP function calling, not live voice or camera streaming.', array( 'status' => 503 ) );
+		return new WP_Error( 'stockland_openrouter_realtime_unsupported', 'The selected compatible chat model adapter currently supports text and ERP function calling, not live voice or camera streaming.', array( 'status' => 503 ) );
 	}
 }
+
+/** Backward-compatible class name for the legacy shared OpenRouter adapter selection. */
+class Stockland_Agent_OpenRouter_Provider extends Stockland_Agent_Compatible_Chat_Provider {}
