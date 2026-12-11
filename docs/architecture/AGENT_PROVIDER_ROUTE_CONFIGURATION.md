@@ -48,7 +48,7 @@ Replace the model placeholder with a model available to your Anthropic account, 
 
 ## Switching a route to another provider or domain
 
-Each specialist route can be set separately. To switch later, load the current routes, edit the selected route's `provider`, `protocol`, `endpoint`, `model` and key in the JSON editor, then save and run **Test all five routes**. For a provider implementing OpenAI Chat Completions, select `openai_chat_completions`; for an Anthropic Messages API, select `anthropic_messages`. A custom proxy/router is allowed when it uses the selected protocol and a public HTTPS endpoint on port 443. Redirects are disabled. Private/local addresses, URL credentials, query strings and fragments are rejected.
+Each specialist route can be set separately. To switch later, load the current routes, edit the selected route's `provider`, `protocol`, `endpoint`, `model` and key in the JSON editor, then save and run **Test all five routes**. To copy the route definitions to another Stockland ERP domain, use **Copy JSON without API keys**. The export is built from an allow-list of non-secret fields; it blanks every API key, disables every route and resets `data_handling_acknowledged` to `false`. Enter destination credentials and approve the data-handling notice only in the destination ERP Owner room. For a provider implementing OpenAI Chat Completions, select `openai_chat_completions`; for an Anthropic Messages API, select `anthropic_messages`. A custom proxy/router is allowed when it uses the selected protocol and a public HTTPS endpoint on port 443. Redirects are disabled. Private/local addresses, URL credentials, query strings and fragments are rejected.
 
 The five required specialist IDs are:
 
