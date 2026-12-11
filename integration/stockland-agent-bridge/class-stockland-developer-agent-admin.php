@@ -136,18 +136,19 @@ class Stockland_Developer_Agent_Admin {
 						<span id="slAgentProviderMessage" aria-live="polite"></span>
 					</section>
 					<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentProviderRoutes">
-						<h4>Independent provider and router for each of the five specialists</h4>
-						<p class="description">Import a complete route JSON to assign a separate OpenAI-compatible HTTPS endpoint, provider label, model and API token to each specialist. This supports Cloudflare Workers AI, OpenRouter, OpenAI-compatible services and your own router domain. Credentials are encrypted on this ERP server and never returned. The route must support function/tool calling. Use the multimodal provider section separately for camera, documents, audio and live voice.</p>
+						<h4>Independent provider and endpoint for each of the five specialists</h4>
+						<p class="description">Configure a different provider, protocol, HTTPS endpoint, model and encrypted API token for each specialist. Supported routes include direct Cloudflare Workers AI Chat Completions, direct Anthropic Claude Messages, OpenRouter, AI Gateway and other compatible endpoints or routers. Each route is independent; no single vendor or router is required. The route must support function/tool calling. Use the multimodal provider section separately for camera, documents, audio and live voice.</p>
 						<div id="slAgentProviderRoutesStatus" class="sl-agent-provider-status" role="status" aria-live="polite">Loading five-agent route settings…</div>
 						<label for="slAgentProviderRoutesJson"><strong>Five-agent provider routes JSON</strong></label>
 						<textarea id="slAgentProviderRoutesJson" rows="18" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder='{"schema_version":"1.0.0","routes":{}}'></textarea>
 						<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentProviderRoutesDataAck"> I approve sending prompts and requested ERP tool results to the external providers configured above, subject to Stockland data policy.</label>
 						<div class="sl-agent-registry-toolbar">
-							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesTemplate">Load Cloudflare five-agent example</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesTemplate">Load direct Cloudflare five-agent example</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesAnthropicTemplate">Load direct Claude five-agent example</button>
 							<button type="button" class="sl-admin-agent-primary" id="slAgentProviderRoutesSave">Save independent routes</button>
 							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesTest" disabled>Test all five routes</button>
 						</div>
-						<p class="description">The example is disabled and contains a placeholder Account ID and blank keys. Replace the endpoint Account ID and paste each key inside this ERP screen before enabling a route. Free-tier catalogues, quotas and tool support vary by model and can change; the test button checks actual function calling and no Stockland business data is sent.</p>
+						<p class="description">Both examples are disabled and contain placeholders with blank keys. Direct Cloudflare needs an Account ID and a token with Workers AI Read permission; direct Claude needs a model ID and an Anthropic API key. Replace placeholders and enter credentials only here, inside the ERP Owner screen. Save, acknowledge provider data handling and test all five routes before enabling them. The route test sends a harmless function-call probe and no Stockland business records.</p>
 						<pre id="slAgentProviderRoutesMessage" aria-live="polite"></pre>
 					</section>
 					<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentRuntimeProviderConfig">
