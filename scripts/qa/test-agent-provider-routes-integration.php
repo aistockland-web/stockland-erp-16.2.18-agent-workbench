@@ -165,19 +165,22 @@ stockland_route_assert(
 
 remove_all_filters( 'pre_http_request' );
 
-$dispatches_match = true;
+// Five normal handshakes plus one deliberate false-tool-result probe on an OpenAI route.
+$dispatches_match = ( count( STOCKLAND_ROUTE_QA_AGENTS ) + 1 ) === count( $http_calls );
 $protocols_match = true;
 $dispatch_diagnostics = array();
 foreach ( $http_calls as $index => $call ) {
-	$agent_id = STOCKLAND_ROUTE_QA_AGENTS[ $index ];
-	$expected_route = $expected_routes[ $agent_id ];
+	$agent_id = STOCKLAND_ROUTE_QA_AGENTS[ $index ] ?? ( count( STOCKLAND_ROUTE_QA_AGENTS ) === $index ? $openai_agent_id : '' );
+	$expected_route = '' !== $agent_id ? ( $expected_routes[ $agent_id ] ?? array() ) : array();
 	$headers = $call['args']['headers'] ?? array();
 	$request_payload = is_array( $call['payload'] ?? null ) ? $call['payload'] : array();
 	// pre_http_request receives the final arguments passed to wp_safe_remote_post().
 	// Read those exact dispatched arguments: http_request_args runs after the preempt hook.
 	$safe = is_array( $call['args'] ?? null ) ? $call['args'] : array();
 	$is_anthropic = 'anthropic_messages' === ( $expected_route['protocol'] ?? '' );
-	if ( $call['url'] !== $expected_route['endpoint']
+	if ( '' === $agent_id
+		|| ! isset( $expected_route['endpoint'] )
+		|| $call['url'] !== $expected_route['endpoint']
 		|| 0 !== (int) ( $safe['redirection'] ?? -1 )
 		|| true !== ( $safe['reject_unsafe_urls'] ?? false ) ) {
 		$dispatches_match = false;
