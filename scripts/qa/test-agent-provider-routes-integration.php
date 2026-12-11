@@ -206,7 +206,8 @@ foreach ( $http_calls as $index => $call ) {
 			|| isset( $headers['x-api-key'] )
 			|| (string) ( $request_payload['model'] ?? '' ) !== $expected_route['model']
 			|| empty( $request_payload['tools'][0]['function']['parameters'] )
-			|| 'auto' !== (string) ( $request_payload['tool_choice'] ?? '' )
+			|| 'function' !== (string) ( $request_payload['tool_choice']['type'] ?? '' )
+			|| 'stockland_provider_route_probe' !== (string) ( $request_payload['tool_choice']['function']['name'] ?? '' )
 			|| isset( $request_payload['provider'] ) ) {
 			$protocols_match = false;
 		}
