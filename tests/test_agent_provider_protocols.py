@@ -115,8 +115,8 @@ class ReportPresetContracts(unittest.TestCase):
             self.assertIn(marker, BUILDER)
 
 
-    def test_branch_scope_rewrite_uses_the_exact_immutable_source_count_and_overlay_order(self):
-        self.assertIn('"Stockland_Authority::company_scope()", 13, 3)', BUILDER)
+    def test_branch_scope_rewrite_counts_report_preset_guard_in_the_assembled_source(self):
+        self.assertIn('"Stockland_Authority::company_scope()", 14, 3)', BUILDER)
         report_preset_pass = BUILDER.index("saved_report_presets = apply_saved_report_presets(plugin_out)")
         scope_pass = BUILDER.index("release_scope_hardening = apply_release_scope_and_frontend_hardening(plugin_out)")
         self.assertLess(report_preset_pass, scope_pass)
