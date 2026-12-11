@@ -95,9 +95,23 @@ $other_list = $controller->report_presets_list();
 $other_data = $other_list instanceof WP_REST_Response ? $other_list->get_data() : array();
 stockland_report_preset_assert( empty( $other_data['presets'] ), 'another ERP user cannot list or read the first user\'s private report presets' );
 
-// Restore the original Owner before running Owner-only and location-scope checks.
+// The Stockland Owner may save critical-reorder presets.
 wp_set_current_user( $owner_id );
+$owner_critical = new WP_REST_Request( 'POST', '/stockland/v16/app/reports/presets' );
+$owner_critical->set_header( 'Content-Type', 'application/json' );
+$owner_critical->set_body( wp_json_encode( array(
+	'name' => 'QA Owner critical reorder',
+	'filters' => array( 'type' => 'critical_reorder', 'period' => 'today', 'location_id' => 'all' ),
+) ) );
+$owner_critical_result = $controller->report_presets_save( $owner_critical );
+stockland_report_preset_assert(
+	$owner_critical_result instanceof WP_REST_Response,
+	'the Stockland Owner may save a critical-reorder preset'
+);
 
+// A different authenticated WP user is not a Stockland Owner and must be denied.
+wp_set_current_user( $other_id );
+stockland_report_preset_assert( ! Stockland_Authority::is_owner(), 'the second test user does not inherit Stockland Owner authority' );
 $forbidden = new WP_REST_Request( 'POST', '/stockland/v16/app/reports/presets' );
 $forbidden->set_header( 'Content-Type', 'application/json' );
 $forbidden->set_body( wp_json_encode( array(
@@ -105,8 +119,12 @@ $forbidden->set_body( wp_json_encode( array(
 	'filters' => array( 'type' => 'critical_reorder', 'period' => 'today', 'location_id' => 'all' ),
 ) ) );
 $forbidden_result = $controller->report_presets_save( $forbidden );
-stockland_report_preset_assert( is_wp_error( $forbidden_result ) && 'reports_owner_only' === $forbidden_result->get_error_code(), 'critical reorder presets remain Owner-only even when submitted directly to the REST handler' );
+stockland_report_preset_assert(
+	is_wp_error( $forbidden_result ) && 'reports_owner_only' === $forbidden_result->get_error_code(),
+	'a non-Owner is denied critical-reorder presets even when calling the REST handler directly'
+);
 
+wp_set_current_user( $owner_id );
 $location_forbidden = new WP_REST_Request( 'POST', '/stockland/v16/app/reports/presets' );
 $location_forbidden->set_header( 'Content-Type', 'application/json' );
 $location_forbidden->set_body( wp_json_encode( array(

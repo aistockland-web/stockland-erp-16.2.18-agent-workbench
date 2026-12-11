@@ -160,7 +160,8 @@ class ReportPresetContracts(unittest.TestCase):
             "report_presets_list",
             "report_presets_delete",
             "another ERP user cannot list",
-            "critical reorder presets remain Owner-only",
+            "the Stockland Owner may save a critical-reorder preset",
+            "a non-Owner is denied critical-reorder presets",
             "location outside the current user",
         ):
             self.assertIn(marker, INTEGRATION)
