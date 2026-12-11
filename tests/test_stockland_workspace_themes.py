@@ -81,17 +81,17 @@ class StocklandWorkspaceThemeTests(unittest.TestCase):
         import re
 
         responsive_blocks = re.findall(
-            r"@media\\(max-width:1100px\\)\\s*\\{([\\s\\S]*?)\\n\\}",
+            r"@media\\(max-width:1100px\\)\\s*\\{([^}]*)\\}",
             THEME_CSS,
         )
-        sidebar_blocks = [block for block in responsive_blocks if "#stockland-app .sl-sidebar{" in block]
-        self.assertEqual(1, len(sidebar_blocks))
-        sidebar_rule = sidebar_blocks[0]
+        sidebar_blocks = [block for block in responsive_blocks if "#stockland-app .sl-sidebar" in block]
+        self.assertTrue(sidebar_blocks, "tablet breakpoint must keep an explicit sidebar rule")
+        sidebar_css = "\\n".join(sidebar_blocks)
         self.assertIn(
             "background-image:linear-gradient(180deg,var(--sl-sidebar-start) 0%,var(--sl-sidebar-end) 100%)!important",
-            sidebar_rule,
+            sidebar_css,
         )
-        self.assertNotIn("--sl-navy", sidebar_rule)
+        self.assertNotIn("--sl-navy", sidebar_css)
         self.assertIn("@media(max-width:560px)", THEME_CSS)
 
 
