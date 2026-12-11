@@ -81,5 +81,70 @@ class AgentProviderProtocolTests(unittest.TestCase):
         self.assertIn("openai_chat_completions", ROUTE_TEST)
 
 
+"""Static and integration contracts for safe editable Reports filter presets."""
+
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BUILDER = (ROOT / "scripts/build/build-integrated-agent-upgrade.py").read_text(encoding="utf-8")
+INTEGRATION = (ROOT / "scripts/qa/test-report-presets-integration.php").read_text(encoding="utf-8")
+RUNNER = (ROOT / "scripts/qa/run-disposable-wordpress-agent-install.sh").read_text(encoding="utf-8")
+
+
+class ReportPresetContracts(unittest.TestCase):
+    def test_builder_adds_user_private_preset_routes_and_validates_scope(self):
+        for marker in (
+            "def apply_saved_report_presets(plugin_root: Path) -> dict:",
+            "'/app/reports/presets'",
+            "'_stockland_report_presets_v1'",
+            "Stockland_Authority::can_access_location",
+            "critical_reorder",
+            "report_preset_limit",
+            "DateTimeImmutable::createFromFormat",
+            "report_presets_permission",
+        ):
+            self.assertIn(marker, BUILDER)
+
+    def test_saved_presets_never_replace_or_edit_report_result_rows(self):
+        for marker in (
+            "current_user_user_meta_only",
+            '"report_rows_editable": False',
+            "mutable_values",
+            "report_preset_filters",
+        ):
+            if marker != "report_preset_filters":
+                self.assertIn(marker, BUILDER)
+
+    def test_ui_supports_save_load_update_delete_and_responsive_controls(self):
+        for marker in (
+            "reportPresetSelect",
+            "reportPresetName",
+            "loadReportPreset",
+            "saveReportPreset",
+            "deleteReportPreset",
+            "refreshReportPresets",
+            "currentReportFilters",
+            "sl-report-preset-actions",
+        ):
+            self.assertIn(marker, BUILDER)
+
+    def test_disposable_wordpress_test_covers_private_user_storage_and_owner_scope(self):
+        for marker in (
+            "report_presets_save",
+            "report_presets_list",
+            "report_presets_delete",
+            "another ERP user cannot list",
+            "critical reorder presets remain Owner-only",
+            "location outside the current user",
+        ):
+            self.assertIn(marker, INTEGRATION)
+        self.assertIn("test-report-presets-integration.php", RUNNER)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

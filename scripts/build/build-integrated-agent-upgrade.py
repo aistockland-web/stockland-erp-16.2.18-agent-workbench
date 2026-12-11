@@ -1487,6 +1487,222 @@ def apply_standalone_agent_mount(frontend_path: Path) -> dict:
 
 
 
+def apply_saved_report_presets(plugin_root: Path) -> dict:
+    """Save private, permission-scoped report filter presets without editing posted ERP facts."""
+    rest_path = plugin_root / "includes/rest/class-rest-app.php"
+    app_path = plugin_root / "assets/app.js"
+    css_path = plugin_root / "assets/stockland-theme-overrides.css"
+    for required in (rest_path, app_path, css_path):
+        if not required.is_file():
+            raise BuildError(f"Saved report preset dependency is missing: {required}")
+
+    rest = rest_path.read_text(encoding="utf-8")
+    route_anchor = "\t\tregister_rest_route(\n\t\t\tself::NAMESPACE_V1,\n\t\t\t'/app/global-search',"
+    route_block = """\t\tregister_rest_route(
+\t\t\tself::NAMESPACE_V1,
+\t\t\t'/app/reports/presets',
+\t\t\tarray(
+\t\t\t\t'methods'             => 'GET',
+\t\t\t\t'callback'            => array( $this, 'report_presets_list' ),
+\t\t\t\t'permission_callback' => array( $this, 'report_presets_permission' ),
+\t\t\t)
+\t\t);
+\t\tregister_rest_route(
+\t\t\tself::NAMESPACE_V1,
+\t\t\t'/app/reports/presets',
+\t\t\tarray(
+\t\t\t\t'methods'             => 'POST',
+\t\t\t\t'callback'            => array( $this, 'report_presets_save' ),
+\t\t\t\t'permission_callback' => array( $this, 'report_presets_permission' ),
+\t\t\t)
+\t\t);
+\t\tregister_rest_route(
+\t\t\tself::NAMESPACE_V1,
+\t\t\t'/app/reports/presets/(?P<id>[0-9a-f-]{36})',
+\t\t\tarray(
+\t\t\t\t'methods'             => 'DELETE',
+\t\t\t\t'callback'            => array( $this, 'report_presets_delete' ),
+\t\t\t\t'permission_callback' => array( $this, 'report_presets_permission' ),
+\t\t\t)
+\t\t);
+"""
+    if rest.count(route_anchor) != 1:
+        raise BuildError("The Reports API route insertion anchor changed; refusing to add saved presets to the wrong controller.")
+    rest = rest.replace(route_anchor, route_block + route_anchor, 1)
+
+    method_anchor = "\tpublic function reports_explorer( WP_REST_Request $r ) {"
+    methods = """\t/**
+\t * Authorize private report presets using the same role capability as the report explorer.
+\t *
+\t * @return bool Whether the current user may save and read personal report presets.
+\t */
+\tpublic function report_presets_permission() {
+\t\treturn is_user_logged_in()
+\t\t\t&& ( current_user_can( 'stockland_view_branch_reports' ) || current_user_can( 'stockland_view_all_branches' ) || current_user_can( 'stockland_view_warehouse' ) );
+\t}
+
+\t/**
+\t * Return report presets owned by the current user only.
+\t *
+\t * @return WP_REST_Response Private report presets.
+\t */
+\tpublic function report_presets_list() {
+\t\t$presets = get_user_meta( get_current_user_id(), '_stockland_report_presets_v1', true );
+\t\tif ( ! is_array( $presets ) ) {
+\t\t\t$presets = array();
+\t\t}
+\t\treturn rest_ensure_response( array( 'presets' => array_values( $presets ) ) );
+\t}
+
+\t/**
+\t * Save a named report filter preset to the current user's private metadata.
+\t *
+\t * @param WP_REST_Request $r Preset name, optional preset ID and report filters.
+\t * @return WP_REST_Response|WP_Error Saved private preset or validation error.
+\t */
+\tpublic function report_presets_save( WP_REST_Request $r ) {
+\t\t$body = $r->get_json_params();
+\t\tif ( ! is_array( $body ) ) {
+\t\t\treturn new WP_Error( 'report_preset_invalid', 'Submit a valid report preset.', array( 'status' => 400 ) );
+\t\t}
+\t\t$name = sanitize_text_field( (string) ( $body['name'] ?? '' ) );
+\t\t$name = trim( mb_substr( $name, 0, 64 ) );
+\t\t$filters = is_array( $body['filters'] ?? null ) ? $body['filters'] : array();
+\t\tif ( '' === $name ) {
+\t\t\treturn new WP_Error( 'report_preset_name_required', 'Enter a name for this report preset.', array( 'status' => 400 ) );
+\t\t}
+\t\t$allowed_types = array( 'branch_performance', 'sales_performance', 'product_sku', 'inventory_availability', 'critical_reorder', 'transfer_status', 'transfer_variance', 'physical_count_variance', 'returns_adjustments' );
+\t\t$type = sanitize_key( (string) ( $filters['type'] ?? 'branch_performance' ) );
+\t\tif ( ! in_array( $type, $allowed_types, true ) ) {
+\t\t\treturn new WP_Error( 'report_preset_type_invalid', 'Choose a supported report type.', array( 'status' => 400 ) );
+\t\t}
+\t\tif ( 'critical_reorder' === $type && ! Stockland_Authority::is_owner() ) {
+\t\t\treturn new WP_Error( 'reports_owner_only', 'Critical reorder presets are restricted to the Stockland Owner.', array( 'status' => 403 ) );
+\t\t}
+\t\t$period = sanitize_key( (string) ( $filters['period'] ?? 'today' ) );
+\t\tif ( ! in_array( $period, array( 'today', 'yesterday', 'last7', 'this_month', 'custom' ), true ) ) {
+\t\t\treturn new WP_Error( 'report_preset_period_invalid', 'Choose a supported report period.', array( 'status' => 400 ) );
+\t\t}
+\t\t$location_id = trim( sanitize_text_field( (string) ( $filters['location_id'] ?? 'all' ) ) );
+\t\tif ( '' === $location_id ) { $location_id = 'all'; }
+\t\tif ( 'all' !== strtolower( $location_id ) && ( ! ctype_digit( $location_id ) || ! Stockland_Authority::can_access_location( (int) $location_id, get_current_user_id() ) ) ) {
+\t\t\treturn new WP_Error( 'report_preset_location_forbidden', 'The selected location is outside your authorized ERP scope.', array( 'status' => 403 ) );
+\t\t}
+\t\t$sku = trim( sanitize_text_field( (string) ( $filters['sku'] ?? '' ) ) );
+\t\t$sku = mb_substr( $sku, 0, 128 );
+\t\t$sku_types = array( 'product_sku', 'inventory_availability', 'critical_reorder', 'transfer_status', 'transfer_variance' );
+\t\tif ( '' !== $sku && ! in_array( $type, $sku_types, true ) ) {
+\t\t\treturn new WP_Error( 'report_preset_sku_not_supported', 'SKU filtering is not available for this report type.', array( 'status' => 400 ) );
+\t\t}
+\t\t$clean_filters = array( 'type' => $type, 'period' => $period, 'location_id' => $location_id, 'sku' => $sku );
+\t\tif ( 'custom' === $period ) {
+\t\t\t$from = sanitize_text_field( (string) ( $filters['from'] ?? '' ) );
+\t\t\t$to = sanitize_text_field( (string) ( $filters['to'] ?? '' ) );
+\t\t\t$from_date = DateTimeImmutable::createFromFormat( '!Y-m-d', $from );
+\t\t\t$to_date = DateTimeImmutable::createFromFormat( '!Y-m-d', $to );
+\t\t\tif ( ! $from_date || ! $to_date || $from_date->format( 'Y-m-d' ) !== $from || $to_date->format( 'Y-m-d' ) !== $to || $from > $to ) {
+\t\t\t\treturn new WP_Error( 'report_preset_dates_invalid', 'Choose a valid custom date range with From on or before To.', array( 'status' => 400 ) );
+\t\t\t}
+\t\t\t$clean_filters['from'] = $from;
+\t\t\t$clean_filters['to'] = $to;
+\t\t}
+\t\t$user_id = get_current_user_id();
+\t\t$presets = get_user_meta( $user_id, '_stockland_report_presets_v1', true );
+\t\tif ( ! is_array( $presets ) ) { $presets = array(); }
+\t\t$id = sanitize_text_field( (string) ( $body['id'] ?? '' ) );
+\t\tif ( '' !== $id && ( ! preg_match( '/^[0-9a-f-]{36}$/', $id ) || ! isset( $presets[ $id ] ) ) ) {
+\t\t\treturn new WP_Error( 'report_preset_not_found', 'The selected saved report preset is not available to this user.', array( 'status' => 404 ) );
+\t\t}
+\t\tif ( '' === $id ) {
+\t\t\tif ( count( $presets ) >= 25 ) {
+\t\t\t\treturn new WP_Error( 'report_preset_limit', 'You can save up to 25 report presets. Delete one before creating another.', array( 'status' => 400 ) );
+\t\t\t}
+\t\t\t$id = wp_generate_uuid4();
+\t\t}
+\t\t$record = array( 'id' => $id, 'name' => $name, 'filters' => $clean_filters, 'updated_at' => current_time( 'mysql' ) );
+\t\t$presets[ $id ] = $record;
+\t\tupdate_user_meta( $user_id, '_stockland_report_presets_v1', $presets );
+\t\treturn rest_ensure_response( array( 'saved' => true, 'preset' => $record ) );
+\t}
+
+\t/**
+\t * Delete one of the current user's report filter presets.
+\t *
+\t * @param WP_REST_Request $r Request containing the preset UUID.
+\t * @return WP_REST_Response|WP_Error Deletion result or not-found error.
+\t */
+\tpublic function report_presets_delete( WP_REST_Request $r ) {
+\t\t$id = sanitize_text_field( (string) $r->get_param( 'id' ) );
+\t\tif ( ! preg_match( '/^[0-9a-f-]{36}$/', $id ) ) {
+\t\t\treturn new WP_Error( 'report_preset_not_found', 'The selected saved report preset is not available to this user.', array( 'status' => 404 ) );
+\t\t}
+\t\t$user_id = get_current_user_id();
+\t\t$presets = get_user_meta( $user_id, '_stockland_report_presets_v1', true );
+\t\tif ( ! is_array( $presets ) || ! isset( $presets[ $id ] ) ) {
+\t\t\treturn new WP_Error( 'report_preset_not_found', 'The selected saved report preset is not available to this user.', array( 'status' => 404 ) );
+\t\t}
+\t\tunset( $presets[ $id ] );
+\t\tupdate_user_meta( $user_id, '_stockland_report_presets_v1', $presets );
+\t\treturn rest_ensure_response( array( 'deleted' => true, 'id' => $id ) );
+\t}
+
+"""
+    if rest.count(method_anchor) != 1:
+        raise BuildError("The Reports controller method anchor changed; refusing to attach preset handlers outside the existing REST class.")
+    rest = rest.replace(method_anchor, methods + method_anchor, 1)
+    rest_path.write_text(rest, encoding="utf-8")
+
+    app = app_path.read_text(encoding="utf-8")
+    html_anchor = '<small>Read-only • live ERP records • authorized scope</small></div><form id="reportForm"'
+    html_replacement = '''<small>Read-only • live ERP records • authorized scope</small></div><div class="sl-report-presets"><div class="sl-field"><label for="reportPresetSelect">Saved report preset</label><select id="reportPresetSelect"><option value="">Choose a saved preset…</option></select></div><div class="sl-field"><label for="reportPresetName">Preset name</label><input id="reportPresetName" type="text" maxlength="64" placeholder="e.g. Goro weekly SKU report"></div><div class="sl-report-preset-actions"><button type="button" class="sl-btn" id="loadReportPreset">LOAD</button><button type="button" class="sl-btn primary" id="saveReportPreset">SAVE / UPDATE</button><button type="button" class="sl-btn" id="deleteReportPreset" disabled>DELETE</button></div></div><form id="reportForm"'''
+    if app.count(html_anchor) != 1:
+        raise BuildError("The Reports filter header anchor changed; refusing to insert saved presets into an unrelated view.")
+    app = app.replace(html_anchor, html_replacement, 1)
+
+    bind_anchor = "  const updatePresetDates=()=>{if(period.value==='custom')return;const range=reportDateRange(period.value);if(form.elements.from)form.elements.from.value=range.from;if(form.elements.to)form.elements.to.value=range.to;};\n"
+    bind_helpers = """  const presetSelect=$('#reportPresetSelect');const presetName=$('#reportPresetName');let reportPresets=[];
+  const currentReportFilters=()=>{const filters={type:type.value,period:period.value,location_id:String(form.elements.location_id?.value||'all'),sku:reportUsesSku(type.value)?String(sku?.value||'').trim():''};if(period.value==='custom'){filters.from=String(form.elements.from?.value||'');filters.to=String(form.elements.to?.value||'')}return filters};
+  const refreshReportPresets=async selectedId=>{if(!presetSelect)return;try{const response=await api('/app/reports/presets');reportPresets=Array.isArray(response?.presets)?response.presets:[];presetSelect.innerHTML='<option value="">Choose a saved preset…</option>'+reportPresets.map(p=>'<option value="'+esc(String(p.id||''))+'">'+esc(String(p.name||'Untitled preset'))+'</option>').join('');if(selectedId)presetSelect.value=selectedId;const hasSelected=!!presetSelect.value;const del=$('#deleteReportPreset');if(del)del.disabled=!hasSelected;if(hasSelected&&presetName){const found=reportPresets.find(p=>String(p.id)===String(presetSelect.value));if(found)presetName.value=String(found.name||'')}}catch(e){reportPresets=[];if(presetSelect)presetSelect.innerHTML='<option value="">Saved presets unavailable</option>';toast(e.message||'Could not load saved report presets.',true)}};
+  const applyReportPreset=async preset=>{const filters=preset?.filters||{};if(filters.type)type.value=String(filters.type);if(filters.period)period.value=String(filters.period);if(form.elements.location_id)form.elements.location_id.value=String(filters.location_id||'all');if(sku)sku.value=String(filters.sku||'');syncFilters();if(period.value==='custom'){if(form.elements.from)form.elements.from.value=String(filters.from||'');if(form.elements.to)form.elements.to.value=String(filters.to||'')}else{updatePresetDates()}if(presetName)presetName.value=String(preset.name||'');await loadReport()};
+"""
+    if app.count(bind_anchor) != 1:
+        raise BuildError("The Reports preset date helper anchor changed; refusing to bind controls without the current filter lifecycle.")
+    app = app.replace(bind_anchor, bind_anchor + bind_helpers, 1)
+
+    event_anchor = "  type.addEventListener('change',syncFilters);period.addEventListener('change',()=>{syncFilters();updatePresetDates()});syncFilters();updatePresetDates();\n"
+    event_handlers = """  type.addEventListener('change',syncFilters);period.addEventListener('change',()=>{syncFilters();updatePresetDates()});syncFilters();updatePresetDates();
+  $('#loadReportPreset')?.addEventListener('click',async()=>{const id=String(presetSelect?.value||'');const preset=reportPresets.find(p=>String(p.id)===id);if(!preset){toast('Choose a saved report preset first.',true);return}try{await applyReportPreset(preset)}catch(e){toast(e.message,true)}});
+  $('#saveReportPreset')?.addEventListener('click',async()=>{const name=String(presetName?.value||'').trim();if(!name){toast('Enter a name for this report preset.',true);presetName?.focus();return}try{const payload={name,filters:currentReportFilters()};if(presetSelect?.value)payload.id=presetSelect.value;const saved=await api('/app/reports/presets',{method:'POST',body:JSON.stringify(payload)});await refreshReportPresets(saved?.preset?.id||'');toast('Report preset saved for your ERP user account.')}catch(e){toast(e.message||'Could not save this report preset.',true)}});
+  $('#deleteReportPreset')?.addEventListener('click',async()=>{const id=String(presetSelect?.value||'');if(!id){toast('Choose a saved report preset first.',true);return}try{await api('/app/reports/presets/'+encodeURIComponent(id),{method:'DELETE'});presetName.value='';await refreshReportPresets('');toast('Saved report preset deleted.')}catch(e){toast(e.message||'Could not delete this report preset.',true)}});
+  refreshReportPresets();
+"""
+    if app.count(event_anchor) != 1:
+        raise BuildError("The Reports filter event binding anchor changed; refusing to wire the preset controls to the wrong form.")
+    app = app.replace(event_anchor, event_handlers, 1)
+    app_path.write_text(app, encoding="utf-8")
+
+    css = css_path.read_text(encoding="utf-8")
+    css_marker = "/* Stockland saved report filter presets */"
+    if css_marker not in css:
+        css += """
+/* Stockland saved report filter presets */
+#stockland-app .sl-report-presets{display:grid;grid-template-columns:minmax(210px,1.1fr) minmax(180px,1fr) auto;gap:12px;align-items:end;margin:14px 0 18px;padding:14px;border:1px solid var(--sl-line);border-radius:var(--sl-radius,14px);background:var(--sl-panel-soft)}
+#stockland-app .sl-report-preset-actions{display:flex;gap:8px;flex-wrap:wrap}
+#stockland-app .sl-report-preset-actions .sl-btn{min-height:40px}
+@media(max-width:780px){#stockland-app .sl-report-presets{grid-template-columns:1fr;gap:10px}#stockland-app .sl-report-preset-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}#stockland-app .sl-report-preset-actions .sl-btn{width:100%;min-width:0}}
+"""
+        css_path.write_text(css, encoding="utf-8")
+    return {
+        "status": "PASS",
+        "storage": "current_user_user_meta_only",
+        "maximum_per_user": 25,
+        "mutable_values": "report_filters_only",
+        "report_rows_editable": False,
+        "server_permissions": "existing_reports_role_capability plus critical_reorder Owner check and location scope",
+        "date_validation": "YYYY-MM-DD strict calendar values",
+    }
+
+
 def apply_business_integrity_hardening(plugin_root: Path) -> dict:
     """Apply guarded fixes to the existing 16.2.18 audit, ledger, requisition and payroll services."""
     def replace_once(source: str, old: str, new: str, label: str) -> str:
@@ -2774,6 +2990,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     workspace_theme_ui = apply_stockland_workspace_themes(plugin_out)
     activation_schema_read_guard = apply_activation_schema_read_guard(plugin_out)
     procurement_frontend = apply_procurement_frontend_completion(plugin_out)
+    saved_report_presets = apply_saved_report_presets(plugin_out)
     business_integrity_hardening = apply_business_integrity_hardening(plugin_out)
     external_link_cleanup = apply_frontend_external_link_cleanup(plugin_out)
     production_gate_scope = apply_production_gate_scope(plugin_out)
@@ -3792,6 +4009,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "workspace_theme_ui": workspace_theme_ui.get("status", "FAIL"),
         "activation_schema_read_guard": activation_schema_read_guard.get("status", "FAIL"),
         "procurement_frontend": procurement_frontend.get("status", "FAIL"),
+        "saved_report_presets": saved_report_presets.get("status", "FAIL"),
         "external_link_cleanup": external_link_cleanup.get("status", "FAIL"),
         "business_integrity_hardening": business_integrity_hardening,
         "standalone_agent_mount": standalone_agent_mount.get("status", "FAIL"),

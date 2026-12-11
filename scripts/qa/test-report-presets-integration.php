@@ -1,0 +1,110 @@
+<?php
+/**
+ * Disposable WordPress integration tests for user-private report filter presets.
+ *
+ * @package Stockland_ERP_QA
+ */
+if ( ! defined( 'ABSPATH' ) || ! class_exists( 'Stockland_REST_App' ) || ! class_exists( 'Stockland_Authority' ) ) {
+	fwrite( STDERR, "FAIL: WordPress and the Stockland REST/Authority classes must be loaded.\n" );
+	exit( 1 );
+}
+function stockland_report_preset_assert( $condition, $message ) {
+	if ( ! $condition ) {
+		fwrite( STDERR, 'FAIL: ' . $message . PHP_EOL );
+		exit( 1 );
+	}
+	echo 'PASS: ' . $message . PHP_EOL;
+}
+$owner_id = get_current_user_id();
+stockland_report_preset_assert( $owner_id > 0, 'the disposable installer has an authenticated ERP test user' );
+$controller = new Stockland_REST_App();
+stockland_report_preset_assert( $controller->report_presets_permission(), 'report preset permission follows existing Reports capability checks' );
+$meta_key = '_stockland_report_presets_v1';
+delete_user_meta( $owner_id, $meta_key );
+
+$request = new WP_REST_Request( 'POST', '/stockland/v16/app/reports/presets' );
+$request->set_header( 'Content-Type', 'application/json' );
+$request->set_body( wp_json_encode( array(
+	'name' => 'QA Goro weekly SKU report',
+	'filters' => array(
+		'type' => 'product_sku',
+		'period' => 'custom',
+		'from' => '2026-12-01',
+		'to' => '2026-12-10',
+		'location_id' => 'all',
+		'sku' => 'STK-QA-001',
+	),
+) ) );
+$saved = $controller->report_presets_save( $request );
+stockland_report_preset_assert( $saved instanceof WP_REST_Response, 'the report owner can save a named custom-date report filter preset' );
+$saved_data = $saved->get_data();
+$preset = $saved_data['preset'] ?? array();
+$preset_id = (string) ( $preset['id'] ?? '' );
+stockland_report_preset_assert( (bool) preg_match( '/^[0-9a-f-]{36}$/', $preset_id ), 'saved report preset receives a UUID identifier' );
+stockland_report_preset_assert(
+	isset( $preset['filters']['type'], $preset['filters']['period'], $preset['filters']['from'], $preset['filters']['to'], $preset['filters']['location_id'] )
+	&& ! isset( $preset['rows'] ) && ! isset( $preset['results'] ),
+	'presets store report filter configuration only and never cache posted report rows'
+);
+
+$list = $controller->report_presets_list();
+$list_data = $list instanceof WP_REST_Response ? $list->get_data() : array();
+stockland_report_preset_assert( 1 === count( $list_data['presets'] ?? array() ), 'the current user can list the saved report preset' );
+
+$update_request = new WP_REST_Request( 'POST', '/stockland/v16/app/reports/presets' );
+$update_request->set_header( 'Content-Type', 'application/json' );
+$update_request->set_body( wp_json_encode( array(
+	'id' => $preset_id,
+	'name' => 'QA Goro monthly SKU report',
+	'filters' => array( 'type' => 'product_sku', 'period' => 'this_month', 'location_id' => 'all', 'sku' => '' ),
+) ) );
+$updated = $controller->report_presets_save( $update_request );
+stockland_report_preset_assert(
+	$updated instanceof WP_REST_Response && 'QA Goro monthly SKU report' === ( $updated->get_data()['preset']['name'] ?? '' ),
+	'the preset owner can update their named filter without creating a duplicate'
+);
+
+$other_id = wp_insert_user( array(
+	'user_login' => 'stockland-report-preset-qa-' . wp_generate_password( 8, false, false ),
+	'user_pass' => wp_generate_password( 32 ),
+	'user_email' => 'report-preset-' . wp_generate_password( 8, false, false ) . '@example.invalid',
+	'role' => 'subscriber',
+) );
+stockland_report_preset_assert( ! is_wp_error( $other_id ) && $other_id > 0, 'a second disposable user is created for report preset isolation testing' );
+wp_set_current_user( $other_id );
+$other_list = $controller->report_presets_list();
+$other_data = $other_list instanceof WP_REST_Response ? $other_list->get_data() : array();
+stockland_report_preset_assert( empty( $other_data['presets'] ), 'another ERP user cannot list or read the first user\'s private report presets' );
+
+$forbidden = new WP_REST_Request( 'POST', '/stockland/v16/app/reports/presets' );
+$forbidden->set_header( 'Content-Type', 'application/json' );
+$forbidden->set_body( wp_json_encode( array(
+	'name' => 'Unauthorized critical reorder',
+	'filters' => array( 'type' => 'critical_reorder', 'period' => 'today', 'location_id' => 'all' ),
+) ) );
+$forbidden_result = $controller->report_presets_save( $forbidden );
+stockland_report_preset_assert( is_wp_error( $forbidden_result ) && 'reports_owner_only' === $forbidden_result->get_error_code(), 'critical reorder presets remain Owner-only even when submitted directly to the REST handler' );
+
+$location_forbidden = new WP_REST_Request( 'POST', '/stockland/v16/app/reports/presets' );
+$location_forbidden->set_header( 'Content-Type', 'application/json' );
+$location_forbidden->set_body( wp_json_encode( array(
+	'name' => 'Foreign location preset',
+	'filters' => array( 'type' => 'branch_performance', 'period' => 'today', 'location_id' => '99999999' ),
+) ) );
+$location_result = $controller->report_presets_save( $location_forbidden );
+stockland_report_preset_assert(
+	is_wp_error( $location_result ) && 'report_preset_location_forbidden' === $location_result->get_error_code(),
+	'a saved preset cannot retain a location outside the current user\'s authorized ERP scope'
+);
+
+wp_set_current_user( $owner_id );
+$delete_request = new WP_REST_Request( 'DELETE', '/stockland/v16/app/reports/presets/' . $preset_id );
+$delete_request->set_param( 'id', $preset_id );
+$deleted = $controller->report_presets_delete( $delete_request );
+stockland_report_preset_assert( $deleted instanceof WP_REST_Response && true === ( $deleted->get_data()['deleted'] ?? false ), 'the original owner can delete their own saved report preset' );
+$final_list = $controller->report_presets_list();
+$final_data = $final_list instanceof WP_REST_Response ? $final_list->get_data() : array();
+stockland_report_preset_assert( empty( $final_data['presets'] ), 'deleted presets no longer appear in the owner list' );
+delete_user_meta( $owner_id, $meta_key );
+wp_delete_user( $other_id );
+echo "REPORT PRESET PRIVATE STORAGE AND AUTHORIZATION TESTS PASS\n";
