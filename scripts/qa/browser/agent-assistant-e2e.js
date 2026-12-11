@@ -889,6 +889,36 @@ const waitForMediaTools = async (page) => {
       await page.waitForSelector('#sl-nav [data-agent-room="configuration"]', { timeout: 15000 });
       await page.click('#sl-nav [data-agent-room="configuration"]');
       await page.waitForSelector('#slAdminAgentWorkbench:not([hidden]) [data-agent-view="configuration"]:not([hidden])', { timeout: 10000 });
+      await page.waitForSelector('#slAgentProviderRoutesJson', { state: 'visible', timeout: 10000 });
+      const routeIds = ['product-master', 'warehouse-inventory', 'retail-pos', 'procurement-receiving', 'management-intelligence'];
+      const routeCopyFixture = { schema_version: '1.0.0', data_handling_acknowledged: true, routes: {} };
+      for (const routeId of routeIds) routeCopyFixture.routes[routeId] = { enabled: false, api_key: 'synthetic-copy-test-' + routeId };
+      await page.locator('#slAgentProviderRoutesJson').fill(JSON.stringify(routeCopyFixture));
+      await page.evaluate(() => {
+        window.__stocklandCopiedRoutesJson = '';
+        Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
+        Object.defineProperty(navigator, 'clipboard', {
+          configurable: true,
+          value: { writeText: async value => { window.__stocklandCopiedRoutesJson = String(value); } }
+        });
+      });
+      await page.click('#slAgentProviderRoutesCopy');
+      await page.waitForFunction(() => !!window.__stocklandCopiedRoutesJson, null, { timeout: 5000 });
+      const copiedRoutes = await page.evaluate(() => ({
+        payload: JSON.parse(window.__stocklandCopiedRoutesJson),
+        editor: document.getElementById('slAgentProviderRoutesJson')?.value || ''
+      }));
+      if (copiedRoutes.payload.data_handling_acknowledged !== false) {
+        throw new Error('provider-route JSON export retained external-data approval from the source installation');
+      }
+      for (const routeId of routeIds) {
+        if (copiedRoutes.payload.routes?.[routeId]?.api_key !== '') {
+          throw new Error('provider-route JSON export leaked an API-key field for ' + routeId);
+        }
+        if (!copiedRoutes.editor.includes('synthetic-copy-test-' + routeId)) {
+          throw new Error('copy export altered the original in-editor route values for ' + routeId);
+        }
+      }
       const hiddenLauncher = await page.evaluate(() => getComputedStyle(document.getElementById('slAgentLauncher')).display);
       if (hiddenLauncher !== 'none') throw new Error('floating launcher still covers the open Configuration Room');
       await page.click('#slAdminAgentClose');
