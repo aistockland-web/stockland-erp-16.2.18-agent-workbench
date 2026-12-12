@@ -166,6 +166,7 @@ class Stockland_Developer_Agent_Admin {
 							<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentProviderRoutesDataAck"> I approve sending prompts and requested ERP tool results to the selected external model provider for these five agents.</label>
 							<button type="button" class="sl-admin-agent-primary" id="slAgentQuickRun">Connect five agents and test live function calling</button>
 							<p class="description">The test uses synthetic probe data only. A route that does not pass remains disabled; normal ERP operations remain available.</p>
+							<pre id="slAgentProviderRoutesMessage" aria-live="polite"></pre>
 						</fieldset>
 						<details class="sl-agent-config-advanced sl-agent-json-advanced">
 							<summary>Advanced: edit provider route JSON or use a different provider (not required for Cloudflare)</summary>
@@ -178,7 +179,6 @@ class Stockland_Developer_Agent_Admin {
 								<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesTest" disabled>Test all five routes</button>
 							</div>
 							<p class="description">The template keeps all routes disabled and all API-key fields blank. Never put credentials in exported JSON or repository files.</p>
-							<pre id="slAgentProviderRoutesMessage" aria-live="polite"></pre>
 						</details>
 					</section>
 					<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentRuntimeProviderConfig">
