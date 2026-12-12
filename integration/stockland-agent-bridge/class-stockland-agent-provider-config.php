@@ -449,6 +449,9 @@ class Stockland_Agent_Provider_Config {
 				return new WP_Error( 'stockland_agent_route_modality_unsupported', 'This specialist route supports text and ERP function calling only. Configure and test an eligible multimodal provider before sending documents, images, recorded audio or live voice.', array( 'status' => 503 ) );
 			}
 		}
+		if ( ! self::ready() && class_exists( 'Stockland_Agent_Builtin_Provider' ) ) {
+			return new Stockland_Agent_Builtin_Provider( $gateway );
+		}
 		$adapter_id = self::adapter_id();
 		$map = array(
 			'openai_responses' => 'Stockland_Agent_OpenAI_Responses_Provider',
