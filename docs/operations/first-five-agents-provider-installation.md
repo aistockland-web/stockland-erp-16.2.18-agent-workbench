@@ -39,6 +39,17 @@ The model is not the authority for business actions. The current ERP user, speci
 
 The provider API key is accepted for saving only over HTTPS and is encrypted server-side with AES-256-GCM before it is stored. The API key and encrypted ciphertext are not returned by provider-status REST responses. The UI only receives a boolean indicating whether a key is present. The status “Credential saved” means the key is stored; it does not claim network connectivity. Use **Test all 5 model assignments** for that verification.
 
+## Cloudflare five-agent quick connection
+
+The default five-agent configuration no longer requires manual route JSON. Open **Agent Configuration Room → Connect the five Stockland specialists**. The endpoint, OpenAI Chat Completions protocol and model are prefilled.
+
+1. Choose **Generate a new secure key**. This creates a 256-bit value in the browser. Rotate any key already shared through chat or issue comments.
+2. Choose **Copy key for Cloudflare**, open the Worker settings link, add or update the secret named `STOCKLAND_ROUTER_API_KEY`, paste the copied value and deploy the Worker.
+3. Return to the ERP with the same value in the key field. Approve external-provider data handling and choose **Connect five agents and test live function calling**.
+4. The ERP saves the key encrypted independently for all five specialist routes and runs a harmless synthetic function-call test per agent. Only passing routes are enabled. No Stockland records are used by the connection probes.
+
+The Cloudflare router is only the text/function-calling provider for these five specialists. It is not the Developer Agent Responses-compatible connection and does not replace the separate multimodal provider used by the floating inbox. Manual route JSON remains under the advanced provider disclosure.
+
 ## Five commissioning activities
 
 Use a test SKU and test records. Each task should be performed under a Stockland user role that is permitted to see the relevant data.
