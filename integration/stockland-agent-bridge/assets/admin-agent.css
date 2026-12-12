@@ -116,3 +116,5 @@ body.sl-admin-agent-open{overflow:hidden}
 .sl-dev-connection-actions{display:flex;flex-wrap:wrap;gap:9px;align-items:center}
 .sl-dev-connection-actions button:disabled{opacity:.55;cursor:not-allowed}
 @media(max-width:640px){.sl-dev-connection-actions{display:grid;grid-template-columns:1fr}.sl-dev-connection-actions button{width:100%}}
+
+.sl-agent-quick-connect{border:1px solid currentColor;border-radius:8px;padding:12px;margin:0 0 14px}.sl-agent-quick-connect input,.sl-agent-quick-connect select{display:block;width:100%;max-width:520px;margin:4px 0 10px}

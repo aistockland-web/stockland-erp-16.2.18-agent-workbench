@@ -139,6 +139,21 @@ class Stockland_Developer_Agent_Admin {
 						<h4>Independent provider and router for each of the five specialists</h4>
 						<p class="description">Import a complete route JSON to assign a separate OpenAI-compatible HTTPS endpoint, provider label, model and API token to each specialist. This supports Cloudflare Workers AI, OpenRouter, OpenAI-compatible services and your own router domain. Credentials are encrypted on this ERP server and never returned. The route must support function/tool calling. Use the multimodal provider section separately for camera, documents, audio and live voice.</p>
 						<div id="slAgentProviderRoutesStatus" class="sl-agent-provider-status" role="status" aria-live="polite">Loading five-agent route settings…</div>
+						<fieldset class="sl-agent-quick-connect" id="slAgentQuickConnect">
+							<legend><strong>Quick connect: all five specialists in one step</strong></legend>
+							<label for="slAgentQuickProvider">Provider</label>
+							<select id="slAgentQuickProvider">
+								<option value="cloudflare">Cloudflare Workers AI router (stockland-agent-router)</option>
+								<option value="openrouter">OpenRouter (OpenAI-compatible)</option>
+								<option value="anthropic">Anthropic Messages</option>
+							</select>
+							<label for="slAgentQuickModel">Model ID (must support function calling)</label>
+							<input type="text" id="slAgentQuickModel" autocomplete="off" spellcheck="false" value="@cf/zai-org/glm-4.7-flash">
+							<label for="slAgentQuickKey">API key (encrypted on this ERP server, never shown again)</label>
+							<input type="password" id="slAgentQuickKey" autocomplete="new-password" autocapitalize="off" spellcheck="false">
+							<button type="button" class="sl-admin-agent-primary" id="slAgentQuickRun">Connect all five, test, and enable the ones that pass</button>
+							<p class="description">Uses the data-handling approval below. Routes that fail their live function-calling test are switched off again; the ERP keeps working either way.</p>
+						</fieldset>
 						<label for="slAgentProviderRoutesJson"><strong>Five-agent provider routes JSON</strong></label>
 						<textarea id="slAgentProviderRoutesJson" rows="18" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder='{"schema_version":"1.0.0","routes":{}}'></textarea>
 						<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentProviderRoutesDataAck"> I approve sending prompts and requested ERP tool results to the external providers configured above, subject to Stockland data policy.</label>
