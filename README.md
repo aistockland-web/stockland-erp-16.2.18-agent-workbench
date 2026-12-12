@@ -39,7 +39,7 @@ The Stockland application version remains **16.2.18**. A source package, a Codes
 - Installer SHA-256: `22b63464c8d56c72952a61bcb4b53e8386211a2d7162bde62fd729262bead5b6`
 - Machine-readable pin: `config/source-package.json`
 
-The Codespaces bootstrap reads this exact immutable file from the checked-out repository, verifies the committed sidecar, ZIP CRC and all 128 manifest-listed source files, and installs it into the disposable WordPress volume. It does not download an installer from the separate historical `Erp-version-16.1.89` repository, another branch, or a release tag. The same immutable installer is then used as the only input to the additive integrated Agent Workbench builder.
+The Codespaces bootstrap reads this exact immutable file from the checked-out repository, verifies the committed sidecar, ZIP CRC and all 128 manifest-listed source files, and installs it into the disposable WordPress volume. It does not download any installer from a different repository, branch, or release tag. The same immutable installer is then used as the only input to the additive integrated Agent Workbench builder.
 
 ### Integrated Agent Workbench upgrade
 
