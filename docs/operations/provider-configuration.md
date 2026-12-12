@@ -23,6 +23,8 @@ The Owner saves the five free-model assignments, acknowledges that prompts and s
 
 The OpenAI API-key shortcut opens the OpenAI Platform credentials page. The Cloudflare operational route is not a substitute for the OpenAI Responses provider: it does not power the floating inbox image/document/audio/Realtime features or the Developer Agent Responses-compatible runner.
 
+See [Existing Cloudflare Workers — deployment boundary review](cloudflare-existing-workers.md) before changing either deployed Worker. The current `erp` Worker is separate from the `stockland-agent-router`; the supplied Agents SDK/Assistant Durable Object sample is not a deployment configuration for this WordPress ERP.
+
 ## Connect the in-product Developer Agent
 
 The Developer Agent is presented in the same Owner workbench, under the **Developer Agent** tab. It runs in the repository's isolated GitHub Actions workflow; it does not run arbitrary code on the live ERP web server.
