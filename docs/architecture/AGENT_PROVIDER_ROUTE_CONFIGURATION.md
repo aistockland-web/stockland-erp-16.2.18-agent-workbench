@@ -35,6 +35,8 @@ Official references:
 
 The five-agent Cloudflare route is separate from the multimodal OpenAI Responses provider and the Developer Agent's Responses-compatible model connection. The JSON route editor remains available as an advanced control for non-standard provider endpoints.
 
+Before changing a deployed Worker, follow the [Cloudflare deployment boundary review](../operations/cloudflare-existing-workers.md). In particular, do not deploy an unrelated Agents SDK/Assistant Durable Object sample over the existing `erp` Worker.
+
 ## Route contract and boundaries
 
 - Exactly five IDs are required: `product-master`, `warehouse-inventory`, `retail-pos`, `procurement-receiving` and `management-intelligence`.
