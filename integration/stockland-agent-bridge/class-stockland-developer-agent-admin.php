@@ -144,9 +144,9 @@ class Stockland_Developer_Agent_Admin {
 						<fieldset class="sl-agent-quick-connect sl-agent-cloudflare-quick" id="slAgentQuickConnect">
 							<legend><strong>Guided Cloudflare connection</strong></legend>
 							<ol class="sl-agent-cloudflare-steps">
-								<li><strong>Open Cloudflare Worker settings.</strong> Add or update a Secret named <code>STOCKLAND_ROUTER_API_KEY</code>. Use the same key you enter below, then deploy the Worker.</li>
-								<li><strong>Enter the same key once.</strong> The ERP saves the credential separately and encrypted for each of the five agents.</li>
-								<li><strong>Connect and test.</strong> The ERP calls each route with a harmless live function-calling probe. It enables only routes whose test passes.</li>
+								<li><strong>Generate a new key below.</strong> Use the local generator, then select <em>Copy key for Cloudflare</em>. This is recommended instead of reusing a key already shared in a message.</li>
+								<li><strong>Save it in Cloudflare.</strong> Open Worker settings, add or update the Secret named <code>STOCKLAND_ROUTER_API_KEY</code>, paste the copied key and deploy.</li>
+								<li><strong>Return here and connect.</strong> Keep the same key in the field, approve provider data handling, and run all five live function-calling probes. Only passing routes are enabled.</li>
 							</ol>
 							<div class="sl-agent-cloudflare-facts">
 								<p><strong>Endpoint</strong> <code>https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions</code></p>
