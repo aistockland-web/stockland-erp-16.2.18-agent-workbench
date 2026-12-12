@@ -98,6 +98,19 @@ final class Stockland_Agent_Route_Store {
 			&& ! preg_match( '/[\r\n\t ]/', $secret );
 	}
 
+	/**
+	 * The only route allowed to operate without a provider credential is the
+	 * exact Stockland-hosted, public, inference-only Cloudflare endpoint.
+	 */
+	private static function is_keyless_cloudflare_route( $provider, $protocol, $endpoint ) {
+		return 'cloudflare_workers_ai_public' === sanitize_key( (string) $provider )
+			&& 'openai_chat_completions' === sanitize_key( (string) $protocol )
+			&& hash_equals(
+				'https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions',
+				trim( (string) $endpoint )
+			);
+	}
+
 	/** Save the complete five-agent route map. A blank secret retains its saved encrypted value. */
 	public static function save( $input, $user_id ) {
 		if ( ! is_array( $input ) || array_diff( array_keys( $input ), array( 'schema_version', 'routes', 'data_handling_acknowledged' ) ) ) {
@@ -141,10 +154,17 @@ final class Stockland_Agent_Route_Store {
 			if ( $enabled && ! $function_calling ) {
 				return new WP_Error( 'stockland_route_tools_required', 'All five operational agents require a model that supports function/tool calling. Do not enable a text-only route.', array( 'status' => 400 ) );
 			}
+			$is_keyless_cloudflare = self::is_keyless_cloudflare_route( $provider, $protocol, $endpoint );
+			if ( 'cloudflare_workers_ai_public' === $provider && ! $is_keyless_cloudflare ) {
+				return new WP_Error( 'stockland_route_public_endpoint_invalid', 'The public Cloudflare provider is limited to the exact Stockland inference endpoint and OpenAI Chat Completions protocol.', array( 'status' => 400 ) );
+			}
 			$previous = is_array( $old_routes[ $agent_id ] ?? null ) ? $old_routes[ $agent_id ] : array();
-			$encrypted = (string) ( $previous['api_key_encrypted'] ?? '' );
+			$encrypted = $is_keyless_cloudflare ? '' : (string) ( $previous['api_key_encrypted'] ?? '' );
 			$secret = $route['api_key'] ?? '';
-			if ( '' !== $secret ) {
+			if ( $is_keyless_cloudflare && '' !== $secret ) {
+				return new WP_Error( 'stockland_route_public_key_not_allowed', 'The Stockland public Cloudflare endpoint does not use an API key. Leave the key field empty.', array( 'status' => 400 ) );
+			}
+			if ( ! $is_keyless_cloudflare && '' !== $secret ) {
 				if ( ! self::valid_secret( $secret ) ) {
 					return new WP_Error( 'stockland_route_secret_invalid', 'A provider API token must be a single non-whitespace string between 16 and 4096 characters.', array( 'status' => 400 ) );
 				}
@@ -152,8 +172,8 @@ final class Stockland_Agent_Route_Store {
 				if ( is_wp_error( $sealed ) ) { return $sealed; }
 				$encrypted = $sealed;
 			}
-			if ( $enabled && '' === self::decrypt_secret( $encrypted ) ) {
-				return new WP_Error( 'stockland_route_secret_required', 'Enter a server-side API token for every enabled specialist route.', array( 'status' => 400 ) );
+			if ( $enabled && '' === self::decrypt_secret( $encrypted ) && ! $is_keyless_cloudflare ) {
+				return new WP_Error( 'stockland_route_secret_required', 'Enter a server-side API token for every enabled route other than the built-in public Stockland Cloudflare endpoint.', array( 'status' => 400 ) );
 			}
 			$next_routes[ $agent_id ] = array(
 				'enabled' => $enabled,
@@ -186,17 +206,24 @@ final class Stockland_Agent_Route_Store {
 		$stored = self::stored();
 		$route = $stored['routes'][ $agent_id ] ?? null;
 		if ( ! is_array( $route ) || empty( $route['enabled'] ) ) { return null; }
+		$provider = (string) ( $route['provider'] ?? 'openai_compatible' );
+		$protocol = (string) ( $route['protocol'] ?? 'openai_chat_completions' );
+		$endpoint = (string) ( $route['endpoint'] ?? '' );
 		$secret = self::decrypt_secret( (string) ( $route['api_key_encrypted'] ?? '' ) );
-		if ( '' === $secret || ! self::valid_endpoint( (string) ( $route['endpoint'] ?? '' ) )
-			|| ! self::valid_model( (string) ( $route['model'] ?? '' ) ) || empty( $route['function_calling'] ) ) {
+		$is_keyless_cloudflare = self::is_keyless_cloudflare_route( $provider, $protocol, $endpoint );
+		if ( ( '' === $secret && ! $is_keyless_cloudflare )
+			|| ( $is_keyless_cloudflare && '' !== $secret )
+			|| ! self::valid_endpoint( $endpoint )
+			|| ! self::valid_model( (string) ( $route['model'] ?? '' ) )
+			|| empty( $route['function_calling'] ) ) {
 			return null;
 		}
 		return array(
 			'agent_id' => $agent_id,
-			'provider' => (string) ( $route['provider'] ?? 'openai_compatible' ),
-			'protocol' => (string) ( $route['protocol'] ?? 'openai_chat_completions' ),
+			'provider' => $provider,
+			'protocol' => $protocol,
 			'label' => (string) ( $route['label'] ?? '' ),
-			'endpoint' => (string) $route['endpoint'],
+			'endpoint' => $endpoint,
 			'model' => (string) $route['model'],
 			'api_key' => $secret,
 			'function_calling' => true,
@@ -308,9 +335,16 @@ final class Stockland_Agent_Route_Store {
 			) ),
 			'tool_choice' => array( 'type' => 'function', 'function' => array( 'name' => $probe ) ),
 			);
-		$headers = $anthropic
-			? array( 'x-api-key' => $route['api_key'], 'anthropic-version' => '2023-06-01', 'Content-Type' => 'application/json', 'Accept' => 'application/json' )
-			: array( 'Authorization' => 'Bearer ' . $route['api_key'], 'Content-Type' => 'application/json', 'Accept' => 'application/json', 'X-Title' => 'Stockland Ethiopia ERP Agent Workbench' );
+		$headers = array( 'Content-Type' => 'application/json', 'Accept' => 'application/json' );
+		if ( $anthropic ) {
+			$headers['x-api-key'] = $route['api_key'];
+			$headers['anthropic-version'] = '2023-06-01';
+		} elseif ( '' !== (string) $route['api_key'] ) {
+			$headers['Authorization'] = 'Bearer ' . $route['api_key'];
+		}
+		if ( 'openrouter' === sanitize_key( (string) $route['provider'] ) ) {
+			$headers['X-Title'] = 'Stockland Ethiopia ERP Agent Workbench';
+		}
 		$response = Stockland_Agent_Provider_Config::remote_post( $route['endpoint'], array(
 			'timeout' => 30,
 			'redirection' => 0,
