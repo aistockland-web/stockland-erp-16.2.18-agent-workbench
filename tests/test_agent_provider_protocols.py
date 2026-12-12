@@ -35,6 +35,9 @@ class AgentProviderProtocolTests(unittest.TestCase):
         self.assertIn("anthropic_messages", STORE)
         self.assertIn("openai_chat_completions", STORE)
         self.assertIn("api_key_encrypted", STORE)
+        self.assertIn("is_keyless_cloudflare_route", STORE)
+        self.assertIn("cloudflare_workers_ai_public", STORE)
+        self.assertIn("stockland-agent-router.aistockland.workers.dev/v1/chat/completions", STORE)
         self.assertIn("public static function public_config(", STORE)
         self.assertIn("public static function route_for_agent(", STORE)
         self.assertIn("public static function endpoint_allowed(", STORE)
@@ -72,12 +75,13 @@ class AgentProviderProtocolTests(unittest.TestCase):
         self.assertIn("cloudflareFiveAgentRouteTemplate", ADMIN_JS)
         self.assertIn("anthropicFiveAgentRouteTemplate", ADMIN_JS)
         self.assertIn("slAgentProviderRoutesAnthropicTemplate", ADMIN_PHP)
-        self.assertIn("https://api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions", ADMIN_JS)
+        self.assertIn("https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions", ADMIN_JS)
         self.assertIn("https://api.anthropic.com/v1/messages", ADMIN_JS)
-        self.assertNotIn("stockland-agent-router.aistockland.workers.dev", ADMIN_JS)
-        self.assertIn("Workers AI Read permission", ADMIN_JS)
+        self.assertIn("cloudflare_workers_ai_public", ADMIN_JS)
+        self.assertNotIn("REPLACE_ACCOUNT_ID", ADMIN_JS)
+        self.assertNotIn("Workers AI Read permission", ADMIN_JS)
 
-    def test_optional_cloudflare_worker_is_separate_from_default_direct_route(self):
+    def test_stockland_cloudflare_worker_is_preconfigured_as_keyless_default_route(self):
         worker_path = ROOT / "cloudflare/stockland-agent-router/worker.js"
         readme_path = ROOT / "cloudflare/stockland-agent-router/README.md"
         wrangler_path = ROOT / "cloudflare/stockland-agent-router/wrangler.jsonc"
@@ -88,26 +92,32 @@ class AgentProviderProtocolTests(unittest.TestCase):
         routes = json.loads(template_path.read_text(encoding="utf-8"))["routes"]
         self.assertEqual(5, len(routes))
         for route in routes.values():
-            self.assertFalse(route["enabled"])
+            self.assertTrue(route["enabled"])
             self.assertEqual("openai_chat_completions", route["protocol"])
-            self.assertEqual("https://api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions", route["endpoint"])
+            self.assertEqual("cloudflare_workers_ai_public", route["provider"])
+            self.assertEqual("https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions", route["endpoint"])
             self.assertEqual("@cf/zai-org/glm-4.7-flash", route["model"])
             self.assertEqual("", route["api_key"])
             self.assertTrue(route["function_calling"])
-        self.assertIn("api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions", ADMIN_JS)
-        self.assertNotIn("stockland-agent-router.aistockland.workers.dev", ADMIN_JS)
+        self.assertIn("stockland-agent-router.aistockland.workers.dev/v1/chat/completions", ADMIN_JS)
+        self.assertNotIn("REPLACE_ACCOUNT_ID", ADMIN_JS)
         self.assertEqual("stockland-agent-router", wrangler["name"])
         self.assertEqual("AI", wrangler["ai"]["binding"])
         self.assertIn("env.AI.run(model, input)", worker)
-        self.assertIn("STOCKLAND_ROUTER_API_KEY", worker)
-        self.assertIn("expectedKey.length < 48", worker)
-        self.assertIn("Authentication required", worker)
+        self.assertNotIn("STOCKLAND_ROUTER_API_KEY", worker)
+        self.assertNotIn("Authentication required", worker)
         self.assertIn("ALLOWED_MODELS", worker)
-        self.assertIn("The ERP Gateway remains responsible", readme)
-        self.assertIn("secret is not yet configured", readme)
+        self.assertIn("Stockland PHP gateway remains responsible", readme)
+        self.assertIn("Authentication: none", readme)
         self.assertNotIn("wp_remote_", worker)
         self.assertNotIn("stockland/v16", worker)
         self.assertNotIn("$wpdb", worker)
+
+
+    def test_keyless_stockland_route_omits_bearer_authorization(self):
+        self.assertIn("elseif ( '' !== (string) $route['api_key'] )", STORE)
+        self.assertIn("if ( '' !== (string) $key )", ADAPTER)
+        self.assertIn("stockland_route_public_endpoint_invalid", STORE)
 
     def test_route_export_is_allowlisted_key_scrubbed_and_disabled_for_another_erp(self):
         self.assertIn('id="slAgentProviderRoutesCopy"', ADMIN_PHP)
