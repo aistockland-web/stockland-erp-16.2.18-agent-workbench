@@ -19,7 +19,7 @@ The Developer Agent must inspect the current product before editing. It must reu
 Specialists operate in the normal ERP shell and are assigned to business roles, screens, processes and events. They use tested capabilities, not code-editing tools. The operational plane never receives the Developer Agent's repository token or build tools.
 
 ### C. Agent Configuration Room — configures specialists
-The Configuration Room is an Admin feature separate from the Developer Agent. It creates and maintains operational-agent definitions using visual forms and validated JSON/JSON Schema.
+The Configuration Room is an Admin feature separate from the Developer Agent. Normal provider setup uses guided visual forms. Advanced operational-agent definitions and specialist overrides can still be maintained through validated JSON/JSON Schema; manual JSON is not required to connect the five standard specialists.
 
 ## Developer Agent lifecycle
 

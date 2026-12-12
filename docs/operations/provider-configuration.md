@@ -1,6 +1,6 @@
 # Provider Configuration — Runtime Secret Boundary
 
-Stockland ERP 16.2.18 provides an Owner-managed OpenRouter free-tier adapter in the standalone ERP frontend. The API key is entered through the ERP, encrypted server-side with AES-256-GCM, and never returned by the provider-settings read endpoint. The separate OpenAI Responses adapter remains available for the multimodal floating inbox when explicitly configured.
+Stockland ERP 16.2.18 supports three distinct provider configuration surfaces: the five-agent Cloudflare/OpenAI-compatible route form, the optional OpenRouter account integration, and the separate OpenAI Responses/Realtimes adapter for the multimodal floating inbox. These surfaces are not interchangeable. Operational-route keys are encrypted server-side with AES-256-GCM and never returned by provider-status responses.
 
 The five operational specialist model assignments are independent:
 - Product Master
@@ -15,11 +15,15 @@ The operational adapter uses text and Stockland ERP function calling. It routes 
 
 ## Connect the operational provider
 
-The Owner opens **AI Agents & Configuration** in the ERP header, selects **Agent Configuration Room**, then chooses **Connect OpenRouter account**. The one-click flow uses PKCE (S256), validates the returned state in the browser session, exchanges the one-time authorization code, and passes the resulting key to the authenticated ERP save route. Manual API-key entry is available as a fallback. The key is encrypted on the ERP server and is not returned by the settings endpoint.
+The Owner opens **AI Agents & Configuration** in the ERP header, then **Agent Configuration Room**. For Cloudflare Workers AI, use the primary **Connect the five Stockland specialists** form: generate a fresh key locally, copy it into the Cloudflare Worker secret named STOCKLAND_ROUTER_API_KEY, deploy, return to the form, approve provider data handling, and run the five live function-call tests. The form supplies the endpoint, protocol, model and five route records automatically; raw route JSON is not needed. The five route credentials are encrypted independently by the ERP. The secret value is write-only at Cloudflare and cannot be confirmed by reading its binding metadata.
+
+For the optional OpenRouter alternative, expand **Optional: alternative OpenRouter provider configuration**. Its one-click account flow uses PKCE (S256), validates the returned state in the browser session, exchanges the one-time authorization code, and passes the resulting key to the authenticated ERP save route. Manual API-key entry remains available there.
 
 The Owner saves the five free-model assignments, acknowledges that prompts and selected ERP tool results may be sent to the external provider, and runs **Test all 5 model assignments**. The harmless test sends no Stockland ERP records. An account is not considered configured until the key is saved, data-handling acknowledgement is recorded, and the provider test succeeds.
 
-The OpenAI API-key shortcut opens the OpenAI Platform credentials page. Opening that page does not connect or enable the multimodal provider; the key must be entered and saved in the separate multimodal provider settings, followed by its connection test.
+The OpenAI API-key shortcut opens the OpenAI Platform credentials page. The Cloudflare operational route is not a substitute for the OpenAI Responses provider: it does not power the floating inbox image/document/audio/Realtime features or the Developer Agent Responses-compatible runner.
+
+See [Existing Cloudflare Workers — deployment boundary review](cloudflare-existing-workers.md) before changing either deployed Worker. The current `erp` Worker is separate from the `stockland-agent-router`; the supplied Agents SDK/Assistant Durable Object sample is not a deployment configuration for this WordPress ERP.
 
 ## Connect the in-product Developer Agent
 

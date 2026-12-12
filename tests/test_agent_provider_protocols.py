@@ -73,7 +73,7 @@ class AgentProviderProtocolTests(unittest.TestCase):
         self.assertIn("https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions", ADMIN_JS)
         self.assertNotIn("api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions", ADMIN_JS)
 
-    def test_cloudflare_worker_template_is_real_optional_and_fails_closed_until_configured(self):
+    def test_cloudflare_worker_template_and_write_only_secret_status_are_documented(self):
         worker_path = ROOT / "cloudflare/stockland-agent-router/worker.js"
         readme_path = ROOT / "cloudflare/stockland-agent-router/README.md"
         wrangler_path = ROOT / "cloudflare/stockland-agent-router/wrangler.jsonc"
@@ -98,7 +98,9 @@ class AgentProviderProtocolTests(unittest.TestCase):
         self.assertIn("Authentication required", worker)
         self.assertIn("ALLOWED_MODELS", worker)
         self.assertIn("The ERP Gateway remains responsible", readme)
-        self.assertIn("secret is not yet configured", readme)
+        self.assertIn("Cloudflare exposes the secret binding name and type", readme)
+        self.assertIn("does not prove that the value matches", readme)
+        self.assertIn("The inference route is fail-closed", readme)
         self.assertNotIn("wp_remote_", worker)
         self.assertNotIn("stockland/v16", worker)
         self.assertNotIn("$wpdb", worker)

@@ -118,3 +118,21 @@ body.sl-admin-agent-open{overflow:hidden}
 @media(max-width:640px){.sl-dev-connection-actions{display:grid;grid-template-columns:1fr}.sl-dev-connection-actions button{width:100%}}
 
 .sl-agent-quick-connect{border:1px solid currentColor;border-radius:8px;padding:12px;margin:0 0 14px}.sl-agent-quick-connect input,.sl-agent-quick-connect select{display:block;width:100%;max-width:520px;margin:4px 0 10px}
+
+
+/* Guided five-agent Cloudflare connection: keep normal setup linear and mobile friendly. */
+.sl-agent-config-advanced{margin:12px 0;padding:12px 14px;border:1px solid #dce5ef;border-radius:12px;background:#f8fafd}
+.sl-agent-config-advanced>summary{cursor:pointer;color:#29415c;font-weight:800;line-height:1.45}
+.sl-agent-config-advanced[open]>summary{margin-bottom:12px}
+.sl-agent-cloudflare-quick{border:1px solid #cbd9eb;border-radius:14px;padding:14px;margin:12px 0;background:#f8fbff}
+.sl-agent-cloudflare-steps{display:grid;gap:8px;margin:8px 0 14px;padding-left:22px;color:#34465d;font-size:13px;line-height:1.55}
+.sl-agent-cloudflare-facts{display:grid;gap:5px;margin:10px 0 14px;padding:10px 12px;border-radius:10px;background:#edf4fc;color:#25415f;font-size:12px;overflow-wrap:anywhere}
+.sl-agent-cloudflare-facts p{margin:0}
+.sl-agent-cloudflare-facts code{overflow-wrap:anywhere}
+.sl-agent-cloudflare-quick>label{display:block;margin:8px 0 5px;color:#20344d;font-weight:750}
+.sl-agent-cloudflare-quick input[type=password]{display:block;width:100%;box-sizing:border-box;min-height:44px;padding:10px 12px;border:1px solid #c4d2e3;border-radius:9px;background:#fff;color:#172b43;font:13px ui-monospace,SFMono-Regular,Menlo,monospace}
+.sl-agent-cloudflare-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:10px 0}
+.sl-agent-cloudflare-link{display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:7px 11px;border:1px solid #bfd0e2;border-radius:8px;background:#fff;color:#22568c;text-decoration:none;font-weight:750;font-size:12px}
+.sl-agent-cloudflare-card #slAgentQuickRun{min-height:44px}
+.sl-agent-json-advanced textarea{width:100%;max-width:100%;box-sizing:border-box}
+@media(max-width:640px){.sl-agent-cloudflare-actions{display:grid;grid-template-columns:1fr}.sl-agent-cloudflare-actions button,.sl-agent-cloudflare-link{width:100%;box-sizing:border-box}.sl-agent-cloudflare-facts{font-size:11px}}

@@ -10,8 +10,8 @@ This Worker supplies a real OpenAI Chat Completions-compatible endpoint for the 
 - Initial model: `@cf/zai-org/glm-4.7-flash`
 - Runtime binding: Cloudflare Workers AI (`AI`)
 - Protocol: OpenAI Chat Completions with function/tool calling
-- Auth: a high-entropy bearer secret stored as a Cloudflare Worker secret named `STOCKLAND_ROUTER_API_KEY`; use at least 48 characters (64 hex characters from 32 random bytes is a suitable format). Enter the same secret in each of the five ERP route API-key fields. The ERP encrypts each route credential at rest.
-- **Current activation state:** the Worker script, AI binding and model variables are present in the connected account, but the `STOCKLAND_ROUTER_API_KEY` secret is not yet configured. The inference route therefore deliberately returns HTTP 401 until the Owner adds the secret. No route should be enabled before this is done and all five ERP probes pass.
+- Auth: a high-entropy bearer secret stored as a Cloudflare Worker secret named `STOCKLAND_ROUTER_API_KEY`; use at least 48 characters (64 hex characters from 32 random bytes is a suitable format). The guided ERP form accepts it once and stores it encrypted independently for each of the five routes.
+- **Secret handling:** Cloudflare exposes the secret binding name and type, but not its value. Seeing `STOCKLAND_ROUTER_API_KEY` in the dashboard does not prove that the value matches the key saved in the ERP. The Owner must use the same value on both sides and run the live ERP route tests.
 
 ## Separation of responsibilities
 
@@ -31,11 +31,11 @@ Cloudflare Workers AI currently includes 10,000 Neurons per day on Workers Free;
 
 ## Activate the hosted endpoint
 
-1. In Cloudflare Dashboard, open **Workers & Pages → stockland-agent-router → Settings → Variables and Secrets**.
-2. Add a **Secret** named exactly `STOCKLAND_ROUTER_API_KEY`. Use a password manager to generate a high-entropy value of at least 48 characters; do not put it in repository files, shell history, chat or logs.
-3. In Stockland ERP, open **Agent Configuration Room → independent provider routes** and load the Cloudflare Workers AI route configuration. Paste the same secret into the `api_key` field of all five specialist routes. The ERP encrypts the five saved credentials independently.
-4. Keep `enabled: false` for all five routes while saving. Check the external provider data-handling acknowledgment and run **Test all five routes**. Enable a route only after its live function-calling test passes.
+1. In Stockland ERP, open **Agent Configuration Room → Connect the five Stockland specialists** and choose **Generate a new secure key**. The browser creates a 256-bit key locally; the key is not sent to the repository.
+2. Select **Copy key for Cloudflare**, open the Cloudflare Worker settings link in that same section, and add or update the **Secret** named exactly `STOCKLAND_ROUTER_API_KEY`. Paste the copied value and deploy the Worker.
+3. Return to the ERP without clearing the key field. Confirm the external-provider data-handling notice and select **Connect five agents and test live function calling**. The guided setup constructs all five route records; you do not need to edit route JSON.
+4. The ERP runs one harmless function-calling probe per specialist and enables only those whose live tests pass. Each saved route credential is encrypted independently.
 
 The `/health` endpoint is informational and does not prove inference authentication. The inference route is fail-closed: without the Worker secret or with an invalid bearer key, it returns HTTP 401. Do not enable the ERP routes until the secret is configured and the five provider probes pass.
 
-The JSON template in `config/cloudflare-workers-ai-five-agent-routes.template.json` deliberately leaves API keys blank. Never commit a live secret. The endpoint is optional: changing any agent's endpoint, protocol, model and key in the ERP route JSON can move that specialist to another compatible provider without changing ERP business logic.
+The JSON template in `config/cloudflare-workers-ai-five-agent-routes.template.json` deliberately leaves API keys blank. Raw route JSON is now an advanced control; standard Cloudflare setup is handled by the guided form. Never commit a live secret or paste credentials into chat, issue comments, logs or repository files. Rotate any key that has been shared outside the Owner-only ERP and Cloudflare secret interfaces.

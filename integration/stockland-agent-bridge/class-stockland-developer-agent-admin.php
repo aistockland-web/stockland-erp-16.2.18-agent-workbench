@@ -109,7 +109,8 @@ class Stockland_Developer_Agent_Admin {
 				</section>
 				<section class="sl-admin-agent-view" data-agent-view="configuration" hidden>
 					<h3>Configure operational specialists</h3>
-					<p class="description">The generic Stockland assistant does not depend on named profiles. Import a complete v2 JSON registry to replace all optional specialists. Profiles may select implemented capabilities but cannot create permissions, routes, SQL or provider credentials.</p>
+					<p class="description">Connect the five operational specialists below with one guided Cloudflare setup. You do not need to edit JSON for normal operation. Advanced registry and provider controls remain available below for administrators who need them.</p>
+					<details class="sl-agent-config-advanced sl-agent-provider-advanced"><summary>Optional: alternative OpenRouter provider configuration</summary>
 					<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentProviderConfig">
 						<h4>Live AI provider and five specialist models</h4>
 						<p class="description">Connect the first replaceable free-tier provider. Each Stockland specialist has its own model assignment while the ERP keeps the same guarded tools, roles, branch scope and audit trail.</p>
@@ -135,38 +136,50 @@ class Stockland_Developer_Agent_Admin {
 						<p class="description">Free-model availability and quotas can change. This adapter is text plus guarded ERP function calling; it does not claim image, document, audio, live voice or video support. Keep the existing multimodal provider adapter available when those modalities are required.</p>
 						<span id="slAgentProviderMessage" aria-live="polite"></span>
 					</section>
-					<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentProviderRoutes">
-						<h4>Independent provider and router for each of the five specialists</h4>
-						<p class="description">Import a complete route JSON to assign a separate OpenAI-compatible HTTPS endpoint, provider label, model and API token to each specialist. This supports Cloudflare Workers AI, OpenRouter, OpenAI-compatible services and your own router domain. Credentials are encrypted on this ERP server and never returned. The route must support function/tool calling. Use the multimodal provider section separately for camera, documents, audio and live voice.</p>
+					</details>
+					<section class="sl-admin-agent-card sl-agent-provider-card sl-agent-cloudflare-card" id="slAgentProviderRoutes">
+						<h4>Connect the five Stockland specialists</h4>
+						<p class="description">Use the Stockland Cloudflare router for Product Master, Warehouse &amp; Inventory, Retail &amp; POS, Procurement &amp; Receiving, and Management Intelligence. Each specialist keeps its own ERP roles, tools, branch scope and audit controls.</p>
 						<div id="slAgentProviderRoutesStatus" class="sl-agent-provider-status" role="status" aria-live="polite">Loading five-agent route settings…</div>
-						<fieldset class="sl-agent-quick-connect" id="slAgentQuickConnect">
-							<legend><strong>Quick connect: all five specialists in one step</strong></legend>
-							<label for="slAgentQuickProvider">Provider</label>
-							<select id="slAgentQuickProvider">
-								<option value="cloudflare">Cloudflare Workers AI router (stockland-agent-router)</option>
-								<option value="openrouter">OpenRouter (OpenAI-compatible)</option>
-								<option value="anthropic">Anthropic Messages</option>
-							</select>
-							<label for="slAgentQuickModel">Model ID (must support function calling)</label>
-							<input type="text" id="slAgentQuickModel" autocomplete="off" spellcheck="false" value="@cf/zai-org/glm-4.7-flash">
-							<label for="slAgentQuickKey">API key (encrypted on this ERP server, never shown again)</label>
-							<input type="password" id="slAgentQuickKey" autocomplete="new-password" autocapitalize="off" spellcheck="false">
-							<button type="button" class="sl-admin-agent-secondary" id="slAgentQuickGenerate">Generate a strong key for the Cloudflare router</button>
-							<button type="button" class="sl-admin-agent-secondary" id="slAgentQuickCopy" hidden>Copy key (paste it as STOCKLAND_ROUTER_API_KEY in Cloudflare)</button>
-							<p class="description" id="slAgentQuickKeyNote" hidden>Add this exact value once in Cloudflare: Workers &amp; Pages, stockland-agent-router, Settings, Variables and Secrets, Secret named STOCKLAND_ROUTER_API_KEY. Then press Connect.</p>
-							<button type="button" class="sl-admin-agent-primary" id="slAgentQuickRun">Connect all five, test, and enable the ones that pass</button>
-							<p class="description">Uses the data-handling approval below. Routes that fail their live function-calling test are switched off again; the ERP keeps working either way.</p>
+						<fieldset class="sl-agent-quick-connect sl-agent-cloudflare-quick" id="slAgentQuickConnect">
+							<legend><strong>Guided Cloudflare connection</strong></legend>
+							<ol class="sl-agent-cloudflare-steps">
+								<li><strong>Generate a new key below.</strong> Use the local generator, then select <em>Copy key for Cloudflare</em>. This is recommended instead of reusing a key already shared in a message.</li>
+								<li><strong>Save it in Cloudflare.</strong> Open Worker settings, add or update the Secret named <code>STOCKLAND_ROUTER_API_KEY</code>, paste the copied key and deploy.</li>
+								<li><strong>Return here and connect.</strong> Keep the same key in the field, approve provider data handling, and run all five live function-calling probes. Only passing routes are enabled.</li>
+							</ol>
+							<div class="sl-agent-cloudflare-facts">
+								<p><strong>Endpoint</strong> <code>https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions</code></p>
+								<p><strong>Protocol</strong> OpenAI Chat Completions with function calling</p>
+								<p><strong>Model</strong> <code>@cf/zai-org/glm-4.7-flash</code></p>
+							</div>
+							<select id="slAgentQuickProvider" hidden aria-hidden="true" tabindex="-1"><option value="cloudflare" selected>Cloudflare Workers AI</option></select>
+							<input type="hidden" id="slAgentQuickModel" value="@cf/zai-org/glm-4.7-flash">
+							<label for="slAgentQuickKey"><strong>Cloudflare bearer key</strong></label>
+							<input type="password" id="slAgentQuickKey" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Paste the same key saved as STOCKLAND_ROUTER_API_KEY">
+							<div class="sl-agent-cloudflare-actions">
+								<button type="button" class="sl-admin-agent-secondary" id="slAgentQuickGenerate">Generate a new secure key</button>
+								<button type="button" class="sl-admin-agent-secondary" id="slAgentQuickCopy">Copy key for Cloudflare</button>
+								<a class="sl-admin-agent-secondary sl-agent-cloudflare-link" href="https://dash.cloudflare.com/?to=/:account/workers/services/view/stockland-agent-router/production/settings" target="_blank" rel="noopener noreferrer">Open Cloudflare Worker secrets</a>
+							</div>
+							<p class="description" id="slAgentQuickKeyNote" hidden>Copy this key to the Cloudflare Worker Secret named STOCKLAND_ROUTER_API_KEY, deploy the Worker, then return here. Keep the same value in this field for the connection test.</p>
+							<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentProviderRoutesDataAck"> I approve sending prompts and requested ERP tool results to the selected external model provider for these five agents.</label>
+							<button type="button" class="sl-admin-agent-primary" id="slAgentQuickRun">Connect five agents and test live function calling</button>
+							<p class="description">The test uses synthetic probe data only. A route that does not pass remains disabled; normal ERP operations remain available.</p>
+							<pre id="slAgentProviderRoutesMessage" aria-live="polite"></pre>
 						</fieldset>
-						<label for="slAgentProviderRoutesJson"><strong>Five-agent provider routes JSON</strong></label>
-						<textarea id="slAgentProviderRoutesJson" rows="18" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder='{"schema_version":"1.0.0","routes":{}}'></textarea>
-						<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentProviderRoutesDataAck"> I approve sending prompts and requested ERP tool results to the external providers configured above, subject to Stockland data policy.</label>
-						<div class="sl-agent-registry-toolbar">
-							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesTemplate">Load Cloudflare five-agent example</button>
-							<button type="button" class="sl-admin-agent-primary" id="slAgentProviderRoutesSave">Save independent routes</button>
-							<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesTest" disabled>Test all five routes</button>
-						</div>
-						<p class="description">The example is disabled and contains a placeholder Account ID and blank keys. Replace the endpoint Account ID and paste each key inside this ERP screen before enabling a route. Free-tier catalogues, quotas and tool support vary by model and can change; the test button checks actual function calling and no Stockland business data is sent.</p>
-						<pre id="slAgentProviderRoutesMessage" aria-live="polite"></pre>
+						<details class="sl-agent-config-advanced sl-agent-json-advanced">
+							<summary>Advanced: edit provider route JSON or use a different provider (not required for Cloudflare)</summary>
+							<p class="description">Use this only when configuring independent endpoints or a non-Cloudflare provider. The Cloudflare guided setup above builds the five route records automatically.</p>
+							<label for="slAgentProviderRoutesJson"><strong>Five-agent provider routes JSON</strong></label>
+							<textarea id="slAgentProviderRoutesJson" rows="18" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder='{"schema_version":"1.0.0","routes":{}}'></textarea>
+							<div class="sl-agent-registry-toolbar">
+								<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesTemplate">Load Cloudflare five-agent example</button>
+								<button type="button" class="sl-admin-agent-primary" id="slAgentProviderRoutesSave">Save independent routes</button>
+								<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesTest" disabled>Test all five routes</button>
+							</div>
+							<p class="description">The template keeps all routes disabled and all API-key fields blank. Never put credentials in exported JSON or repository files.</p>
+						</details>
 					</section>
 					<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentRuntimeProviderConfig">
 						<h4>Multimodal provider for the floating inbox</h4>

@@ -17,7 +17,7 @@ GET  https://stockland-agent-router.aistockland.workers.dev/health
 
 The Worker uses the Cloudflare Workers AI binding and the `@cf/zai-org/glm-4.7-flash` model. Cloudflare lists this model as supporting function calling. The Worker is an optional OpenAI Chat Completions adapter only: it has no ERP database connection, no ERP business tools, and no ERP queue or scheduler. The existing WordPress ERP remains the system of record and continues to operate when all provider routes are disabled or Cloudflare is unavailable.
 
-**Activation state:** the Cloudflare account contains the `stockland-agent-router` Worker and its `AI` binding/model variables. At the time of this update, the `STOCKLAND_ROUTER_API_KEY` secret was not present. The Worker is therefore fail-closed on inference requests (HTTP 401) until the Owner adds the secret. This repository does not contain that secret.
+**Observed configuration:** the connected Cloudflare account currently lists a `STOCKLAND_ROUTER_API_KEY` secret binding (`secret_text`) for `stockland-agent-router`. Cloudflare does not disclose secret values, so this proves the binding name exists but does not prove that the value matches the ERP route key. The ERP must run the authenticated five-agent function-call probes before a route can be considered connected. No secret value is stored in this repository.
 
 Cloudflare's current Free allocations are 10,000 Workers AI Neurons per account per day and 100,000 Workers requests per account per day. These limits are shared with other workloads on the same account, not reserved for Stockland. The Workers AI allocation resets daily at 00:00 UTC; when the free daily allocation is exhausted, inference requests fail until reset or plan change. This is a useful first text/tool provider, not an unlimited service guarantee.
 
@@ -28,12 +28,14 @@ Official references:
 
 ## Owner activation procedure
 
-1. In Cloudflare Dashboard, open **Workers & Pages → stockland-agent-router → Settings → Variables and Secrets**.
-2. Add a **Secret** named exactly `STOCKLAND_ROUTER_API_KEY`. Generate a high-entropy value of at least 48 characters with a password manager. Do not put it in Git, chat, source files or logs.
-3. In Stockland ERP, open **Agent Configuration Room → independent provider routes**. Load the Cloudflare Workers AI configuration and paste the same secret into each of the five route `api_key` fields. The ERP encrypts each credential independently at rest and never returns it to the browser.
-4. Keep all five `enabled` fields false while saving. Confirm the external data-handling acknowledgment and run **Test all five routes**. Enable only the routes whose live function-calling tests pass.
+1. In Stockland ERP, open **Agent Configuration Room → Connect the five Stockland specialists**. Generate a new key locally in the browser and copy it with **Copy key for Cloudflare**. Prefer a fresh key over any key previously shared through chat or issue comments.
+2. Open the Cloudflare Worker settings link in that form. Add or update a **Secret** named exactly STOCKLAND_ROUTER_API_KEY, paste the generated value and deploy the Worker.
+3. Return to the ERP with the same value in the key field. Accept the external provider data-handling notice and select **Connect five agents and test live function calling**. The form generates the route records automatically; no manual JSON editing is required.
+4. The ERP saves the credential encrypted independently for each specialist and runs a harmless function-calling probe against each route. Only routes whose probes pass are enabled.
 
-A successful `/health` response only confirms the informational Worker route. It does not verify inference authentication or model availability. Do not enable the ERP routes until the secret is set and the five provider probes pass.
+The five-agent Cloudflare route is separate from the multimodal OpenAI Responses provider and the Developer Agent's Responses-compatible model connection. The JSON route editor remains available as an advanced control for non-standard provider endpoints.
+
+Before changing a deployed Worker, follow the [Cloudflare deployment boundary review](../operations/cloudflare-existing-workers.md). In particular, do not deploy an unrelated Agents SDK/Assistant Durable Object sample over the existing `erp` Worker.
 
 ## Route contract and boundaries
 
