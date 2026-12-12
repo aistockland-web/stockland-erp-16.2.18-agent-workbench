@@ -42,7 +42,17 @@ docker compose down            # stop, keep data
 docker compose down -v         # stop and DELETE all data
 ```
 
-To upgrade, replace the zips in `artifacts/` (with their `.sha256`), then `docker compose restart web`; the integrated upgrade is re-applied on start only after removing `.stockland-bootstrapped`:
-`docker compose exec web rm /var/www/html/.stockland-bootstrapped && docker compose restart web`.
+## Upgrade behavior and restart safety
+
+The web bootstrap compares the SHA-256 of the bundled integrated ZIP with the WordPress option `stockland_integrated_upgrade_sha256`. It installs that bundled upgrade only when the recorded SHA differs. A normal container restart therefore **does not reinstall or overwrite** a newer plugin that an Owner has uploaded through WordPress administration while the recorded bundled artifact remains unchanged. The file `.stockland-bootstrapped` is only a first-start completion marker used by `install.sh` to wait for initial setup; it is not the upgrade selector.
+
+To apply a newer bundled release, replace the integrated ZIP **and its matching SHA-256 sidecar** in `artifacts/`, verify the pair, then run:
+
+```bash
+sha256sum -c artifacts/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip.sha256
+docker compose restart web
+```
+
+The bootstrap detects the changed artifact hash and applies it once. Do not delete `.stockland-bootstrapped` to force an upgrade. Back up the WordPress database and `wp-content` before applying a new package.
 
 **Database:** this WordPress ERP uses MySQL/MariaDB. PostgreSQL is not a supported WordPress database backend for this package.
