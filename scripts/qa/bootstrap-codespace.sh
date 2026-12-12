@@ -37,8 +37,8 @@ mkdir -p "$ROOT/build/verification"
 
 echo "=== Verify the immutable in-repository ERP 16.2.18 installer ==="
 (
-  cd "$ROOT"
-  sha256sum -c "$REPOSITORY_SOURCE_INSTALLER.sha256"
+  cd "$ROOT/$(dirname "$REPOSITORY_SOURCE_INSTALLER")"
+  sha256sum -c "$(basename "$REPOSITORY_SOURCE_INSTALLER").sha256"
 )
 python3 scripts/qa/verify-codespaces-installer.py "$SOURCE_ZIP"
 
