@@ -219,5 +219,107 @@ if ( ! $dispatches_match ) {
 stockland_route_assert( $dispatches_match, 'provider routes preserve the Owner-selected exact HTTPS endpoint, disable redirects and keep WordPress safe-URL validation active' );
 stockland_route_assert( $protocols_match, 'Cloudflare/OpenAI-compatible and direct Anthropic Messages routes use their distinct payloads and credential headers' );
 
+// The hosted Stockland inference endpoint is intentionally public and keyless.
+$public_endpoint = 'https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions';
+$public_payload = array(
+    'schema_version' => '1.0.0',
+    'data_handling_acknowledged' => true,
+    'routes' => array(),
+);
+foreach ( STOCKLAND_ROUTE_QA_AGENTS as $agent_id ) {
+    $public_payload['routes'][ $agent_id ] = array(
+        'enabled' => true,
+        'protocol' => 'openai_chat_completions',
+        'provider' => 'cloudflare_workers_ai_public',
+        'label' => 'Stockland public Cloudflare Workers AI',
+        'endpoint' => $public_endpoint,
+        'model' => '@cf/zai-org/glm-4.7-flash',
+        'api_key' => '',
+        'function_calling' => true,
+    );
+}
+$public_saved = Stockland_Agent_Route_Store::save( $public_payload, get_current_user_id() );
+stockland_route_assert(
+    ! is_wp_error( $public_saved ) && 5 === (int) $public_saved['configured_agent_count'],
+    'the five preconfigured public Cloudflare routes save and report ready with no provider API keys'
+);
+$public_runtime = array();
+foreach ( STOCKLAND_ROUTE_QA_AGENTS as $agent_id ) {
+    $route = Stockland_Agent_Route_Store::route_for_agent( $agent_id );
+    $public_runtime[] = is_array( $route ) && '' === (string) $route['api_key']
+        && 'cloudflare_workers_ai_public' === (string) $route['provider']
+        && $public_endpoint === (string) $route['endpoint'];
+}
+stockland_route_assert(
+    5 === count( array_filter( $public_runtime ) ),
+    'each specialist resolves the exact public endpoint with an empty credential'
+);
+
+$bad_public = $public_payload;
+$bad_public['routes']['product-master']['endpoint'] = 'https://example.com/v1/chat/completions';
+$bad_public_result = Stockland_Agent_Route_Store::save( $bad_public, get_current_user_id() );
+stockland_route_assert(
+    is_wp_error( $bad_public_result ) && 'stockland_route_public_endpoint_invalid' === $bad_public_result->get_error_code(),
+    'the keyless Cloudflare provider cannot be redirected to an arbitrary endpoint'
+);
+$bad_public = $public_payload;
+$bad_public['routes']['product-master']['api_key'] = 'unexpected-public-route-key-0123456789';
+$bad_public_result = Stockland_Agent_Route_Store::save( $bad_public, get_current_user_id() );
+stockland_route_assert(
+    is_wp_error( $bad_public_result ) && 'stockland_route_public_key_not_allowed' === $bad_public_result->get_error_code(),
+    'the public route rejects unnecessary API keys rather than storing or exposing them'
+);
+
+$public_http_calls = array();
+add_filter(
+    'pre_http_request',
+    static function ( $preempt, $args, $url ) use ( &$public_http_calls ) {
+        $request = json_decode( (string) ( $args['body'] ?? '' ), true );
+        $public_http_calls[] = array( 'url' => $url, 'args' => $args, 'payload' => $request );
+        return array(
+            'headers' => array( 'content-type' => 'application/json' ),
+            'body' => wp_json_encode( array(
+                'choices' => array(
+                    array( 'message' => array(
+                        'tool_calls' => array(
+                            array(
+                                'id' => 'call_stockland_public_probe',
+                                'type' => 'function',
+                                'function' => array(
+                                    'name' => 'stockland_provider_route_probe',
+                                    'arguments' => '{"passed":true}',
+                                ),
+                            ),
+                        ),
+                    ) ),
+                ),
+            ) ),
+            'response' => array( 'code' => 200, 'message' => 'OK' ),
+            'cookies' => array(),
+            'filename' => null,
+        );
+    },
+    10,
+    3
+);
+$public_probes_passed = true;
+foreach ( STOCKLAND_ROUTE_QA_AGENTS as $agent_id ) {
+    delete_transient( 'stockland_route_test_' . absint( get_current_user_id() ) . '_' . $agent_id );
+    $result = Stockland_Agent_Route_Store::test_connection( $agent_id );
+    if ( is_wp_error( $result ) || empty( $result['passed'] ) ) { $public_probes_passed = false; }
+}
+$public_requests_are_keyless = 5 === count( $public_http_calls );
+foreach ( $public_http_calls as $call ) {
+    $headers = is_array( $call['args']['headers'] ?? null ) ? $call['args']['headers'] : array();
+    if ( $call['url'] !== $public_endpoint || isset( $headers['Authorization'] ) || isset( $headers['x-api-key'] ) ) {
+        $public_requests_are_keyless = false;
+    }
+}
+stockland_route_assert(
+    $public_probes_passed && $public_requests_are_keyless,
+    'all five route test handshakes dispatch to the configured endpoint without Authorization or API-key headers'
+);
+remove_all_filters( 'pre_http_request' );
+
 delete_option( Stockland_Agent_Route_Store::OPTION );
 echo "PASS: five-agent provider route integration complete\n";
