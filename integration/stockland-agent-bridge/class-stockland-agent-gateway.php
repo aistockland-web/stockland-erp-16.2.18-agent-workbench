@@ -783,6 +783,7 @@ class Stockland_Agent_Gateway {
 	/** Report only provider availability; never return a key or secret metadata. */
 	public function status() {
 		$ready = $this->provider_ready();
+		$builtin = ! Stockland_Agent_Provider_Config::ready() && class_exists( 'Stockland_Agent_Builtin_Provider' );
 		$adapter = Stockland_Agent_Provider_Config::make_adapter( $this );
 		$declared = is_wp_error( $adapter ) || ! method_exists( $adapter, 'capabilities' ) ? array() : (array) $adapter->capabilities();
 		$modalities = array(
@@ -802,8 +803,8 @@ class Stockland_Agent_Gateway {
 		return rest_ensure_response(
 			array(
 				'available'         => $ready,
-				'provider'          => $ready ? Stockland_Agent_Provider_Config::provider_id() : 'not_configured',
-				'adapter'           => Stockland_Agent_Provider_Config::adapter_id(),
+				'provider'          => $builtin ? 'stockland_builtin' : ( $ready ? Stockland_Agent_Provider_Config::provider_id() : 'not_configured' ),
+				'adapter'           => $builtin ? 'stockland_builtin' : Stockland_Agent_Provider_Config::adapter_id(),
 				'modalities'        => $modalities,
 				'provider_capabilities' => $declared,
 				'erp_version'       => defined( 'STOCKLAND_VERSION' ) ? STOCKLAND_VERSION : 'unknown',
