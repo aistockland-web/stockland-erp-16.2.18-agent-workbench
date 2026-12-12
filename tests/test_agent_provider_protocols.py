@@ -49,7 +49,8 @@ class AgentProviderProtocolTests(unittest.TestCase):
         self.assertIn("'type' => 'tool_result'", ADAPTER)
         self.assertIn("'tool_use_id'", ADAPTER)
         self.assertIn("anthropic_messages", ADAPTER)
-        self.assertIn("'Authorization' => 'Bearer ' . $key", ADAPTER)
+        self.assertIn("$headers['Authorization']", ADAPTER)
+        self.assertIn("if ( '' !== (string) $key )", ADAPTER)
         self.assertIn("$payload['tool_choice'] = 'auto';", ADAPTER)
 
 

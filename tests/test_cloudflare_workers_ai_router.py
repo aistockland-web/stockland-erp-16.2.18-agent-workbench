@@ -74,7 +74,8 @@ class CloudflareWorkersAIRouterTests(unittest.TestCase):
         self.assertIn("No API key or Cloudflare Account ID is required", ADMIN_JS)
         self.assertIn(ENDPOINT, ADMIN_JS)
         self.assertIn("is_keyless_cloudflare_route", ROUTE_STORE)
-        self.assertIn("No API key or Cloudflare Account ID", README)
+        self.assertIn("ERP setup: no Cloudflare Account ID", README)
+        self.assertIn("No API key or account-ID replacement step", README)
 
     def test_worker_and_route_template_use_the_same_default_model(self):
         self.assertIn(f'const DEFAULT_MODEL = "{MODEL}";', WORKER)
