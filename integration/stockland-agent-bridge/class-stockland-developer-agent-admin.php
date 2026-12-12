@@ -151,6 +151,9 @@ class Stockland_Developer_Agent_Admin {
 							<input type="text" id="slAgentQuickModel" autocomplete="off" spellcheck="false" value="@cf/zai-org/glm-4.7-flash">
 							<label for="slAgentQuickKey">API key (encrypted on this ERP server, never shown again)</label>
 							<input type="password" id="slAgentQuickKey" autocomplete="new-password" autocapitalize="off" spellcheck="false">
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentQuickGenerate">Generate a strong key for the Cloudflare router</button>
+							<button type="button" class="sl-admin-agent-secondary" id="slAgentQuickCopy" hidden>Copy key (paste it as STOCKLAND_ROUTER_API_KEY in Cloudflare)</button>
+							<p class="description" id="slAgentQuickKeyNote" hidden>Add this exact value once in Cloudflare: Workers &amp; Pages, stockland-agent-router, Settings, Variables and Secrets, Secret named STOCKLAND_ROUTER_API_KEY. Then press Connect.</p>
 							<button type="button" class="sl-admin-agent-primary" id="slAgentQuickRun">Connect all five, test, and enable the ones that pass</button>
 							<p class="description">Uses the data-handling approval below. Routes that fail their live function-calling test are switched off again; the ERP keeps working either way.</p>
 						</fieldset>
