@@ -1,41 +1,42 @@
-# Stockland optional Workers AI router
+# Stockland public Workers AI endpoint
 
-This Worker supplies a real OpenAI Chat Completions-compatible endpoint for the five Stockland specialist text/tool routes.
+This separately hosted Worker provides the preconfigured, OpenAI Chat Completions-compatible inference endpoint used by a fresh Stockland ERP 16.2.18 installation.
 
-## Hosted service
+## Preconfigured endpoint
 
 - Worker: `stockland-agent-router`
 - API: `POST https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions`
 - Health: `GET https://stockland-agent-router.aistockland.workers.dev/health`
-- Initial model: `@cf/zai-org/glm-4.7-flash`
-- Runtime binding: Cloudflare Workers AI (`AI`)
+- Default model: `@cf/zai-org/glm-4.7-flash`
 - Protocol: OpenAI Chat Completions with function/tool calling
-- Auth: a high-entropy bearer secret stored as a Cloudflare Worker secret named `STOCKLAND_ROUTER_API_KEY`; use at least 48 characters (64 hex characters from 32 random bytes is a suitable format). Enter the same secret in each of the five ERP route API-key fields. The ERP encrypts each route credential at rest.
-- **Current activation state:** the Worker script, AI binding and model variables are present in the connected account, but the `STOCKLAND_ROUTER_API_KEY` secret is not yet configured. The inference route therefore deliberately returns HTTP 401 until the Owner adds the secret. No route should be enabled before this is done and all five ERP probes pass.
+- Authentication: none; this is intentionally a public inference endpoint
+- ERP setup: no Cloudflare Account ID, Cloudflare API token, Worker bearer secret or per-install provider key is required
 
-## Separation of responsibilities
+The five specialist routes are preloaded with this endpoint and model. Their provider settings remain independent, so any single specialist can later be moved to another HTTPS provider and protocol.
 
-The Worker only performs model inference. It does not connect to WordPress, the ERP database, or ERP tools. The ERP Gateway remains responsible for user identity, role and branch scope, tool authorization, confirmation, posting rules and audit records. Disabling all five provider routes does not disable ERP screens, POS, inventory, finance, HR or the ERP-owned automation queue.
+## Separation from the ERP
 
-Changing a route to another provider is done in the Owner Agent Configuration Room by changing that agent's endpoint, protocol, model and key. The five routes remain independent. This Worker only handles Cloudflare Workers AI model IDs.
+The Worker performs model inference only. It has no WordPress connection, ERP database connection, ERP capability registry, or business posting API. It cannot approve or post POS, receiving, inventory, transfer, journal, payroll, payment or payout operations. The Stockland PHP gateway remains responsible for user identity, role and location scope, tool authorization, approvals, audit records and business-service calls.
 
-## Model allowlist and per-agent model choices
+The public endpoint accepts only the configured model allowlist, JSON Chat Completions requests, bounded request sizes and bounded completion length. Streaming is disabled. It does not log prompts, ERP records, credentials or model responses in application code. It returns function-call proposals to the ERP; the ERP gateway independently validates and executes only the capabilities authorized for the signed-in user.
 
-The initial `ALLOWED_MODELS` Worker variable contains only `@cf/zai-org/glm-4.7-flash`. Each ERP route may select a model in this list. To allow another Cloudflare model later, add its exact model ID to the comma-separated `ALLOWED_MODELS` Worker variable and then change the relevant agent's `model` field in the ERP JSON. Keep only models with function/tool calling enabled.
+## First installation
 
-The Worker disables model thinking output, caps completions at 512 tokens, and returns only the OpenAI-compatible completion/tool-call structure expected by the ERP adapter. It never logs prompts, ERP records, API keys or model responses. The Worker has no ERP database connection, ERP tools, D1 binding, Queue or workflow; it is an optional inference adapter only.
+1. Install and activate the integrated Stockland ERP 16.2.18 plugin ZIP.
+2. Open the ERP Agent Configuration Room. On a new installation, the five public Cloudflare provider routes and the default model are loaded automatically.
+3. Review and acknowledge the external provider data-handling notice. This authorizes the selected prompts and requested ERP tool results to be processed by the configured model provider.
+4. Save the routes.
+5. Run **Test all five routes**. Each route receives a synthetic function-call probe with no Stockland business data.
+6. Use the floating ERP agent after the five routes pass.
 
-## Free-tier boundaries
+No API key or account-ID replacement step is needed.
 
-Cloudflare Workers AI currently includes 10,000 Neurons per day on Workers Free; exceeding the free allocation requires the Workers Paid plan. Workers Free includes 100,000 Worker requests per day. These are Cloudflare account-wide allocations, not dedicated Stockland quotas. Monitor Neuron use in the Cloudflare dashboard and keep a hard cap on request volume and completion length. Some models require paid billing; the initial model must be rechecked against the current model page before changing it.
+## Replace a provider
 
-## Activate the hosted endpoint
+The Owner can independently change the provider, protocol, HTTPS endpoint and model for any specialist in the Agent Configuration Room. Direct Claude Messages routes use the Anthropic protocol and require an Anthropic API key. OpenAI-compatible providers that require authentication retain their own bearer key. These credentials are stored encrypted by the ERP server and are not returned to the browser. The built-in public Stockland endpoint is the only route allowed to omit a key; its provider ID is restricted to the exact hosted URL and OpenAI Chat Completions protocol.
 
-1. In Cloudflare Dashboard, open **Workers & Pages → stockland-agent-router → Settings → Variables and Secrets**.
-2. Add a **Secret** named exactly `STOCKLAND_ROUTER_API_KEY`. Use a password manager to generate a high-entropy value of at least 48 characters; do not put it in repository files, shell history, chat or logs.
-3. In Stockland ERP, open **Agent Configuration Room → independent provider routes** and load the Cloudflare Workers AI route configuration. Paste the same secret into the `api_key` field of all five specialist routes. The ERP encrypts the five saved credentials independently.
-4. Keep `enabled: false` for all five routes while saving. Check the external provider data-handling acknowledgment and run **Test all five routes**. Enable a route only after its live function-calling test passes.
+The safe route export removes credentials, disables routes and resets data-handling approval for the destination ERP.
 
-The `/health` endpoint is informational and does not prove inference authentication. The inference route is fail-closed: without the Worker secret or with an invalid bearer key, it returns HTTP 401. Do not enable the ERP routes until the secret is configured and the five provider probes pass.
+## Model and usage limits
 
-The JSON template in `config/cloudflare-workers-ai-five-agent-routes.template.json` deliberately leaves API keys blank. Never commit a live secret. The endpoint is optional: changing any agent's endpoint, protocol, model and key in the ERP route JSON can move that specialist to another compatible provider without changing ERP business logic.
+The initial model allowlist contains only `@cf/zai-org/glm-4.7-flash`. The Worker caps generated completion tokens at 512, caps request bodies at 1 MiB, limits message and tool counts and rejects streaming. The model's availability and Cloudflare's free usage allowance are controlled by Cloudflare and can change. The public endpoint shares the connected Cloudflare account's Workers AI allocation; high public traffic can consume that allowance and cause requests to fail until the allowance resets or the account's plan changes. This endpoint is an optional, replaceable provider adapter, not a dependency for ERP screens, records or ordinary business workflows.

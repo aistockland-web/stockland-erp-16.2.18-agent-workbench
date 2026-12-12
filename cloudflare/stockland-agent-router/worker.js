@@ -15,17 +15,6 @@ function json(body, status = 200, extraHeaders = {}) {
   });
 }
 
-function constantTimeEqual(left, right) {
-  const a = new TextEncoder().encode(String(left || ""));
-  const b = new TextEncoder().encode(String(right || ""));
-  let difference = a.length ^ b.length;
-  const length = Math.max(a.length, b.length);
-  for (let index = 0; index < length; index += 1) {
-    difference |= (a[index] || 0) ^ (b[index] || 0);
-  }
-  return difference === 0;
-}
-
 function allowedModel(model, env) {
   if (typeof model !== "string" || model.length > 180 || !/^@cf\/[A-Za-z0-9][A-Za-z0-9._/-]*$/.test(model)) {
     return false;
@@ -91,8 +80,9 @@ export default {
     if (url.pathname === HEALTH_PATH && request.method === "GET") {
       return json({
         status: "ok",
-        service: "Stockland optional Workers AI provider router",
+        service: "Stockland public Workers AI provider endpoint",
         api: "OpenAI Chat Completions",
+        authentication: "none",
         default_model: DEFAULT_MODEL,
         function_calling: true
       });
@@ -104,12 +94,8 @@ export default {
       return json({ error: { message: "POST is required", type: "method_not_allowed" } }, 405, { allow: "POST" });
     }
 
-    const expectedKey = String(env.STOCKLAND_ROUTER_API_KEY || "");
-    const authorization = String(request.headers.get("authorization") || "");
-    const suppliedKey = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
-    if (expectedKey.length < 48 || !constantTimeEqual(suppliedKey, expectedKey)) {
-      return json({ error: { message: "Authentication required", type: "authentication_error" } }, 401);
-    }
+    // Public model inference only. ERP identity, role/location checks and all
+    // business capabilities remain inside the Stockland PHP gateway.
     if (!(request.headers.get("content-type") || "").toLowerCase().includes("application/json")) {
       return json({ error: { message: "Content-Type must be application/json", type: "invalid_request_error" } }, 415);
     }

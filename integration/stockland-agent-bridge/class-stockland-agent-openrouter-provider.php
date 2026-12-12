@@ -197,7 +197,13 @@ class Stockland_Agent_Compatible_Chat_Provider implements Stockland_Agent_Provid
 			$payload['tools'] = $tools;
 			$payload['tool_choice'] = 'auto';
 		}
-		$headers = array( 'Authorization' => 'Bearer ' . $key, 'Content-Type' => 'application/json', 'Accept' => 'application/json', 'X-Title' => 'Stockland Ethiopia ERP Agent Workbench' );
+		$headers = array( 'Content-Type' => 'application/json', 'Accept' => 'application/json' );
+		if ( '' !== (string) $key ) {
+			$headers['Authorization'] = 'Bearer ' . $key;
+		}
+		if ( 'openrouter' === sanitize_key( (string) $provider_id ) ) {
+			$headers['X-Title'] = 'Stockland Ethiopia ERP Agent Workbench';
+		}
 		}
 		$response = Stockland_Agent_Provider_Config::remote_post( $endpoint, array(
 			'timeout' => 45,

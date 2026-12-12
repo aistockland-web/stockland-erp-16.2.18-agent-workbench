@@ -670,6 +670,8 @@
       json: document.getElementById('slAgentProviderRoutesJson'),
       acknowledge: document.getElementById('slAgentProviderRoutesDataAck'),
       template: document.getElementById('slAgentProviderRoutesTemplate'),
+      anthropicTemplate: document.getElementById('slAgentProviderRoutesAnthropicTemplate'),
+      copy: document.getElementById('slAgentProviderRoutesCopy'),
       save: document.getElementById('slAgentProviderRoutesSave'),
       test: document.getElementById('slAgentProviderRoutesTest'),
       message: document.getElementById('slAgentProviderRoutesMessage')
@@ -682,10 +684,27 @@
       routes[id] = {
         enabled: false,
         protocol: 'openai_chat_completions',
-        provider: 'cloudflare_workers_ai',
-        label: 'Cloudflare Workers AI',
+        provider: 'cloudflare_workers_ai_public',
+        label: 'Stockland public Cloudflare Workers AI',
         endpoint: 'https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions',
         model: '@cf/zai-org/glm-4.7-flash',
+        api_key: '',
+        function_calling: true
+      };
+    });
+    return { schema_version: '1.0.0', data_handling_acknowledged: false, routes };
+  }
+
+  function anthropicFiveAgentRouteTemplate() {
+    const routes = {};
+    ROUTE_SPECIALISTS.forEach(([id]) => {
+      routes[id] = {
+        enabled: false,
+        protocol: 'anthropic_messages',
+        provider: 'anthropic',
+        label: 'Anthropic Claude',
+        endpoint: 'https://api.anthropic.com/v1/messages',
+        model: 'REPLACE_WITH_ANTHROPIC_MODEL_ID',
         api_key: '',
         function_calling: true
       };
@@ -717,15 +736,26 @@
     if (ui.status) ui.status.textContent = 'Reading the five encrypted provider routes from this ERP server…';
     try {
       const result = await api(cfg.providerRoutesUrl);
+      const count = Number(result.configured_agent_count || 0);
+      if (count === 0 && !result.updated_at_gmt) {
+        ui.json.value = JSON.stringify(cloudflareFiveAgentRouteTemplate(), null, 2);
+        if (ui.acknowledge) ui.acknowledge.checked = false;
+        if (ui.status) {
+          ui.status.className = 'sl-agent-provider-status is-warning';
+          ui.status.textContent = 'Preconfigured · 5/5 Stockland public Cloudflare endpoint/model routes are ready to review. No API key or Cloudflare Account ID is required.';
+        }
+        if (ui.test) ui.test.disabled = true;
+        if (ui.message) ui.message.textContent = 'Fresh-install default loaded automatically. Review and acknowledge external provider data handling, then Save. Test all five specialist routes after saving. Other providers can replace each route independently.';
+        return;
+      }
       ui.json.value = JSON.stringify(providerRoutesEditorValue(result), null, 2);
       if (ui.acknowledge) ui.acknowledge.checked = !!result.data_handling_acknowledged;
-      const count = Number(result.configured_agent_count || 0);
       if (ui.status) {
         ui.status.className = 'sl-agent-provider-status ' + (count === 5 ? 'is-ready' : count > 0 ? 'is-warning' : 'is-blocked');
-        ui.status.textContent = count + '/5 specialist routes are ready. API tokens are never sent back to this screen.';
+        ui.status.textContent = count + '/5 specialist routes are ready. Provider credentials are never sent back to this screen.';
       }
       if (ui.test) ui.test.disabled = count === 0;
-      if (ui.message) ui.message.textContent = 'Each agent has an independent endpoint, model and encrypted credential. Blank API-key fields retain the existing saved key.';
+      if (ui.message) ui.message.textContent = 'Each specialist has an independent provider, endpoint and model. Only routes that need a provider credential store one; blank key fields retain existing credentials.';
     } catch (error) {
       if (ui.status) { ui.status.className = 'sl-agent-provider-status is-blocked'; ui.status.textContent = error.message || 'Provider routes could not be loaded.'; }
       if (ui.test) ui.test.disabled = true;
@@ -789,13 +819,77 @@
     }
   }
 
+  function safeProviderRoutesExport(payload) {
+    if (!payload || typeof payload !== 'object' || !payload.routes || typeof payload.routes !== 'object' || Array.isArray(payload.routes)) {
+      throw new Error('Expected a complete five-agent route object.');
+    }
+    const routes = {};
+    ROUTE_SPECIALISTS.forEach(([id]) => {
+      const route = payload.routes[id];
+      if (!route || typeof route !== 'object' || Array.isArray(route)) {
+        throw new Error('Missing route configuration for ' + id + '.');
+      }
+      const protocol = route.protocol === 'anthropic_messages' ? 'anthropic_messages' : 'openai_chat_completions';
+      routes[id] = {
+        enabled: false,
+        protocol,
+        provider: String(route.provider || (protocol === 'anthropic_messages' ? 'anthropic' : 'openai_compatible')),
+        label: String(route.label || ''),
+        endpoint: String(route.endpoint || ''),
+        model: String(route.model || ''),
+        api_key: '',
+        function_calling: !!route.function_calling
+      };
+    });
+    return { schema_version: '1.0.0', data_handling_acknowledged: false, routes };
+  }
+
+  async function copyProviderRoutesWithoutSecrets() {
+    const ui = providerRoutesElements();
+    if (!ui.copy || !ui.json || !ui.message) return;
+    let safeText;
+    try {
+      safeText = JSON.stringify(safeProviderRoutesExport(JSON.parse(ui.json.value)), null, 2);
+    } catch (error) {
+      ui.message.textContent = 'Cannot copy invalid route JSON: ' + (error.message || 'Invalid configuration.');
+      return;
+    }
+    try {
+      let copied = false;
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(safeText);
+        copied = true;
+      } else {
+        const exportField = document.createElement('textarea');
+        exportField.value = safeText;
+        exportField.setAttribute('readonly', '');
+        exportField.setAttribute('aria-hidden', 'true');
+        exportField.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+        document.body.appendChild(exportField);
+        exportField.select();
+        copied = !!document.execCommand && document.execCommand('copy');
+        exportField.remove();
+      }
+      if (!copied) throw new Error('Clipboard permission is unavailable.');
+      ui.message.textContent = 'Safe five-agent JSON copied. All API keys are blank, all routes are disabled and provider-data approval is reset. Add keys and review consent only inside the destination ERP.';
+    } catch (_error) {
+      ui.message.textContent = 'The browser blocked clipboard access. Allow clipboard access for this ERP page and retry. The route editor and saved credentials were not changed.';
+    }
+  }
+
   function setupProviderRoutes() {
     const ui = providerRoutesElements();
     if (!ui.json) return;
     if (ui.template) ui.template.addEventListener('click', () => {
       ui.json.value = JSON.stringify(cloudflareFiveAgentRouteTemplate(), null, 2);
       if (ui.acknowledge) ui.acknowledge.checked = false;
-      if (ui.message) ui.message.textContent = 'Cloudflare Worker routes loaded. First add the STOCKLAND_ROUTER_API_KEY secret to the stockland-agent-router Worker, then paste the same key into each route api_key field. Keep all routes disabled until the ERP test confirms every route.';
+      if (ui.message) ui.message.textContent = 'Preconfigured Stockland Cloudflare endpoint loaded. No Cloudflare Account ID, bearer token or provider API key is required. Review external provider data handling, acknowledge and Save, then test all five specialist routes.';
+    });
+    if (ui.copy) ui.copy.addEventListener('click', copyProviderRoutesWithoutSecrets);
+    if (ui.anthropicTemplate) ui.anthropicTemplate.addEventListener('click', () => {
+      ui.json.value = JSON.stringify(anthropicFiveAgentRouteTemplate(), null, 2);
+      if (ui.acknowledge) ui.acknowledge.checked = false;
+      if (ui.message) ui.message.textContent = 'Direct Anthropic Messages routes loaded. Replace REPLACE_WITH_ANTHROPIC_MODEL_ID with a model available to your Anthropic account and enter the Anthropic API key in each route. All five routes remain disabled until saved and tested.';
     });
     if (ui.save) ui.save.addEventListener('click', saveProviderRoutes);
     if (ui.test) ui.test.addEventListener('click', testProviderRoutes);
