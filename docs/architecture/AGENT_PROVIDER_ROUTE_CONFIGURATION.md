@@ -2,34 +2,30 @@
 
 ## Purpose
 
-The Owner-only Agent Configuration Room assigns an independent provider route to each of the five installed specialists. Every route has its own provider label, protocol, HTTPS endpoint, model and API token. A provider change for one specialist does not change the other four.
+The Owner-only Agent Configuration Room assigns an independent provider route to each of the five installed specialists. Every route has its own provider label, protocol, HTTPS endpoint, model and (only when needed) API credential. A provider change for one specialist does not change the other four.
 
-The router is optional. The ERP does not require Cloudflare, OpenRouter, OpenAI, Anthropic, or any one gateway. It accepts approved public HTTPS endpoints using either the OpenAI Chat Completions protocol or the native Anthropic Messages protocol. The protocol controls the wire format and authentication headers; changing only the URL is not enough when the provider uses a different protocol.
+The ERP includes a preconfigured, keyless Stockland-hosted Cloudflare Workers AI inference endpoint as its first-install default. The ERP does not require Cloudflare to operate its business modules: the endpoint is a replaceable model adapter. The route protocol controls the wire format and authentication headers; changing only the URL is not enough when the provider uses a different protocol.
 
-Stockland authorization remains authoritative: the model receives only the tool definitions allowed by the authenticated user's role and location. Calls pass through the existing capability allow-list, server-side ERP gateway, approval rules and audit chain. Models never receive database credentials, arbitrary SQL or shell access.
+Stockland authorization remains authoritative. The model receives only tool definitions allowed by the authenticated user's role and location. Calls pass through the existing Stockland capability allow-list, server-side ERP gateway, approval rules and audit chain. Models never receive database credentials, arbitrary SQL or shell access.
 
-## Template A — Cloudflare Workers AI directly (no separate router)
+## Default — Stockland public Cloudflare Workers AI endpoint
 
-The Owner Room's **Load direct Cloudflare five-agent example** button prepares five independent routes that call Cloudflare directly:
+A fresh integrated plugin installation preloads these five specialist routes automatically:
 
 ```text
-POST https://api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions
+POST https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions
 Model: @cf/zai-org/glm-4.7-flash
 Protocol: openai_chat_completions
+Authentication: none
 ```
 
-No Stockland-specific Worker, custom domain, router secret or extra proxy needs to be deployed. Replace `REPLACE_ACCOUNT_ID` with the Cloudflare Account ID. Enter a Cloudflare API token with the **Account → Workers AI → Read** permission in each route's `api_key` field. The token is sent as a Bearer credential by the existing adapter and encrypted independently by the ERP server.
+No Cloudflare Account ID, Cloudflare API token, Worker bearer secret or per-install API key is required. The model adapter is hosted independently of the ERP and performs inference only. It has no WordPress, ERP database, business-table, or posting capability. The ERP gateway validates every returned function call against the authenticated user's authorized Stockland capabilities.
 
-The starter uses `@cf/zai-org/glm-4.7-flash`, which Cloudflare lists as supporting function calling. Model availability and free allocations can change. Workers AI Free currently includes 10,000 Neurons per account per day; the allowance is shared with other workloads in the account, resets daily at 00:00 UTC, and requests can fail after it is exhausted. Usage above the daily free allocation requires Workers Paid billing. This is a practical starter, not an unlimited-service guarantee.
+On first use, the Owner reviews the provider data-handling acknowledgment, saves the preloaded routes and runs **Test all five routes**. Those tests send a synthetic tool-call probe only; they do not send Stockland business records. Normal agent use starts after the Owner has acknowledged external model processing and the route tests pass.
 
-Cloudflare references:
-- [OpenAI-compatible Workers AI endpoints](https://developers.cloudflare.com/workers-ai/configuration/open-ai-compatibility/)
-- [GLM-4.7-Flash model and function calling](https://developers.cloudflare.com/workers-ai/models/glm-4.7-flash/)
-- [Workers AI pricing and free allocation](https://developers.cloudflare.com/workers-ai/platform/pricing/)
+## Alternative Template — direct Anthropic Claude
 
-## Template B — Anthropic Claude directly
-
-The Owner Room's **Load direct Claude five-agent example** button prepares five independent direct Anthropic Messages routes:
+The Owner Room can load five independent Anthropic Messages routes:
 
 ```json
 {
@@ -44,13 +40,17 @@ The Owner Room's **Load direct Claude five-agent example** button prepares five 
 }
 ```
 
-Replace the model placeholder with a model available to your Anthropic account, then enter the Anthropic API key in the ERP Owner screen. The adapter sends the native `x-api-key` and `anthropic-version` headers and maps Stockland function definitions to Anthropic tools. Do not change the protocol to `openai_chat_completions` for a direct Anthropic Messages URL.
+Replace the model placeholder with a model available to the Anthropic account, then enter the Anthropic API key in the ERP Owner screen. The adapter sends native `x-api-key` and `anthropic-version` headers and maps Stockland function definitions to Anthropic tools.
 
 ## Switching a route to another provider or domain
 
-Each specialist route can be set separately. To switch later, load the current routes, edit the selected route's `provider`, `protocol`, `endpoint`, `model` and key in the JSON editor, then save and run **Test all five routes**. To copy the route definitions to another Stockland ERP domain, use **Copy JSON without API keys**. The export is built from an allow-list of non-secret fields; it blanks every API key, disables every route and resets `data_handling_acknowledged` to `false`. Enter destination credentials and approve the data-handling notice only in the destination ERP Owner room. For a provider implementing OpenAI Chat Completions, select `openai_chat_completions`; for an Anthropic Messages API, select `anthropic_messages`. A custom proxy/router is allowed when it uses the selected protocol and a public HTTPS endpoint on port 443. Redirects are disabled. Private/local addresses, URL credentials, query strings and fragments are rejected.
+Each specialist route can be changed independently. Edit that specialist's `provider`, `protocol`, `endpoint`, `model` and credential in the Owner JSON editor, then save and run the provider function-calling test. For an OpenAI Chat Completions provider, select `openai_chat_completions`; for Anthropic Messages, select `anthropic_messages`. A compatible public HTTPS proxy/router is also supported. Redirects are disabled. Private/local addresses, URL credentials, query strings and fragments are rejected.
 
-The five required specialist IDs are:
+The built-in keyless provider is restricted server-side to provider ID `cloudflare_workers_ai_public`, protocol `openai_chat_completions` and the exact Stockland hosted endpoint above. A blank API key is accepted only for that exact route. Other providers retain their required server-side credential checks and encrypted storage.
+
+Use **Copy JSON without API keys** to move route definitions to another ERP domain. The export is built from an allow-list of non-secret fields; it blanks credentials, disables the routes and resets `data_handling_acknowledged` to `false`. The destination Owner must review and acknowledge provider data handling before saving.
+
+The five specialist IDs are:
 
 - `product-master`
 - `warehouse-inventory`
@@ -58,16 +58,12 @@ The five required specialist IDs are:
 - `procurement-receiving`
 - `management-intelligence`
 
-Both preset buttons load routes with `enabled: false`, blank API-key fields and `data_handling_acknowledged: false`. Replace placeholders, submit the external-provider data-handling acknowledgment, save, and test all five routes. The probe uses a harmless Stockland test function and sends no ERP business records or actual business tools. Enable only the routes whose live function-calling tests pass.
+## Model availability and usage
 
-## Optional Stockland Cloudflare Worker router
+The initial Worker allowlist contains `@cf/zai-org/glm-4.7-flash`. The hosted Worker caps completions at 512 tokens, request bodies at 1 MiB, message count and tool count, and disables streaming. Cloudflare controls model availability and the account-wide Workers AI free allowance. The endpoint is public and shares that account allocation; public demand can use the allocation and temporarily prevent additional inference when it is exhausted.
 
-The repository still includes `cloudflare/stockland-agent-router/` as an optional, separately deployable adapter for teams that prefer to use a dedicated Worker hostname. It is not the default preset and is not required for the ERP to operate. That optional Worker uses the Cloudflare AI binding, has no ERP database connection or ERP tools, and fails closed until its own `STOCKLAND_ROUTER_API_KEY` secret is installed. Use that endpoint only when you intentionally deploy and manage the Worker; otherwise use Template A's Cloudflare account endpoint or any other provider route.
+## Modality and business boundaries
 
-## Security and modality boundaries
+These five specialist routes handle text and guarded ERP function calling. The shared floating inbox's image, document, recorded audio, video and live voice features continue to use the separately configured multimodal provider adapter.
 
-- Route credentials are encrypted at rest with AES-256-GCM and are never returned to the browser in the saved configuration response. Blank key fields retain the existing saved credential.
-- Provider calls use the centralized WordPress safe HTTP transport; redirects are disabled and HTTPS is required.
-- A model tool call is a proposal to the Stockland gateway, not permission to perform an action. Role/location authorization, the fixed capability allow-list, maker/checker approvals and audit logging remain in force.
-- These five specialist routes are for text and guarded ERP function calling. The shared floating inbox's image, document, recorded audio, video and live voice features continue to use the separately configured multimodal provider adapter.
-- Never put API tokens in Git, JSON templates, repository files, issue comments, chat messages or logs. Enter live keys only in the authenticated HTTPS Owner configuration room.
+Provider inference does not mutate Stockland's MySQL database. A model tool call is only a proposal to the Stockland gateway. Role/location authorization, the fixed capability allow-list, maker/checker approvals, the Daily POS Branch Manager release rule and audit logging remain in force. Disabling all model routes does not disable ERP screens, POS, inventory, finance, HR or the ERP-owned automation queue.
