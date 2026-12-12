@@ -789,9 +789,75 @@
     }
   }
 
+  const QUICK_PRESETS = {
+    cloudflare: { protocol: 'openai_chat_completions', provider: 'cloudflare_workers_ai', label: 'Cloudflare Workers AI', endpoint: 'https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions', model: '@cf/zai-org/glm-4.7-flash' },
+    openrouter: { protocol: 'openai_chat_completions', provider: 'openrouter', label: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1/chat/completions', model: '' },
+    anthropic: { protocol: 'anthropic_messages', provider: 'anthropic', label: 'Anthropic Claude', endpoint: 'https://api.anthropic.com/v1/messages', model: '' }
+  };
+
+  function quickRoutesPayload(preset, model, key, enabledMap) {
+    const routes = {};
+    ROUTE_SPECIALISTS.forEach(([id]) => {
+      routes[id] = Object.assign({}, preset, { model: model, enabled: enabledMap ? !!enabledMap[id] : true, api_key: key, function_calling: true });
+    });
+    return { schema_version: '1.0.0', data_handling_acknowledged: true, routes };
+  }
+
+  async function quickConnectFiveAgents() {
+    const ui = providerRoutesElements();
+    const run = document.getElementById('slAgentQuickRun');
+    const sel = document.getElementById('slAgentQuickProvider');
+    const modelInput = document.getElementById('slAgentQuickModel');
+    const keyInput = document.getElementById('slAgentQuickKey');
+    if (!run || !sel || !modelInput || !keyInput || !ui.message) return;
+    const preset = QUICK_PRESETS[sel.value] || QUICK_PRESETS.cloudflare;
+    const model = modelInput.value.trim();
+    const key = keyInput.value.trim();
+    if (!ui.acknowledge || !ui.acknowledge.checked) { ui.message.textContent = 'Tick the data-handling approval first.'; return; }
+    if (!model) { ui.message.textContent = 'Enter a model ID that supports function calling.'; return; }
+    if (key.length < 16 || /\s/.test(key)) { ui.message.textContent = 'Paste the provider API key (one line, no spaces).'; return; }
+    run.disabled = true;
+    try {
+      ui.message.textContent = 'Saving five encrypted routes…';
+      await api(cfg.providerRoutesUrl, 'POST', quickRoutesPayload(preset, model, key, null));
+      keyInput.value = '';
+      const passed = {};
+      const lines = [];
+      for (const [id, label] of ROUTE_SPECIALISTS) {
+        ui.message.textContent = 'Live function-calling test: ' + label + '…';
+        try {
+          const r = await api(cfg.providerRoutesTestUrl, 'POST', { agent_id: id });
+          passed[id] = !!r.passed;
+          lines.push((r.passed ? 'PASS' : 'NOT PASSED') + ' · ' + label + (r.message ? ' · ' + r.message : ''));
+        } catch (error) {
+          passed[id] = false;
+          lines.push('NOT PASSED · ' + label + ' · ' + (error.message || 'test failed'));
+        }
+      }
+      const count = Object.values(passed).filter(Boolean).length;
+      if (count < 5) {
+        // A blank key retains the saved one; failing routes are switched off again.
+        await api(cfg.providerRoutesUrl, 'POST', quickRoutesPayload(preset, model, '', passed));
+      }
+      await loadProviderRoutes();
+      ui.message.textContent = 'QUICK CONNECT · ' + count + '/5 enabled\n' + lines.join('\n') + (count < 5 ? '\nFailed routes are off. Check the key, model and provider quota, then run Quick connect again.' : '');
+    } catch (error) {
+      ui.message.textContent = error.message || 'Quick connect could not finish.';
+    } finally {
+      run.disabled = false;
+    }
+  }
+
   function setupProviderRoutes() {
     const ui = providerRoutesElements();
     if (!ui.json) return;
+    const quickRun = document.getElementById('slAgentQuickRun');
+    const quickProvider = document.getElementById('slAgentQuickProvider');
+    if (quickRun) quickRun.addEventListener('click', quickConnectFiveAgents);
+    if (quickProvider) quickProvider.addEventListener('change', () => {
+      const m = document.getElementById('slAgentQuickModel');
+      if (m) m.value = (QUICK_PRESETS[quickProvider.value] || {}).model || '';
+    });
     if (ui.template) ui.template.addEventListener('click', () => {
       ui.json.value = JSON.stringify(cloudflareFiveAgentRouteTemplate(), null, 2);
       if (ui.acknowledge) ui.acknowledge.checked = false;
