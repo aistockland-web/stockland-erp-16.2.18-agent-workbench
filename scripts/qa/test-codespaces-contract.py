@@ -22,6 +22,7 @@ host_init = (ROOT / ".devcontainer/initialize-host.sh").read_text()
 bootstrap = (ROOT / "scripts/qa/bootstrap-codespace.sh").read_text()
 source = json.loads((ROOT / "config/source-package.json").read_text())
 gitignore = (ROOT / ".gitignore").read_text()
+workflow = (ROOT / ".github/workflows/codespaces-config.yml").read_text()
 for php_guard in (
     ROOT / "scripts/qa/complete-baseline-disposable.php",
     ROOT / "scripts/qa/verify-baseline-disposable.php",
@@ -73,6 +74,7 @@ check(re.fullmatch(r"[0-9a-f]{64}", source["expected_sha256"]) is not None, "pre
 check(source["recorded_size_bytes"] == 2334839, "preview installer byte size is pinned")
 check("codespaces-source.json" not in bootstrap and "download_url" not in source, "Codespaces has no legacy external installer download")
 check('cd "$ROOT/$(dirname "$REPOSITORY_SOURCE_INSTALLER")"' in bootstrap, "source sidecar is checked from its own installer directory")
+check("cd installer" in workflow and "sha256sum -c STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip.sha256" in workflow, "Codespaces CI checks the source sidecar from the installer directory")
 check('SOURCE_ZIP="$ROOT/$REPOSITORY_SOURCE_INSTALLER"' in bootstrap and 'WPCLI_ZIP="/workbench/$REPOSITORY_SOURCE_INSTALLER"' in bootstrap, "base installer is mounted directly from the checked-out repository")
 check('STOCKLAND_DISPOSABLE_SITE: "yes"' in compose and 'STOCKLAND_CODESPACES_COMPOSE: "yes"' in compose, "Codespaces WP-CLI QA is explicitly marked disposable")
 
