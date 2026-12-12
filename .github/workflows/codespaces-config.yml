@@ -6,7 +6,8 @@ on:
     paths:
       - ".devcontainer/**"
       - "dist/**"
-      - "config/codespaces-source.json"
+      - "config/source-package.json"
+      - "installer/**"
       - "scripts/qa/bootstrap-codespace.sh"
       - "scripts/build/build-integrated-agent-upgrade.py"
       - "config/source-package.json"
@@ -87,14 +88,11 @@ jobs:
           npm run build:devices
           npm test --prefix runtime/core
 
-      - name: Download and verify the canonical 16.2.18 release installer
+      - name: Verify the immutable in-repository Stockland ERP 16.2.18 installer
         run: |
           set -euo pipefail
-          mkdir -p build/source
-          SOURCE_URL="$(python3 -c "import json; print(json.load(open('config/codespaces-source.json', encoding='utf-8'))['download_url'])")"
-          SOURCE_NAME="$(python3 -c "import json; print(json.load(open('config/codespaces-source.json', encoding='utf-8'))['installer_file'])")"
-          curl --fail --silent --show-error --location --retry 3 "$SOURCE_URL" --output "build/source/$SOURCE_NAME"
-          python3 scripts/qa/verify-codespaces-installer.py "build/source/$SOURCE_NAME"
+          sha256sum -c installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip.sha256
+          python3 scripts/qa/verify-codespaces-installer.py installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
 
       - name: Pull the disposable WordPress and MariaDB images
         run: |
