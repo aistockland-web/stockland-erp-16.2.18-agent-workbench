@@ -20,6 +20,7 @@ require_once __DIR__ . '/class-stockland-agent-route-store.php';
 require_once __DIR__ . '/class-stockland-agent-attachment-intake.php';
 require_once __DIR__ . '/class-stockland-agent-openai-provider.php';
 require_once __DIR__ . '/class-stockland-agent-ollama-provider.php';
+require_once __DIR__ . '/class-stockland-agent-builtin-provider.php';
 require_once __DIR__ . '/class-stockland-agent-openrouter-provider.php';
 require_once __DIR__ . '/class-stockland-agent-conversation-store.php';
 require_once __DIR__ . '/class-stockland-agent-memory-store.php';
@@ -1517,9 +1518,13 @@ class Stockland_Agent_Gateway {
 		if ( Stockland_Agent_Provider_Config::ready() ) {
 			return true;
 		}
-		return '' !== (string) $agent_id
+		if ( '' !== (string) $agent_id
 			&& class_exists( 'Stockland_Agent_Route_Store' )
-			&& Stockland_Agent_Route_Store::ready_for_agent( $agent_id );
+			&& Stockland_Agent_Route_Store::ready_for_agent( $agent_id ) ) {
+			return true;
+		}
+		// The built-in engine runs inside the ERP, so the assistant never depends on an outside provider.
+		return class_exists( 'Stockland_Agent_Builtin_Provider' );
 	}
 
 	/** Configurable provider-cost guard; normal usage defaults to 60 turns per five minutes. */
