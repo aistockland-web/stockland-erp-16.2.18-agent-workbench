@@ -684,9 +684,9 @@
       routes[id] = {
         enabled: false,
         protocol: 'openai_chat_completions',
-        provider: 'cloudflare_workers_ai',
-        label: 'Cloudflare Workers AI',
-        endpoint: 'https://api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions',
+        provider: 'cloudflare_workers_ai_public',
+        label: 'Stockland public Cloudflare Workers AI',
+        endpoint: 'https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions',
         model: '@cf/zai-org/glm-4.7-flash',
         api_key: '',
         function_calling: true
@@ -736,15 +736,26 @@
     if (ui.status) ui.status.textContent = 'Reading the five encrypted provider routes from this ERP server…';
     try {
       const result = await api(cfg.providerRoutesUrl);
+      const count = Number(result.configured_agent_count || 0);
+      if (count === 0 && !result.updated_at_gmt) {
+        ui.json.value = JSON.stringify(cloudflareFiveAgentRouteTemplate(), null, 2);
+        if (ui.acknowledge) ui.acknowledge.checked = false;
+        if (ui.status) {
+          ui.status.className = 'sl-agent-provider-status is-warning';
+          ui.status.textContent = 'Preconfigured · 5/5 Stockland public Cloudflare endpoint/model routes are ready to review. No API key or Cloudflare Account ID is required.';
+        }
+        if (ui.test) ui.test.disabled = true;
+        if (ui.message) ui.message.textContent = 'Fresh-install default loaded automatically. Review and acknowledge external provider data handling, then Save. Test all five specialist routes after saving. Other providers can replace each route independently.';
+        return;
+      }
       ui.json.value = JSON.stringify(providerRoutesEditorValue(result), null, 2);
       if (ui.acknowledge) ui.acknowledge.checked = !!result.data_handling_acknowledged;
-      const count = Number(result.configured_agent_count || 0);
       if (ui.status) {
         ui.status.className = 'sl-agent-provider-status ' + (count === 5 ? 'is-ready' : count > 0 ? 'is-warning' : 'is-blocked');
-        ui.status.textContent = count + '/5 specialist routes are ready. API tokens are never sent back to this screen.';
+        ui.status.textContent = count + '/5 specialist routes are ready. Provider credentials are never sent back to this screen.';
       }
       if (ui.test) ui.test.disabled = count === 0;
-      if (ui.message) ui.message.textContent = 'Each agent has an independent endpoint, model and encrypted credential. Blank API-key fields retain the existing saved key.';
+      if (ui.message) ui.message.textContent = 'Each specialist has an independent provider, endpoint and model. Only routes that need a provider credential store one; blank key fields retain existing credentials.';
     } catch (error) {
       if (ui.status) { ui.status.className = 'sl-agent-provider-status is-blocked'; ui.status.textContent = error.message || 'Provider routes could not be loaded.'; }
       if (ui.test) ui.test.disabled = true;
@@ -872,7 +883,7 @@
     if (ui.template) ui.template.addEventListener('click', () => {
       ui.json.value = JSON.stringify(cloudflareFiveAgentRouteTemplate(), null, 2);
       if (ui.acknowledge) ui.acknowledge.checked = false;
-      if (ui.message) ui.message.textContent = 'Direct Cloudflare Workers AI routes loaded. Replace REPLACE_ACCOUNT_ID with your Cloudflare Account ID and enter a Cloudflare API token with Workers AI Read permission in each route api_key field. No custom Stockland Worker or router secret is required. All five routes remain disabled until saved and tested.';
+      if (ui.message) ui.message.textContent = 'Preconfigured Stockland Cloudflare endpoint loaded. No Cloudflare Account ID, bearer token or provider API key is required. Review external provider data handling, acknowledge and Save, then test all five specialist routes.';
     });
     if (ui.copy) ui.copy.addEventListener('click', copyProviderRoutesWithoutSecrets);
     if (ui.anthropicTemplate) ui.anthropicTemplate.addEventListener('click', () => {
