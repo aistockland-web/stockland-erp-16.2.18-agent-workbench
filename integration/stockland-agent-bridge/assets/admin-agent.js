@@ -815,7 +815,8 @@
     const key = keyInput.value.trim();
     if (!ui.acknowledge || !ui.acknowledge.checked) { ui.message.textContent = 'Tick the data-handling approval first.'; return; }
     if (!model) { ui.message.textContent = 'Enter a model ID that supports function calling.'; return; }
-    if (key.length < 16 || /\s/.test(key)) { ui.message.textContent = 'Paste the provider API key (one line, no spaces).'; return; }
+    const minKeyLength = sel.value === 'cloudflare' ? 48 : 16;
+    if (key.length < minKeyLength || /\s/.test(key)) { ui.message.textContent = 'Paste a one-line provider key with at least ' + minKeyLength + ' characters.'; return; }
     run.disabled = true;
     try {
       ui.message.textContent = 'Saving five encrypted routes…';
@@ -858,20 +859,22 @@
     const quickCopy = document.getElementById('slAgentQuickCopy');
     const quickNote = document.getElementById('slAgentQuickKeyNote');
     if (quickGen) quickGen.addEventListener('click', () => {
-      const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-      const bytes = new Uint8Array(64);
+      if (!window.crypto || typeof window.crypto.getRandomValues !== 'function') {
+        if (ui.message) ui.message.textContent = 'Secure key generation is not available in this browser. Use a password manager to generate a key of at least 48 characters.';
+        return;
+      }
+      const bytes = new Uint8Array(32);
       window.crypto.getRandomValues(bytes);
-      let value = '';
-      for (let i = 0; i < 56; i += 1) value += alphabet[bytes[i] % alphabet.length];
+      const value = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
       const keyField = document.getElementById('slAgentQuickKey');
-      if (keyField) { keyField.type = 'text'; keyField.value = value; }
+      if (keyField) { keyField.type = 'password'; keyField.value = value; }
       if (quickCopy) quickCopy.hidden = false;
       if (quickNote) quickNote.hidden = false;
     });
     if (quickCopy) quickCopy.addEventListener('click', async () => {
       const keyField = document.getElementById('slAgentQuickKey');
       if (!keyField || !keyField.value) return;
-      try { await navigator.clipboard.writeText(keyField.value); quickCopy.textContent = 'Copied'; } catch (error) { keyField.select(); }
+      try { await navigator.clipboard.writeText(keyField.value); quickCopy.textContent = 'Copied'; } catch (error) { keyField.focus(); keyField.select(); quickCopy.textContent = 'Select key and copy'; }
     });
     if (quickProvider) quickProvider.addEventListener('change', () => {
       const m = document.getElementById('slAgentQuickModel');
