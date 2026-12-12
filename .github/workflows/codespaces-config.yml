@@ -91,7 +91,10 @@ jobs:
       - name: Verify the immutable in-repository Stockland ERP 16.2.18 installer
         run: |
           set -euo pipefail
-          sha256sum -c installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip.sha256
+          (
+            cd installer
+            sha256sum -c STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip.sha256
+          )
           python3 scripts/qa/verify-codespaces-installer.py installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip
 
       - name: Pull the disposable WordPress and MariaDB images
