@@ -820,7 +820,7 @@
     try {
       ui.message.textContent = 'Saving five encrypted routes…';
       await api(cfg.providerRoutesUrl, 'POST', quickRoutesPayload(preset, model, key, null));
-      keyInput.value = '';
+      keyInput.value = ''; keyInput.type = 'password';
       const passed = {};
       const lines = [];
       for (const [id, label] of ROUTE_SPECIALISTS) {
@@ -854,6 +854,25 @@
     const quickRun = document.getElementById('slAgentQuickRun');
     const quickProvider = document.getElementById('slAgentQuickProvider');
     if (quickRun) quickRun.addEventListener('click', quickConnectFiveAgents);
+    const quickGen = document.getElementById('slAgentQuickGenerate');
+    const quickCopy = document.getElementById('slAgentQuickCopy');
+    const quickNote = document.getElementById('slAgentQuickKeyNote');
+    if (quickGen) quickGen.addEventListener('click', () => {
+      const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+      const bytes = new Uint8Array(64);
+      window.crypto.getRandomValues(bytes);
+      let value = '';
+      for (let i = 0; i < 56; i += 1) value += alphabet[bytes[i] % alphabet.length];
+      const keyField = document.getElementById('slAgentQuickKey');
+      if (keyField) { keyField.type = 'text'; keyField.value = value; }
+      if (quickCopy) quickCopy.hidden = false;
+      if (quickNote) quickNote.hidden = false;
+    });
+    if (quickCopy) quickCopy.addEventListener('click', async () => {
+      const keyField = document.getElementById('slAgentQuickKey');
+      if (!keyField || !keyField.value) return;
+      try { await navigator.clipboard.writeText(keyField.value); quickCopy.textContent = 'Copied'; } catch (error) { keyField.select(); }
+    });
     if (quickProvider) quickProvider.addEventListener('change', () => {
       const m = document.getElementById('slAgentQuickModel');
       if (m) m.value = (QUICK_PRESETS[quickProvider.value] || {}).model || '';
