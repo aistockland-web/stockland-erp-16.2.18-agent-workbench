@@ -30,7 +30,7 @@ class RuntimeReleaseBoundaryTests(unittest.TestCase):
         self.assertIn("Do not replace the existing entry point with `src/index.ts`", CF_BOUNDARY)
         self.assertIn("stockland-agent-router", CF_BOUNDARY)
         self.assertIn("STOCKLAND_ROUTER_API_KEY", CF_BOUNDARY)
-        self.assertIn("not a deployment configuration for this WordPress ERP", CF_BOUNDARY)
+        self.assertIn("are not instructions to deploy over `erp`", CF_BOUNDARY)
         self.assertIn("The Worker only performs model inference", ROUTE_README)
         self.assertIn("It does not connect to WordPress, the ERP database, or ERP tools", ROUTE_README)
 
