@@ -103,6 +103,14 @@ require("if not address.is_global" in runner and "ssl.create_default_context()" 
 require("response.status < 200 or response.status >= 300" in runner and "response.read(max_response_bytes + 1)" in runner, "Developer Agent rejects redirects/non-success statuses and bounds response size")
 require("urllib.request" not in runner, "Developer Agent has no generic URL opener that can bypass the pinned transport")
 
+require('<details class="sl-agent-config-advanced sl-agent-provider-advanced">' in admin, "alternative provider settings are collapsed by default");
+require('<details class="sl-agent-config-advanced sl-agent-json-advanced">' in admin, "manual route JSON is an advanced disclosure, not part of the default setup");
+require('id="slAgentQuickProvider" hidden' in admin and 'id="slAgentQuickModel" value="@cf/zai-org/glm-4.7-flash"' in admin, "the guided Cloudflare form locks the provider and verified model preset");
+require('STOCKLAND_ROUTER_API_KEY' in admin and 'dash.cloudflare.com/?to=/:account/workers/services/view/stockland-agent-router/production/settings' in admin, "the guided setup links directly to the exact Worker secret settings");
+require("const minKeyLength = sel.value === 'cloudflare' ? 48 : 16" in panel, "Cloudflare route credentials meet the Worker's 48-character minimum");
+require("const bytes = new Uint8Array(32)" in panel and "padStart(2, '0')" in panel, "the guided key generator creates 256 bits with unbiased hexadecimal encoding");
+require("Connect five agents and test live function calling" in admin, "the primary setup action performs the five live function-calling tests");
+
 if errors:
     print(f"PROVIDER/OWNER DIAGNOSTIC CONTRACTS FAILED: {len(errors)}")
     for error in errors:
