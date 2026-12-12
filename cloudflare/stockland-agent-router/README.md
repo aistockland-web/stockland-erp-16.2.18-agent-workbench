@@ -10,7 +10,7 @@ This Worker supplies a real OpenAI Chat Completions-compatible endpoint for the 
 - Initial model: `@cf/zai-org/glm-4.7-flash`
 - Runtime binding: Cloudflare Workers AI (`AI`)
 - Protocol: OpenAI Chat Completions with function/tool calling
-- Auth: a high-entropy bearer secret stored as a Cloudflare Worker secret named `STOCKLAND_ROUTER_API_KEY`; use at least 48 characters (64 hex characters from 32 random bytes is a suitable format). Enter the same secret in each of the five ERP route API-key fields. The ERP encrypts each route credential at rest.
+- Auth: a high-entropy bearer secret stored as a Cloudflare Worker secret named `STOCKLAND_ROUTER_API_KEY`; use at least 48 characters (64 hex characters from 32 random bytes is a suitable format). The guided ERP form accepts it once and stores it encrypted independently for each of the five routes.
 - **Secret handling:** Cloudflare exposes the secret binding name and type, but not its value. Seeing `STOCKLAND_ROUTER_API_KEY` in the dashboard does not prove that it matches the key saved in the ERP. The Owner must use the same value on both sides and run the live ERP route tests.
 
 ## Separation of responsibilities
