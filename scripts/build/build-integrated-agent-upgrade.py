@@ -1343,10 +1343,10 @@ def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dic
         raise BuildError("Packaged five-agent route store is missing its independent readiness contract.")
     if "anthropic_messages" not in route_store or "x-api-key" not in route_store:
         raise BuildError("Packaged route store is missing its direct Anthropic Messages compatibility probe.")
-    if "route_for_agent( $agent_id, false )" not in route_store or "credentialed_agent_count" not in route_store:
-        raise BuildError("Packaged provider routes must support credentialed disabled drafts and test-before-enable.")
-    if "'cf-aig-authorization'" not in route_store or "'cf-aig-authorization'" not in route_provider or "cloudflare_ai_gateway" not in route_provider:
-        raise BuildError("Packaged Cloudflare AI Gateway routes must send the gateway and provider authentication headers.")
+    if "route_for_agent( $agent_id, false )" not in route_store or "credentialed_agent_count" not in route_store or "gateway_id" not in route_store:
+        raise BuildError("Packaged provider routes must support credentialed disabled drafts, editable gateway IDs and test-before-enable.")
+    if "'cf-aig-gateway-id'" not in route_store or "'cf-aig-gateway-id'" not in route_provider or "cloudflare_ai_gateway_rest" not in route_provider:
+        raise BuildError("Packaged Cloudflare AI Gateway REST routes must include the gateway ID header and current REST authentication mode.")
     if "anthropic_tool_calls" not in route_provider or "tool_result" not in route_provider:
         raise BuildError("Packaged provider adapter is missing Anthropic Messages tool-use translation.")
     admin_ui = read("includes/class-stockland-developer-agent-admin.php")
@@ -1358,6 +1358,7 @@ def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dic
         ('type="url" id="slAgentQuickEndpoint"', "editable provider HTTPS endpoint"),
         ('id="slAgentQuickAccount"', "editable Cloudflare account ID"),
         ('id="slAgentQuickGateway"', "editable Cloudflare gateway name"),
+        ('/ai/v1/chat/completions', "current Cloudflare AI Gateway REST endpoint"),
         ('<details class="sl-agent-advanced-routes"', "collapsed advanced route JSON"),
     ):
         if marker not in admin_ui:
@@ -1366,7 +1367,7 @@ def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dic
         raise BuildError("Packaged Agent Configuration Room still contains a misleading generated Cloudflare token or account placeholder.")
     for marker, label in (
         ("function quickConnectFiveAgents()", "guided provider save-and-test handler"),
-        ("cloudflareGatewayEndpoint", "editable Cloudflare Account/Gateway endpoint builder"),
+        ("cloudflareRestEndpoint", "editable Cloudflare REST Account endpoint builder"),
         ("cfg.providerRoutesTestUrl", "server-side live route test request"),
         ("enabledMap ? !!enabledMap[id] : false", "disabled-first route setup"),
     ):
