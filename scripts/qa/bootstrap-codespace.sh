@@ -274,5 +274,5 @@ PY
 
 echo "PASS Stockland ERP 16.2.18 disposable Codespaces preview is installed."
 echo "The private Stockland ERP browser preview opens automatically when the Codespace services are ready."
-echo "The login is stored locally in build/verification/wp-qa-login.txt (mode 0600)."
+echo "Disposable QA credentials are saved in the Codespaces workspace file build/verification/wp-qa-login.txt (mode 0600)."
 echo "This workspace does not connect to, migrate or deploy to the live production installation."
