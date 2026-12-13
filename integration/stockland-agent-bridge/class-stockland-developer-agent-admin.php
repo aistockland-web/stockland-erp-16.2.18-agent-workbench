@@ -137,6 +137,7 @@ class Stockland_Developer_Agent_Admin {
 						<p class="description">Free-model availability and quotas can change. This adapter is text plus guarded ERP function calling; it does not claim image, document, audio, live voice or video support. Keep the existing multimodal provider adapter available when those modalities are required.</p>
 						<span id="slAgentProviderMessage" aria-live="polite"></span>
 					</section>
+					</details>
 					<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentProviderRoutes">
 						<h4>Independent provider and router for each of the five specialists</h4>
 						<p class="description">Import a complete route JSON to assign a separate OpenAI-compatible HTTPS endpoint, provider label, model and API token to each specialist. This supports Cloudflare Workers AI, OpenRouter, OpenAI-compatible services and your own router domain. Credentials are encrypted on this ERP server and never returned. The route must support function/tool calling. Use the multimodal provider section separately for camera, documents, audio and live voice.</p>
