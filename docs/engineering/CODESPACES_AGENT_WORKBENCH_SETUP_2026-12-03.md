@@ -48,7 +48,7 @@ The preview contains synthetic/disposable QA data only. It does not connect to p
 | Python | 3.12 |
 | Database | MariaDB 10.11 in a private Docker-managed volume |
 | Web application | WordPress PHP 8.3 Apache |
-| WordPress preview | Private forwarded port 8080 |
+| WordPress preview | Automatically opened in the Codespaces browser |
 | Containers | Docker Compose and Docker-outside-of-Docker |
 | Engineering tools | GitHub CLI and configured editor extensions |
 | Codex CLI | Optional; sign-in remains an explicit local action |
