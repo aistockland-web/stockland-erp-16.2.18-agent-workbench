@@ -4,7 +4,9 @@
 
 The Owner-only Agent Configuration Room configures one provider route for each of the five installed Stockland specialists. The route dropdown is a guided first-time setup; endpoint, model, account ID, gateway name and provider credential remain editable. Per-agent JSON stays available under Advanced.
 
-Provider routes are optional model-inference adapters. They do not host the ERP, store ERP records, authorize users or post ERP transactions. The Stockland WordPress/PHP/MySQL application remains the ERP system of record and transaction authority. If every model route is disabled or a provider is unavailable, the ordinary ERP workflows continue to work.
+Provider routes are optional model-inference adapters. They do not host the ERP, store ERP records, authorize users or post ERP transactions. The Stockland WordPress/PHP/MySQL application remains the ERP system of record and transaction authority. If every model route is disabled or a provider is unavailable, ordinary ERP workflows continue to work.
+
+When no specialist route or shared provider is configured, the provider factory selects the built-in `Stockland_Agent_Builtin_Provider`. This is a rule-based, read-only text fallback that makes no external network call and invokes only the tools already exposed to the selected specialist for the signed-in user. It supports selected product, stock, POS-import-status, supplier, purchase-order, management-dashboard and document lookups. It is not a language model, does not create or edit records, and does not process attachments, images, video, audio or live voice. Those modalities require an optional provider that explicitly supports them.
 
 ## Guided provider choices
 
