@@ -19,21 +19,24 @@ The provider adapter transports text and tool/function calls only. Every tool ca
 
 ## Optional Cloudflare AI Gateway preset
 
-The first dropdown option uses editable starting values:
+The first dropdown option uses the current Cloudflare REST API, not the deprecated single-model `/compat/chat/completions` route. Its editable starting values are:
+
 - Account ID: `e74b389577416bb02b84ee0027581ce9`
 - Gateway name: `default`
-- Endpoint: `https://gateway.ai.cloudflare.com/v1/e74b389577416bb02b84ee0027581ce9/default/compat/chat/completions`
-- Model: `workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast`
+- Endpoint: `https://api.cloudflare.com/client/v4/accounts/e74b389577416bb02b84ee0027581ce9/ai/v1/chat/completions`
+- Model: `@cf/meta/llama-3.3-70b-instruct-fp8-fast`
 
-These values are not hardcoded service requirements. The Account ID, Gateway name, full endpoint and model can be changed in the ERP screen. The separate `stockland-agent-router` Worker remains another optional dropdown choice; this setup does not deploy or depend on that Worker.
+The Account ID, gateway name, endpoint and model are all editable. The gateway name is sent as the `cf-aig-gateway-id` header; the default gateway is created automatically on the first authenticated request when it does not yet exist. The separate `stockland-agent-router` Worker remains an optional dropdown choice; the ERP neither deploys nor depends on it.
 
-For the Cloudflare AI Gateway Workers AI route, the server sends:
-- `cf-aig-authorization: Bearer <token>` for Gateway authorization.
-- `Authorization: Bearer <token>` for the Workers AI provider credential.
+For this REST endpoint, the server sends:
+- `Authorization: Bearer <token>` using the Owner's Cloudflare API token.
+- `cf-aig-gateway-id: <gateway-name>` selecting the Gateway.
 
-The Owner should create an account token with the least required permissions: **AI Gateway: Run** and **Workers AI: Read** for this Workers AI Gateway path. The credential is submitted only to the ERP over HTTPS and encrypted at rest. It is never returned to browser JavaScript or stored in the repository. Do not paste the token into ChatGPT, GitHub or source files.
+Cloudflare's current API documentation requires **Workers AI: Read** for the `/accounts/{account_id}/ai/*` request. **AI Gateway: Read/Edit** is needed only if the same token also manages gateway configuration. The legacy provider-native `gateway.ai.cloudflare.com/.../compat` mode remains separately supported with `cf-aig-authorization`, but it is not the default. The ERP never mixes that legacy header with the current REST header pair.
 
-A live provider test requires the Owner's valid token and an existing Gateway configuration. CI uses synthetic HTTP fixtures to verify the exact endpoint, headers, request protocol and test-before-enable logic; CI fixtures do not prove the Owner's Cloudflare account has a live Gateway credential.
+The credential is submitted only to the ERP over HTTPS and encrypted at rest. It is never returned to browser JavaScript or stored in the repository. Do not paste the token into ChatGPT, GitHub, task descriptions or source files.
+
+A live provider test requires the Owner's valid token and an accessible Cloudflare account. CI uses synthetic HTTP fixtures to verify the exact REST URL, token header, gateway-ID header, request protocol and test-before-enable logic; CI fixtures do not prove the Owner's Cloudflare account has a working live credential.
 
 ## Shared OpenRouter fallback
 
