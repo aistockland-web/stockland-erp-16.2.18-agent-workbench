@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://stockland.example/schemas/agent-provider-routes-1.0.0.json",
-  "title": "Stockland ERP five-agent provider routes with editable authentication modes",
+  "title": "Stockland ERP five-agent provider routes with Cloudflare AI Gateway REST support",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -85,11 +85,18 @@
               "type": "string",
               "enum": [
                 "bearer",
+                "cloudflare_ai_gateway_rest",
                 "cloudflare_ai_gateway",
                 "anthropic"
               ],
               "default": "bearer",
-              "description": "Credential header style. Cloudflare AI Gateway sends the encrypted token in cf-aig-authorization and Authorization; Anthropic uses x-api-key."
+              "description": "Selects the request credential transport. Cloudflare AI Gateway REST uses Authorization plus cf-aig-gateway-id; legacy provider-native compatibility uses cf-aig-authorization only; Anthropic uses x-api-key."
+            },
+            "gateway_id": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Editable Cloudflare AI Gateway name. Required only for cloudflare_ai_gateway_rest; defaults to default."
             }
           }
         },
@@ -151,11 +158,18 @@
               "type": "string",
               "enum": [
                 "bearer",
+                "cloudflare_ai_gateway_rest",
                 "cloudflare_ai_gateway",
                 "anthropic"
               ],
               "default": "bearer",
-              "description": "Credential header style. Cloudflare AI Gateway sends the encrypted token in cf-aig-authorization and Authorization; Anthropic uses x-api-key."
+              "description": "Selects the request credential transport. Cloudflare AI Gateway REST uses Authorization plus cf-aig-gateway-id; legacy provider-native compatibility uses cf-aig-authorization only; Anthropic uses x-api-key."
+            },
+            "gateway_id": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Editable Cloudflare AI Gateway name. Required only for cloudflare_ai_gateway_rest; defaults to default."
             }
           }
         },
@@ -217,11 +231,18 @@
               "type": "string",
               "enum": [
                 "bearer",
+                "cloudflare_ai_gateway_rest",
                 "cloudflare_ai_gateway",
                 "anthropic"
               ],
               "default": "bearer",
-              "description": "Credential header style. Cloudflare AI Gateway sends the encrypted token in cf-aig-authorization and Authorization; Anthropic uses x-api-key."
+              "description": "Selects the request credential transport. Cloudflare AI Gateway REST uses Authorization plus cf-aig-gateway-id; legacy provider-native compatibility uses cf-aig-authorization only; Anthropic uses x-api-key."
+            },
+            "gateway_id": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Editable Cloudflare AI Gateway name. Required only for cloudflare_ai_gateway_rest; defaults to default."
             }
           }
         },
@@ -283,11 +304,18 @@
               "type": "string",
               "enum": [
                 "bearer",
+                "cloudflare_ai_gateway_rest",
                 "cloudflare_ai_gateway",
                 "anthropic"
               ],
               "default": "bearer",
-              "description": "Credential header style. Cloudflare AI Gateway sends the encrypted token in cf-aig-authorization and Authorization; Anthropic uses x-api-key."
+              "description": "Selects the request credential transport. Cloudflare AI Gateway REST uses Authorization plus cf-aig-gateway-id; legacy provider-native compatibility uses cf-aig-authorization only; Anthropic uses x-api-key."
+            },
+            "gateway_id": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Editable Cloudflare AI Gateway name. Required only for cloudflare_ai_gateway_rest; defaults to default."
             }
           }
         },
@@ -349,16 +377,23 @@
               "type": "string",
               "enum": [
                 "bearer",
+                "cloudflare_ai_gateway_rest",
                 "cloudflare_ai_gateway",
                 "anthropic"
               ],
               "default": "bearer",
-              "description": "Credential header style. Cloudflare AI Gateway sends the encrypted token in cf-aig-authorization and Authorization; Anthropic uses x-api-key."
+              "description": "Selects the request credential transport. Cloudflare AI Gateway REST uses Authorization plus cf-aig-gateway-id; legacy provider-native compatibility uses cf-aig-authorization only; Anthropic uses x-api-key."
+            },
+            "gateway_id": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Editable Cloudflare AI Gateway name. Required only for cloudflare_ai_gateway_rest; defaults to default."
             }
           }
         }
       }
     }
   },
-  "description": "Five independent Owner-managed routes. Each route selects its request protocol and authentication mode. Cloudflare AI Gateway is optional; all endpoint values are editable."
+  "description": "Five independent Owner-managed routes. Cloudflare AI Gateway REST is the optional prefilled provider, with editable account, gateway, endpoint and model."
 }
