@@ -161,13 +161,13 @@ class Stockland_Developer_Agent_Admin {
 								<a class="sl-admin-agent-secondary" href="https://dash.cloudflare.com/" target="_blank" rel="noopener noreferrer">Open Cloudflare dashboard</a>
 							</div>
 							<label for="slAgentQuickEndpoint"><strong>Provider endpoint · editable HTTPS URL</strong></label>
-							<input type="url" id="slAgentQuickEndpoint" autocomplete="off" spellcheck="false" value="https://gateway.ai.cloudflare.com/v1/e74b389577416bb02b84ee0027581ce9/default/compat/chat/completions">
+							<input type="url" id="slAgentQuickEndpoint" autocomplete="off" spellcheck="false" value="https://api.cloudflare.com/client/v4/accounts/e74b389577416bb02b84ee0027581ce9/ai/v1/chat/completions">
 							<label for="slAgentQuickModel"><strong>Model ID · editable · must support function calling</strong></label>
 							<input type="text" id="slAgentQuickModel" maxlength="160" autocomplete="off" spellcheck="false" value="workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast">
-							<input type="hidden" id="slAgentQuickAuthMode" value="cloudflare_ai_gateway">
+							<input type="hidden" id="slAgentQuickAuthMode" value="cloudflare_ai_gateway_rest">
 							<label for="slAgentQuickKey"><strong>Provider API token</strong></label>
 							<input type="password" id="slAgentQuickKey" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Paste the provider token; it is encrypted on this ERP server">
-							<p class="description" id="slAgentQuickKeyNote">For Cloudflare AI Gateway with Workers AI, create an account token with AI Gateway Run and Workers AI Read permissions. The ERP sends it server-side as the gateway credential and Workers AI provider credential. The value is encrypted at rest and never returned to this screen. Leave it blank only when retaining a previously saved credential.</p>
+							<p class="description" id="slAgentQuickKeyNote">For the current Cloudflare AI Gateway REST API, use an account token with Workers AI Read. The editable gateway name is sent as cf-aig-gateway-id; the default gateway is created automatically on its first authenticated request. AI Gateway Read/Edit are only needed when separately managing gateway configuration. The token is encrypted on this ERP server and never returned to the screen.</p>
 							<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentProviderRoutesDataAck"> I approve sending prompts and requested ERP tool results to the selected external provider, subject to Stockland data policy.</label>
 							<button type="button" class="sl-admin-agent-primary" id="slAgentQuickRun">Save provider and test all five specialists</button>
 							<p class="description">Testing sends a harmless function-calling probe, not Stockland business records. The routes stay disabled until they pass. If a model, endpoint or credential fails, that specialist stays off and the ERP keeps working normally.</p>
