@@ -1343,8 +1343,34 @@ def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dic
         raise BuildError("Packaged five-agent route store is missing its independent readiness contract.")
     if "anthropic_messages" not in route_store or "x-api-key" not in route_store:
         raise BuildError("Packaged route store is missing its direct Anthropic Messages compatibility probe.")
+    if "route_for_agent( $agent_id, false )" not in route_store or "credentialed_agent_count" not in route_store:
+        raise BuildError("Packaged provider routes must support credentialed disabled drafts and test-before-enable.")
+    if "'cf-aig-authorization'" not in route_store or "'cf-aig-authorization'" not in route_provider or "cloudflare_ai_gateway" not in route_provider:
+        raise BuildError("Packaged Cloudflare AI Gateway routes must send the gateway and provider authentication headers.")
     if "anthropic_tool_calls" not in route_provider or "tool_result" not in route_provider:
         raise BuildError("Packaged provider adapter is missing Anthropic Messages tool-use translation.")
+    admin_ui = read("includes/class-stockland-developer-agent-admin.php")
+    admin_js = read("assets/admin-agent.js")
+    for marker, label in (
+        ('option value="cloudflare_gateway" selected', "prefilled but optional Cloudflare AI Gateway choice"),
+        ('option value="stockland_router"', "separate optional Stockland router choice"),
+        ('type="url" id="slAgentQuickEndpoint"', "editable provider HTTPS endpoint"),
+        ('id="slAgentQuickAccount"', "editable Cloudflare account ID"),
+        ('id="slAgentQuickGateway"', "editable Cloudflare gateway name"),
+        ('<details class="sl-agent-advanced-routes"', "collapsed advanced route JSON"),
+    ):
+        if marker not in admin_ui:
+            raise BuildError("Packaged Agent Configuration Room is missing " + label + ".")
+    if "id=\"slAgentQuickGenerate\"" in admin_ui or "/:account/" in admin_ui:
+        raise BuildError("Packaged Agent Configuration Room still contains a misleading generated Cloudflare token or account placeholder.")
+    for marker, label in (
+        ("function quickConnectFiveAgents()", "guided provider save-and-test handler"),
+        ("cloudflareGatewayEndpoint", "editable Cloudflare Account/Gateway endpoint builder"),
+        ("cfg.providerRoutesTestUrl", "server-side live route test request"),
+        ("enabledMap ? !!enabledMap[id] : false", "disabled-first route setup"),
+    ):
+        if marker not in admin_js:
+            raise BuildError("Packaged Agent Configuration Room is missing " + label + ".")
     try:
         route_schema_data = json.loads(route_schema)
     except json.JSONDecodeError as exc:
@@ -1360,11 +1386,16 @@ def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dic
     if set(route_definitions) != set(expected_route_ids):
         raise BuildError("Packaged five-agent route schema must contain exactly the five installed specialist profiles.")
     required_protocols = {"openai_chat_completions", "anthropic_messages"}
+    required_auth_modes = {"bearer", "cloudflare_ai_gateway", "anthropic"}
     for route_id in expected_route_ids:
-        protocol_schema = route_definitions[route_id].get("properties", {}).get("protocol", {})
+        route_properties = route_definitions[route_id].get("properties", {})
+        protocol_schema = route_properties.get("protocol", {})
+        auth_schema = route_properties.get("auth_mode", {})
         if not required_protocols.issubset(set(protocol_schema.get("enum", []))):
             raise BuildError(f"Packaged provider route {route_id} must explicitly support OpenAI-compatible and Anthropic Messages protocols.")
-    checks.append("five independent encrypted provider routes and explicit OpenAI/Anthropic protocol adapters")
+        if not required_auth_modes.issubset(set(auth_schema.get("enum", []))):
+            raise BuildError(f"Packaged provider route {route_id} must support bearer, Cloudflare AI Gateway and Anthropic authentication.")
+    checks.append("five encrypted provider routes, provider-specific authentication, editable optional Cloudflare Gateway and test-before-enable")
 
     return {
         "status": "PASS",
@@ -4046,7 +4077,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         "wp_cli_duplicate_user_option": release_scope_hardening.get("wp_cli_duplicate_global_user_option", "FAIL"),
         "erp_frontend_logo_markup": release_scope_hardening.get("erp_frontend_logo_markup", "FAIL"),
         "erp_frontend_node_syntax": release_scope_hardening.get("erp_frontend_node_syntax", "FAIL"),
-        "provider_adapter": "OPENROUTER_FREE_TEXT_AND_ERP_TOOL_CALLING",
+        "provider_adapter": "OPTIONAL_OPENAI_COMPATIBLE_CLOUDFLARE_AI_GATEWAY_OPENROUTER_CUSTOM_AND_ANTHROPIC_TEXT_TOOL_ROUTES",
         "provider_api_key_included": False,
         "five_specialist_model_assignments": "CONFIGURABLE_PER_AGENT; OWNER_KEY_REQUIRED_FOR_LIVE_CALLS",
         "capability_registry": "PASS",
