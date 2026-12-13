@@ -922,7 +922,7 @@
       }
       await loadProviderRoutes();
     } finally {
-      ui.test.disabled = false;
+      ui.test.disabled = !(quickSavedRouteConfig && Number(quickSavedRouteConfig.credentialed_agent_count || 0) > 0);
     }
   }
 
