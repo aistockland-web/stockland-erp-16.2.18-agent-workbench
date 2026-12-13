@@ -39,11 +39,12 @@ foreach ( STOCKLAND_ROUTE_QA_AGENTS as $index => $agent_id ) {
 	$payload['routes'][ $agent_id ] = array(
 		'enabled' => true,
 		'protocol' => 0 === $index ? 'anthropic_messages' : 'openai_chat_completions',
-		'auth_mode' => 0 === $index ? 'anthropic' : ( 1 === $index ? 'cloudflare_ai_gateway' : 'bearer' ),
+		'auth_mode' => 0 === $index ? 'anthropic' : ( 1 === $index ? 'cloudflare_ai_gateway_rest' : 'bearer' ),
 		'provider' => 0 === $index ? 'anthropic' : ( 1 === $index ? 'cloudflare_ai_gateway' : 'qa-compatible-' . ( $index + 1 ) ),
+		'gateway_id' => 1 === $index ? 'default' : '',
 		'label' => 0 === $index ? 'Anthropic QA route' : ( 1 === $index ? 'Cloudflare AI Gateway QA route' : 'QA provider route ' . ( $index + 1 ) ),
-		'endpoint' => 0 === $index ? 'https://api.anthropic.com/v1/messages' : ( 1 === $index ? 'https://gateway.ai.cloudflare.com/v1/e74b389577416bb02b84ee0027581ce9/default/compat/chat/completions' : 'https://api.openai.com/v1/stockland-qa/' . $agent_id ),
-		'model' => 1 === $index ? 'workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast' : 'qa/model-' . ( $index + 1 ),
+		'endpoint' => 0 === $index ? 'https://api.anthropic.com/v1/messages' : ( 1 === $index ? 'https://api.cloudflare.com/client/v4/accounts/e74b389577416bb02b84ee0027581ce9/ai/v1/chat/completions' : 'https://api.openai.com/v1/stockland-qa/' . $agent_id ),
+		'model' => 1 === $index ? '@cf/meta/llama-3.3-70b-instruct-fp8-fast' : 'qa/model-' . ( $index + 1 ),
 		'api_key' => $secret,
 		'function_calling' => true,
 	);
@@ -197,7 +198,7 @@ foreach ( $http_calls as $index => $call ) {
 	// Read those exact dispatched arguments: http_request_args runs after the preempt hook.
 	$safe = is_array( $call['args'] ?? null ) ? $call['args'] : array();
 	$is_anthropic = 'anthropic_messages' === ( $expected_route['protocol'] ?? '' );
-	$is_cloudflare_gateway = 'cloudflare_ai_gateway' === ( $expected_route['auth_mode'] ?? '' );
+	$is_cloudflare_gateway_rest = 'cloudflare_ai_gateway_rest' === ( $expected_route['auth_mode'] ?? '' );
 	if ( '' === $agent_id
 		|| ! isset( $expected_route['endpoint'] )
 		|| $call['url'] !== $expected_route['endpoint']
@@ -221,13 +222,14 @@ foreach ( $http_calls as $index => $call ) {
 			|| 'tool' !== (string) ( $request_payload['tool_choice']['type'] ?? '' ) ) {
 			$protocols_match = false;
 		}
-	} elseif ( $is_cloudflare_gateway ) {
-		if ( 'Bearer ' . $secrets[ $agent_id ] !== (string) ( $headers['cf-aig-authorization'] ?? '' )
-			|| 'Bearer ' . $secrets[ $agent_id ] !== (string) ( $headers['Authorization'] ?? '' )
-			|| (string) ( $request_payload['model'] ?? '' ) !== $expected_route['model']
+	} elseif ( $is_cloudflare_gateway_rest ) {
+		if ( 'Bearer ' . $secrets[ $agent_id ] !== (string) ( $headers['Authorization'] ?? '' )
+			|| 'default' !== (string) ( $headers['cf-aig-gateway-id'] ?? '' )
+			|| (string) ( $request_payload['model'] ?? '' ) !== '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
 			|| empty( $request_payload['tools'][0]['function']['parameters'] )
 			|| 'function' !== (string) ( $request_payload['tool_choice']['type'] ?? '' )
 			|| 'stockland_provider_route_probe' !== (string) ( $request_payload['tool_choice']['function']['name'] ?? '' )
+			|| isset( $headers['cf-aig-authorization'] )
 			|| isset( $headers['x-api-key'] ) ) {
 			$protocols_match = false;
 		}
