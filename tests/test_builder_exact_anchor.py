@@ -87,7 +87,33 @@ class ExactAnchorPatchTests(unittest.TestCase):
                 "Stockland ERP 16.2.18 — Management Intelligence responsive workspace.",
                 encoding="utf-8",
             )
-            result = BUILDER.validate_exact_anchor_build(plugin, BOOTSTRAP_ANCHOR)
+                        (plugin / "includes/class-stockland-developer-agent-admin.php").write_text(
+                "\\n".join((
+                    '<details class="sl-agent-advanced-routes" id="slAgentAdvancedRoutes">',
+                    '<details id="slAgentLegacySharedProvider"></details>',
+                    '</details>',
+                    '<section id="slAgentProviderRoutes">',
+                    'option value="cloudflare_gateway" selected',
+                    'id="slAgentQuickProvider"',
+                    'option value="stockland_router"',
+                    'type="url" id="slAgentQuickEndpoint"',
+                    'id="slAgentQuickAccount"',
+                    'id="slAgentQuickGateway"',
+                    '/ai/v1/chat/completions',
+                    '</section>',
+                )),
+                encoding="utf-8",
+            )
+            (plugin / "assets/admin-agent.js").write_text(
+                "\\n".join((
+                    "function quickConnectFiveAgents()",
+                    "cloudflareRestEndpoint",
+                    "cfg.providerRoutesTestUrl",
+                    "enabledMap ? !!enabledMap[id] : false",
+                )),
+                encoding="utf-8",
+            )
+result = BUILDER.validate_exact_anchor_build(plugin, BOOTSTRAP_ANCHOR)
             self.assertEqual("PASS", result["status"])
             self.assertGreaterEqual(result["checks_passed"], 12)
 
