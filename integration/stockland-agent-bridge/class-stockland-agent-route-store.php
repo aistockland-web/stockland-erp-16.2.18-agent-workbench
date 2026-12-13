@@ -113,11 +113,11 @@ final class Stockland_Agent_Route_Store {
 		$existing = self::stored();
 		$old_routes = is_array( $existing['routes'] ?? null ) ? $existing['routes'] : array();
 		$next_routes = array();
-		$allowed_fields = array( 'enabled', 'provider', 'protocol', 'auth_mode', 'label', 'endpoint', 'model', 'api_key', 'function_calling' );
+		$allowed_fields = array( 'enabled', 'provider', 'protocol', 'auth_mode', 'gateway_id', 'label', 'endpoint', 'model', 'api_key', 'function_calling' );
 		foreach ( self::agent_ids() as $agent_id ) {
 			$route = $routes[ $agent_id ];
 			if ( ! is_array( $route ) || array_diff( array_keys( $route ), $allowed_fields ) ) {
-				return new WP_Error( 'stockland_route_fields_invalid', 'Each route may contain only enabled, provider, protocol, auth_mode, label, endpoint, model, api_key and function_calling.', array( 'status' => 400 ) );
+				return new WP_Error( 'stockland_route_fields_invalid', 'Each route may contain only enabled, provider, protocol, auth_mode, gateway_id, label, endpoint, model, api_key and function_calling.', array( 'status' => 400 ) );
 			}
 			$enabled = true === ( $route['enabled'] ?? false );
 			$provider = sanitize_key( (string) ( $route['provider'] ?? 'openai_compatible' ) );
@@ -126,10 +126,14 @@ final class Stockland_Agent_Route_Store {
 				return new WP_Error( 'stockland_route_protocol_invalid', 'The route protocol must be openai_chat_completions or anthropic_messages.', array( 'status' => 400 ) );
 			}
 			$auth_mode = sanitize_key( (string) ( $route['auth_mode'] ?? ( 'anthropic_messages' === $protocol ? 'anthropic' : 'bearer' ) ) );
-			if ( ! in_array( $auth_mode, array( 'bearer', 'cloudflare_ai_gateway', 'anthropic' ), true )
+			if ( ! in_array( $auth_mode, array( 'bearer', 'cloudflare_ai_gateway', 'cloudflare_ai_gateway_rest', 'anthropic' ), true )
 				|| ( 'anthropic_messages' === $protocol && 'anthropic' !== $auth_mode )
 				|| ( 'anthropic_messages' !== $protocol && 'anthropic' === $auth_mode ) ) {
 				return new WP_Error( 'stockland_route_auth_mode_invalid', 'Choose a compatible authentication mode for the selected provider protocol.', array( 'status' => 400 ) );
+			}
+			$gateway_id = sanitize_text_field( (string) ( $route['gateway_id'] ?? '' ) );
+			if ( 'cloudflare_ai_gateway_rest' === $auth_mode && ( '' === $gateway_id || strlen( $gateway_id ) > 64 || ! preg_match( '/^[A-Za-z0-9_-]+$/D', $gateway_id ) ) ) {
+				return new WP_Error( 'stockland_route_gateway_id_invalid', 'Cloudflare AI Gateway name must contain 1–64 letters, numbers, underscores or hyphens.', array( 'status' => 400 ) );
 			}
 			$label = sanitize_text_field( (string) ( $route['label'] ?? $provider ) );
 			$endpoint = trim( (string) ( $route['endpoint'] ?? '' ) );
@@ -166,6 +170,7 @@ final class Stockland_Agent_Route_Store {
 				'provider' => $provider,
 				'protocol' => $protocol,
 				'auth_mode' => $auth_mode,
+				'gateway_id' => $gateway_id,
 				'label' => $label,
 				'endpoint' => esc_url_raw( $endpoint ),
 				'model' => $model,
@@ -203,6 +208,7 @@ final class Stockland_Agent_Route_Store {
 			'provider' => (string) ( $route['provider'] ?? 'openai_compatible' ),
 			'protocol' => (string) ( $route['protocol'] ?? 'openai_chat_completions' ),
 			'auth_mode' => (string) ( $route['auth_mode'] ?? ( 'anthropic_messages' === ( $route['protocol'] ?? '' ) ? 'anthropic' : 'bearer' ) ),
+			'gateway_id' => (string) ( $route['gateway_id'] ?? '' ),
 			'label' => (string) ( $route['label'] ?? '' ),
 			'endpoint' => (string) $route['endpoint'],
 			'model' => (string) $route['model'],
@@ -245,6 +251,7 @@ final class Stockland_Agent_Route_Store {
 				'provider' => (string) ( $route['provider'] ?? 'openai_compatible' ),
 				'protocol' => (string) ( $route['protocol'] ?? 'openai_chat_completions' ),
 				'auth_mode' => (string) ( $route['auth_mode'] ?? ( 'anthropic_messages' === ( $route['protocol'] ?? '' ) ? 'anthropic' : 'bearer' ) ),
+				'gateway_id' => (string) ( $route['gateway_id'] ?? '' ),
 				'label' => (string) ( $route['label'] ?? '' ),
 				'endpoint' => (string) ( $route['endpoint'] ?? '' ),
 				'model' => (string) ( $route['model'] ?? '' ),
@@ -324,10 +331,17 @@ final class Stockland_Agent_Route_Store {
 		$auth_mode = (string) ( $route['auth_mode'] ?? ( $anthropic ? 'anthropic' : 'bearer' ) );
 		if ( $anthropic || 'anthropic' === $auth_mode ) {
 			$headers = array( 'x-api-key' => $route['api_key'], 'anthropic-version' => '2023-06-01', 'Content-Type' => 'application/json', 'Accept' => 'application/json' );
+		} elseif ( 'cloudflare_ai_gateway_rest' === $auth_mode ) {
+			$headers = array(
+				'Authorization' => 'Bearer ' . $route['api_key'],
+				'cf-aig-gateway-id' => (string) ( $route['gateway_id'] ?? 'default' ),
+				'Content-Type' => 'application/json',
+				'Accept' => 'application/json',
+			);
 		} elseif ( 'cloudflare_ai_gateway' === $auth_mode ) {
+			// Legacy provider-native Gateway compatibility mode. New Workers AI setups use the REST mode above.
 			$headers = array(
 				'cf-aig-authorization' => 'Bearer ' . $route['api_key'],
-				'Authorization' => 'Bearer ' . $route['api_key'],
 				'Content-Type' => 'application/json',
 				'Accept' => 'application/json',
 			);
