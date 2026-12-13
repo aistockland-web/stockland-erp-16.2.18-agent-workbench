@@ -118,3 +118,19 @@ body.sl-admin-agent-open{overflow:hidden}
 @media(max-width:640px){.sl-dev-connection-actions{display:grid;grid-template-columns:1fr}.sl-dev-connection-actions button{width:100%}}
 
 .sl-agent-quick-connect{border:1px solid currentColor;border-radius:8px;padding:12px;margin:0 0 14px}.sl-agent-quick-connect input,.sl-agent-quick-connect select{display:block;width:100%;max-width:520px;margin:4px 0 10px}
+
+
+/* Provider setup: simple, editable and optional; advanced JSON stays collapsed. */
+#slAgentProviderRoutes .sl-agent-cloudflare-fields { display: grid; grid-template-columns: minmax(0,1fr); gap: 8px; margin: 10px 0; padding: 12px; border: 1px solid var(--sl-line, #dbe2ed); border-radius: 10px; background: var(--sl-panel-soft, #f7f9fc); }
+#slAgentProviderRoutes .sl-agent-cloudflare-fields[hidden] { display: none; }
+#slAgentProviderRoutes #slAgentQuickEndpoint,
+#slAgentProviderRoutes #slAgentQuickModel,
+#slAgentProviderRoutes #slAgentQuickAccount,
+#slAgentProviderRoutes #slAgentQuickGateway,
+#slAgentProviderRoutes #slAgentQuickKey,
+#slAgentProviderRoutes #slAgentQuickProvider { width: 100%; max-width: 100%; }
+#slAgentProviderRoutes .sl-agent-advanced-routes { margin-top: 14px; border: 1px solid var(--sl-line, #dbe2ed); border-radius: 10px; padding: 12px; }
+#slAgentProviderRoutes .sl-agent-advanced-routes > summary { cursor: pointer; font-weight: 650; }
+#slAgentProviderRoutes .sl-agent-advanced-routes[open] > summary { margin-bottom: 12px; }
+#slAgentProviderRoutes #slAgentProviderRoutesMessage { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 640px) { #slAgentProviderRoutes .sl-agent-cloudflare-fields { padding: 10px; } }
