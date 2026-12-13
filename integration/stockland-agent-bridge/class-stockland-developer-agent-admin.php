@@ -163,7 +163,7 @@ class Stockland_Developer_Agent_Admin {
 							<label for="slAgentQuickEndpoint"><strong>Provider endpoint · editable HTTPS URL</strong></label>
 							<input type="url" id="slAgentQuickEndpoint" autocomplete="off" spellcheck="false" value="https://api.cloudflare.com/client/v4/accounts/e74b389577416bb02b84ee0027581ce9/ai/v1/chat/completions">
 							<label for="slAgentQuickModel"><strong>Model ID · editable · must support function calling</strong></label>
-							<input type="text" id="slAgentQuickModel" maxlength="160" autocomplete="off" spellcheck="false" value="workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast">
+							<input type="text" id="slAgentQuickModel" maxlength="160" autocomplete="off" spellcheck="false" value="@cf/meta/llama-3.3-70b-instruct-fp8-fast">
 							<input type="hidden" id="slAgentQuickAuthMode" value="cloudflare_ai_gateway_rest">
 							<label for="slAgentQuickKey"><strong>Provider API token</strong></label>
 							<input type="password" id="slAgentQuickKey" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Paste the provider token; it is encrypted on this ERP server">
