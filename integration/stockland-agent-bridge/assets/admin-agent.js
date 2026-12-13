@@ -685,17 +685,18 @@
   }
 
   function cloudflareFiveAgentRouteTemplate() {
-    const endpoint = cloudflareGatewayEndpoint('e74b389577416bb02b84ee0027581ce9', 'default');
+    const endpoint = cloudflareRestEndpoint('e74b389577416bb02b84ee0027581ce9');
     const routes = {};
     ROUTE_SPECIALISTS.forEach(([id]) => {
       routes[id] = {
         enabled: false,
         protocol: 'openai_chat_completions',
-        auth_mode: 'cloudflare_ai_gateway',
+        auth_mode: 'cloudflare_ai_gateway_rest',
         provider: 'cloudflare_ai_gateway',
+        gateway_id: 'default',
         label: 'Cloudflare AI Gateway',
         endpoint: endpoint,
-        model: 'workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+        model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
         api_key: '',
         function_calling: true
       };
@@ -930,9 +931,9 @@
 
   const QUICK_PRESETS = {
     cloudflare_gateway: {
-      protocol: 'openai_chat_completions', auth_mode: 'cloudflare_ai_gateway',
+      protocol: 'openai_chat_completions', auth_mode: 'cloudflare_ai_gateway_rest',
       provider: 'cloudflare_ai_gateway', label: 'Cloudflare AI Gateway',
-      model: 'workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast'
+      model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
     },
     stockland_router: {
       protocol: 'openai_chat_completions', auth_mode: 'bearer',
