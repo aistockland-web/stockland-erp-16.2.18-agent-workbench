@@ -929,38 +929,7 @@
     }
   }
 
-  const QUICK_PRESETS = {
-    cloudflare_gateway: {
-      protocol: 'openai_chat_completions', auth_mode: 'cloudflare_ai_gateway_rest',
-      provider: 'cloudflare_ai_gateway', label: 'Cloudflare AI Gateway',
-      model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
-    },
-    stockland_router: {
-      protocol: 'openai_chat_completions', auth_mode: 'bearer',
-      provider: 'cloudflare_workers_ai', label: 'Stockland optional Workers AI router',
-      endpoint: 'https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions',
-      model: '@cf/zai-org/glm-4.7-flash'
-    },
-    openrouter: {
-      protocol: 'openai_chat_completions', auth_mode: 'bearer',
-      provider: 'openrouter', label: 'OpenRouter',
-      endpoint: 'https://openrouter.ai/api/v1/chat/completions',
-      model: 'openrouter/free'
-    },
-    anthropic: {
-      protocol: 'anthropic_messages', auth_mode: 'anthropic',
-      provider: 'anthropic', label: 'Anthropic Messages',
-      endpoint: 'https://api.anthropic.com/v1/messages',
-      model: ''
-    },
-    custom: {
-      protocol: 'openai_chat_completions', auth_mode: 'bearer',
-      provider: 'openai_compatible', label: 'Custom OpenAI-compatible provider',
-      endpoint: '', model: ''
-    }
-  };
-
-  function quickRoutesPayload(preset, model, key, enabledMap, endpoint, gatewayId) {
+    function quickRoutesPayload(preset, model, key, enabledMap, endpoint, gatewayId) {
     const routes = {};
     ROUTE_SPECIALISTS.forEach(([id]) => {
       routes[id] = Object.assign({}, preset, {
