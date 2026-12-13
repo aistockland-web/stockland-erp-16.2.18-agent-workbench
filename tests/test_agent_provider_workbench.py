@@ -155,13 +155,14 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertIn("cfg.providerRoutesTestUrl", self.admin_js)
         self.assertIn("Cloudflare is the prefilled option, not a requirement", self.admin)
 
-    def test_cloudflare_gateway_uses_provider_native_headers_and_can_be_tested_disabled(self):
+    def test_cloudflare_gateway_rest_uses_gateway_id_header_and_can_be_tested_disabled(self):
         route_store = (BRIDGE / "class-stockland-agent-route-store.php").read_text(encoding="utf-8")
         self.assertIn("route_for_agent( $agent_id, false )", route_store)
         self.assertIn("route_for_agent( $agent_id, false )", route_store.split("public static function endpoint_allowed", 1)[1])
         self.assertIn("'cf-aig-gateway-id'", route_store)
         self.assertIn("'Authorization' => 'Bearer ' . $route['api_key']", route_store)
         self.assertIn("cloudflare_ai_gateway_rest", route_store)
+        self.assertIn("gateway_id", route_store)
         self.assertIn("credentialed_agent_count", route_store)
         self.assertIn("'cf-aig-gateway-id'", self.adapter)
         self.assertIn("'Authorization' => 'Bearer ' . $key", self.adapter)
@@ -185,7 +186,7 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
 
     def test_installer_builder_guards_the_real_provider_setup_contract(self):
         self.assertIn("route_for_agent( $agent_id, false )", self.builder)
-        self.assertIn("cf-aig-authorization", self.builder)
+        self.assertIn("cf-aig-gateway-id", self.builder)
         self.assertIn("credentialed_agent_count", self.builder)
         self.assertIn("slAgentQuickEndpoint", self.builder)
         self.assertIn("slAgentQuickProvider", self.builder)
