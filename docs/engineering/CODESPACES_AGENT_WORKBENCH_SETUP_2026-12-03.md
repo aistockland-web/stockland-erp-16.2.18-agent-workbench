@@ -5,23 +5,19 @@
 **Application:** Stockland Ethiopia ERP 16.2.18  
 **Purpose:** disposable engineering and integrated-agent QA preview
 
-## Create the Codespace
+## Create the browser-based Codespace
 
-Open the repository on GitHub:
+Open the Stockland ERP 16.2.18 Codespace on the canonical `main` branch:
 
-https://github.com/aistockland-web/stockland-erp-16.2.18-agent-workbench
+https://github.com/codespaces/new?repo=aistockland-web%2Fstockland-erp-16.2.18-agent-workbench&ref=main
 
-Choose **Code → Codespaces → Create codespace on main**. Use the repository's `.devcontainer/devcontainer.json` configuration. It does not pin a fixed CPU or memory profile; GitHub Codespaces determines the available machine options for your account.
+Create it in GitHub and choose **Open in browser**. Use the browser-based VS Code workspace. Do not prepare a local terminal, install local Docker, configure a local WordPress site or manually enter a forwarded address. GitHub Codespaces and the repository Dev Container handle the environment setup.
 
-The container initialization script creates random, local-only QA credentials in `.devcontainer/.env`, permission-restricts the file, and keeps it out of Git. Never copy those credentials into commits, issues, screenshots or shared logs.
+The initialization command automatically creates random QA-only credentials in `.devcontainer/.env`, permission-restricts the file and keeps it out of Git. Never copy those credentials into commits, issues, screenshots or shared logs.
 
-## What the bootstrap installs
+## What the automatic bootstrap installs
 
-When the Dev Container opens, it runs:
-
-```bash
-bash scripts/qa/bootstrap-codespace.sh
-```
+When the browser Codespace is created, the Dev Container automatically runs `scripts/qa/bootstrap-codespace.sh` through its configured `postCreateCommand`. No user-entered terminal command is required.
 
 The bootstrap performs the following work in the isolated Compose environment:
 
@@ -35,15 +31,13 @@ The bootstrap performs the following work in the isolated Compose environment:
 
 The receipt records the in-repository master installer identity, integrated package checksum, source commit, exact-anchor/MCP validations and successful disposable installation smoke test. It does not claim that production was installed or deployed.
 
-## Open the ERP preview
+## Open the ERP preview in the browser
 
-Open the Codespaces **Ports** panel and select port **8080**. The port is configured as private. The generated QA username and password are stored locally in:
+The web preview is configured to open automatically when the WordPress service is ready. It runs inside the Codespace's private, isolated container environment; it is not a local installation and is not the live Stockland site.
 
-```
-build/verification/wp-qa-login.txt
-```
+The generated QA username and password are available as a file in the browser workspace explorer at `build/verification/wp-qa-login.txt`. The non-secret setup receipt is at `build/verification/codespaces-setup.json`. No manual port configuration or local terminal is needed.
 
-The page is a disposable local WordPress/ERP environment. It is not the live Stockland site and does not contain live company data.
+The preview contains synthetic/disposable QA data only. It does not connect to production or contain live company records.
 
 ## Technology in the workspace
 
