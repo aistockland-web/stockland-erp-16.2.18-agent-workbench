@@ -915,8 +915,8 @@
         }
       }
       const passed = results.filter(item => item.passed).length;
-      ui.message.textContent = 'LIVE FUNCTION-CALLING ROUTE TESTS · ' + passed + '/5 passed\\n' +
-        results.map(item => (item.passed ? 'PASS' : 'NOT PASSED') + ' · ' + item.label + (item.model ? ' · ' + item.model : '') + (item.detail ? ' · ' + item.detail : '')).join('\\n');
+      ui.message.textContent = 'LIVE FUNCTION-CALLING ROUTE TESTS · ' + passed + '/5 passed\n' +
+        results.map(item => (item.passed ? 'PASS' : 'NOT PASSED') + ' · ' + item.label + (item.model ? ' · ' + item.model : '') + (item.detail ? ' · ' + item.detail : '')).join('\n');
       if (ui.status) {
         ui.status.className = 'sl-agent-provider-status ' + (passed === 5 ? 'is-ready' : 'is-warning');
       }
@@ -991,7 +991,7 @@
     if (!ui.acknowledge || !ui.acknowledge.checked) { ui.message.textContent = 'Confirm the provider data-handling approval first.'; return; }
     if (!model) { ui.message.textContent = 'Enter a model ID that supports function calling.'; return; }
     if (!/^https:\/\//i.test(endpoint)) { ui.message.textContent = 'Enter a valid HTTPS provider endpoint. The endpoint is editable and is not fixed to a Cloudflare Worker.'; return; }
-    if ((key.length > 0 && (key.length < 16 || /\\s/.test(key))) || (!key && !canRetainKey)) { ui.message.textContent = 'Paste a single-line provider API token, or keep the same saved provider endpoint to reuse its encrypted token.'; return; }
+    if ((key.length > 0 && (key.length < 16 || /\s/.test(key))) || (!key && !canRetainKey)) { ui.message.textContent = 'Paste a single-line provider API token, or keep the same saved provider endpoint to reuse its encrypted token.'; return; }
     run.disabled = true;
     try {
       const authInput = document.getElementById('slAgentQuickAuthMode');
