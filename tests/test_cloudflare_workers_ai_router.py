@@ -58,24 +58,24 @@ class CloudflareWorkersAIRouterTests(unittest.TestCase):
         for route in routes.values():
             self.assertFalse(route["enabled"])
             self.assertEqual("openai_chat_completions", route["protocol"])
-            self.assertEqual("cloudflare_workers_ai", route["provider"])
+            self.assertEqual("cloudflare_ai_gateway", route["provider"])
+            self.assertEqual("cloudflare_ai_gateway_rest", route["auth_mode"])
+            self.assertEqual("default", route["gateway_id"])
             self.assertEqual(
-                "https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions",
+                "https://api.cloudflare.com/client/v4/accounts/e74b389577416bb02b84ee0027581ce9/ai/v1/chat/completions",
                 route["endpoint"],
             )
-            self.assertEqual("@cf/zai-org/glm-4.7-flash", route["model"])
+            self.assertEqual("@cf/meta/llama-3.3-70b-instruct-fp8-fast", route["model"])
             self.assertEqual("", route["api_key"])
             self.assertTrue(route["function_calling"])
 
-    def test_floating_configuration_uses_worker_gateway_not_account_api_token_endpoint(self):
-        self.assertIn(
-            "https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions",
-            ADMIN_JS,
-        )
-        self.assertNotIn(
-            "api.cloudflare.com/client/v4/accounts/REPLACE_ACCOUNT_ID/ai/v1/chat/completions",
-            ADMIN_JS,
-        )
+    def test_guided_cloudflare_rest_is_default_and_stockland_router_remains_optional(self):
+        self.assertIn("cloudflareRestEndpoint", ADMIN_JS)
+        self.assertIn("https://api.cloudflare.com/client/v4/accounts/", ADMIN_JS)
+        self.assertIn("cloudflare_gateway", ADMIN_JS)
+        self.assertIn("stockland_router", ADMIN_JS)
+        self.assertIn("https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions", ADMIN_JS)
+        self.assertNotIn("/:account/", ADMIN_JS)
 
     def test_wrangler_observability_matches_the_verified_host_configuration(self):
         observability = WRANGLER["observability"]

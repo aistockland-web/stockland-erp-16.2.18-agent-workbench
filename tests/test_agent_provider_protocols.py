@@ -86,10 +86,17 @@ class AgentProviderProtocolTests(unittest.TestCase):
         for route in routes.values():
             self.assertFalse(route["enabled"])
             self.assertEqual("openai_chat_completions", route["protocol"])
-            self.assertEqual("https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions", route["endpoint"])
-            self.assertEqual("@cf/zai-org/glm-4.7-flash", route["model"])
+            self.assertEqual("cloudflare_ai_gateway", route["provider"])
+            self.assertEqual("cloudflare_ai_gateway_rest", route["auth_mode"])
+            self.assertEqual("default", route["gateway_id"])
+            self.assertEqual("https://api.cloudflare.com/client/v4/accounts/e74b389577416bb02b84ee0027581ce9/ai/v1/chat/completions", route["endpoint"])
+            self.assertEqual("@cf/meta/llama-3.3-70b-instruct-fp8-fast", route["model"])
             self.assertEqual("", route["api_key"])
             self.assertTrue(route["function_calling"])
+        # The first-party router remains a separate, optional inference provider;
+        # it is not the default route in the five-agent template.
+        self.assertIn("stockland_router", ADMIN_JS)
+        self.assertIn("https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions", ADMIN_JS)
         self.assertEqual("stockland-agent-router", wrangler["name"])
         self.assertEqual("AI", wrangler["ai"]["binding"])
         self.assertIn("env.AI.run(model, input)", worker)

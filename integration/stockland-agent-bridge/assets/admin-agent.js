@@ -676,16 +676,27 @@
     };
   }
 
+  let quickSavedRouteConfig = null;
+
+  function cloudflareRestEndpoint(accountId) {
+    const account = String(accountId || '').trim();
+    if (!/^[A-Za-z0-9]+$/.test(account)) return '';
+    return 'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(account) + '/ai/v1/chat/completions';
+  }
+
   function cloudflareFiveAgentRouteTemplate() {
+    const endpoint = cloudflareRestEndpoint('e74b389577416bb02b84ee0027581ce9');
     const routes = {};
     ROUTE_SPECIALISTS.forEach(([id]) => {
       routes[id] = {
         enabled: false,
         protocol: 'openai_chat_completions',
-        provider: 'cloudflare_workers_ai',
-        label: 'Cloudflare Workers AI',
-        endpoint: 'https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions',
-        model: '@cf/zai-org/glm-4.7-flash',
+        auth_mode: 'cloudflare_ai_gateway_rest',
+        provider: 'cloudflare_ai_gateway',
+        gateway_id: 'default',
+        label: 'Cloudflare AI Gateway',
+        endpoint: endpoint,
+        model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
         api_key: '',
         function_calling: true
       };
@@ -701,6 +712,8 @@
         enabled: !!current.enabled,
         provider: String(current.provider || 'openai_compatible'),
         protocol: ['openai_chat_completions', 'anthropic_messages'].includes(String(current.protocol || '')) ? String(current.protocol) : 'openai_chat_completions',
+        auth_mode: ['bearer', 'cloudflare_ai_gateway', 'cloudflare_ai_gateway_rest', 'anthropic'].includes(String(current.auth_mode || '')) ? String(current.auth_mode) : (String(current.protocol || '') === 'anthropic_messages' ? 'anthropic' : 'bearer'),
+        gateway_id: String(current.gateway_id || ''),
         label: String(current.label || ''),
         endpoint: String(current.endpoint || ''),
         model: String(current.model || ''),
@@ -711,21 +724,147 @@
     return { schema_version: '1.0.0', data_handling_acknowledged: !!(result && result.data_handling_acknowledged), routes };
   }
 
+  const QUICK_PRESETS = {
+    cloudflare_gateway: {
+      protocol: 'openai_chat_completions',
+      auth_mode: 'cloudflare_ai_gateway_rest',
+      provider: 'cloudflare_ai_gateway',
+      label: 'Cloudflare AI Gateway',
+      model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
+    },
+    stockland_router: {
+      protocol: 'openai_chat_completions',
+      auth_mode: 'bearer',
+      provider: 'cloudflare_workers_ai',
+      label: 'Stockland optional Workers AI router',
+      endpoint: 'https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions',
+      model: '@cf/zai-org/glm-4.7-flash'
+    },
+    openrouter: {
+      protocol: 'openai_chat_completions',
+      auth_mode: 'bearer',
+      provider: 'openrouter',
+      label: 'OpenRouter',
+      endpoint: 'https://openrouter.ai/api/v1/chat/completions',
+      model: 'openrouter/free'
+    },
+    anthropic: {
+      protocol: 'anthropic_messages',
+      auth_mode: 'anthropic',
+      provider: 'anthropic',
+      label: 'Anthropic Messages',
+      endpoint: 'https://api.anthropic.com/v1/messages',
+      model: ''
+    },
+    custom: {
+      protocol: 'openai_chat_completions',
+      auth_mode: 'bearer',
+      provider: 'openai_compatible',
+      label: 'Custom OpenAI-compatible provider',
+      endpoint: '',
+      model: ''
+    }
+  };
+
+  function quickPresetFromForm() {
+    const select = document.getElementById('slAgentQuickProvider');
+    const presetId = select ? select.value : 'cloudflare_gateway';
+    const base = QUICK_PRESETS[presetId] || QUICK_PRESETS.custom;
+    const endpointInput = document.getElementById('slAgentQuickEndpoint');
+    const modelInput = document.getElementById('slAgentQuickModel');
+    const authInput = document.getElementById('slAgentQuickAuthMode');
+    const endpoint = endpointInput ? endpointInput.value.trim() : '';
+    const gatewayInput = document.getElementById('slAgentQuickGateway');
+    return Object.assign({}, base, {
+      endpoint,
+      gateway_id: gatewayInput ? gatewayInput.value.trim() : '',
+      model: modelInput ? modelInput.value.trim() : '',
+      auth_mode: authInput ? authInput.value : base.auth_mode
+    });
+  }
+
+  function updateQuickProviderFields(resetDefaults) {
+    const select = document.getElementById('slAgentQuickProvider');
+    const presetId = select ? select.value : 'cloudflare_gateway';
+    const preset = QUICK_PRESETS[presetId] || QUICK_PRESETS.custom;
+    const cloudFields = document.getElementById('slAgentCloudflareFields');
+    const endpoint = document.getElementById('slAgentQuickEndpoint');
+    const model = document.getElementById('slAgentQuickModel');
+    const auth = document.getElementById('slAgentQuickAuthMode');
+    const account = document.getElementById('slAgentQuickAccount');
+    const gateway = document.getElementById('slAgentQuickGateway');
+    if (cloudFields) cloudFields.hidden = presetId !== 'cloudflare_gateway';
+    if (auth) auth.value = preset.auth_mode;
+    if (resetDefaults) {
+      if (model) model.value = preset.model || '';
+      if (endpoint) {
+        endpoint.dataset.userEdited = '0';
+        endpoint.value = presetId === 'cloudflare_gateway'
+          ? cloudflareRestEndpoint(account && account.value)
+          : (preset.endpoint || '');
+      }
+    } else if (presetId === 'cloudflare_gateway' && endpoint && endpoint.dataset.userEdited !== '1') {
+      endpoint.value = cloudflareRestEndpoint(account && account.value);
+    }
+  }
+
+  function populateQuickProviderFromSaved(result) {
+    if (!result || !result.routes) return;
+    const currentRoutes = ROUTE_SPECIALISTS.map(([id]) => result.routes[id] || {});
+    if (!currentRoutes.length || !currentRoutes[0].endpoint) return;
+    const first = currentRoutes[0];
+    const common = currentRoutes.every(route =>
+      String(route.provider || '') === String(first.provider || '') &&
+      String(route.protocol || '') === String(first.protocol || '') &&
+      String(route.endpoint || '') === String(first.endpoint || '') &&
+      String(route.model || '') === String(first.model || '') &&
+      String(route.auth_mode || '') === String(first.auth_mode || '')
+    );
+    const select = document.getElementById('slAgentQuickProvider');
+    const endpoint = document.getElementById('slAgentQuickEndpoint');
+    const model = document.getElementById('slAgentQuickModel');
+    const auth = document.getElementById('slAgentQuickAuthMode');
+    const account = document.getElementById('slAgentQuickAccount');
+    const gateway = document.getElementById('slAgentQuickGateway');
+    if (!select || !endpoint || !model || !common) return;
+    let presetId = 'custom';
+    if (first.auth_mode === 'cloudflare_ai_gateway_rest' || first.auth_mode === 'cloudflare_ai_gateway' || first.provider === 'cloudflare_ai_gateway') presetId = 'cloudflare_gateway';
+    else if (first.provider === 'cloudflare_workers_ai') presetId = 'stockland_router';
+    else if (first.provider === 'openrouter') presetId = 'openrouter';
+    else if (first.protocol === 'anthropic_messages' || first.provider === 'anthropic') presetId = 'anthropic';
+    select.value = presetId;
+    endpoint.value = String(first.endpoint || '');
+    endpoint.dataset.userEdited = '1';
+    model.value = String(first.model || '');
+    if (auth) auth.value = String(first.auth_mode || QUICK_PRESETS[presetId].auth_mode);
+    if (presetId === 'cloudflare_gateway') {
+      const match = endpoint.value.match(/^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/([^/]+)\/ai\/v1\/chat\/completions$/);
+      if (match) {
+        try { if (account) account.value = decodeURIComponent(match[1]); } catch (_e) {}
+      }
+      if (gateway) gateway.value = String(first.gateway_id || 'default');
+    }
+    updateQuickProviderFields(false);
+  }
+
   async function loadProviderRoutes() {
     const ui = providerRoutesElements();
     if (!ui.json || !cfg.providerRoutesUrl) return;
     if (ui.status) ui.status.textContent = 'Reading the five encrypted provider routes from this ERP server…';
     try {
       const result = await api(cfg.providerRoutesUrl);
+      quickSavedRouteConfig = result;
       ui.json.value = JSON.stringify(providerRoutesEditorValue(result), null, 2);
       if (ui.acknowledge) ui.acknowledge.checked = !!result.data_handling_acknowledged;
-      const count = Number(result.configured_agent_count || 0);
+      populateQuickProviderFromSaved(result);
+      const readyCount = Number(result.configured_agent_count || 0);
+      const credentialedCount = Number(result.credentialed_agent_count || 0);
       if (ui.status) {
-        ui.status.className = 'sl-agent-provider-status ' + (count === 5 ? 'is-ready' : count > 0 ? 'is-warning' : 'is-blocked');
-        ui.status.textContent = count + '/5 specialist routes are ready. API tokens are never sent back to this screen.';
+        ui.status.className = 'sl-agent-provider-status ' + (readyCount === 5 ? 'is-ready' : readyCount > 0 || credentialedCount > 0 ? 'is-warning' : 'is-blocked');
+        ui.status.textContent = readyCount + '/5 specialist routes enabled and ready · ' + credentialedCount + '/5 encrypted credentials saved. API tokens are never sent back to this screen.';
       }
-      if (ui.test) ui.test.disabled = count === 0;
-      if (ui.message) ui.message.textContent = 'Each agent has an independent endpoint, model and encrypted credential. Blank API-key fields retain the existing saved key.';
+      if (ui.test) ui.test.disabled = credentialedCount === 0;
+      if (ui.message) ui.message.textContent = 'Cloudflare AI Gateway is optional and editable. Each specialist route can use its own endpoint and model. Blank advanced API-key fields retain the existing encrypted key.';
     } catch (error) {
       if (ui.status) { ui.status.className = 'sl-agent-provider-status is-blocked'; ui.status.textContent = error.message || 'Provider routes could not be loaded.'; }
       if (ui.test) ui.test.disabled = true;
@@ -736,7 +875,7 @@
     const ui = providerRoutesElements();
     if (!ui.save || !ui.json || !ui.message) return;
     if (!ui.acknowledge || !ui.acknowledge.checked) {
-      ui.message.textContent = 'Confirm the external provider data-handling notice before enabling routes.';
+      ui.message.textContent = 'Confirm the external provider data-handling notice before saving routes.';
       return;
     }
     let payload;
@@ -767,7 +906,7 @@
     const ui = providerRoutesElements();
     if (!ui.test || !ui.message || !cfg.providerRoutesTestUrl) return;
     ui.test.disabled = true;
-    ui.message.textContent = 'Testing each enabled specialist route with a harmless function-calling probe. No Stockland ERP records or business tools are sent…';
+    ui.message.textContent = 'Testing the saved specialist routes with harmless function-calling probes. No Stockland ERP records or business tools are sent…';
     const results = [];
     try {
       for (const [agentId, label] of ROUTE_SPECIALISTS) {
@@ -784,21 +923,23 @@
       if (ui.status) {
         ui.status.className = 'sl-agent-provider-status ' + (passed === 5 ? 'is-ready' : 'is-warning');
       }
+      await loadProviderRoutes();
     } finally {
-      ui.test.disabled = false;
+      ui.test.disabled = !(quickSavedRouteConfig && Number(quickSavedRouteConfig.credentialed_agent_count || 0) > 0);
     }
   }
 
-  const QUICK_PRESETS = {
-    cloudflare: { protocol: 'openai_chat_completions', provider: 'cloudflare_workers_ai', label: 'Cloudflare Workers AI', endpoint: 'https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions', model: '@cf/zai-org/glm-4.7-flash' },
-    openrouter: { protocol: 'openai_chat_completions', provider: 'openrouter', label: 'OpenRouter', endpoint: 'https://openrouter.ai/api/v1/chat/completions', model: '' },
-    anthropic: { protocol: 'anthropic_messages', provider: 'anthropic', label: 'Anthropic Claude', endpoint: 'https://api.anthropic.com/v1/messages', model: '' }
-  };
-
-  function quickRoutesPayload(preset, model, key, enabledMap) {
+    function quickRoutesPayload(preset, model, key, enabledMap, endpoint, gatewayId) {
     const routes = {};
     ROUTE_SPECIALISTS.forEach(([id]) => {
-      routes[id] = Object.assign({}, preset, { model: model, enabled: enabledMap ? !!enabledMap[id] : true, api_key: key, function_calling: true });
+      routes[id] = Object.assign({}, preset, {
+        endpoint: endpoint,
+        gateway_id: gatewayId || '',
+        model: model,
+        enabled: enabledMap ? !!enabledMap[id] : false,
+        api_key: key,
+        function_calling: true
+      });
     });
     return { schema_version: '1.0.0', data_handling_acknowledged: true, routes };
   }
@@ -809,40 +950,52 @@
     const sel = document.getElementById('slAgentQuickProvider');
     const modelInput = document.getElementById('slAgentQuickModel');
     const keyInput = document.getElementById('slAgentQuickKey');
-    if (!run || !sel || !modelInput || !keyInput || !ui.message) return;
-    const preset = QUICK_PRESETS[sel.value] || QUICK_PRESETS.cloudflare;
+    const endpointInput = document.getElementById('slAgentQuickEndpoint');
+    if (!run || !sel || !modelInput || !keyInput || !endpointInput || !ui.message) return;
+    const preset = QUICK_PRESETS[sel.value] || QUICK_PRESETS.custom;
     const model = modelInput.value.trim();
     const key = keyInput.value.trim();
-    if (!ui.acknowledge || !ui.acknowledge.checked) { ui.message.textContent = 'Tick the data-handling approval first.'; return; }
+    const endpoint = endpointInput.value.trim();
+    const routePreset = quickPresetFromForm();
+    const gatewayId = String(routePreset.gateway_id || 'default');
+    const canRetainKey = !!(quickSavedRouteConfig && ROUTE_SPECIALISTS.every(([id]) => {
+      const existing = quickSavedRouteConfig.routes && quickSavedRouteConfig.routes[id];
+      return existing && existing.api_key_present && existing.provider === routePreset.provider &&
+        existing.endpoint === endpoint && String(existing.gateway_id || '') === gatewayId;
+    }));
+    if (!ui.acknowledge || !ui.acknowledge.checked) { ui.message.textContent = 'Confirm the provider data-handling approval first.'; return; }
     if (!model) { ui.message.textContent = 'Enter a model ID that supports function calling.'; return; }
-    if (key.length < 16 || /\s/.test(key)) { ui.message.textContent = 'Paste the provider API key (one line, no spaces).'; return; }
+    if (!/^https:\/\//i.test(endpoint)) { ui.message.textContent = 'Enter a valid HTTPS provider endpoint. The endpoint is editable and is not fixed to a Cloudflare Worker.'; return; }
+    if (sel.value === 'cloudflare_gateway' && (!gatewayId || !/^[A-Za-z0-9_-]{1,64}$/.test(gatewayId))) { ui.message.textContent = 'Enter a valid Cloudflare gateway name (1–64 letters, numbers, underscore or hyphen).'; return; }
+    if ((key.length > 0 && (key.length < 16 || /\s/.test(key))) || (!key && !canRetainKey)) { ui.message.textContent = 'Paste a single-line provider API token, or keep the same saved provider endpoint to reuse its encrypted token.'; return; }
     run.disabled = true;
     try {
-      ui.message.textContent = 'Saving five encrypted routes…';
-      await api(cfg.providerRoutesUrl, 'POST', quickRoutesPayload(preset, model, key, null));
-      keyInput.value = ''; keyInput.type = 'password';
+      const authInput = document.getElementById('slAgentQuickAuthMode');
+      routePreset.auth_mode = authInput ? authInput.value : routePreset.auth_mode;
+      ui.message.textContent = 'Saving five disabled specialist routes and encrypting the credential on the ERP server…';
+      await api(cfg.providerRoutesUrl, 'POST', quickRoutesPayload(routePreset, model, key, null, endpoint, gatewayId));
+      if (keyInput) { keyInput.value = ''; keyInput.type = 'password'; }
       const passed = {};
       const lines = [];
       for (const [id, label] of ROUTE_SPECIALISTS) {
-        ui.message.textContent = 'Live function-calling test: ' + label + '…';
+        ui.message.textContent = 'Live function-calling test · ' + label + '…';
         try {
-          const r = await api(cfg.providerRoutesTestUrl, 'POST', { agent_id: id });
-          passed[id] = !!r.passed;
-          lines.push((r.passed ? 'PASS' : 'NOT PASSED') + ' · ' + label + (r.message ? ' · ' + r.message : ''));
+          const result = await api(cfg.providerRoutesTestUrl, 'POST', { agent_id: id });
+          passed[id] = !!result.passed;
+          lines.push((result.passed ? 'PASS' : 'NOT PASSED') + ' · ' + label + (result.model ? ' · ' + result.model : '') + (result.message ? ' · ' + result.message : ''));
         } catch (error) {
           passed[id] = false;
-          lines.push('NOT PASSED · ' + label + ' · ' + (error.message || 'test failed'));
+          lines.push('NOT PASSED · ' + label + ' · ' + (error.message || 'provider test failed'));
         }
       }
-      const count = Object.values(passed).filter(Boolean).length;
-      if (count < 5) {
-        // A blank key retains the saved one; failing routes are switched off again.
-        await api(cfg.providerRoutesUrl, 'POST', quickRoutesPayload(preset, model, '', passed));
-      }
+      const passedCount = Object.values(passed).filter(Boolean).length;
+      ui.message.textContent = 'Applying the test results: only passed specialists will be enabled…';
+      await api(cfg.providerRoutesUrl, 'POST', quickRoutesPayload(routePreset, model, '', passed, endpoint, gatewayId));
       await loadProviderRoutes();
-      ui.message.textContent = 'QUICK CONNECT · ' + count + '/5 enabled\n' + lines.join('\n') + (count < 5 ? '\nFailed routes are off. Check the key, model and provider quota, then run Quick connect again.' : '');
+      ui.message.textContent = 'PROVIDER SETUP · ' + passedCount + '/5 specialists passed and are enabled\\n' + lines.join('\\n') +
+        (passedCount < 5 ? '\\nRoutes that did not pass remain disabled. Check the model, endpoint, account token permissions and provider quota, then test again.' : '\\nAll five routes passed the live function-calling test. Cloudflare remains optional; the ERP core has not been moved to Cloudflare.');
     } catch (error) {
-      ui.message.textContent = error.message || 'Quick connect could not finish.';
+      ui.message.textContent = error.message || 'Provider setup could not finish. The ERP remains available.';
     } finally {
       run.disabled = false;
     }
@@ -851,39 +1004,23 @@
   function setupProviderRoutes() {
     const ui = providerRoutesElements();
     if (!ui.json) return;
-    const quickRun = document.getElementById('slAgentQuickRun');
-    const quickProvider = document.getElementById('slAgentQuickProvider');
-    if (quickRun) quickRun.addEventListener('click', quickConnectFiveAgents);
-    const quickGen = document.getElementById('slAgentQuickGenerate');
-    const quickCopy = document.getElementById('slAgentQuickCopy');
-    const quickNote = document.getElementById('slAgentQuickKeyNote');
-    if (quickGen) quickGen.addEventListener('click', () => {
-      const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
-      const bytes = new Uint8Array(64);
-      window.crypto.getRandomValues(bytes);
-      let value = '';
-      for (let i = 0; i < 56; i += 1) value += alphabet[bytes[i] % alphabet.length];
-      const keyField = document.getElementById('slAgentQuickKey');
-      if (keyField) { keyField.type = 'text'; keyField.value = value; }
-      if (quickCopy) quickCopy.hidden = false;
-      if (quickNote) quickNote.hidden = false;
-    });
-    if (quickCopy) quickCopy.addEventListener('click', async () => {
-      const keyField = document.getElementById('slAgentQuickKey');
-      if (!keyField || !keyField.value) return;
-      try { await navigator.clipboard.writeText(keyField.value); quickCopy.textContent = 'Copied'; } catch (error) { keyField.select(); }
-    });
-    if (quickProvider) quickProvider.addEventListener('change', () => {
-      const m = document.getElementById('slAgentQuickModel');
-      if (m) m.value = (QUICK_PRESETS[quickProvider.value] || {}).model || '';
-    });
+    const run = document.getElementById('slAgentQuickRun');
+    const provider = document.getElementById('slAgentQuickProvider');
+    const endpoint = document.getElementById('slAgentQuickEndpoint');
+    const account = document.getElementById('slAgentQuickAccount');
+    const gateway = document.getElementById('slAgentQuickGateway');
+    if (run) run.addEventListener('click', quickConnectFiveAgents);
+    if (provider) provider.addEventListener('change', () => updateQuickProviderFields(true));
+    if (account) account.addEventListener('input', () => updateQuickProviderFields(false));
+    if (gateway) gateway.addEventListener('input', () => updateQuickProviderFields(false));
+    if (endpoint) endpoint.addEventListener('input', () => { endpoint.dataset.userEdited = '1'; });
     if (ui.template) ui.template.addEventListener('click', () => {
       ui.json.value = JSON.stringify(cloudflareFiveAgentRouteTemplate(), null, 2);
-      if (ui.acknowledge) ui.acknowledge.checked = false;
-      if (ui.message) ui.message.textContent = 'Cloudflare Worker routes loaded. First add the STOCKLAND_ROUTER_API_KEY secret to the stockland-agent-router Worker, then paste the same key into each route api_key field. Keep all routes disabled until the ERP test confirms every route.';
+      if (ui.message) ui.message.textContent = 'Cloudflare AI Gateway defaults loaded into the Advanced editor. Account ID, gateway, endpoint and model are editable; this provider is optional.';
     });
     if (ui.save) ui.save.addEventListener('click', saveProviderRoutes);
     if (ui.test) ui.test.addEventListener('click', testProviderRoutes);
+    updateQuickProviderFields(false);
     loadProviderRoutes();
   }
 
