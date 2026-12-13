@@ -678,11 +678,10 @@
 
   let quickSavedRouteConfig = null;
 
-  function cloudflareGatewayEndpoint(accountId, gatewayName) {
+  function cloudflareRestEndpoint(accountId) {
     const account = String(accountId || '').trim();
-    const gateway = String(gatewayName || '').trim();
-    if (!account || !gateway) return '';
-    return 'https://gateway.ai.cloudflare.com/v1/' + encodeURIComponent(account) + '/' + encodeURIComponent(gateway) + '/compat/chat/completions';
+    if (!/^[A-Za-z0-9]+$/.test(account)) return '';
+    return 'https://api.cloudflare.com/client/v4/accounts/' + encodeURIComponent(account) + '/ai/v1/chat/completions';
   }
 
   function cloudflareFiveAgentRouteTemplate() {
@@ -712,7 +711,8 @@
         enabled: !!current.enabled,
         provider: String(current.provider || 'openai_compatible'),
         protocol: ['openai_chat_completions', 'anthropic_messages'].includes(String(current.protocol || '')) ? String(current.protocol) : 'openai_chat_completions',
-        auth_mode: ['bearer', 'cloudflare_ai_gateway', 'anthropic'].includes(String(current.auth_mode || '')) ? String(current.auth_mode) : (String(current.protocol || '') === 'anthropic_messages' ? 'anthropic' : 'bearer'),
+        auth_mode: ['bearer', 'cloudflare_ai_gateway', 'cloudflare_ai_gateway_rest', 'anthropic'].includes(String(current.auth_mode || '')) ? String(current.auth_mode) : (String(current.protocol || '') === 'anthropic_messages' ? 'anthropic' : 'bearer'),
+        gateway_id: String(current.gateway_id || ''),
         label: String(current.label || ''),
         endpoint: String(current.endpoint || ''),
         model: String(current.model || ''),
@@ -726,10 +726,10 @@
   const QUICK_PRESETS = {
     cloudflare_gateway: {
       protocol: 'openai_chat_completions',
-      auth_mode: 'cloudflare_ai_gateway',
+      auth_mode: 'cloudflare_ai_gateway_rest',
       provider: 'cloudflare_ai_gateway',
       label: 'Cloudflare AI Gateway',
-      model: 'workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast'
+      model: '@cf/meta/llama-3.3-70b-instruct-fp8-fast'
     },
     stockland_router: {
       protocol: 'openai_chat_completions',
@@ -773,8 +773,10 @@
     const modelInput = document.getElementById('slAgentQuickModel');
     const authInput = document.getElementById('slAgentQuickAuthMode');
     const endpoint = endpointInput ? endpointInput.value.trim() : '';
+    const gatewayInput = document.getElementById('slAgentQuickGateway');
     return Object.assign({}, base, {
       endpoint,
+      gateway_id: gatewayInput ? gatewayInput.value.trim() : '',
       model: modelInput ? modelInput.value.trim() : '',
       auth_mode: authInput ? authInput.value : base.auth_mode
     });
@@ -797,11 +799,11 @@
       if (endpoint) {
         endpoint.dataset.userEdited = '0';
         endpoint.value = presetId === 'cloudflare_gateway'
-          ? cloudflareGatewayEndpoint(account && account.value, gateway && gateway.value)
+          ? cloudflareRestEndpoint(account && account.value)
           : (preset.endpoint || '');
       }
     } else if (presetId === 'cloudflare_gateway' && endpoint && endpoint.dataset.userEdited !== '1') {
-      endpoint.value = cloudflareGatewayEndpoint(account && account.value, gateway && gateway.value);
+      endpoint.value = cloudflareRestEndpoint(account && account.value);
     }
   }
 
@@ -825,7 +827,7 @@
     const gateway = document.getElementById('slAgentQuickGateway');
     if (!select || !endpoint || !model || !common) return;
     let presetId = 'custom';
-    if (first.auth_mode === 'cloudflare_ai_gateway' || first.provider === 'cloudflare_ai_gateway') presetId = 'cloudflare_gateway';
+    if (first.auth_mode === 'cloudflare_ai_gateway_rest' || first.auth_mode === 'cloudflare_ai_gateway' || first.provider === 'cloudflare_ai_gateway') presetId = 'cloudflare_gateway';
     else if (first.provider === 'cloudflare_workers_ai') presetId = 'stockland_router';
     else if (first.provider === 'openrouter') presetId = 'openrouter';
     else if (first.protocol === 'anthropic_messages' || first.provider === 'anthropic') presetId = 'anthropic';
@@ -835,11 +837,11 @@
     model.value = String(first.model || '');
     if (auth) auth.value = String(first.auth_mode || QUICK_PRESETS[presetId].auth_mode);
     if (presetId === 'cloudflare_gateway') {
-      const match = endpoint.value.match(/^https:\/\/gateway\.ai\.cloudflare\.com\/v1\/([^/]+)\/([^/]+)\//);
+      const match = endpoint.value.match(/^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/([^/]+)\/ai\/v1\/chat\/completions$/);
       if (match) {
         try { if (account) account.value = decodeURIComponent(match[1]); } catch (_e) {}
-        try { if (gateway) gateway.value = decodeURIComponent(match[2]); } catch (_e) {}
       }
+      if (gateway) gateway.value = String(first.gateway_id || 'default');
     }
     updateQuickProviderFields(false);
   }
@@ -957,11 +959,12 @@
     }
   };
 
-  function quickRoutesPayload(preset, model, key, enabledMap, endpoint) {
+  function quickRoutesPayload(preset, model, key, enabledMap, endpoint, gatewayId) {
     const routes = {};
     ROUTE_SPECIALISTS.forEach(([id]) => {
       routes[id] = Object.assign({}, preset, {
         endpoint: endpoint,
+        gateway_id: gatewayId || '',
         model: model,
         enabled: enabledMap ? !!enabledMap[id] : false,
         api_key: key,
@@ -984,20 +987,23 @@
     const key = keyInput.value.trim();
     const endpoint = endpointInput.value.trim();
     const routePreset = quickPresetFromForm();
+    const gatewayId = String(routePreset.gateway_id || 'default');
     const canRetainKey = !!(quickSavedRouteConfig && ROUTE_SPECIALISTS.every(([id]) => {
       const existing = quickSavedRouteConfig.routes && quickSavedRouteConfig.routes[id];
-      return existing && existing.api_key_present && existing.provider === routePreset.provider && existing.endpoint === endpoint;
+      return existing && existing.api_key_present && existing.provider === routePreset.provider &&
+        existing.endpoint === endpoint && String(existing.gateway_id || '') === gatewayId;
     }));
     if (!ui.acknowledge || !ui.acknowledge.checked) { ui.message.textContent = 'Confirm the provider data-handling approval first.'; return; }
     if (!model) { ui.message.textContent = 'Enter a model ID that supports function calling.'; return; }
     if (!/^https:\/\//i.test(endpoint)) { ui.message.textContent = 'Enter a valid HTTPS provider endpoint. The endpoint is editable and is not fixed to a Cloudflare Worker.'; return; }
+    if (sel.value === 'cloudflare_gateway' && (!gatewayId || !/^[A-Za-z0-9_-]{1,64}$/.test(gatewayId))) { ui.message.textContent = 'Enter a valid Cloudflare gateway name (1–64 letters, numbers, underscore or hyphen).'; return; }
     if ((key.length > 0 && (key.length < 16 || /\s/.test(key))) || (!key && !canRetainKey)) { ui.message.textContent = 'Paste a single-line provider API token, or keep the same saved provider endpoint to reuse its encrypted token.'; return; }
     run.disabled = true;
     try {
       const authInput = document.getElementById('slAgentQuickAuthMode');
       routePreset.auth_mode = authInput ? authInput.value : routePreset.auth_mode;
       ui.message.textContent = 'Saving five disabled specialist routes and encrypting the credential on the ERP server…';
-      await api(cfg.providerRoutesUrl, 'POST', quickRoutesPayload(routePreset, model, key, null, endpoint));
+      await api(cfg.providerRoutesUrl, 'POST', quickRoutesPayload(routePreset, model, key, null, endpoint, gatewayId));
       if (keyInput) { keyInput.value = ''; keyInput.type = 'password'; }
       const passed = {};
       const lines = [];
@@ -1014,7 +1020,7 @@
       }
       const passedCount = Object.values(passed).filter(Boolean).length;
       ui.message.textContent = 'Applying the test results: only passed specialists will be enabled…';
-      await api(cfg.providerRoutesUrl, 'POST', quickRoutesPayload(routePreset, model, '', passed, endpoint));
+      await api(cfg.providerRoutesUrl, 'POST', quickRoutesPayload(routePreset, model, '', passed, endpoint, gatewayId));
       await loadProviderRoutes();
       ui.message.textContent = 'PROVIDER SETUP · ' + passedCount + '/5 specialists passed and are enabled\\n' + lines.join('\\n') +
         (passedCount < 5 ? '\\nRoutes that did not pass remain disabled. Check the model, endpoint, account token permissions and provider quota, then test again.' : '\\nAll five routes passed the live function-calling test. Cloudflare remains optional; the ERP core has not been moved to Cloudflare.');
