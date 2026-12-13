@@ -118,7 +118,8 @@ class Stockland_Agent_Builtin_Provider implements Stockland_Agent_Provider_Inter
 			$plan[] = array( 'name' => 'stockland_management_dashboard', 'title' => 'Management dashboard', 'args' => array() );
 		}
 		if ( $has( 'stockland_supplier_search' ) && preg_match( '/\b(supplier|vendor)s?\b/', $text ) ) {
-			$plan[] = array( 'name' => 'stockland_supplier_search', 'title' => 'Suppliers', 'args' => array( 'q' => preg_replace( '/\b(suppliers?|vendors?)\b/i', '', $query ) ) );
+			$supplier_query = trim( preg_replace( '/\b(suppliers?|vendors?)\b/i', '', $query ) );
+			$plan[] = array( 'name' => 'stockland_supplier_search', 'title' => 'Suppliers', 'args' => array( 'q' => $supplier_query ) );
 		}
 		if ( $has( 'stockland_purchase_orders_list' ) && preg_match( '/\b(purchase orders?|po|pos pending|orders?|receiving|receive)\b/', $text ) && ! preg_match( '/\b(pos import|daily pos)\b/', $text ) ) {
 			$status = null;
