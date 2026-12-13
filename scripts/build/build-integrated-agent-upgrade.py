@@ -1388,7 +1388,7 @@ def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dic
     if set(route_definitions) != set(expected_route_ids):
         raise BuildError("Packaged five-agent route schema must contain exactly the five installed specialist profiles.")
     required_protocols = {"openai_chat_completions", "anthropic_messages"}
-    required_auth_modes = {"bearer", "cloudflare_ai_gateway", "anthropic"}
+    required_auth_modes = {"bearer", "cloudflare_ai_gateway", "cloudflare_ai_gateway_rest", "anthropic"}
     for route_id in expected_route_ids:
         route_properties = route_definitions[route_id].get("properties", {})
         protocol_schema = route_properties.get("protocol", {})
@@ -1396,8 +1396,10 @@ def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dic
         if not required_protocols.issubset(set(protocol_schema.get("enum", []))):
             raise BuildError(f"Packaged provider route {route_id} must explicitly support OpenAI-compatible and Anthropic Messages protocols.")
         if not required_auth_modes.issubset(set(auth_schema.get("enum", []))):
-            raise BuildError(f"Packaged provider route {route_id} must support bearer, Cloudflare AI Gateway and Anthropic authentication.")
-    checks.append("five encrypted provider routes, provider-specific authentication, editable optional Cloudflare Gateway and test-before-enable")
+            raise BuildError(f"Packaged provider route {route_id} must support bearer, Cloudflare AI Gateway REST/compat and Anthropic authentication.")
+        if "gateway_id" not in route_properties:
+            raise BuildError(f"Packaged provider route {route_id} is missing the editable Cloudflare gateway ID property.")
+    checks.append("five encrypted provider routes, current Cloudflare AI Gateway REST authentication, editable gateway ID and test-before-enable")
 
     return {
         "status": "PASS",
