@@ -72,25 +72,16 @@ The browser workspace includes all five operational specialists, the ERP Develop
 | Python | Python 3.12 | Python 3.12 where required |
 | Build | Composer, Git, GitHub CLI, Docker/Compose, shell and package tools | Exact source build, manifest, package and SBOM checks |
 | Database | MariaDB 10.11 in a private Compose network | MariaDB 10.11 and MySQL 8.0 disposable services |
-| WordPress | PHP 8.3 Apache preview, private port 8080 | Fresh install/upgrade E2E |
+| WordPress | PHP 8.3 Apache preview, automatically opened in the browser | Fresh install/upgrade E2E |
 | Browser/device | Existing CSS/device bundling and source contracts | Repository browser and packaged-plugin checks where defined |
 
 PHP 8.4 and MySQL 8.0 are exercised by CI rather than running a second database stack continuously inside the two-core Codespace.
 
-Useful commands from the workbench root:
+## Browser-first operation
 
-```bash
-git status --short --branch
-git rev-parse HEAD
-php -v
-node -v
-python3 --version
-composer --version
-bash scripts/qa/run-static-tests.sh
-npm test --prefix runtime/core
-```
+The Codespace starts the disposable WordPress site, database, integrated ERP upgrade and QA checks automatically. For normal Owner/operator preview, work in the browser-based VS Code window and the ERP browser tab. No local terminal, local Docker, local PHP installation or manual port configuration is required.
 
-The local Codex CLI is installed as an optional engineering tool. The project-local `.codex/config.toml` defines the architect, PHP engineer, agent integration engineer, frontend/device engineer, security reviewer, QA/concurrency reviewer and documentation/governance reviewer. Complete Codex account sign-in yourself inside the Codespace; do not add API keys or session files to the repository.
+The VS Code source editor, GitHub integration, repository files, test receipts and generated disposable QA login are available inside the browser workspace. The optional Codex CLI and integrated terminal are developer tools only; neither is required to start or use the browser preview. Never add API keys, provider secrets or session files to the repository.
 
 ## Production and business authority boundaries
 
