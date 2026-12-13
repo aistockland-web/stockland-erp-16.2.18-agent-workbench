@@ -134,3 +134,9 @@ body.sl-admin-agent-open{overflow:hidden}
 #slAgentProviderRoutes .sl-agent-advanced-routes[open] > summary { margin-bottom: 12px; }
 #slAgentProviderRoutes #slAgentProviderRoutesMessage { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 640px) { #slAgentProviderRoutes .sl-agent-cloudflare-fields { padding: 10px; } }
+
+
+#slAgentProviderConfig { margin-top: 10px; }
+#slAgentLegacySharedProvider { background: var(--sl-panel, #fff); }
+#slAgentLegacySharedProvider > summary { cursor: pointer; font-weight: 650; }
+#slAgentLegacySharedProvider[open] > summary { margin-bottom: 12px; }
