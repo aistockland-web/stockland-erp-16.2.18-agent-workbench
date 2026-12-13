@@ -220,7 +220,7 @@ final class Stockland_Agent_Route_Store {
 		if ( $allowed ) { return true; }
 		$stored = self::stored();
 		foreach ( self::agent_ids() as $agent_id ) {
-			$route = self::route_for_agent( $agent_id );
+			$route = self::route_for_agent( $agent_id, false );
 			if ( is_array( $route ) && hash_equals( (string) $route['endpoint'], (string) $url ) ) {
 				return true;
 			}
