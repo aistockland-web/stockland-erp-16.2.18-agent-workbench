@@ -1365,6 +1365,11 @@ def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dic
             raise BuildError("Packaged Agent Configuration Room is missing " + label + ".")
     if "id=\"slAgentQuickGenerate\"" in admin_ui or "/:account/" in admin_ui:
         raise BuildError("Packaged Agent Configuration Room still contains a misleading generated Cloudflare token or account placeholder.")
+    legacy_open = admin_ui.find('id="slAgentLegacySharedProvider"')
+    legacy_close = admin_ui.find("</details>", legacy_open)
+    guided_routes = admin_ui.find('id="slAgentProviderRoutes"')
+    if legacy_open < 0 or legacy_close < 0 or guided_routes < 0 or legacy_close > guided_routes:
+        raise BuildError("The Advanced shared provider fallback must close before the visible five-agent provider room.")
     for marker, label in (
         ("function quickConnectFiveAgents()", "guided provider save-and-test handler"),
         ("cloudflareRestEndpoint", "editable Cloudflare REST Account endpoint builder"),
