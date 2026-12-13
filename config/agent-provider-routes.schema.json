@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://stockland.example/schemas/agent-provider-routes-1.0.0.json",
-  "title": "Stockland ERP five-agent provider routes (OpenAI-compatible and Anthropic Messages)",
+  "title": "Stockland ERP five-agent provider routes with Cloudflare AI Gateway REST support",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -80,6 +80,23 @@
               ],
               "default": "openai_chat_completions",
               "description": "Provider request and response protocol. Must match the endpoint."
+            },
+            "auth_mode": {
+              "type": "string",
+              "enum": [
+                "bearer",
+                "cloudflare_ai_gateway_rest",
+                "cloudflare_ai_gateway",
+                "anthropic"
+              ],
+              "default": "bearer",
+              "description": "Selects the request credential transport. Cloudflare AI Gateway REST uses Authorization plus cf-aig-gateway-id; legacy provider-native compatibility uses cf-aig-authorization only; Anthropic uses x-api-key."
+            },
+            "gateway_id": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Editable Cloudflare AI Gateway name. Required only for cloudflare_ai_gateway_rest; defaults to default."
             }
           }
         },
@@ -136,6 +153,23 @@
               ],
               "default": "openai_chat_completions",
               "description": "Provider request and response protocol. Must match the endpoint."
+            },
+            "auth_mode": {
+              "type": "string",
+              "enum": [
+                "bearer",
+                "cloudflare_ai_gateway_rest",
+                "cloudflare_ai_gateway",
+                "anthropic"
+              ],
+              "default": "bearer",
+              "description": "Selects the request credential transport. Cloudflare AI Gateway REST uses Authorization plus cf-aig-gateway-id; legacy provider-native compatibility uses cf-aig-authorization only; Anthropic uses x-api-key."
+            },
+            "gateway_id": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Editable Cloudflare AI Gateway name. Required only for cloudflare_ai_gateway_rest; defaults to default."
             }
           }
         },
@@ -192,6 +226,23 @@
               ],
               "default": "openai_chat_completions",
               "description": "Provider request and response protocol. Must match the endpoint."
+            },
+            "auth_mode": {
+              "type": "string",
+              "enum": [
+                "bearer",
+                "cloudflare_ai_gateway_rest",
+                "cloudflare_ai_gateway",
+                "anthropic"
+              ],
+              "default": "bearer",
+              "description": "Selects the request credential transport. Cloudflare AI Gateway REST uses Authorization plus cf-aig-gateway-id; legacy provider-native compatibility uses cf-aig-authorization only; Anthropic uses x-api-key."
+            },
+            "gateway_id": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Editable Cloudflare AI Gateway name. Required only for cloudflare_ai_gateway_rest; defaults to default."
             }
           }
         },
@@ -248,6 +299,23 @@
               ],
               "default": "openai_chat_completions",
               "description": "Provider request and response protocol. Must match the endpoint."
+            },
+            "auth_mode": {
+              "type": "string",
+              "enum": [
+                "bearer",
+                "cloudflare_ai_gateway_rest",
+                "cloudflare_ai_gateway",
+                "anthropic"
+              ],
+              "default": "bearer",
+              "description": "Selects the request credential transport. Cloudflare AI Gateway REST uses Authorization plus cf-aig-gateway-id; legacy provider-native compatibility uses cf-aig-authorization only; Anthropic uses x-api-key."
+            },
+            "gateway_id": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Editable Cloudflare AI Gateway name. Required only for cloudflare_ai_gateway_rest; defaults to default."
             }
           }
         },
@@ -304,11 +372,28 @@
               ],
               "default": "openai_chat_completions",
               "description": "Provider request and response protocol. Must match the endpoint."
+            },
+            "auth_mode": {
+              "type": "string",
+              "enum": [
+                "bearer",
+                "cloudflare_ai_gateway_rest",
+                "cloudflare_ai_gateway",
+                "anthropic"
+              ],
+              "default": "bearer",
+              "description": "Selects the request credential transport. Cloudflare AI Gateway REST uses Authorization plus cf-aig-gateway-id; legacy provider-native compatibility uses cf-aig-authorization only; Anthropic uses x-api-key."
+            },
+            "gateway_id": {
+              "type": "string",
+              "maxLength": 64,
+              "pattern": "^[A-Za-z0-9_-]+$",
+              "description": "Editable Cloudflare AI Gateway name. Required only for cloudflare_ai_gateway_rest; defaults to default."
             }
           }
         }
       }
     }
   },
-  "description": "Five independent Owner-managed routes. Omit protocol for the OpenAI Chat Completions-compatible default, or select anthropic_messages for a direct Anthropic Messages endpoint."
+  "description": "Five independent Owner-managed routes. Cloudflare AI Gateway REST is the optional prefilled provider, with editable account, gateway, endpoint and model."
 }
