@@ -54,6 +54,7 @@ class Stockland_Agent_Compatible_Chat_Provider implements Stockland_Agent_Provid
 			$provider_id = sanitize_key( (string) $route['provider'] );
 			$protocol = (string) ( $route['protocol'] ?? 'openai_chat_completions' );
 			$auth_mode = (string) ( $route['auth_mode'] ?? ( 'anthropic_messages' === $protocol ? 'anthropic' : 'bearer' ) );
+			$gateway_id = (string) ( $route['gateway_id'] ?? 'default' );
 		} else {
 			$key = Stockland_Agent_Provider_Store::api_key();
 			if ( '' === $key || ! Stockland_Agent_Provider_Store::ready() ) {
@@ -64,6 +65,7 @@ class Stockland_Agent_Compatible_Chat_Provider implements Stockland_Agent_Provid
 			$provider_id = 'openrouter';
 			$protocol = 'openai_chat_completions';
 			$auth_mode = 'bearer';
+			$gateway_id = '';
 		}
 		$messages = array(
 			array( 'role' => 'system', 'content' => (string) $instructions ),
@@ -95,7 +97,7 @@ class Stockland_Agent_Compatible_Chat_Provider implements Stockland_Agent_Provid
 		$events = array();
 		$total_calls = 0;
 		for ( $round = 0; $round < self::MAX_ROUNDS; $round++ ) {
-			$response = $this->request( $model, $messages, $functions, $endpoint, $key, $provider_id, $protocol, $auth_mode );
+			$response = $this->request( $model, $messages, $functions, $endpoint, $key, $provider_id, $protocol, $auth_mode, $gateway_id );
 			$anthropic = 'anthropic_messages' === $protocol;
 			if ( $anthropic ) {
 				$content_blocks = isset( $response['content'] ) && is_array( $response['content'] ) ? $response['content'] : array();
@@ -166,7 +168,7 @@ class Stockland_Agent_Compatible_Chat_Provider implements Stockland_Agent_Provid
 		);
 	}
 
-	private function request( $model, $messages, $tools, $endpoint, $key, $provider_id, $protocol = 'openai_chat_completions', $auth_mode = 'bearer' ) {
+	private function request( $model, $messages, $tools, $endpoint, $key, $provider_id, $protocol = 'openai_chat_completions', $auth_mode = 'bearer', $gateway_id = '' ) {
 
 		if ( 'anthropic_messages' === $protocol ) {
 			$system = '';
@@ -199,10 +201,16 @@ class Stockland_Agent_Compatible_Chat_Provider implements Stockland_Agent_Provid
 			$payload['tools'] = $tools;
 			$payload['tool_choice'] = 'auto';
 		}
-		if ( 'cloudflare_ai_gateway' === $auth_mode ) {
+		if ( 'cloudflare_ai_gateway_rest' === $auth_mode ) {
+			$headers = array(
+				'Authorization' => 'Bearer ' . $key,
+				'cf-aig-gateway-id' => '' !== $gateway_id ? $gateway_id : 'default',
+				'Content-Type' => 'application/json',
+				'Accept' => 'application/json',
+			);
+		} elseif ( 'cloudflare_ai_gateway' === $auth_mode ) {
 			$headers = array(
 				'cf-aig-authorization' => 'Bearer ' . $key,
-				'Authorization' => 'Bearer ' . $key,
 				'Content-Type' => 'application/json',
 				'Accept' => 'application/json',
 			);
