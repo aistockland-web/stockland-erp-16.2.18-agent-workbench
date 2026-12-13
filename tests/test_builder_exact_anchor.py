@@ -87,8 +87,8 @@ class ExactAnchorPatchTests(unittest.TestCase):
                 "Stockland ERP 16.2.18 — Management Intelligence responsive workspace.",
                 encoding="utf-8",
             )
-                        (plugin / "includes/class-stockland-developer-agent-admin.php").write_text(
-                "\\n".join((
+            (plugin / "includes/class-stockland-developer-agent-admin.php").write_text(
+                "\n".join((
                     '<details class="sl-agent-advanced-routes" id="slAgentAdvancedRoutes">',
                     '<details id="slAgentLegacySharedProvider"></details>',
                     '</details>',
@@ -105,7 +105,7 @@ class ExactAnchorPatchTests(unittest.TestCase):
                 encoding="utf-8",
             )
             (plugin / "assets/admin-agent.js").write_text(
-                "\\n".join((
+                "\n".join((
                     "function quickConnectFiveAgents()",
                     "cloudflareRestEndpoint",
                     "cfg.providerRoutesTestUrl",
@@ -113,7 +113,7 @@ class ExactAnchorPatchTests(unittest.TestCase):
                 )),
                 encoding="utf-8",
             )
-result = BUILDER.validate_exact_anchor_build(plugin, BOOTSTRAP_ANCHOR)
+            result = BUILDER.validate_exact_anchor_build(plugin, BOOTSTRAP_ANCHOR)
             self.assertEqual("PASS", result["status"])
             self.assertGreaterEqual(result["checks_passed"], 12)
 
