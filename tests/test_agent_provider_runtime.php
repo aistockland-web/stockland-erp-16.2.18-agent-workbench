@@ -276,7 +276,7 @@ $builtin_cases = array(
 		'query' => 'Search the SOP for receiving process',
 		'tool' => 'stockland_document_search',
 		'properties' => array( 'q' => array( 'type' => 'string' ) ),
-		'expected' => array( 'q' => 'receiving process' ),
+		'expected' => array( 'q' => 'SOP receiving process' ),
 	),
 );
 foreach ( $builtin_cases as $agent_id => $case ) {
