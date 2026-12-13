@@ -251,8 +251,8 @@ $builtin_cases = array(
 	'retail-pos' => array(
 		'query' => 'Show Daily POS import status',
 		'tool' => 'stockland_pos_list_import_jobs',
-		'properties' => array( 'status' => array( 'type' => array( 'string', 'null' ) ) ),
-		'expected' => array( 'status' => null ),
+		'properties' => array(),
+		'expected' => array(),
 	),
 	'procurement-receiving-suppliers' => array(
 		'query' => 'Search supplier Acme',
@@ -275,8 +275,8 @@ $builtin_cases = array(
 	'document-library' => array(
 		'query' => 'Search the SOP for receiving process',
 		'tool' => 'stockland_document_search',
-		'properties' => array( 'q' => array( 'type' => 'string' ) ),
-		'expected' => array( 'q' => 'SOP receiving process' ),
+		'properties' => array( 'query' => array( 'type' => 'string' ), 'limit' => array( 'type' => 'integer', 'minimum' => 1 ) ),
+		'expected' => array( 'query' => 'SOP receiving process', 'limit' => 8 ),
 	),
 );
 foreach ( $builtin_cases as $agent_id => $case ) {
