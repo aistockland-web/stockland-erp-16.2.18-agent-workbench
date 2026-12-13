@@ -112,7 +112,7 @@ class Stockland_Agent_Builtin_Provider implements Stockland_Agent_Provider_Inter
 			$plan[] = array( 'name' => 'stockland_product_search', 'title' => 'Products matching "' . $query . '"', 'args' => array( 'q' => '' !== $sku ? $sku : $query, 'limit' => 8 ) );
 		}
 		if ( $has( 'stockland_pos_list_import_jobs' ) && preg_match( '/\b(pos|daily sales|import|imports|upload|release)\b/', $text ) ) {
-			$plan[] = array( 'name' => 'stockland_pos_list_import_jobs', 'title' => 'Daily POS import jobs', 'args' => array( 'status' => null ) );
+			$plan[] = array( 'name' => 'stockland_pos_list_import_jobs', 'title' => 'Daily POS import jobs', 'args' => array() );
 		}
 		if ( $has( 'stockland_management_dashboard' ) && preg_match( '/\b(dashboard|overview|summary|kpi|performance|sales|management|status|today)\b/', $text ) ) {
 			$plan[] = array( 'name' => 'stockland_management_dashboard', 'title' => 'Management dashboard', 'args' => array() );
@@ -129,7 +129,7 @@ class Stockland_Agent_Builtin_Provider implements Stockland_Agent_Provider_Inter
 			$plan[] = array( 'name' => 'stockland_purchase_orders_list', 'title' => 'Purchase orders', 'args' => array( 'status' => $status ) );
 		}
 		if ( $has( 'stockland_document_search' ) && ( empty( $plan ) || preg_match( '/\b(document|policy|procedure|sop|manual|file|how do i|guide)\b/', $text ) ) ) {
-			$plan[] = array( 'name' => 'stockland_document_search', 'title' => 'Your documents', 'args' => array( 'q' => $query ) );
+			$plan[] = array( 'name' => 'stockland_document_search', 'title' => 'Your documents', 'args' => array( 'query' => $query, 'limit' => 8 ) );
 		}
 		return array_slice( $plan, 0, 3 );
 	}
