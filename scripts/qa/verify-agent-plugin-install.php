@@ -64,10 +64,13 @@ if ( isset( $routes['/stockland/v16/agent/inventory-insights'] ) ) { $fail( 'the
 $gateway = new Stockland_Agent_Gateway();
 $status = $gateway->status();
 $status_data = $status instanceof WP_REST_Response ? $status->get_data() : (array) $status;
-if ( ! isset( $status_data['available'] ) || true === $status_data['available'] ) {
-	$fail( 'provider must remain unavailable until Owner server-side configuration' );
+if ( empty( $status_data['available'] ) || 'stockland_builtin' !== ( $status_data['adapter'] ?? '' ) ) {
+	$fail( 'without an external provider the built-in in-ERP engine must be the active, available adapter' );
 }
-$pass( 'AI provider is disabled without Owner server-side credentials' );
+if ( ! empty( $status_data['modalities']['live_voice'] ) || ! empty( $status_data['modalities']['recorded_audio'] ) ) {
+	$fail( 'the built-in engine must not advertise voice or audio modalities' );
+}
+$pass( 'built-in in-ERP engine is available without an external provider, and advertises text only' );
 
 $admin_agent = new Stockland_Developer_Agent_Admin();
 wp_set_current_user( 0 );
