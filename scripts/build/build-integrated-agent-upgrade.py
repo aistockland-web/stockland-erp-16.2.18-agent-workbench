@@ -1353,6 +1353,7 @@ def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dic
     admin_js = read("assets/admin-agent.js")
     for marker, label in (
         ('option value="cloudflare_gateway" selected', "prefilled but optional Cloudflare AI Gateway choice"),
+        ('id="slAgentQuickProvider"', "visible editable provider dropdown"),
         ('option value="stockland_router"', "separate optional Stockland router choice"),
         ('type="url" id="slAgentQuickEndpoint"', "editable provider HTTPS endpoint"),
         ('id="slAgentQuickAccount"', "editable Cloudflare account ID"),
