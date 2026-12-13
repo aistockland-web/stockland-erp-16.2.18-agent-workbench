@@ -135,6 +135,59 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertIn("Credential saved", self.admin_js)
         self.assertNotIn("Connected · OpenRouter free models", self.admin_js)
 
+    def test_provider_room_is_a_real_editable_optional_provider_selector(self):
+        self.assertIn('option value="cloudflare_gateway" selected', self.admin)
+        self.assertIn('option value="stockland_router"', self.admin)
+        self.assertIn('option value="openrouter"', self.admin)
+        self.assertIn('option value="anthropic"', self.admin)
+        self.assertIn('option value="custom"', self.admin)
+        self.assertIn('type="url" id="slAgentQuickEndpoint"', self.admin)
+        self.assertIn('id="slAgentQuickAccount"', self.admin)
+        self.assertIn('id="slAgentQuickGateway"', self.admin)
+        self.assertIn('<details class="sl-agent-advanced-routes"', self.admin)
+        self.assertNotIn('id="slAgentQuickGenerate"', self.admin)
+        self.assertNotIn('/:account/', self.admin)
+        self.assertIn("function quickConnectFiveAgents()", self.admin_js)
+        self.assertIn("endpoint: endpoint", self.admin_js)
+        self.assertIn("cloudflareGatewayEndpoint", self.admin_js)
+        self.assertIn("quickSavedRouteConfig", self.admin_js)
+        self.assertIn("enabledMap ? !!enabledMap[id] : false", self.admin_js)
+        self.assertIn("cfg.providerRoutesTestUrl", self.admin_js)
+        self.assertIn("Cloudflare is the prefilled option, not a requirement", self.admin)
+
+    def test_cloudflare_gateway_uses_provider_native_headers_and_can_be_tested_disabled(self):
+        route_store = (BRIDGE / "class-stockland-agent-route-store.php").read_text(encoding="utf-8")
+        self.assertIn("route_for_agent( $agent_id, false )", route_store)
+        self.assertIn("'cf-aig-authorization'", route_store)
+        self.assertIn("'Authorization' => 'Bearer ' . $route['api_key']", route_store)
+        self.assertIn("credentialed_agent_count", route_store)
+        self.assertIn("'cf-aig-authorization'", self.adapter)
+        self.assertIn("'Authorization' => 'Bearer ' . $key", self.adapter)
+        schema = json.loads((ROOT / "config/agent-provider-routes.schema.json").read_text(encoding="utf-8"))
+        definitions = schema["properties"]["routes"]["properties"]
+        for route in definitions.values():
+            self.assertIn("auth_mode", route["properties"])
+            self.assertTrue({"bearer", "cloudflare_ai_gateway", "anthropic"}.issubset(
+                set(route["properties"]["auth_mode"]["enum"])
+            ))
+        template = json.loads((ROOT / "config/cloudflare-workers-ai-five-agent-routes.template.json").read_text(encoding="utf-8"))
+        self.assertFalse(template["data_handling_acknowledged"])
+        for route in template["routes"].values():
+            self.assertFalse(route["enabled"])
+            self.assertEqual("cloudflare_ai_gateway", route["auth_mode"])
+            self.assertTrue(route["endpoint"].startswith("https://gateway.ai.cloudflare.com/"))
+            self.assertEqual("", route["api_key"])
+
+    def test_installer_builder_guards_the_real_provider_setup_contract(self):
+        self.assertIn("route_for_agent( $agent_id, false )", self.builder)
+        self.assertIn("cf-aig-authorization", self.builder)
+        self.assertIn("credentialed_agent_count", self.builder)
+        self.assertIn("slAgentQuickEndpoint", self.builder)
+        self.assertIn("slAgentQuickProvider", self.builder)
+        self.assertIn("cloudflare_gateway", self.builder)
+        self.assertIn("slAgentQuickGenerate", self.builder)
+        self.assertIn("build-time exact-anchor validation", self.builder.lower())
+
     def test_owner_room_visibility_uses_the_active_stockland_erp_profile(self):
         self.assertIn("Stockland_Authority::is_owner()", self.admin)
         self.assertIn("const ASSET_VERSION", self.admin)
