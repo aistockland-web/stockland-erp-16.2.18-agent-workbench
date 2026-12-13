@@ -8,7 +8,7 @@ Provider routes are optional model-inference adapters. They do not host the ERP,
 
 ## Guided provider choices
 
-The first dropdown defaults to **Cloudflare AI Gateway (current REST API)**, with editable starting values:
+The first dropdown defaults to **Cloudflare AI Gateway using the current account REST API**, with editable starting values:
 
 - Cloudflare account ID: `e74b389577416bb02b84ee0027581ce9`
 - Gateway name: `default`
@@ -17,24 +17,24 @@ The first dropdown defaults to **Cloudflare AI Gateway (current REST API)**, wit
 - Protocol: `openai_chat_completions`
 - Authentication mode: `cloudflare_ai_gateway_rest`
 
-The Account ID, gateway name, full HTTPS endpoint and model remain editable in the ERP screen. The gateway name is not embedded into a fixed Worker URL: it is sent as the `cf-aig-gateway-id` header, allowing the Owner to switch between `default` and a named gateway without changing the ERP host.
+The Account ID, gateway name, complete HTTPS endpoint and model remain editable in the ERP screen. The gateway name is not embedded in a Worker URL: it is sent as the `cf-aig-gateway-id` header. Changing the gateway does not require moving or deploying the ERP.
 
-The old provider-native `gateway.ai.cloudflare.com/.../compat/chat/completions` route remains supported as the separate legacy `cloudflare_ai_gateway` authentication mode, but it is not the preselected path. Cloudflare marks that Unified API compat endpoint deprecated for new single-model integrations; the current account REST endpoint is the default.
+The previous provider-native `gateway.ai.cloudflare.com/.../compat/chat/completions` path remains supported as a separate legacy authentication mode. It is not preselected: Cloudflare now marks the Unified API compatibility route deprecated for new single-model integrations and recommends its account REST API.
 
-Other dropdown choices include the existing Stockland Workers AI router, OpenRouter, direct Anthropic Messages, and a custom OpenAI-compatible endpoint. A route's provider, protocol and authentication mode must match its endpoint. The five specialists can also have different endpoints and models in Advanced.
+Other dropdown choices include the existing Stockland Workers AI router, OpenRouter, direct Anthropic Messages, and a custom OpenAI-compatible endpoint. Each route's provider, protocol and authentication mode must match its endpoint. The five specialists can also use separate endpoints and models in Advanced.
 
 ## Cloudflare token and request headers
 
-For the preconfigured Cloudflare REST endpoint:
+For the default Cloudflare Workers AI REST route:
 
-- Call URL: `https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1/chat/completions`.
-- Model format: `@cf/{author}/{model}`; the supplied Llama 3.3 model supports function calling.
-- The Owner's account API token is sent in `Authorization: Bearer <token>`.
-- The chosen gateway name is sent in `cf-aig-gateway-id: <gateway-name>`.
+- Request URL: `https://api.cloudflare.com/client/v4/accounts/{account_id}/ai/v1/chat/completions`.
+- Model naming: `@cf/{author}/{model}`.
+- Account API token: `Authorization: Bearer <token>`.
+- Gateway selection: `cf-aig-gateway-id: <gateway-name>`.
 
-Cloudflare's current REST API documentation states that `Workers AI: Read` is required for `/accounts/{account_id}/ai/*` requests. The AI Gateway Read/Edit permissions apply to the separate gateway-management endpoints; include those only when the token is also intended to manage gateway configuration. The default gateway is created automatically on the first authenticated REST request if it does not already exist. The ERP does not create or manage Cloudflare resources.
+Cloudflare's current REST documentation requires the **Workers AI: Read** permission for requests to `/accounts/{account_id}/ai/*`. AI Gateway Read/Edit permissions apply to the separate gateway-management endpoints; add them only when the same token must manage gateway configuration. The `default` gateway is created automatically on the first authenticated REST request if it does not already exist. The ERP does not create or manage Cloudflare resources.
 
-The legacy provider-native compatibility mode uses `cf-aig-authorization` for gateway authentication. It is implemented separately so the current REST mode does not accidentally mix the legacy header with the REST token and gateway-ID header.
+The legacy provider-native compatibility mode uses `cf-aig-authorization` for Gateway authentication. It remains separately implemented so the current REST mode does not mix old compatibility headers with the REST token and gateway-ID header.
 
 The Owner pastes the token only into the HTTPS-protected Agent Configuration Room. The ERP encrypts it on the server. It is never returned to browser JavaScript or written into the repository.
 
