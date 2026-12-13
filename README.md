@@ -47,23 +47,21 @@ The integrated overlay is built from `installer/STOCKLAND_ERP_16.2.18_MASTER_WOR
 
 The setup does not copy or install a different `dist/` candidate in place of the freshly built output. GitHub Actions separately verifies the packaged installer across PHP 8.3/8.4 and MariaDB/MySQL test environments.
 
-## Create the configured Codespace — two steps
+## Create and use the browser-based Codespace
 
-### Step 1 — Open the workbench Codespace
+[Open the Stockland ERP 16.2.18 Codespace on main](https://github.com/codespaces/new?repo=aistockland-web%2Fstockland-erp-16.2.18-agent-workbench&ref=main)
 
-[Create the Stockland Agent Workbench Codespace](https://github.com/codespaces/new?repo=aistockland-web%2Fstockland-erp-16.2.18-agent-workbench&ref=main)
+Create the Codespace in GitHub and choose **Open in browser**. Use the browser-based VS Code workspace. No local computer terminal, local Docker installation, manual port entry or local WordPress setup is required.
 
-Select the configured **2-core / 8-GB** machine when offered. Use one Codespace for this branch; the repository Dev Container builds the PHP 8.3, Node 22 and Python 3.12 engineering toolchain and starts the isolated MariaDB/WordPress QA services.
+The repository Dev Container automatically builds the PHP 8.3, Node 22 and Python 3.12 toolchain and starts the isolated MariaDB/WordPress QA services. Its `postCreateCommand` automatically runs `scripts/qa/bootstrap-codespace.sh`. That bootstrap verifies the immutable in-repository ERP installer and all 128 manifest-listed files; installs the exact 16.2.18 base into disposable WordPress; runs the baseline checks; builds the integrated Agent Workbench upgrade from the same immutable source; validates the exact-anchor and packaged MCP receipts plus SHA-256; installs the fresh integrated upgrade; and verifies the installed ERP and agent runtime.
 
-The setup generates random QA-only database, WordPress-admin and agent-bridge secrets in `.devcontainer/.env`. The file is permission-restricted and gitignored. MariaDB and WordPress content live in Docker-managed named volumes, not in repository folders. The execution sandbox is non-root, read-only except for ephemeral tmpfs, capped, and has no network, repository mount, database or credentials. Only the WordPress preview is forwarded, on **private port 8080**.
+The web preview is configured to open automatically in the browser when it is ready. The database and WordPress services run inside the Codespace's isolated containers; the preview is not a local installation and does not connect to production.
 
-### Step 2 — Open the ready QA preview
+The setup generates random QA-only database, WordPress-admin and agent-bridge secrets in `.devcontainer/.env`. The file is permission-restricted and gitignored. MariaDB and WordPress content live in Docker-managed named volumes. The execution sandbox is non-root, read-only except for ephemeral tmpfs, capped, and has no network, repository mount, database or credentials.
 
-The Dev Container runs `scripts/qa/bootstrap-codespace.sh`. It verifies the in-repository immutable installer and sidecar, ZIP integrity and all 128 manifest-listed files; installs that exact 16.2.18 base into disposable WordPress; runs the guarded baseline checks; builds the additive Agent Workbench upgrade from that same immutable source; validates the exact-anchor and packaged MCP receipts plus SHA-256; installs the fresh integrated upgrade; and verifies the installed ERP/agent runtime.
+The disposable QA login is available as a file in the browser workspace explorer at `build/verification/wp-qa-login.txt` (file mode 0600). The setup receipt is `build/verification/codespaces-setup.json`. It records that the preview is disposable and that no production database, credential or business data was accessed.
 
-Open the **Ports** panel in Codespaces and open private port **8080**. The generated local QA login is stored at `build/verification/wp-qa-login.txt` (file mode 0600). It is a disposable Codespaces administrator, not a Stockland production user.
-
-The setup receipt is `build/verification/codespaces-setup.json`. It explicitly records that this was a disposable preview and that no production database, credential or business data was accessed.
+The browser workspace includes all five operational specialists, the ERP Developer Agent, Agent Configuration Room, provider-neutral technology layer, capability registry, worker/queue, conversation memory, MCP integration, document library and observability. Model providers are optional. The ERP's ordinary business operations remain independent of external model providers.
 
 ### Included local toolchain and CI coverage
 
