@@ -26,14 +26,14 @@ bash scripts/qa/bootstrap-codespace.sh
 The bootstrap performs the following work in the isolated Compose environment:
 
 1. Starts or reuses the dedicated MariaDB, WordPress, WP-CLI and workspace services.
-2. Downloads the pinned Stockland ERP 16.2.18 master installer when it is not already cached, then verifies its SHA-256, archive integrity and embedded file manifest.
-3. Installs the master ERP into the disposable WordPress site and runs the baseline database checks.
-4. Verifies the committed `dist/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip` against its SHA-256 file and ZIP integrity.
-5. Installs that integrated upgrade over the same disposable ERP plugin and runs `scripts/qa/verify-agent-plugin-install.php` to check the operational and developer agent planes, required REST routes and default provider-safe permissions.
-6. Builds the device asset bundle and runs the workbench static, security-contract and provider-neutral worker tests.
+2. Verifies the immutable `installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip` from this repository against `config/source-package.json`, its committed SHA-256 sidecar, ZIP CRC and all 128 embedded manifest file hashes. No external legacy repository or release asset is downloaded.
+3. Installs that exact master ERP into the disposable WordPress site and runs the baseline database checks.
+4. Builds the integrated Agent Workbench overlay from the same immutable installer with `scripts/build/build-integrated-agent-upgrade.py`. It does not use a different branch or replace the source ZIP.
+5. Verifies the fresh overlay's SHA-256 sidecar, build receipt, exact-anchor validation and packaged MCP protocol validation; installs it over the same ERP plugin; then runs `scripts/qa/verify-agent-plugin-install.php` to check the installed operational/developer agent planes, required REST routes and default provider-safe permissions.
+6. Builds the device asset bundle and runs the workbench source, security-contract, sandbox and provider-neutral worker tests.
 7. Writes a non-secret setup receipt to `build/verification/codespaces-setup.json` and a permission-restricted QA login file to `build/verification/wp-qa-login.txt`.
 
-The receipt records the integrated package checksum and the successful installation smoke test. It does not claim that a new installer was built or that production was deployed.
+The receipt records the in-repository master installer identity, integrated package checksum, source commit, exact-anchor/MCP validations and successful disposable installation smoke test. It does not claim that production was installed or deployed.
 
 ## Open the ERP preview
 

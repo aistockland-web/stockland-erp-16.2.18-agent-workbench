@@ -20,8 +20,9 @@ compose = (ROOT / ".devcontainer/docker-compose.yml").read_text()
 dockerfile = (ROOT / ".devcontainer/Dockerfile").read_text()
 host_init = (ROOT / ".devcontainer/initialize-host.sh").read_text()
 bootstrap = (ROOT / "scripts/qa/bootstrap-codespace.sh").read_text()
-source = json.loads((ROOT / "config/codespaces-source.json").read_text())
+source = json.loads((ROOT / "config/source-package.json").read_text())
 gitignore = (ROOT / ".gitignore").read_text()
+workflow = (ROOT / ".github/workflows/codespaces-config.yml").read_text()
 for php_guard in (
     ROOT / "scripts/qa/complete-baseline-disposable.php",
     ROOT / "scripts/qa/verify-baseline-disposable.php",
@@ -65,10 +66,16 @@ check('"$ROOT/dist/$OVERLAY_NAME"' not in bootstrap and '"$ROOT/build/integrated
 check("sha256sum -c" in bootstrap and 'wpq plugin install "$WPCLI_OVERLAY_ZIP" --force --activate' in bootstrap, "Codespaces verifies the fresh integrated package checksum before installing it")
 check("verify-agent-plugin-install.php" in bootstrap and '"integrated_agent_upgrade_installed": True' in bootstrap, "Codespaces verifies the installed five-agent runtime and records its acceptance")
 check("STOCKLAND_CODESPACES_COMPOSE" in bootstrap and 'label=com.stockland.agent-workbench=16.2.18-codespaces-qa' in bootstrap, "Codespaces bootstrap reuses the Dev Container stack instead of starting a duplicate project")
-check(source["application_version"] == "16.2.18", "preview source remains ERP product version 16.2.18")
-check(source["source_commit"] == "bc8074c224b3bd200b3dddaf63b5f491545f2289", "preview source is bound to the supplied canonical source commit")
-check(re.fullmatch(r"[0-9a-f]{64}", source["sha256"]) is not None, "preview installer pin is a full SHA-256")
-check(source["size_bytes"] == 2316009 and source["manifest_file_count"] == 128, "preview installer size and manifest file count are pinned")
+check(source["target_plugin_version"] == "16.2.18", "Codespaces uses the active ERP 16.2.18 source package")
+check(source["input_repository"] == "aistockland-web/stockland-erp-16.2.18-agent-workbench", "Codespaces source belongs to the exact Agent Workbench repository")
+check(source["input_branch"] == "main" and source["immutable_source"] is True, "Codespaces source is the immutable main-branch installer")
+check(source["repository_path"] == "installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip", "Codespaces source path is the in-repository master installer")
+check(re.fullmatch(r"[0-9a-f]{64}", source["expected_sha256"]) is not None, "preview installer pin is a full SHA-256")
+check(source["recorded_size_bytes"] == 2334839, "preview installer byte size is pinned")
+check("codespaces-source.json" not in bootstrap and "download_url" not in source, "Codespaces has no legacy external installer download")
+check('cd "$ROOT/$(dirname "$REPOSITORY_SOURCE_INSTALLER")"' in bootstrap, "source sidecar is checked from its own installer directory")
+check("cd installer" in workflow and "sha256sum -c STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip.sha256" in workflow, "Codespaces CI checks the source sidecar from the installer directory")
+check('SOURCE_ZIP="$ROOT/$REPOSITORY_SOURCE_INSTALLER"' in bootstrap and 'WPCLI_ZIP="/workbench/$REPOSITORY_SOURCE_INSTALLER"' in bootstrap, "base installer is mounted directly from the checked-out repository")
 check('STOCKLAND_DISPOSABLE_SITE: "yes"' in compose and 'STOCKLAND_CODESPACES_COMPOSE: "yes"' in compose, "Codespaces WP-CLI QA is explicitly marked disposable")
 
 if errors:

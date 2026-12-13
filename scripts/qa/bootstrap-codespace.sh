@@ -7,18 +7,15 @@ cd "$ROOT"
 compose() {
   docker compose --project-directory "$ROOT/.devcontainer" -f "$ROOT/.devcontainer/docker-compose.yml" "$@"
 }
-SOURCE_CONFIG="$ROOT/config/codespaces-source.json"
-SOURCE_NAME="$(python3 -c "import json; print(json.load(open('$SOURCE_CONFIG', encoding='utf-8'))['installer_file'])")"
-SOURCE_URL="$(python3 -c "import json; print(json.load(open('$SOURCE_CONFIG', encoding='utf-8'))['download_url'])")"
-SOURCE_ZIP="$ROOT/build/source/$SOURCE_NAME"
-WPCLI_ZIP="/workbench/build/source/$SOURCE_NAME"
+SOURCE_PACKAGE_CONFIG="$ROOT/config/source-package.json"
+REPOSITORY_SOURCE_INSTALLER="installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
+SOURCE_ZIP="$ROOT/$REPOSITORY_SOURCE_INSTALLER"
+WPCLI_ZIP="/workbench/$REPOSITORY_SOURCE_INSTALLER"
 OVERLAY_NAME="STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE.zip"
 OVERLAY_ZIP="$ROOT/build/integrated-output/$OVERLAY_NAME"
 OVERLAY_CHECKSUM="$OVERLAY_ZIP.sha256"
 OVERLAY_RECEIPT="$ROOT/build/integrated-output/STOCKLAND_ERP_16.2.18_INTEGRATED_AGENT_UPGRADE_RECEIPT.json"
 WPCLI_OVERLAY_ZIP="/workbench/build/integrated-output/$OVERLAY_NAME"
-SOURCE_PACKAGE_CONFIG="$ROOT/config/source-package.json"
-REPOSITORY_SOURCE_INSTALLER="$ROOT/installer/STOCKLAND_ERP_16.2.18_MASTER_WORDPRESS_INSTALLER.zip"
 
 echo "=== Stockland ERP 16.2.18 Agent Workbench Codespaces setup ==="
 test -f "$ROOT/.devcontainer/.env" || {
@@ -36,14 +33,13 @@ else
   compose ps
 fi
 
-mkdir -p "$ROOT/build/source" "$ROOT/build/verification"
-if [[ ! -s "$SOURCE_ZIP" ]]; then
-  echo "Downloading the exact canonical Stockland ERP 16.2.18 release installer."
-  curl --fail --silent --show-error --location --retry 3 "$SOURCE_URL" --output "$SOURCE_ZIP.tmp"
-  mv "$SOURCE_ZIP.tmp" "$SOURCE_ZIP"
-fi
+mkdir -p "$ROOT/build/verification"
 
-echo "=== Verify canonical master installer hash, ZIP integrity and per-file manifest ==="
+echo "=== Verify the immutable in-repository ERP 16.2.18 installer ==="
+(
+  cd "$ROOT/$(dirname "$REPOSITORY_SOURCE_INSTALLER")"
+  sha256sum -c "$(basename "$REPOSITORY_SOURCE_INSTALLER").sha256"
+)
 python3 scripts/qa/verify-codespaces-installer.py "$SOURCE_ZIP"
 
 echo "=== Prepare the Node 22 device asset build ==="
@@ -238,16 +234,26 @@ import os
 from pathlib import Path
 
 root = Path.cwd()
-source = json.loads((root / "config/codespaces-source.json").read_text(encoding="utf-8"))
+source = json.loads((root / "config/source-package.json").read_text(encoding="utf-8"))
+source_path = root / source["repository_path"]
+source_commit = __import__("subprocess").check_output(
+    ["git", "log", "-1", "--format=%H", "--", source["repository_path"]],
+    text=True,
+).strip()
+with __import__("zipfile").ZipFile(source_path) as archive:
+    manifest = json.loads(archive.read("stockland-erp-app/RELEASE_MANIFEST.json"))
 receipt = {
     "status": "PASS",
     "purpose": "disposable_codespaces_preview_only",
-    "application_version": source["application_version"],
-    "source_repository": source["source_repository"],
-    "source_commit": source["source_commit"],
-    "release_tag": source["release_tag"],
-    "installer_file": source["installer_file"],
-    "installer_sha256": source["sha256"],
+    "application_version": source["target_plugin_version"],
+    "source_repository": source["input_repository"],
+    "source_branch": source["input_branch"],
+    "source_commit": source_commit,
+    "embedded_canonical_source_commit": manifest.get("source_lineage", {}).get("canonical_source_commit"),
+    "installer_file": source_path.name,
+    "installer_repository_path": source["repository_path"],
+    "installer_sha256": source["expected_sha256"],
+    "installer_size_bytes": source["recorded_size_bytes"],
     "database": "MariaDB 10.11 disposable Docker volume",
     "wordpress_preview_port": 8080,
     "production_data_accessed": False,
