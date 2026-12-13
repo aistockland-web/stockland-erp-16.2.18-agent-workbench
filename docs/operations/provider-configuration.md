@@ -1,25 +1,43 @@
 # Provider Configuration — Runtime Secret Boundary
 
-Stockland ERP 16.2.18 provides an Owner-managed OpenRouter free-tier adapter in the standalone ERP frontend. The API key is entered through the ERP, encrypted server-side with AES-256-GCM, and never returned by the provider-settings read endpoint. The separate OpenAI Responses adapter remains available for the multimodal floating inbox when explicitly configured.
+Stockland ERP 16.2.18 keeps the ERP database, business logic, transaction posting, role permissions, audit records and approval workflow inside the WordPress/PHP/MySQL application. AI providers are optional inference adapters only. The ERP remains operational with every AI provider disabled.
 
-The five operational specialist model assignments are independent:
+The Owner-only Agent Configuration Room now uses one guided **Provider** dropdown for the five operational specialists. It preselects Cloudflare AI Gateway as an editable starting configuration, not as a required service. The Owner may choose the existing Stockland Workers AI router, OpenRouter, direct Anthropic Messages, or another OpenAI-compatible HTTPS endpoint. Account ID, gateway name, endpoint and model are editable; a per-specialist JSON editor remains under Advanced.
+
+## Five operational specialist routes
+
+Each specialist has its own route and can be assigned the same provider or a different provider/model. The guided setup saves disabled routes, encrypts the token on the ERP server, then sends a harmless function-calling compatibility probe to each endpoint. Only routes that pass are enabled. The probe contains no Stockland business data. A route can be tested while disabled, so first-time setup never requires enabling an unverified endpoint.
+
+The five specialists are:
 - Product Master
 - Warehouse & Inventory
 - Retail & POS
 - Procurement & Receiving
 - Management Intelligence
 
-The initial model is `openrouter/free`. The operational provider accepts this router or explicit free-model IDs ending in `:free`; paid model IDs are rejected. The Developer Agent uses the same saved OpenRouter account and the same free-only model policy. OpenRouter's free router selects a free model at request time and supports the Responses API used by the isolated developer runner. Free-model availability, capabilities and request quotas are controlled by OpenRouter and may change.
+The provider adapter transports text and tool/function calls only. Every tool call still passes through Stockland's role/capability checks, branch/location restrictions, transaction services, confirmations, maker/checker rules and audit trail. A provider cannot execute SQL, shell or direct database mutations. Image/document/audio/live voice/video support is separately managed by the multimodal provider configuration.
 
-The operational adapter uses text and Stockland ERP function calling. It routes every tool call through the existing ERP capability gateway and does not claim image, document, spreadsheet, audio, camera, live voice or video support. Modality claims for the floating inbox are controlled separately by its selected provider configuration.
+## Optional Cloudflare AI Gateway preset
 
-## Connect the operational provider
+The first dropdown option uses editable starting values:
+- Account ID: `e74b389577416bb02b84ee0027581ce9`
+- Gateway name: `default`
+- Endpoint: `https://gateway.ai.cloudflare.com/v1/e74b389577416bb02b84ee0027581ce9/default/compat/chat/completions`
+- Model: `workers-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast`
 
-The Owner opens **AI Agents & Configuration** in the ERP header, selects **Agent Configuration Room**, then chooses **Connect OpenRouter account**. The one-click flow uses PKCE (S256), validates the returned state in the browser session, exchanges the one-time authorization code, and passes the resulting key to the authenticated ERP save route. Manual API-key entry is available as a fallback. The key is encrypted on the ERP server and is not returned by the settings endpoint.
+These values are not hardcoded service requirements. The Account ID, Gateway name, full endpoint and model can be changed in the ERP screen. The separate `stockland-agent-router` Worker remains another optional dropdown choice; this setup does not deploy or depend on that Worker.
 
-The Owner saves the five free-model assignments, acknowledges that prompts and selected ERP tool results may be sent to the external provider, and runs **Test all 5 model assignments**. The harmless test sends no Stockland ERP records. An account is not considered configured until the key is saved, data-handling acknowledgement is recorded, and the provider test succeeds.
+For the Cloudflare AI Gateway Workers AI route, the server sends:
+- `cf-aig-authorization: Bearer <token>` for Gateway authorization.
+- `Authorization: Bearer <token>` for the Workers AI provider credential.
 
-The OpenAI API-key shortcut opens the OpenAI Platform credentials page. Opening that page does not connect or enable the multimodal provider; the key must be entered and saved in the separate multimodal provider settings, followed by its connection test.
+The Owner should create an account token with the least required permissions: **AI Gateway: Run** and **Workers AI: Read** for this Workers AI Gateway path. The credential is submitted only to the ERP over HTTPS and encrypted at rest. It is never returned to browser JavaScript or stored in the repository. Do not paste the token into ChatGPT, GitHub or source files.
+
+A live provider test requires the Owner's valid token and an existing Gateway configuration. CI uses synthetic HTTP fixtures to verify the exact endpoint, headers, request protocol and test-before-enable logic; CI fixtures do not prove the Owner's Cloudflare account has a live Gateway credential.
+
+## Shared OpenRouter fallback
+
+The separate shared OpenRouter configuration under Advanced remains available for generic agent sessions and compatibility with existing Developer Agent settings. It is not required for the five specialist routes when those routes are configured. The Developer Agent continues to use its isolated GitHub Actions integration and its own configured development-provider path; it does not depend on the operational Cloudflare route.
 
 ## Connect the in-product Developer Agent
 
