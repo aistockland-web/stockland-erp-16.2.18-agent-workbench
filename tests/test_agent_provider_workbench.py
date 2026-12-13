@@ -159,24 +159,28 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         route_store = (BRIDGE / "class-stockland-agent-route-store.php").read_text(encoding="utf-8")
         self.assertIn("route_for_agent( $agent_id, false )", route_store)
         self.assertIn("route_for_agent( $agent_id, false )", route_store.split("public static function endpoint_allowed", 1)[1])
-        self.assertIn("'cf-aig-authorization'", route_store)
+        self.assertIn("'cf-aig-gateway-id'", route_store)
         self.assertIn("'Authorization' => 'Bearer ' . $route['api_key']", route_store)
+        self.assertIn("cloudflare_ai_gateway_rest", route_store)
         self.assertIn("credentialed_agent_count", route_store)
-        self.assertIn("'cf-aig-authorization'", self.adapter)
+        self.assertIn("'cf-aig-gateway-id'", self.adapter)
         self.assertIn("'Authorization' => 'Bearer ' . $key", self.adapter)
         schema = json.loads((ROOT / "config/agent-provider-routes.schema.json").read_text(encoding="utf-8"))
         definitions = schema["properties"]["routes"]["properties"]
         for route in definitions.values():
             self.assertIn("auth_mode", route["properties"])
-            self.assertTrue({"bearer", "cloudflare_ai_gateway", "anthropic"}.issubset(
+            self.assertTrue({"bearer", "cloudflare_ai_gateway", "cloudflare_ai_gateway_rest", "anthropic"}.issubset(
                 set(route["properties"]["auth_mode"]["enum"])
             ))
+            self.assertIn("gateway_id", route["properties"])
         template = json.loads((ROOT / "config/cloudflare-workers-ai-five-agent-routes.template.json").read_text(encoding="utf-8"))
         self.assertFalse(template["data_handling_acknowledged"])
         for route in template["routes"].values():
             self.assertFalse(route["enabled"])
-            self.assertEqual("cloudflare_ai_gateway", route["auth_mode"])
-            self.assertTrue(route["endpoint"].startswith("https://gateway.ai.cloudflare.com/"))
+            self.assertEqual("cloudflare_ai_gateway_rest", route["auth_mode"])
+            self.assertTrue(route["endpoint"].startswith("https://api.cloudflare.com/client/v4/accounts/"))
+            self.assertEqual("default", route["gateway_id"])
+            self.assertEqual("@cf/meta/llama-3.3-70b-instruct-fp8-fast", route["model"])
             self.assertEqual("", route["api_key"])
 
     def test_installer_builder_guards_the_real_provider_setup_contract(self):
