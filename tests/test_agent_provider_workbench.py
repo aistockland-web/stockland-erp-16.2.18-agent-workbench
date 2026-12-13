@@ -158,6 +158,7 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
     def test_cloudflare_gateway_uses_provider_native_headers_and_can_be_tested_disabled(self):
         route_store = (BRIDGE / "class-stockland-agent-route-store.php").read_text(encoding="utf-8")
         self.assertIn("route_for_agent( $agent_id, false )", route_store)
+        self.assertIn("route_for_agent( $agent_id, false )", route_store.split("public static function endpoint_allowed", 1)[1])
         self.assertIn("'cf-aig-authorization'", route_store)
         self.assertIn("'Authorization' => 'Bearer ' . $route['api_key']", route_store)
         self.assertIn("credentialed_agent_count", route_store)
