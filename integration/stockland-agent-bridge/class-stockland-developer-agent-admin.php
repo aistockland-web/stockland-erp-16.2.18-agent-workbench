@@ -110,9 +110,11 @@ class Stockland_Developer_Agent_Admin {
 				<section class="sl-admin-agent-view" data-agent-view="configuration" hidden>
 					<h3>Configure operational specialists</h3>
 					<p class="description">The generic Stockland assistant does not depend on named profiles. Import a complete v2 JSON registry to replace all optional specialists. Profiles may select implemented capabilities but cannot create permissions, routes, SQL or provider credentials.</p>
-					<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentProviderConfig">
-						<h4>Live AI provider and five specialist models</h4>
-						<p class="description">Connect the first replaceable free-tier provider. Each Stockland specialist has its own model assignment while the ERP keeps the same guarded tools, roles, branch scope and audit trail.</p>
+					<details class="sl-agent-advanced-routes sl-agent-legacy-provider" id="slAgentLegacySharedProvider">
+						<summary>Advanced · shared OpenRouter fallback for generic agent sessions</summary>
+						<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentProviderConfig">
+						<h4>Shared OpenRouter fallback for generic agent sessions</h4>
+						<p class="description">This is a separate shared fallback for generic agent sessions. The five specialist routes above take priority when enabled. OpenRouter is optional and does not control the Cloudflare AI Gateway selection.</p>
 						<div class="sl-agent-provider-status" id="slAgentProviderStatus" role="status" aria-live="polite">Loading provider configuration…</div>
 						<div class="sl-agent-provider-key">
 							<label for="slAgentProviderApiKey"><strong>OpenRouter API key</strong></label>
@@ -183,7 +185,8 @@ class Stockland_Developer_Agent_Admin {
 							</div>
 							<p class="description">Advanced routes use the same encrypted credential storage, Owner-only REST endpoints, safe HTTPS transport and live function-calling tests. Changing or removing Cloudflare settings does not disable the ERP.</p>
 						</details>
-						</section>
+						
+					</details>
 					<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentRuntimeProviderConfig">
 						<h4>Multimodal provider for the floating inbox</h4>
 						<p class="description">Configure the OpenAI Responses and Realtime adapter used by the shared floating inbox. This enables recorded-audio transcription and live speech-to-speech when the server confirms that each configured model and endpoint is available. Your key is encrypted on this ERP server and is never returned to the browser.</p>
