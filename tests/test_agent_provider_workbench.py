@@ -149,7 +149,7 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertNotIn('/:account/', self.admin)
         self.assertIn("function quickConnectFiveAgents()", self.admin_js)
         self.assertIn("endpoint: endpoint", self.admin_js)
-        self.assertIn("cloudflareGatewayEndpoint", self.admin_js)
+        self.assertIn("cloudflareRestEndpoint", self.admin_js)
         self.assertIn("quickSavedRouteConfig", self.admin_js)
         self.assertIn("enabledMap ? !!enabledMap[id] : false", self.admin_js)
         self.assertIn("cfg.providerRoutesTestUrl", self.admin_js)
