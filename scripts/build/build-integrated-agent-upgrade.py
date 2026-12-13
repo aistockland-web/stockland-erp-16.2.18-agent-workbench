@@ -1404,7 +1404,7 @@ def validate_exact_anchor_build(plugin_root: Path, bootstrap_anchor: str) -> dic
             raise BuildError(f"Packaged provider route {route_id} must support bearer, Cloudflare AI Gateway REST/compat and Anthropic authentication.")
         if "gateway_id" not in route_properties:
             raise BuildError(f"Packaged provider route {route_id} is missing the editable Cloudflare gateway ID property.")
-    checks.append("five encrypted provider routes, current Cloudflare AI Gateway REST authentication, editable gateway ID and test-before-enable")
+    checks.append("five independent encrypted provider routes; current Cloudflare AI Gateway REST authentication, editable gateway ID and test-before-enable")
 
     return {
         "status": "PASS",
