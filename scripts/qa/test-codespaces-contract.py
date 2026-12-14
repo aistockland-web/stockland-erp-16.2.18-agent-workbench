@@ -80,6 +80,7 @@ check('STOCKLAND_DISPOSABLE_SITE: "yes"' in compose and 'STOCKLAND_CODESPACES_CO
 
 check((ROOT / "scripts/qa/materialize-codespaces-app.py").is_file(), "clean app-folder materializer is present")
 check("materialize-codespaces-app.py" in bootstrap, "Codespaces bootstrap materializes the generated app folder")
+check('git fetch origin main' in bootstrap and 'git switch main' in bootstrap and 'git pull --ff-only origin main' in bootstrap, "interactive Codespaces updates to main without discarding workspace changes")
 check("--require-main" in bootstrap and "STOCKLAND_CODESPACES_CI" in bootstrap, "interactive app generation is restricted to main while CI may test detached refs")
 check("app/.stockland-generated-app.json" in (ROOT / "docs/engineering/CODESPACES_CLEAN_APP_FOLDER.md").read_text(), "clean app-folder provenance is documented")
 check("\n/app/\n" in gitignore, "generated app folder is excluded from the repository checkout")
