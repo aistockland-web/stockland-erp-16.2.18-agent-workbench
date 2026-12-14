@@ -38,13 +38,13 @@ foreach ( STOCKLAND_ROUTE_QA_AGENTS as $index => $agent_id ) {
 	$secrets[ $agent_id ] = $secret;
 	$payload['routes'][ $agent_id ] = array(
 		'enabled' => true,
-		'protocol' => 0 === $index ? 'anthropic_messages' : 'openai_chat_completions',
+		'protocol' => 0 === $index ? 'anthropic_messages' : ( 2 === $index ? 'openai_responses' : 'openai_chat_completions' ),
 		'auth_mode' => 0 === $index ? 'anthropic' : ( 1 === $index ? 'cloudflare_ai_gateway_rest' : 'bearer' ),
-		'provider' => 0 === $index ? 'anthropic' : ( 1 === $index ? 'cloudflare_ai_gateway' : 'qa-compatible-' . ( $index + 1 ) ),
+		'provider' => 0 === $index ? 'anthropic' : ( 1 === $index ? 'cloudflare_ai_gateway' : ( 2 === $index ? 'openai_responses' : 'qa-compatible-' . ( $index + 1 ) ) ),
 		'gateway_id' => 1 === $index ? 'default' : '',
 		'label' => 0 === $index ? 'Anthropic QA route' : ( 1 === $index ? 'Cloudflare AI Gateway QA route' : 'QA provider route ' . ( $index + 1 ) ),
-		'endpoint' => 0 === $index ? 'https://api.anthropic.com/v1/messages' : ( 1 === $index ? 'https://api.cloudflare.com/client/v4/accounts/e74b389577416bb02b84ee0027581ce9/ai/v1/chat/completions' : 'https://api.openai.com/v1/stockland-qa/' . $agent_id ),
-		'model' => 1 === $index ? '@cf/meta/llama-3.3-70b-instruct-fp8-fast' : 'qa/model-' . ( $index + 1 ),
+		'endpoint' => 0 === $index ? 'https://api.anthropic.com/v1/messages' : ( 1 === $index ? 'https://api.cloudflare.com/client/v4/accounts/e74b389577416bb02b84ee0027581ce9/ai/v1/chat/completions' : ( 2 === $index ? 'https://api.openai.com/v1/responses' : 'https://api.openai.com/v1/stockland-qa/' . $agent_id ) ),
+		'model' => 1 === $index ? '@cf/meta/llama-3.3-70b-instruct-fp8-fast' : ( 2 === $index ? 'gpt-6.1-terra' : 'qa/model-' . ( $index + 1 ) ),
 		'api_key' => $secret,
 		'function_calling' => true,
 	);
@@ -52,6 +52,29 @@ foreach ( STOCKLAND_ROUTE_QA_AGENTS as $index => $agent_id ) {
 $saved = Stockland_Agent_Route_Store::save( $payload, get_current_user_id() );
 stockland_route_assert( ! is_wp_error( $saved ), 'Owner can save five independent HTTPS routes with separate model IDs and credentials' );
 stockland_route_assert( 5 === (int) $saved['configured_agent_count'], 'all five independently configured routes report ready' );
+
+// A provider switch must never inherit the previous provider's encrypted credential.
+$switched_payload = $payload;
+$switched_payload['routes']['product-master'] = array(
+	'enabled' => false,
+	'protocol' => 'openai_responses',
+	'auth_mode' => 'bearer',
+	'provider' => 'openai_responses',
+	'gateway_id' => '',
+	'label' => 'OpenAI Responses QA route',
+	'endpoint' => 'https://api.openai.com/v1/responses',
+	'model' => 'gpt-6.2-sol',
+	'api_key' => '',
+	'function_calling' => true,
+);
+$switched = Stockland_Agent_Route_Store::save( $switched_payload, get_current_user_id() );
+$switched_option = get_option( Stockland_Agent_Route_Store::OPTION, array() );
+stockland_route_assert(
+	! is_wp_error( $switched ) && empty( $switched_option['routes']['product-master']['api_key_encrypted'] ) && empty( $switched['routes']['product-master']['api_key_present'] ),
+	'changing a specialist provider clears the previous provider credential instead of carrying it into the new route'
+);
+$saved = Stockland_Agent_Route_Store::save( $payload, get_current_user_id() );
+stockland_route_assert( ! is_wp_error( $saved ) && 5 === (int) $saved['configured_agent_count'], 'the original five encrypted routes can be restored after the credential-isolation check' );
 
 $raw = (string) wp_json_encode( get_option( Stockland_Agent_Route_Store::OPTION, array() ) );
 $public = (string) wp_json_encode( $saved );
@@ -108,7 +131,16 @@ add_filter(
 	'pre_http_request',
 	static function ( $preempt, $args, $url ) use ( &$http_calls, &$invalid_openai_probe ) {
 		$request = json_decode( (string) ( $args['body'] ?? '' ), true );
-		if ( false !== strpos( $url, '/v1/messages' ) ) {
+		if ( false !== strpos( $url, '/v1/responses' ) ) {
+			$body = array(
+				'id' => 'resp_stockland_route_test',
+				'object' => 'response',
+				'model' => (string) ( $request['model'] ?? 'qa-model' ),
+				'output' => array(
+					array( 'type' => 'function_call', 'call_id' => 'call_stockland_responses_probe', 'name' => 'stockland_provider_route_probe', 'arguments' => $invalid_openai_probe ? '{"passed":false}' : '{"passed":true}' ),
+				),
+			);
+		} elseif ( false !== strpos( $url, '/v1/messages' ) ) {
 			$body = array(
 				'id' => 'msg_stockland_route_test',
 				'type' => 'message',
@@ -199,6 +231,7 @@ foreach ( $http_calls as $index => $call ) {
 	$safe = is_array( $call['args'] ?? null ) ? $call['args'] : array();
 	$is_anthropic = 'anthropic_messages' === ( $expected_route['protocol'] ?? '' );
 	$is_cloudflare_gateway_rest = 'cloudflare_ai_gateway_rest' === ( $expected_route['auth_mode'] ?? '' );
+	$is_openai_responses = 'openai_responses' === ( $expected_route['protocol'] ?? '' );
 	if ( '' === $agent_id
 		|| ! isset( $expected_route['endpoint'] )
 		|| $call['url'] !== $expected_route['endpoint']
@@ -220,6 +253,20 @@ foreach ( $http_calls as $index => $call ) {
 			|| (string) ( $request_payload['model'] ?? '' ) !== $expected_route['model']
 			|| empty( $request_payload['tools'][0]['input_schema'] )
 			|| 'tool' !== (string) ( $request_payload['tool_choice']['type'] ?? '' ) ) {
+			$protocols_match = false;
+		}
+	} elseif ( $is_openai_responses ) {
+		if ( 'Bearer ' . $secrets[ $agent_id ] !== (string) ( $headers['Authorization'] ?? '' )
+			|| isset( $headers['x-api-key'] )
+			|| isset( $headers['cf-aig-authorization'] )
+			|| (string) ( $request_payload['model'] ?? '' ) !== 'gpt-6.1-terra'
+			|| 'STOCKLAND_PROVIDER_TOOL_CALL_TEST' !== (string) ( $request_payload['input'] ?? '' )
+			|| empty( $request_payload['tools'][0]['parameters'] )
+			|| 'function' !== (string) ( $request_payload['tools'][0]['type'] ?? '' )
+			|| 'stockland_provider_route_probe' !== (string) ( $request_payload['tools'][0]['name'] ?? '' )
+			|| 'function' !== (string) ( $request_payload['tool_choice']['type'] ?? '' )
+			|| 'stockland_provider_route_probe' !== (string) ( $request_payload['tool_choice']['name'] ?? '' )
+			|| false !== ( $request_payload['store'] ?? true ) ) {
 			$protocols_match = false;
 		}
 	} elseif ( $is_cloudflare_gateway_rest ) {
@@ -250,7 +297,7 @@ if ( ! $dispatches_match ) {
 	echo 'ROUTE_DISPATCH_DIAGNOSTICS=' . wp_json_encode( $dispatch_diagnostics ) . PHP_EOL;
 }
 stockland_route_assert( $dispatches_match, 'provider routes preserve the Owner-selected exact HTTPS endpoint, disable redirects and keep WordPress safe-URL validation active' );
-stockland_route_assert( $protocols_match, 'Cloudflare/OpenAI-compatible and direct Anthropic Messages routes use their distinct payloads and credential headers' );
+stockland_route_assert( $protocols_match, 'Cloudflare Chat Completions, OpenAI Responses and Anthropic Messages routes use their protocol-specific payloads and credential headers' );
 
 delete_option( Stockland_Agent_Route_Store::OPTION );
 echo "PASS: five-agent provider route integration complete\n";

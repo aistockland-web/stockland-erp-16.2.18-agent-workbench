@@ -67,3 +67,22 @@ OpenRouter controls its free-model availability and rate limits. The ERP does no
 Provider replacement remains source-controlled: implement `Stockland_Agent_Provider_Interface`, register the adapter through the existing provider-adapter filter, and pass the same modality, ERP authorization, audit, timeout, privacy and business-regression tests. Codex and GitHub Actions are developer/CI tools, not operational model providers.
 
 See [first-five-agents-provider-installation.md](first-five-agents-provider-installation.md) for the complete provider setup, verification, replacement, backup/recovery and troubleshooting procedure.
+
+
+## OpenAI Responses: one credential, five models
+
+The operational OpenAI setup has two layers. The shared Owner-managed `openai_responses` configuration uses `https://api.openai.com/v1/responses`, host allowlist `api.openai.com`, and one encrypted OpenAI project key. It supplies the shared inbox's document/image path, `gpt-transcribe` recorded-audio transcription and `gpt-realtime-2.1-mini` live voice/camera configuration. The shared text model may be `gpt-6.2-sol`.
+
+The five specialist route records independently use the Responses API, bearer auth and their own model IDs:
+
+- `product-master`: `gpt-6.2-sol`
+- `warehouse-inventory`: `gpt-6-luna`
+- `retail-pos`: `gpt-6.1-terra`
+- `procurement-receiving`: `gpt-6.2-sol`
+- `management-intelligence`: `gpt-6.3-astra`
+
+The five records intentionally have blank `api_key` fields and reuse the shared Owner-encrypted OpenAI Responses credential. The route store will not carry an old route-specific credential over when provider, protocol, authentication mode or endpoint changes. Every route is saved disabled first; only a successful live Responses function-calling probe enables that specialist. Failed or unavailable model IDs remain disabled.
+
+Use `config/openai-five-agent-multimodel-routes.template.json` for the advanced editor, or select the OpenAI Responses guided preset in the Owner Configuration Room. Never paste a provider key into repository files, GitHub, route JSON, task prompts or browser code. The Developer Agent's repository runner credentials are a separate integration.
+
+A specialist model does not change the ERP's tool permissions or business authority. All tool use still passes through the authenticated Stockland gateway, role/location checks, typed capability catalogue, approval policy and audit trail. Check the provider's current model access, price and usage limits before production use.

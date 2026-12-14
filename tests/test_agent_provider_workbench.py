@@ -136,7 +136,9 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertNotIn("Connected · OpenRouter free models", self.admin_js)
 
     def test_provider_room_is_a_real_editable_optional_provider_selector(self):
-        self.assertIn('option value="cloudflare_gateway" selected', self.admin)
+        self.assertIn('option value="openai_responses" selected', self.admin)
+        self.assertIn('option value="cloudflare_gateway"', self.admin)
+        self.assertIn('id="slAgentProviderRoutesOpenAITemplate"', self.admin)
         self.assertIn('option value="stockland_router"', self.admin)
         self.assertIn('option value="openrouter"', self.admin)
         self.assertIn('option value="anthropic"', self.admin)
@@ -159,6 +161,9 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertIn("quickSavedRouteConfig", self.admin_js)
         self.assertIn("enabledMap ? !!enabledMap[id] : false", self.admin_js)
         self.assertIn("cfg.providerRoutesTestUrl", self.admin_js)
+        self.assertIn("openaiFiveAgentRouteTemplate", self.admin_js)
+        self.assertIn("sharedOpenAIReady", self.admin_js)
+        self.assertIn("only passed specialists will be enabled", self.admin_js)
         self.assertIn("Cloudflare is the prefilled option, not a requirement", self.admin)
 
     def test_cloudflare_gateway_rest_uses_gateway_id_header_and_can_be_tested_disabled(self):
@@ -168,6 +173,9 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertIn("'cf-aig-gateway-id'", route_store)
         self.assertIn("'Authorization' => 'Bearer ' . $route['api_key']", route_store)
         self.assertIn("cloudflare_ai_gateway_rest", route_store)
+        self.assertIn("openai_responses", route_store)
+        self.assertIn("resolved_route_secret", route_store)
+        self.assertIn("previous_route_matches", route_store)
         self.assertIn("gateway_id", route_store)
         self.assertIn("credentialed_agent_count", route_store)
         self.assertIn("'cf-aig-gateway-id'", self.adapter)
@@ -176,6 +184,7 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         definitions = schema["properties"]["routes"]["properties"]
         for route in definitions.values():
             self.assertIn("auth_mode", route["properties"])
+            self.assertIn("openai_responses", route["properties"]["protocol"]["enum"])
             self.assertTrue({"bearer", "cloudflare_ai_gateway", "cloudflare_ai_gateway_rest", "anthropic"}.issubset(
                 set(route["properties"]["auth_mode"]["enum"])
             ))
@@ -189,6 +198,39 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
             self.assertEqual("default", route["gateway_id"])
             self.assertEqual("@cf/meta/llama-3.3-70b-instruct-fp8-fast", route["model"])
             self.assertEqual("", route["api_key"])
+
+    def test_openai_responses_five_agent_multimodel_template_uses_shared_credential(self):
+        template = json.loads((ROOT / "config/openai-five-agent-multimodel-routes.template.json").read_text(encoding="utf-8"))
+        self.assertFalse(template["data_handling_acknowledged"])
+        self.assertEqual(5, len(template["routes"]))
+        models = set()
+        for agent_id, route in template["routes"].items():
+            self.assertFalse(route["enabled"])
+            self.assertEqual("openai_responses", route["provider"])
+            self.assertEqual("openai_responses", route["protocol"])
+            self.assertEqual("bearer", route["auth_mode"])
+            self.assertEqual("https://api.openai.com/v1/responses", route["endpoint"])
+            self.assertTrue(route["function_calling"])
+            self.assertEqual("", route["api_key"])
+            models.add(route["model"])
+        self.assertEqual(
+            {
+                "product-master": "gpt-6.2-sol",
+                "warehouse-inventory": "gpt-6-luna",
+                "retail-pos": "gpt-6.1-terra",
+                "procurement-receiving": "gpt-6.2-sol",
+                "management-intelligence": "gpt-6.3-astra",
+            },
+            {agent_id: route["model"] for agent_id, route in template["routes"].items()},
+        )
+        self.assertEqual(4, len(models))
+        route_store = (BRIDGE / "class-stockland-agent-route-store.php").read_text(encoding="utf-8")
+        provider_config = (BRIDGE / "class-stockland-agent-provider-config.php").read_text(encoding="utf-8")
+        self.assertIn("private static function resolved_route_secret", route_store)
+        self.assertIn("Stockland_Agent_Provider_Config::api_key()", route_store)
+        self.assertIn("new Stockland_Agent_OpenAI_Responses_Provider( $gateway, $agent, $route )", provider_config)
+        openai_provider = (BRIDGE / "class-stockland-agent-openai-provider.php").read_text(encoding="utf-8")
+        self.assertIn("$this->route['model']", openai_provider)
 
     def test_installer_builder_guards_the_real_provider_setup_contract(self):
         self.assertIn("route_for_agent( $agent_id, false )", self.builder)

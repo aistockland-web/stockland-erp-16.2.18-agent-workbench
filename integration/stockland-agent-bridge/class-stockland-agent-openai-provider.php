@@ -21,8 +21,12 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 	/** @var Stockland_Agent_Gateway */
 	private $gateway;
 
-	public function __construct( $gateway ) {
+	/** @var array Optional per-specialist Responses route override. */
+	private $route = array();
+
+	public function __construct( $gateway, $agent = null, $route = null ) {
 		$this->gateway = $gateway;
+		$this->route = is_array( $route ) ? $route : array();
 	}
 
 	/**
@@ -259,9 +263,9 @@ class Stockland_Agent_OpenAI_Responses_Provider implements Stockland_Agent_Provi
 
 	/** Call the configured Responses adapter using server-held credentials only. */
 	private function request( $input, $tools, $instructions ) {
-		$model = Stockland_Agent_Provider_Config::model();
-		$key   = Stockland_Agent_Provider_Config::api_key();
-		$endpoint = Stockland_Agent_Provider_Config::endpoint();
+		$model = ! empty( $this->route['model'] ) ? (string) $this->route['model'] : Stockland_Agent_Provider_Config::model();
+		$key   = ! empty( $this->route['api_key'] ) ? (string) $this->route['api_key'] : Stockland_Agent_Provider_Config::api_key();
+		$endpoint = ! empty( $this->route['endpoint'] ) ? (string) $this->route['endpoint'] : Stockland_Agent_Provider_Config::endpoint();
 		if ( '' === $model || '' === $key || '' === $endpoint ) {
 			throw new RuntimeException( 'The selected model provider is not configured.' );
 		}

@@ -704,6 +704,32 @@
     return { schema_version: '1.0.0', data_handling_acknowledged: false, routes };
   }
 
+  function openaiFiveAgentRouteTemplate() {
+    const models = {
+      'product-master': 'gpt-6.2-sol',
+      'warehouse-inventory': 'gpt-6-luna',
+      'retail-pos': 'gpt-6.1-terra',
+      'procurement-receiving': 'gpt-6.2-sol',
+      'management-intelligence': 'gpt-6.3-astra'
+    };
+    const routes = {};
+    ROUTE_SPECIALISTS.forEach(([id, label]) => {
+      routes[id] = {
+        enabled: false,
+        provider: 'openai_responses',
+        protocol: 'openai_responses',
+        auth_mode: 'bearer',
+        gateway_id: '',
+        label: 'OpenAI Responses · ' + label,
+        endpoint: 'https://api.openai.com/v1/responses',
+        model: models[id],
+        api_key: '',
+        function_calling: true
+      };
+    });
+    return { schema_version: '1.0.0', data_handling_acknowledged: false, routes };
+  }
+
   function providerRoutesEditorValue(result) {
     const routes = {};
     ROUTE_SPECIALISTS.forEach(([id]) => {
@@ -711,7 +737,7 @@
       routes[id] = {
         enabled: !!current.enabled,
         provider: String(current.provider || 'openai_compatible'),
-        protocol: ['openai_chat_completions', 'anthropic_messages'].includes(String(current.protocol || '')) ? String(current.protocol) : 'openai_chat_completions',
+        protocol: ['openai_chat_completions', 'anthropic_messages', 'openai_responses'].includes(String(current.protocol || '')) ? String(current.protocol) : 'openai_chat_completions',
         auth_mode: ['bearer', 'cloudflare_ai_gateway', 'cloudflare_ai_gateway_rest', 'anthropic'].includes(String(current.auth_mode || '')) ? String(current.auth_mode) : (String(current.protocol || '') === 'anthropic_messages' ? 'anthropic' : 'bearer'),
         gateway_id: String(current.gateway_id || ''),
         label: String(current.label || ''),
@@ -725,6 +751,14 @@
   }
 
   const QUICK_PRESETS = {
+    openai_responses: {
+      protocol: 'openai_responses',
+      auth_mode: 'bearer',
+      provider: 'openai_responses',
+      label: 'OpenAI Responses · per-specialist models',
+      endpoint: 'https://api.openai.com/v1/responses',
+      model: 'gpt-6.2-sol'
+    },
     cloudflare_gateway: {
       protocol: 'openai_chat_completions',
       auth_mode: 'cloudflare_ai_gateway_rest',
@@ -792,9 +826,28 @@
     const model = document.getElementById('slAgentQuickModel');
     const auth = document.getElementById('slAgentQuickAuthMode');
     const account = document.getElementById('slAgentQuickAccount');
-    const gateway = document.getElementById('slAgentQuickGateway');
+    const keyInput = document.getElementById('slAgentQuickKey');
+    const keyNote = document.getElementById('slAgentQuickKeyNote');
+    const usesSharedOpenAIKey = presetId === 'openai_responses';
     if (cloudFields) cloudFields.hidden = presetId !== 'cloudflare_gateway';
     if (auth) auth.value = preset.auth_mode;
+    if (keyInput) {
+      if (usesSharedOpenAIKey) {
+        keyInput.value = '';
+        keyInput.disabled = true;
+        keyInput.placeholder = 'Uses the shared Owner-encrypted OpenAI credential below';
+      } else {
+        keyInput.disabled = false;
+        keyInput.placeholder = 'Paste the provider token; it is encrypted on this ERP server';
+      }
+    }
+    if (keyNote) {
+      keyNote.textContent = usesSharedOpenAIKey
+        ? 'This five-model route set reuses the single OpenAI API key saved in the separate Multimodal Provider section below. Configure, enable and test OpenAI Responses there first. The key is not copied into route JSON or returned to the browser.'
+        : (presetId === 'cloudflare_gateway'
+          ? 'For the current Cloudflare AI Gateway REST API, use an account token with Workers AI Read. The editable gateway name is sent as cf-aig-gateway-id; the default gateway is created automatically on its first authenticated request.'
+          : 'Enter the provider API token for this route set. The ERP encrypts saved credentials on the server and never returns the value to the browser.');
+    }
     if (resetDefaults) {
       if (model) model.value = preset.model || '';
       if (endpoint) {
@@ -813,29 +866,31 @@
     const currentRoutes = ROUTE_SPECIALISTS.map(([id]) => result.routes[id] || {});
     if (!currentRoutes.length || !currentRoutes[0].endpoint) return;
     const first = currentRoutes[0];
-    const common = currentRoutes.every(route =>
+    const commonProvider = currentRoutes.every(route =>
       String(route.provider || '') === String(first.provider || '') &&
       String(route.protocol || '') === String(first.protocol || '') &&
       String(route.endpoint || '') === String(first.endpoint || '') &&
-      String(route.model || '') === String(first.model || '') &&
       String(route.auth_mode || '') === String(first.auth_mode || '')
     );
+    if (!commonProvider) return;
+    const allModelsSame = currentRoutes.every(route => String(route.model || '') === String(first.model || ''));
     const select = document.getElementById('slAgentQuickProvider');
     const endpoint = document.getElementById('slAgentQuickEndpoint');
     const model = document.getElementById('slAgentQuickModel');
     const auth = document.getElementById('slAgentQuickAuthMode');
     const account = document.getElementById('slAgentQuickAccount');
     const gateway = document.getElementById('slAgentQuickGateway');
-    if (!select || !endpoint || !model || !common) return;
+    if (!select || !endpoint || !model) return;
     let presetId = 'custom';
-    if (first.auth_mode === 'cloudflare_ai_gateway_rest' || first.auth_mode === 'cloudflare_ai_gateway' || first.provider === 'cloudflare_ai_gateway') presetId = 'cloudflare_gateway';
+    if (first.protocol === 'openai_responses' || first.provider === 'openai_responses') presetId = 'openai_responses';
+    else if (first.auth_mode === 'cloudflare_ai_gateway_rest' || first.auth_mode === 'cloudflare_ai_gateway' || first.provider === 'cloudflare_ai_gateway') presetId = 'cloudflare_gateway';
     else if (first.provider === 'cloudflare_workers_ai') presetId = 'stockland_router';
     else if (first.provider === 'openrouter') presetId = 'openrouter';
     else if (first.protocol === 'anthropic_messages' || first.provider === 'anthropic') presetId = 'anthropic';
     select.value = presetId;
     endpoint.value = String(first.endpoint || '');
     endpoint.dataset.userEdited = '1';
-    model.value = String(first.model || '');
+    model.value = allModelsSame ? String(first.model || '') : String(QUICK_PRESETS[presetId].model || '');
     if (auth) auth.value = String(first.auth_mode || QUICK_PRESETS[presetId].auth_mode);
     if (presetId === 'cloudflare_gateway') {
       const match = endpoint.value.match(/^https:\/\/api\.cloudflare\.com\/client\/v4\/accounts\/([^/]+)\/ai\/v1\/chat\/completions$/);
@@ -952,28 +1007,42 @@
     const keyInput = document.getElementById('slAgentQuickKey');
     const endpointInput = document.getElementById('slAgentQuickEndpoint');
     if (!run || !sel || !modelInput || !keyInput || !endpointInput || !ui.message) return;
-    const preset = QUICK_PRESETS[sel.value] || QUICK_PRESETS.custom;
+    const usesOpenAIResponses = sel.value === 'openai_responses';
+    const sharedOpenAIReady = !!(runtimeProviderSettings && runtimeProviderSettings.ready &&
+      String(runtimeProviderSettings.adapter_id || '') === 'openai_responses');
     const model = modelInput.value.trim();
     const key = keyInput.value.trim();
     const endpoint = endpointInput.value.trim();
     const routePreset = quickPresetFromForm();
     const gatewayId = String(routePreset.gateway_id || 'default');
-    const canRetainKey = !!(quickSavedRouteConfig && ROUTE_SPECIALISTS.every(([id]) => {
+    const canRetainKey = usesOpenAIResponses ? sharedOpenAIReady : !!(quickSavedRouteConfig && ROUTE_SPECIALISTS.every(([id]) => {
       const existing = quickSavedRouteConfig.routes && quickSavedRouteConfig.routes[id];
       return existing && existing.api_key_present && existing.provider === routePreset.provider &&
-        existing.endpoint === endpoint && String(existing.gateway_id || '') === gatewayId;
+        existing.protocol === routePreset.protocol && existing.endpoint === endpoint && String(existing.gateway_id || '') === String(routePreset.gateway_id || '');
     }));
     if (!ui.acknowledge || !ui.acknowledge.checked) { ui.message.textContent = 'Confirm the provider data-handling approval first.'; return; }
+    if (usesOpenAIResponses && !sharedOpenAIReady) {
+      ui.message.textContent = 'First configure, enable and test the shared OpenAI Responses provider in the Multimodal Provider section below. Save its server-encrypted OpenAI key and model settings there; the five specialists will reuse that credential.';
+      return;
+    }
     if (!model) { ui.message.textContent = 'Enter a model ID that supports function calling.'; return; }
-    if (!/^https:\/\//i.test(endpoint)) { ui.message.textContent = 'Enter a valid HTTPS provider endpoint. The endpoint is editable and is not fixed to a Cloudflare Worker.'; return; }
+    if (!/^https:\/\//i.test(endpoint)) { ui.message.textContent = 'Enter a valid HTTPS provider endpoint.'; return; }
+    if (usesOpenAIResponses && endpoint !== 'https://api.openai.com/v1/responses') { ui.message.textContent = 'OpenAI specialist routes must use https://api.openai.com/v1/responses.'; return; }
     if (sel.value === 'cloudflare_gateway' && (!gatewayId || !/^[A-Za-z0-9_-]{1,64}$/.test(gatewayId))) { ui.message.textContent = 'Enter a valid Cloudflare gateway name (1–64 letters, numbers, underscore or hyphen).'; return; }
-    if ((key.length > 0 && (key.length < 16 || /\s/.test(key))) || (!key && !canRetainKey)) { ui.message.textContent = 'Paste a single-line provider API token, or keep the same saved provider endpoint to reuse its encrypted token.'; return; }
+    if (!usesOpenAIResponses && ((key.length > 0 && (key.length < 16 || /\s/.test(key))) || (!key && !canRetainKey))) {
+      ui.message.textContent = 'Paste a single-line provider API token, or keep the same saved provider endpoint to reuse its encrypted token.';
+      return;
+    }
     run.disabled = true;
     try {
       const authInput = document.getElementById('slAgentQuickAuthMode');
       routePreset.auth_mode = authInput ? authInput.value : routePreset.auth_mode;
-      ui.message.textContent = 'Saving five disabled specialist routes and encrypting the credential on the ERP server…';
-      await api(cfg.providerRoutesUrl, 'POST', quickRoutesPayload(routePreset, model, key, null, endpoint, gatewayId));
+      const draftPayload = usesOpenAIResponses
+        ? openaiFiveAgentRouteTemplate()
+        : quickRoutesPayload(routePreset, model, key, null, endpoint, gatewayId);
+      draftPayload.data_handling_acknowledged = true;
+      ui.message.textContent = 'Saving five disabled specialist routes. OpenAI uses the shared Owner-encrypted credential and a different model for each specialist…';
+      await api(cfg.providerRoutesUrl, 'POST', draftPayload);
       if (keyInput) { keyInput.value = ''; keyInput.type = 'password'; }
       const passed = {};
       const lines = [];
@@ -990,10 +1059,19 @@
       }
       const passedCount = Object.values(passed).filter(Boolean).length;
       ui.message.textContent = 'Applying the test results: only passed specialists will be enabled…';
-      await api(cfg.providerRoutesUrl, 'POST', quickRoutesPayload(routePreset, model, '', passed, endpoint, gatewayId));
+      if (usesOpenAIResponses) {
+        Object.keys(draftPayload.routes).forEach(id => { draftPayload.routes[id].enabled = !!passed[id]; });
+        await api(cfg.providerRoutesUrl, 'POST', draftPayload);
+      } else {
+        await api(cfg.providerRoutesUrl, 'POST', quickRoutesPayload(routePreset, model, '', passed, endpoint, gatewayId));
+      }
       await loadProviderRoutes();
       ui.message.textContent = 'PROVIDER SETUP · ' + passedCount + '/5 specialists passed and are enabled\\n' + lines.join('\\n') +
-        (passedCount < 5 ? '\\nRoutes that did not pass remain disabled. Check the model, endpoint, account token permissions and provider quota, then test again.' : '\\nAll five routes passed the live function-calling test. Cloudflare remains optional; the ERP core has not been moved to Cloudflare.');
+        (passedCount < 5
+          ? '\\nRoutes that did not pass remain disabled. Check the model, endpoint, account token permissions and provider quota, then test again.'
+          : (usesOpenAIResponses
+            ? '\\nAll five specialists passed OpenAI Responses function-calling tests; each active specialist now uses its own selected OpenAI model.'
+            : '\\nAll five specialist routes passed their live function-calling tests.'));
     } catch (error) {
       ui.message.textContent = error.message || 'Provider setup could not finish. The ERP remains available.';
     } finally {
@@ -1018,9 +1096,14 @@
       ui.json.value = JSON.stringify(cloudflareFiveAgentRouteTemplate(), null, 2);
       if (ui.message) ui.message.textContent = 'Cloudflare AI Gateway defaults loaded into the Advanced editor. Account ID, gateway, endpoint and model are editable; this provider is optional.';
     });
+    const openaiTemplate = document.getElementById('slAgentProviderRoutesOpenAITemplate');
+    if (openaiTemplate) openaiTemplate.addEventListener('click', () => {
+      ui.json.value = JSON.stringify(openaiFiveAgentRouteTemplate(), null, 2);
+      if (ui.message) ui.message.textContent = 'Five independent OpenAI Responses model assignments loaded. The routes reuse the shared OpenAI key saved in the separate multimodal provider section.';
+    });
     if (ui.save) ui.save.addEventListener('click', saveProviderRoutes);
     if (ui.test) ui.test.addEventListener('click', testProviderRoutes);
-    updateQuickProviderFields(false);
+    updateQuickProviderFields(true);
     loadProviderRoutes();
   }
 
@@ -1055,9 +1138,9 @@
       runtimeProviderSettings = settings;
       if (ui.endpoint) ui.endpoint.value = settingValue(settings, 'endpoint', 'https://api.openai.com/v1/responses');
       if (ui.hosts) ui.hosts.value = settingValue(settings, 'allowed_hosts', 'api.openai.com');
-      if (ui.model) ui.model.value = settingValue(settings, 'model', '');
+      if (ui.model) ui.model.value = settingValue(settings, 'model', 'gpt-6.2-sol');
       if (ui.transcription) ui.transcription.value = settingValue(settings, 'transcription_model', 'gpt-transcribe');
-      if (ui.realtime) ui.realtime.value = settingValue(settings, 'realtime_model', 'gpt-realtime-2.1');
+      if (ui.realtime) ui.realtime.value = settingValue(settings, 'realtime_model', 'gpt-realtime-2.1-mini');
       if (ui.enabled) ui.enabled.checked = settingValue(settings, 'enabled', '') === '1' || !!settings.ready;
       if (ui.acknowledge) ui.acknowledge.checked = !!settings.data_handling_acknowledged;
       const activeAdapter = String(settings.adapter_id || settingValue(settings, 'adapter', 'openai_responses'));
