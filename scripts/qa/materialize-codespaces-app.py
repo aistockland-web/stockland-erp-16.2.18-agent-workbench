@@ -50,9 +50,11 @@ def git_value(root: Path, *args: str) -> str:
 
 def inventory(directory: Path) -> list[dict[str, object]]:
     rows: list[dict[str, object]] = []
-    for path in sorted(p for p in directory.rglob("*") if p.is_file()):
+    for path in sorted(directory.rglob("*")):
         if path.is_symlink():
             raise MaterializationError(f"Symlink rejected in application build: {path}")
+        if not path.is_file():
+            continue
         relative = path.relative_to(directory).as_posix()
         if relative == MARKER_NAME:
             continue
