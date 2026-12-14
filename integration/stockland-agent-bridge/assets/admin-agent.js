@@ -1103,7 +1103,7 @@
     });
     if (ui.save) ui.save.addEventListener('click', saveProviderRoutes);
     if (ui.test) ui.test.addEventListener('click', testProviderRoutes);
-    updateQuickProviderFields(false);
+    updateQuickProviderFields(true);
     loadProviderRoutes();
   }
 
