@@ -101,6 +101,17 @@ class CodespacesAppMaterializationTests(unittest.TestCase):
         with self.assertRaisesRegex(MODULE.MaterializationError, "requires branch main"):
             MODULE.materialize(self.root, require_main=True)
 
+    def test_rejects_symlink_in_builder_source(self) -> None:
+        target = self.root / "outside-secret.txt"
+        target.write_text("not application source\\n", encoding="utf-8")
+        link = self.root / "build/integrated-output/stockland-erp-agent/includes/external-link.txt"
+        try:
+            link.symlink_to(target)
+        except (OSError, NotImplementedError):
+            self.skipTest("Symlinks are unavailable on this test filesystem.")
+        with self.assertRaisesRegex(MODULE.MaterializationError, "Symlink rejected"):
+            MODULE.materialize(self.root, require_main=True)
+
     def test_rejects_modified_integrated_candidate(self) -> None:
         overlay = self.root / "build/integrated-output" / MODULE.OVERLAY_NAME
         overlay.write_bytes(b"modified candidate")
