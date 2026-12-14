@@ -7,6 +7,10 @@ cd "$ROOT"
 # Interactive browser Codespaces always build from the current canonical main branch.
 # Preserve any tracked or untracked user work rather than forcing a destructive checkout.
 if [[ "${STOCKLAND_CODESPACES_CI:-0}" != "1" ]]; then
+  if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
+    echo "The Codespaces worktree contains user changes; preserving them and stopping before branch switching." >&2
+    exit 3
+  fi
   CURRENT_BRANCH="$(git branch --show-current)"
   if [[ "$CURRENT_BRANCH" != "main" ]]; then
     if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
