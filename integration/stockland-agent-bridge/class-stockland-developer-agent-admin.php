@@ -140,6 +140,7 @@ class Stockland_Developer_Agent_Admin {
 					</details>
 					<section class="sl-admin-agent-card sl-agent-provider-card" id="slAgentProviderRoutes">
 						<h4>Independent provider and router for each of the five specialists</h4>
+						<p class="description"><strong>The five text assistants work without an external provider.</strong> The built-in rule-based engine runs inside this ERP and uses each specialist's existing read-only permissions. It supports selected product, stock, POS-status, supplier, purchase-order, dashboard and document lookups; it is not a language model. Documents, images, camera, recorded audio and live voice require a separately configured optional provider. External routes below replace the built-in engine per specialist when enabled.</p>
 						<p class="description">Import a complete route JSON to assign a separate OpenAI-compatible HTTPS endpoint, provider label, model and API token to each specialist. This supports Cloudflare Workers AI, OpenRouter, OpenAI-compatible services and your own router domain. Credentials are encrypted on this ERP server and never returned. The route must support function/tool calling. Use the multimodal provider section separately for camera, documents, audio and live voice.</p>
 						<div id="slAgentProviderRoutesStatus" class="sl-agent-provider-status" role="status" aria-live="polite">Loading five-agent route settings…</div>
 						<fieldset class="sl-agent-quick-connect" id="slAgentQuickConnect">

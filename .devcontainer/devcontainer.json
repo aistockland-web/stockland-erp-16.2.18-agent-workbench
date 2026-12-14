@@ -20,7 +20,7 @@
   ],
   "portsAttributes": {
     "8080": {
-      "label": "Stockland ERP 16.2.18 — disposable local QA",
+      "label": "Stockland ERP 16.2.18 — browser preview",
       "onAutoForward": "openBrowser",
       "visibility": "private"
     }

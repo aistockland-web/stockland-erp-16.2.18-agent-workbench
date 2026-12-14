@@ -101,6 +101,9 @@ require("http://127.0.0.1:11434/v1/responses" in provider_config and "in_array( 
 require("function capabilities()" in ollama and "'document_input' => false" in ollama and "'realtime_audio_input' => false" in ollama, "Ollama advertises only text and explicitly enabled image input, not unsupported modalities.")
 require('"class-stockland-agent-ollama-provider.php"' in builder and 'archive_path("includes/class-stockland-agent-ollama-provider.php")' in builder, "Integrated installer packages and verifies the Ollama adapter.")
 require("'class-stockland-agent-ollama-provider.php'" in php_overlay, "PHP overlay copies the Ollama adapter.");
+builtin = read("integration/stockland-agent-bridge/class-stockland-agent-builtin-provider.php")
+require("implements Stockland_Agent_Provider_Interface" in builtin and "wp_remote" not in builtin and "curl_" not in builtin, "Built-in engine implements the provider contract and makes no outside network call.")
+require("class_exists( 'Stockland_Agent_Builtin_Provider' )" in gateway and "new Stockland_Agent_Builtin_Provider( $gateway )" in provider_config, "Assistant falls back to the built-in in-ERP engine when no external provider is configured.")
 require("Stockland_Agent_Attachment_Intake::receive" in gateway, "Multimodal files enter through authenticated ERP intake.")
 require("voice_session" in gateway and "voice_tool" in gateway, "Realtime voice callbacks use the same Stockland authorization path.")
 require("stockland_pos_release" not in gateway and "stockland_pos_commit" not in gateway, "No agent capability can release or commit a Daily POS import.")

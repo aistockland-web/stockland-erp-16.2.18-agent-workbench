@@ -20,6 +20,7 @@ require_once __DIR__ . '/class-stockland-agent-route-store.php';
 require_once __DIR__ . '/class-stockland-agent-attachment-intake.php';
 require_once __DIR__ . '/class-stockland-agent-openai-provider.php';
 require_once __DIR__ . '/class-stockland-agent-ollama-provider.php';
+require_once __DIR__ . '/class-stockland-agent-builtin-provider.php';
 require_once __DIR__ . '/class-stockland-agent-openrouter-provider.php';
 require_once __DIR__ . '/class-stockland-agent-conversation-store.php';
 require_once __DIR__ . '/class-stockland-agent-memory-store.php';
@@ -782,6 +783,7 @@ class Stockland_Agent_Gateway {
 	/** Report only provider availability; never return a key or secret metadata. */
 	public function status() {
 		$ready = $this->provider_ready();
+		$builtin = ! Stockland_Agent_Provider_Config::ready() && class_exists( 'Stockland_Agent_Builtin_Provider' );
 		$adapter = Stockland_Agent_Provider_Config::make_adapter( $this );
 		$declared = is_wp_error( $adapter ) || ! method_exists( $adapter, 'capabilities' ) ? array() : (array) $adapter->capabilities();
 		$modalities = array(
@@ -801,8 +803,8 @@ class Stockland_Agent_Gateway {
 		return rest_ensure_response(
 			array(
 				'available'         => $ready,
-				'provider'          => $ready ? Stockland_Agent_Provider_Config::provider_id() : 'not_configured',
-				'adapter'           => Stockland_Agent_Provider_Config::adapter_id(),
+				'provider'          => $builtin ? 'stockland_builtin' : ( $ready ? Stockland_Agent_Provider_Config::provider_id() : 'not_configured' ),
+				'adapter'           => $builtin ? 'stockland_builtin' : Stockland_Agent_Provider_Config::adapter_id(),
 				'modalities'        => $modalities,
 				'provider_capabilities' => $declared,
 				'erp_version'       => defined( 'STOCKLAND_VERSION' ) ? STOCKLAND_VERSION : 'unknown',
@@ -1517,9 +1519,13 @@ class Stockland_Agent_Gateway {
 		if ( Stockland_Agent_Provider_Config::ready() ) {
 			return true;
 		}
-		return '' !== (string) $agent_id
+		if ( '' !== (string) $agent_id
 			&& class_exists( 'Stockland_Agent_Route_Store' )
-			&& Stockland_Agent_Route_Store::ready_for_agent( $agent_id );
+			&& Stockland_Agent_Route_Store::ready_for_agent( $agent_id ) ) {
+			return true;
+		}
+		// The built-in engine runs inside the ERP, so the assistant does not require an outside provider.
+		return class_exists( 'Stockland_Agent_Builtin_Provider' );
 	}
 
 	/** Configurable provider-cost guard; normal usage defaults to 60 turns per five minutes. */

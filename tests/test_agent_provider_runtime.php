@@ -49,6 +49,7 @@ interface Stockland_Agent_Provider_Interface {
 require_once __DIR__ . '/../integration/stockland-agent-bridge/class-stockland-agent-provider-config.php';
 require_once __DIR__ . '/../integration/stockland-agent-bridge/class-stockland-agent-provider-store.php';
 require_once __DIR__ . '/../integration/stockland-agent-bridge/class-stockland-agent-openrouter-provider.php';
+require_once __DIR__ . '/../integration/stockland-agent-bridge/class-stockland-agent-builtin-provider.php';
 
 class Stockland_Test_Gateway {
 	public $allowed;
@@ -230,3 +231,101 @@ try {
 }
 stockland_assert( $attachment_failed, 'The text-only free-tier adapter must clearly reject unsupported attachment modalities.' );
 echo "PASS: text-only provider rejects unsupported multimodal input instead of silently degrading" . PHP_EOL;
+
+// Provider-free built-in engine: exercise each specialist's read-only domain lookup
+// through the same gateway double, without invoking any external HTTP transport.
+$GLOBALS['stockland_openrouter_requests'] = array();
+$builtin_cases = array(
+	'product-master' => array(
+		'query' => 'Find product by SKU STK-001',
+		'tool' => 'stockland_product_search',
+		'properties' => array( 'q' => array( 'type' => 'string' ), 'limit' => array( 'type' => 'integer', 'minimum' => 1 ) ),
+		'expected' => array( 'q' => 'STK-001', 'limit' => 8 ),
+	),
+	'warehouse-inventory' => array(
+		'query' => 'How many stock for SKU STK-001?',
+		'tool' => 'stockland_inventory_get_stock',
+		'properties' => array( 'sku' => array( 'type' => 'string' ), 'location_id' => array( 'type' => array( 'integer', 'null' ) ) ),
+		'expected' => array( 'sku' => 'STK-001', 'location_id' => null ),
+	),
+	'retail-pos' => array(
+		'query' => 'Show Daily POS import status',
+		'tool' => 'stockland_pos_list_import_jobs',
+		'properties' => array(),
+		'expected' => array(),
+	),
+	'procurement-receiving-suppliers' => array(
+		'query' => 'Search supplier Acme',
+		'tool' => 'stockland_supplier_search',
+		'properties' => array( 'q' => array( 'type' => 'string' ) ),
+		'expected' => array( 'q' => 'Acme' ),
+	),
+	'procurement-receiving-orders' => array(
+		'query' => 'List approved purchase orders',
+		'tool' => 'stockland_purchase_orders_list',
+		'properties' => array( 'status' => array( 'type' => array( 'string', 'null' ) ) ),
+		'expected' => array( 'status' => 'APPROVED' ),
+	),
+	'management-intelligence' => array(
+		'query' => 'Show management dashboard summary',
+		'tool' => 'stockland_management_dashboard',
+		'properties' => array(),
+		'expected' => array(),
+	),
+	'document-library' => array(
+		'query' => 'Search the SOP for receiving process',
+		'tool' => 'stockland_document_search',
+		'properties' => array( 'query' => array( 'type' => 'string' ), 'limit' => array( 'type' => 'integer', 'minimum' => 1 ) ),
+		'expected' => array( 'query' => 'SOP receiving process', 'limit' => 8 ),
+	),
+);
+foreach ( $builtin_cases as $agent_id => $case ) {
+	$tool_name = $case['tool'];
+	$gateway = new Stockland_Test_Gateway( array( $tool_name ) );
+	$builtin = new Stockland_Agent_Builtin_Provider( $gateway );
+	$tools = array( array(
+		'name' => $tool_name,
+		'parameters' => array( 'type' => 'object', 'properties' => $case['properties'], 'additionalProperties' => false ),
+	) );
+	$result = $builtin->run(
+		array( array( 'role' => 'user', 'content' => $case['query'] ) ),
+		$tools,
+		'You are a Stockland ERP specialist with read-only tools.'
+	);
+	stockland_assert( 1 === count( $gateway->calls ), $agent_id . ' must invoke exactly one matching read-only capability.' );
+	stockland_assert( $tool_name === $gateway->calls[0]['name'], $agent_id . ' must invoke only the capability exposed to this specialist.' );
+	stockland_assert( 'success' === ( $result['tool_events'][0]['status'] ?? '' ), $agent_id . ' must record a successful capability result.' );
+	stockland_assert( '' !== trim( (string) ( $result['text'] ?? '' ) ), $agent_id . ' must return a readable ERP result.' );
+	foreach ( $case['expected'] as $key => $expected_value ) {
+		stockland_assert( array_key_exists( $key, $gateway->calls[0]['arguments'] ), $agent_id . ' must provide required argument ' . $key . '.' );
+		stockland_assert( $gateway->calls[0]['arguments'][ $key ] === $expected_value, $agent_id . ' must pass the expected ' . $key . ' value.' );
+	}
+	echo "PASS: built-in text lookup " . $agent_id . " -> " . $tool_name . PHP_EOL;
+}
+stockland_assert( empty( $GLOBALS['stockland_openrouter_requests'] ), 'The built-in provider must not make any external HTTP request.' );
+
+$builtin = new Stockland_Agent_Builtin_Provider( new Stockland_Test_Gateway( array() ) );
+$builtin_caps = $builtin->capabilities();
+stockland_assert( ! empty( $builtin_caps['text_input'] ) && ! empty( $builtin_caps['text_output'] ) && ! empty( $builtin_caps['function_calling'] ), 'The built-in engine must advertise text and ERP function calling.' );
+foreach ( array( 'image_input', 'document_input', 'spreadsheet_input', 'audio_file_transcription', 'realtime_audio_input', 'speech_output', 'video_file_pipeline', 'native_video_input', 'live_camera_frames' ) as $unsupported_modality ) {
+	stockland_assert( empty( $builtin_caps[ $unsupported_modality ] ), 'The built-in text engine must not claim ' . $unsupported_modality . '.' );
+}
+$voice = $builtin->create_realtime_session( array(), 'Stockland test' );
+stockland_assert( is_wp_error( $voice ) && 'stockland_agent_voice_unavailable' === $voice->get_error_code(), 'Live voice must fail explicitly until a capable optional provider is configured.' );
+
+$help_gateway = new Stockland_Test_Gateway( array() );
+$help_provider = new Stockland_Agent_Builtin_Provider( $help_gateway );
+$help = $help_provider->run( array( array( 'role' => 'user', 'content' => 'help' ) ), array(), 'Stockland test' );
+stockland_assert( false !== strpos( $help['text'], 'No ERP lookups are assigned' ) && empty( $help_gateway->calls ), 'Help must explain when the current role has no assigned read-only tools.' );
+
+$media_gateway = new Stockland_Test_Gateway( array() );
+$media_provider = new Stockland_Agent_Builtin_Provider( $media_gateway );
+$media = $media_provider->run(
+	array( array( 'role' => 'user', 'content' => 'What is shown in this image?' ) ),
+	array(),
+	'Stockland test',
+	array( array( 'kind' => 'image' ) )
+);
+stockland_assert( false !== strpos( $media['text'], 'optional multimodal provider' ) && empty( $media_gateway->calls ), 'Unsupported media must be explicitly deferred to a capable optional provider.' );
+echo "PASS: built-in provider is text-only, handles help, and declines unsupported multimodal work" . PHP_EOL;
+
