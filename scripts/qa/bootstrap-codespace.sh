@@ -110,6 +110,13 @@ print(f"PASS exact-anchor build validation: {anchor.get('checks_passed')} checks
 print(f"PASS packaged MCP protocol: {mcp.get('protocol_version')} / A0 authorization")
 PY
 
+echo "=== Materialize one clean app folder from the verified integrated build ==="
+if [[ "${STOCKLAND_CODESPACES_CI:-0}" == "1" ]]; then
+  python3 scripts/qa/materialize-codespaces-app.py
+else
+  python3 scripts/qa/materialize-codespaces-app.py --require-main
+fi
+
 echo "=== Run the isolated offline agent sandbox before ERP preview installation ==="
 bash scripts/qa/run-codespaces-sandbox-smoke.sh
 
