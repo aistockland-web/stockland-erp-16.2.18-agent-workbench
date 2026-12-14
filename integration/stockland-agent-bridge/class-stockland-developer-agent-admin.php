@@ -148,8 +148,8 @@ class Stockland_Developer_Agent_Admin {
 							<p class="description">Choose a provider, confirm its endpoint and model, save the credential securely, and run a real harmless function-calling test for each specialist. Only specialists that pass are enabled. Cloudflare is the prefilled option, not a requirement; Stockland ERP and its business data remain on the ERP server.</p>
 							<label for="slAgentQuickProvider"><strong>Provider</strong></label>
 							<select id="slAgentQuickProvider">
-								<option value="openai_responses">OpenAI Responses · five independent GPT models</option>
-								<option value="cloudflare_gateway" selected>Cloudflare AI Gateway · Workers AI</option>
+								<option value="openai_responses" selected>OpenAI Responses · five independent GPT models</option>
+								<option value="cloudflare_gateway">Cloudflare AI Gateway · Workers AI</option>
 								<option value="stockland_router">Stockland optional Workers AI router</option>
 								<option value="openrouter">OpenRouter · OpenAI-compatible</option>
 								<option value="anthropic">Anthropic Messages</option>

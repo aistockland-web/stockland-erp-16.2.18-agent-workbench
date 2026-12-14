@@ -136,8 +136,8 @@ class RealAgentProviderAndThemeContracts(unittest.TestCase):
         self.assertNotIn("Connected · OpenRouter free models", self.admin_js)
 
     def test_provider_room_is_a_real_editable_optional_provider_selector(self):
-        self.assertIn('option value="cloudflare_gateway" selected', self.admin)
-        self.assertIn('option value="openai_responses"', self.admin)
+        self.assertIn('option value="openai_responses" selected', self.admin)
+        self.assertIn('option value="cloudflare_gateway"', self.admin)
         self.assertIn('id="slAgentProviderRoutesOpenAITemplate"', self.admin)
         self.assertIn('option value="stockland_router"', self.admin)
         self.assertIn('option value="openrouter"', self.admin)
