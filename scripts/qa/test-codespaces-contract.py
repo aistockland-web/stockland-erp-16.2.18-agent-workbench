@@ -78,6 +78,12 @@ check("cd installer" in workflow and "sha256sum -c STOCKLAND_ERP_16.2.18_MASTER_
 check('SOURCE_ZIP="$ROOT/$REPOSITORY_SOURCE_INSTALLER"' in bootstrap and 'WPCLI_ZIP="/workbench/$REPOSITORY_SOURCE_INSTALLER"' in bootstrap, "base installer is mounted directly from the checked-out repository")
 check('STOCKLAND_DISPOSABLE_SITE: "yes"' in compose and 'STOCKLAND_CODESPACES_COMPOSE: "yes"' in compose, "Codespaces WP-CLI QA is explicitly marked disposable")
 
+check((ROOT / "scripts/qa/materialize-codespaces-app.py").is_file(), "clean app-folder materializer is present")
+check("materialize-codespaces-app.py" in bootstrap, "Codespaces bootstrap materializes the generated app folder")
+check("--require-main" in bootstrap and "STOCKLAND_CODESPACES_CI" in bootstrap, "interactive app generation is restricted to main while CI may test detached refs")
+check("app/.stockland-generated-app.json" in (ROOT / "docs/engineering/CODESPACES_CLEAN_APP_FOLDER.md").read_text(), "clean app-folder provenance is documented")
+check("\n/app/\n" in gitignore, "generated app folder is excluded from the repository checkout")
+
 if errors:
     print(f"CODESPACES WORKBENCH CONTRACT FAILED: {len(errors)}")
     for error in errors:
