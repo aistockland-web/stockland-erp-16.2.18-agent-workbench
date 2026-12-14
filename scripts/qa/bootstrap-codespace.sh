@@ -4,6 +4,28 @@ set -euo pipefail
 ROOT="$(git rev-parse --show-toplevel)"
 cd "$ROOT"
 
+# Interactive browser Codespaces always build from the current canonical main branch.
+# Preserve any tracked or untracked user work rather than forcing a destructive checkout.
+if [[ "${STOCKLAND_CODESPACES_CI:-0}" != "1" ]]; then
+  CURRENT_BRANCH="$(git branch --show-current)"
+  if [[ "$CURRENT_BRANCH" != "main" ]]; then
+    if [[ -n "$(git status --porcelain --untracked-files=all)" ]]; then
+      echo "The Codespaces checkout is not main and contains workspace changes; preserving them." >&2
+      echo "Commit or safely move those changes before rerunning the bootstrap on main." >&2
+      exit 3
+    fi
+    echo "Switching the clean Codespaces checkout from $CURRENT_BRANCH to origin/main."
+    git fetch origin main --quiet
+    if git show-ref --verify --quiet refs/heads/main; then
+      git switch main
+    else
+      git switch --create main --track origin/main
+    fi
+  fi
+  git fetch origin main --quiet
+  git pull --ff-only origin main --quiet
+fi
+
 compose() {
   docker compose --project-directory "$ROOT/.devcontainer" -f "$ROOT/.devcontainer/docker-compose.yml" "$@"
 }
