@@ -122,8 +122,8 @@ final class Stockland_Agent_Route_Store {
 			$enabled = true === ( $route['enabled'] ?? false );
 			$provider = sanitize_key( (string) ( $route['provider'] ?? 'openai_compatible' ) );
 			$protocol = sanitize_key( (string) ( $route['protocol'] ?? 'openai_chat_completions' ) );
-			if ( ! in_array( $protocol, array( 'openai_chat_completions', 'anthropic_messages' ), true ) ) {
-				return new WP_Error( 'stockland_route_protocol_invalid', 'The route protocol must be openai_chat_completions or anthropic_messages.', array( 'status' => 400 ) );
+			if ( ! in_array( $protocol, array( 'openai_chat_completions', 'anthropic_messages', 'openai_responses' ), true ) ) {
+				return new WP_Error( 'stockland_route_protocol_invalid', 'The route protocol must be openai_chat_completions, openai_responses or anthropic_messages.', array( 'status' => 400 ) );
 			}
 			$auth_mode = sanitize_key( (string) ( $route['auth_mode'] ?? ( 'anthropic_messages' === $protocol ? 'anthropic' : 'bearer' ) ) );
 			if ( ! in_array( $auth_mode, array( 'bearer', 'cloudflare_ai_gateway', 'cloudflare_ai_gateway_rest', 'anthropic' ), true )
@@ -132,6 +132,9 @@ final class Stockland_Agent_Route_Store {
 				return new WP_Error( 'stockland_route_auth_mode_invalid', 'Choose a compatible authentication mode for the selected provider protocol.', array( 'status' => 400 ) );
 			}
 			$gateway_id = sanitize_text_field( (string) ( $route['gateway_id'] ?? '' ) );
+			if ( 'openai_responses' === $protocol && ( 'openai_responses' !== $provider || 'bearer' !== $auth_mode ) ) {
+				return new WP_Error( 'stockland_route_openai_responses_identity_invalid', 'OpenAI Responses routes require provider openai_responses and bearer authentication.', array( 'status' => 400 ) );
+			}
 			if ( 'cloudflare_ai_gateway_rest' === $auth_mode && ( '' === $gateway_id || strlen( $gateway_id ) > 64 || ! preg_match( '/^[A-Za-z0-9_-]+$/D', $gateway_id ) ) ) {
 				return new WP_Error( 'stockland_route_gateway_id_invalid', 'Cloudflare AI Gateway name must contain 1–64 letters, numbers, underscores or hyphens.', array( 'status' => 400 ) );
 			}
@@ -145,6 +148,9 @@ final class Stockland_Agent_Route_Store {
 			if ( ! self::valid_endpoint( $endpoint ) ) {
 				return new WP_Error( 'stockland_route_endpoint_invalid', 'Every route needs an HTTPS endpoint without credentials, query parameters, fragments, nonstandard ports or local/private addresses.', array( 'status' => 400 ) );
 			}
+			if ( 'openai_responses' === $protocol && 'https://api.openai.com/v1/responses' !== rtrim( $endpoint, '/' ) ) {
+				return new WP_Error( 'stockland_route_openai_responses_endpoint_invalid', 'OpenAI Responses specialist routes must use https://api.openai.com/v1/responses.', array( 'status' => 400 ) );
+			}
 			if ( ! self::valid_model( $model ) ) {
 				return new WP_Error( 'stockland_route_model_invalid', 'Each specialist model ID must be 1–160 characters using letters, numbers, @, dot, slash, underscore, colon or hyphen.', array( 'status' => 400 ) );
 			}
@@ -152,7 +158,12 @@ final class Stockland_Agent_Route_Store {
 				return new WP_Error( 'stockland_route_tools_required', 'All five operational agents require a model that supports function/tool calling. Do not enable a text-only route.', array( 'status' => 400 ) );
 			}
 			$previous = is_array( $old_routes[ $agent_id ] ?? null ) ? $old_routes[ $agent_id ] : array();
-			$encrypted = (string) ( $previous['api_key_encrypted'] ?? '' );
+			$previous_route_matches = (string) ( $previous['provider'] ?? '' ) === $provider
+				&& (string) ( $previous['protocol'] ?? '' ) === $protocol
+				&& (string) ( $previous['auth_mode'] ?? '' ) === $auth_mode
+				&& (string) ( $previous['endpoint'] ?? '' ) === $endpoint;
+			// Never carry a credential across provider/protocol/endpoint changes.
+			$encrypted = $previous_route_matches ? (string) ( $previous['api_key_encrypted'] ?? '' ) : '';
 			$secret = $route['api_key'] ?? '';
 			if ( '' !== $secret ) {
 				if ( ! self::valid_secret( $secret ) ) {
@@ -162,8 +173,12 @@ final class Stockland_Agent_Route_Store {
 				if ( is_wp_error( $sealed ) ) { return $sealed; }
 				$encrypted = $sealed;
 			}
-			if ( $enabled && '' === self::decrypt_secret( $encrypted ) ) {
-				return new WP_Error( 'stockland_route_secret_required', 'Enter a server-side API token for every enabled specialist route.', array( 'status' => 400 ) );
+			$secret_available = '' !== self::decrypt_secret( $encrypted );
+			if ( ! $secret_available && 'openai_responses' === $protocol && '' !== self::shared_openai_secret() ) {
+				$secret_available = true;
+			}
+			if ( $enabled && ! $secret_available ) {
+				return new WP_Error( 'stockland_route_secret_required', 'Configure the shared OpenAI Responses credential or save a route-specific API token before enabling this specialist.', array( 'status' => 400 ) );
 			}
 			$next_routes[ $agent_id ] = array(
 				'enabled' => $enabled,
@@ -193,12 +208,31 @@ final class Stockland_Agent_Route_Store {
 		return self::public_config();
 	}
 
+	/** The shared OpenAI credential is only eligible after the Owner enables that adapter. */
+	private static function shared_openai_secret() {
+		if ( ! class_exists( 'Stockland_Agent_Provider_Config' )
+			|| 'openai_responses' !== Stockland_Agent_Provider_Config::adapter_id()
+			|| ! Stockland_Agent_Provider_Config::enabled() ) {
+			return '';
+		}
+		return (string) Stockland_Agent_Provider_Config::api_key();
+	}
+
+	/** Resolve route-specific credentials first; OpenAI Responses routes may reuse the encrypted shared Owner credential. */
+	private static function resolved_route_secret( $route ) {
+		$secret = self::decrypt_secret( (string) ( $route['api_key_encrypted'] ?? '' ) );
+		if ( '' === $secret && 'openai_responses' === ( $route['protocol'] ?? '' ) ) {
+			$secret = self::shared_openai_secret();
+		}
+		return $secret;
+	}
+
 	public static function route_for_agent( $agent_id, $require_enabled = true ) {
 		$agent_id = sanitize_key( (string) $agent_id );
 		$stored = self::stored();
 		$route = $stored['routes'][ $agent_id ] ?? null;
 		if ( ! is_array( $route ) || ( $require_enabled && empty( $route['enabled'] ) ) ) { return null; }
-		$secret = self::decrypt_secret( (string) ( $route['api_key_encrypted'] ?? '' ) );
+		$secret = self::resolved_route_secret( $route );
 		if ( '' === $secret || ! self::valid_endpoint( (string) ( $route['endpoint'] ?? '' ) )
 			|| ! self::valid_model( (string) ( $route['model'] ?? '' ) ) || empty( $route['function_calling'] ) ) {
 			return null;
@@ -243,7 +277,7 @@ final class Stockland_Agent_Route_Store {
 		foreach ( self::agent_ids() as $agent_id ) {
 			$route = is_array( $routes[ $agent_id ] ?? null ) ? $routes[ $agent_id ] : array();
 			$ready = self::ready_for_agent( $agent_id );
-			$credentialed = '' !== self::decrypt_secret( (string) ( $route['api_key_encrypted'] ?? '' ) );
+			$credentialed = '' !== self::resolved_route_secret( $route );
 			if ( $ready ) { $configured++; }
 			if ( $credentialed ) { $credentialed_count++; }
 			$public[ $agent_id ] = array(
@@ -284,9 +318,33 @@ final class Stockland_Agent_Route_Store {
 		}
 		set_transient( $lock, 1, 30 );
 		$probe = 'stockland_provider_route_probe';
-		$anthropic = 'anthropic_messages' === (string) ( $route['protocol'] ?? 'openai_chat_completions' );
-		$payload = $anthropic
-			? array(
+		$protocol = (string) ( $route['protocol'] ?? 'openai_chat_completions' );
+		$anthropic = 'anthropic_messages' === $protocol;
+		$openai_responses = 'openai_responses' === $protocol;
+		if ( $openai_responses ) {
+			$payload = array(
+				'model' => $route['model'],
+				'instructions' => 'This is a Stockland provider compatibility test. Call the provided function exactly once with {"passed":true}. Do not provide any other response.',
+				'input' => 'STOCKLAND_PROVIDER_TOOL_CALL_TEST',
+				'tools' => array( array(
+					'type' => 'function',
+					'name' => $probe,
+					'description' => 'A harmless compatibility probe. It has no ERP side effects.',
+					'parameters' => array(
+						'type' => 'object',
+						'properties' => array( 'passed' => array( 'type' => 'boolean' ) ),
+						'required' => array( 'passed' ),
+						'additionalProperties' => false,
+					),
+					'strict' => true,
+				) ),
+				'tool_choice' => array( 'type' => 'function', 'name' => $probe ),
+				'parallel_tool_calls' => false,
+				'store' => false,
+				'max_output_tokens' => 64,
+			);
+		} elseif ( $anthropic ) {
+			$payload = array(
 				'model' => $route['model'],
 				'max_tokens' => 64,
 				'system' => 'This is a Stockland provider compatibility test. Call the provided tool exactly once with {"passed":true}. Do not provide any other response.',
@@ -302,32 +360,33 @@ final class Stockland_Agent_Route_Store {
 					),
 				) ),
 				'tool_choice' => array( 'type' => 'tool', 'name' => $probe ),
-			)
-			: array(
-
-			'model' => $route['model'],
-			'messages' => array(
-				array( 'role' => 'system', 'content' => 'This is a Stockland provider compatibility test. Call the provided function exactly once with {"passed":true}. Do not provide any other response.' ),
-				array( 'role' => 'user', 'content' => 'STOCKLAND_PROVIDER_TOOL_CALL_TEST' ),
-			),
-			'temperature' => 0,
-			'max_tokens' => 64,
-			'parallel_tool_calls' => false,
-			'tools' => array( array(
-				'type' => 'function',
-				'function' => array(
-					'name' => $probe,
-					'description' => 'A harmless compatibility probe. It has no ERP side effects.',
-					'parameters' => array(
-						'type' => 'object',
-						'properties' => array( 'passed' => array( 'type' => 'boolean' ) ),
-						'required' => array( 'passed' ),
-						'additionalProperties' => false,
-					),
-				),
-			) ),
-			'tool_choice' => array( 'type' => 'function', 'function' => array( 'name' => $probe ) ),
 			);
+		} else {
+			$payload = array(
+				'model' => $route['model'],
+				'messages' => array(
+					array( 'role' => 'system', 'content' => 'This is a Stockland provider compatibility test. Call the provided function exactly once with {"passed":true}. Do not provide any other response.' ),
+					array( 'role' => 'user', 'content' => 'STOCKLAND_PROVIDER_TOOL_CALL_TEST' ),
+				),
+				'temperature' => 0,
+				'max_tokens' => 64,
+				'parallel_tool_calls' => false,
+				'tools' => array( array(
+					'type' => 'function',
+					'function' => array(
+						'name' => $probe,
+					'description' => 'A harmless compatibility probe. It has no ERP side effects.',
+						'parameters' => array(
+							'type' => 'object',
+							'properties' => array( 'passed' => array( 'type' => 'boolean' ) ),
+							'required' => array( 'passed' ),
+							'additionalProperties' => false,
+						),
+					),
+				) ),
+				'tool_choice' => array( 'type' => 'function', 'function' => array( 'name' => $probe ) ),
+			);
+		}
 		$auth_mode = (string) ( $route['auth_mode'] ?? ( $anthropic ? 'anthropic' : 'bearer' ) );
 		if ( $anthropic || 'anthropic' === $auth_mode ) {
 			$headers = array( 'x-api-key' => $route['api_key'], 'anthropic-version' => '2023-06-01', 'Content-Type' => 'application/json', 'Accept' => 'application/json' );
@@ -361,13 +420,14 @@ final class Stockland_Agent_Route_Store {
 		}
 		$status = (int) wp_remote_retrieve_response_code( $response );
 		$data = json_decode( wp_remote_retrieve_body( $response ), true );
-		$calls = $anthropic ? ( $data['content'] ?? array() ) : ( $data['choices'][0]['message']['tool_calls'] ?? array() );
+		$calls = $openai_responses ? ( $data['output'] ?? array() ) : ( $anthropic ? ( $data['content'] ?? array() ) : ( $data['choices'][0]['message']['tool_calls'] ?? array() ) );
 		$called = false;
 		foreach ( (array) $calls as $call ) {
-			$name = $anthropic ? (string) ( $call['name'] ?? '' ) : (string) ( $call['function']['name'] ?? '' );
-			$input = $anthropic ? ( $call['input'] ?? array() ) : json_decode( (string) ( $call['function']['arguments'] ?? '{}' ), true );
+			$name = $openai_responses ? (string) ( $call['name'] ?? '' ) : ( $anthropic ? (string) ( $call['name'] ?? '' ) : (string) ( $call['function']['name'] ?? '' ) );
+			$input = $openai_responses ? json_decode( (string) ( $call['arguments'] ?? '{}' ), true ) : ( $anthropic ? ( $call['input'] ?? array() ) : json_decode( (string) ( $call['function']['arguments'] ?? '{}' ), true ) );
+			if ( $openai_responses && 'function_call' === ( $call['type'] ?? '' ) && $probe === $name && is_array( $input ) && true === ( $input['passed'] ?? false ) ) { $called = true; break; }
 			if ( 'tool_use' === ( $call['type'] ?? '' ) && $anthropic && $probe === $name && is_array( $input ) && true === ( $input['passed'] ?? false ) ) { $called = true; break; }
-			if ( ! $anthropic && 'function' === ( $call['type'] ?? '' ) && $probe === $name && is_array( $input ) && true === ( $input['passed'] ?? false ) ) { $called = true; break; }
+			if ( ! $openai_responses && ! $anthropic && 'function' === ( $call['type'] ?? '' ) && $probe === $name && is_array( $input ) && true === ( $input['passed'] ?? false ) ) { $called = true; break; }
 		}
 		if ( $status < 200 || $status >= 300 || ! $called ) {
 			return new WP_Error( 'stockland_route_tool_call_test_failed', 'The endpoint did not complete the selected function-calling protocol probe. Check its protocol, model, account quota and tool-call support. HTTP ' . $status . '.', array( 'status' => 502 ) );

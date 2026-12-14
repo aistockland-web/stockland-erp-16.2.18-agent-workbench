@@ -76,3 +76,55 @@ The OpenRouter free adapter supports text and Stockland ERP function calling onl
 | Attachment is rejected by OpenRouter free adapter | Expected for this text-only adapter; switch to the existing multimodal-capable provider |
 | Key cannot be decrypted after a restore | Restore the original salts/stable encryption secret or re-enter a new provider key |
 | Provider unavailable | Normal ERP workflows remain available; the agent call fails closed and no ERP transaction is posted |
+
+
+## OpenAI Responses — five-agent multi-model configuration
+
+The first-class OpenAI configuration uses one Owner-managed OpenAI API credential for five independent Responses API routes. Each specialist has its own model ID, while all model requests continue through the Stockland ERP gateway and its existing role, branch/location, typed-capability, confirmation and audit controls.
+
+### Shared OpenAI credential and multimodal inbox
+
+An authorized Stockland Owner or account administrator should configure the provider credential in **Agent Configuration Room → Multimodal provider for the floating inbox**:
+
+| Field | Value |
+|---|---|
+| Adapter | `openai_responses` |
+| API endpoint | `https://api.openai.com/v1/responses` |
+| Allowed hostname | `api.openai.com` |
+| Shared text model | `gpt-6.2-sol` |
+| Recorded-audio transcription | `gpt-transcribe` |
+| Live voice / camera Realtime | `gpt-realtime-2.1-mini` |
+
+Enter the OpenAI project API key only in this Owner-only password field. Enable the provider, accept the external data-handling notice, **Save multimodal provider**, and run **Test provider connection**. The ERP encrypts the credential at rest and only returns a set/not-set indicator. Do not put the key in route JSON, GitHub, source files, a support conversation or a browser console.
+
+The shared OpenAI adapter remains responsible for attachments, recorded-audio transcription, live Realtime voice and eligible camera frames. The text routes described below do not replace this shared multimodal configuration.
+
+### Five independent model assignments
+
+Choose **OpenAI Responses · five independent GPT models** in the five-agent provider selector. The setup uses these currently published model IDs:
+
+| Specialist | Responses model | Intended workload |
+|---|---|---|
+| Product Master | `gpt-6.2-sol` | Catalogue, SKU and product-data assistance |
+| Warehouse & Inventory | `gpt-6-luna` | Focused, high-volume stock and location questions |
+| Retail & POS | `gpt-6.1-terra` | Fast POS and retail workflow assistance |
+| Procurement & Receiving | `gpt-6.2-sol` | Supplier, purchase-order and receiving assistance |
+| Management Intelligence | `gpt-6.3-astra` | More complex cross-domain management summaries |
+
+This is a multi-model deployment using four model families; Sol is intentionally shared by Product Master and Procurement & Receiving. Model names and availability are subject to the provider's current catalogue and project access. Check current pricing and usage limits before enabling routine production traffic. Astra is the premium assignment and should be reserved for the more complex management workload.
+
+The quick setup does not ask for a second key in the five-route form. It reuses the shared OpenAI key held by the Owner-only multimodal provider store. The five route JSON records leave `api_key` blank intentionally. Route-specific credentials, where separately chosen, are still encrypted independently.
+
+### Safe activation sequence
+
+1. Confirm the shared OpenAI Responses provider is saved, enabled and its own connection test passes.
+2. Select **OpenAI Responses · five independent GPT models** in the guided five-agent setup.
+3. Confirm the provider data-handling acknowledgement.
+4. Select **Save provider and test all five specialists**. The ERP first saves all five routes disabled.
+5. The server sends a small, fixed function-calling probe to each configured model using the Responses API. No Stockland customer, supplier, employee, inventory, financial or other business records are included in these probes.
+6. After the five individual tests finish, the ERP enables only the specialists that passed. Any model that is unavailable, not entitled, or fails function calling stays disabled.
+7. Start with non-confidential test records and role-appropriate read-only questions. Review the results in Runtime Observability before normal business use.
+
+The route template is `config/openai-five-agent-multimodel-routes.template.json`. It deliberately contains no API credential and has every route disabled. The Developer Agent's GitHub runner configuration remains separate; do not replace its integration key or callback credentials with the operational OpenAI key.
+
+This configuration does not give a model direct database access or permission to perform business transactions. Every tool call continues through the existing ERP capability gateway; existing business permissions, approval tiers, maker-checker controls and audit records remain authoritative.

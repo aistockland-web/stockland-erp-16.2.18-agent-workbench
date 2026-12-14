@@ -148,6 +148,7 @@ class Stockland_Developer_Agent_Admin {
 							<p class="description">Choose a provider, confirm its endpoint and model, save the credential securely, and run a real harmless function-calling test for each specialist. Only specialists that pass are enabled. Cloudflare is the prefilled option, not a requirement; Stockland ERP and its business data remain on the ERP server.</p>
 							<label for="slAgentQuickProvider"><strong>Provider</strong></label>
 							<select id="slAgentQuickProvider">
+								<option value="openai_responses">OpenAI Responses · five independent GPT models</option>
 								<option value="cloudflare_gateway" selected>Cloudflare AI Gateway · Workers AI</option>
 								<option value="stockland_router">Stockland optional Workers AI router</option>
 								<option value="openrouter">OpenRouter · OpenAI-compatible</option>
@@ -169,7 +170,7 @@ class Stockland_Developer_Agent_Admin {
 							<input type="hidden" id="slAgentQuickAuthMode" value="cloudflare_ai_gateway_rest">
 							<label for="slAgentQuickKey"><strong>Provider API token</strong></label>
 							<input type="password" id="slAgentQuickKey" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Paste the provider token; it is encrypted on this ERP server">
-							<p class="description" id="slAgentQuickKeyNote">For the current Cloudflare AI Gateway REST API, use an account token with Workers AI Read. The editable gateway name is sent as cf-aig-gateway-id; the default gateway is created automatically on its first authenticated request. AI Gateway Read/Edit are only needed when separately managing gateway configuration. The token is encrypted on this ERP server and never returned to the screen.</p>
+							<p class="description" id="slAgentQuickKeyNote">For Cloudflare AI Gateway REST, use an account token with Workers AI Read. For OpenAI Responses, select the OpenAI option and reuse the Owner-encrypted key in the multimodal provider section below. Credentials are encrypted on this ERP server and never returned to the screen.</p>
 							<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentProviderRoutesDataAck"> I approve sending prompts and requested ERP tool results to the selected external provider, subject to Stockland data policy.</label>
 							<button type="button" class="sl-admin-agent-primary" id="slAgentQuickRun">Save provider and test all five specialists</button>
 							<p class="description">Testing sends a harmless function-calling probe, not Stockland business records. The routes stay disabled until they pass. If a model, endpoint or credential fails, that specialist stays off and the ERP keeps working normally.</p>
@@ -182,6 +183,7 @@ class Stockland_Developer_Agent_Admin {
 							<textarea id="slAgentProviderRoutesJson" rows="18" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder='{"schema_version":"1.0.0","routes":{}}'></textarea>
 							<div class="sl-agent-registry-toolbar">
 								<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesTemplate">Load Cloudflare AI Gateway example</button>
+								<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesOpenAITemplate">Load OpenAI five-model template</button>
 								<button type="button" class="sl-admin-agent-primary" id="slAgentProviderRoutesSave">Save advanced routes</button>
 								<button type="button" class="sl-admin-agent-secondary" id="slAgentProviderRoutesTest" disabled>Test saved routes</button>
 							</div>
@@ -201,9 +203,9 @@ class Stockland_Developer_Agent_Admin {
 						<div class="sl-agent-provider-models">
 							<label><strong>Responses API endpoint</strong><input type="url" id="slAgentRuntimeProviderEndpoint" value="https://api.openai.com/v1/responses" autocomplete="off" spellcheck="false"></label>
 							<label><strong>Allowed provider hostnames</strong><input type="text" id="slAgentRuntimeProviderHosts" value="api.openai.com" autocomplete="off" spellcheck="false"></label>
-							<label><strong>Responses model</strong><input type="text" id="slAgentRuntimeProviderModel" maxlength="120" placeholder="Enter a model available to this API key" autocomplete="off" spellcheck="false"></label>
+							<label><strong>Responses model</strong><input type="text" id="slAgentRuntimeProviderModel" value="gpt-6.2-sol" maxlength="120" placeholder="Enter a model available to this API key" autocomplete="off" spellcheck="false"></label>
 							<label><strong>Recorded-audio transcription model</strong><input type="text" id="slAgentRuntimeTranscriptionModel" value="gpt-transcribe" maxlength="120" autocomplete="off" spellcheck="false"></label>
-							<label><strong>Live voice Realtime model</strong><input type="text" id="slAgentRuntimeRealtimeModel" value="gpt-realtime-2.1" maxlength="120" autocomplete="off" spellcheck="false"></label>
+							<label><strong>Live voice Realtime model</strong><input type="text" id="slAgentRuntimeRealtimeModel" value="gpt-realtime-2.1-mini" maxlength="120" autocomplete="off" spellcheck="false"></label>
 						</div>
 						<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentRuntimeProviderEnabled"> Enable the OpenAI multimodal provider as the active Agent runtime.</label>
 						<label class="sl-agent-provider-ack"><input type="checkbox" id="slAgentRuntimeProviderDataAck"> I understand that prompts, selected attachments, audio recordings and requested ERP results may be sent to OpenAI for processing. I have reviewed the provider terms and will only submit data permitted by Stockland policy.</label>

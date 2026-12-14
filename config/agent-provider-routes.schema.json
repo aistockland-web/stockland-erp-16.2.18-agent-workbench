@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://stockland.example/schemas/agent-provider-routes-1.0.0.json",
-  "title": "Stockland ERP five-agent provider routes with Cloudflare AI Gateway REST support",
+  "title": "Stockland ERP five-agent provider routes with OpenAI Responses and Cloudflare AI Gateway support",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -76,6 +76,7 @@
               "type": "string",
               "enum": [
                 "openai_chat_completions",
+                "openai_responses",
                 "anthropic_messages"
               ],
               "default": "openai_chat_completions",
@@ -149,6 +150,7 @@
               "type": "string",
               "enum": [
                 "openai_chat_completions",
+                "openai_responses",
                 "anthropic_messages"
               ],
               "default": "openai_chat_completions",
@@ -222,6 +224,7 @@
               "type": "string",
               "enum": [
                 "openai_chat_completions",
+                "openai_responses",
                 "anthropic_messages"
               ],
               "default": "openai_chat_completions",
@@ -295,6 +298,7 @@
               "type": "string",
               "enum": [
                 "openai_chat_completions",
+                "openai_responses",
                 "anthropic_messages"
               ],
               "default": "openai_chat_completions",
@@ -368,6 +372,7 @@
               "type": "string",
               "enum": [
                 "openai_chat_completions",
+                "openai_responses",
                 "anthropic_messages"
               ],
               "default": "openai_chat_completions",
@@ -395,5 +400,5 @@
       }
     }
   },
-  "description": "Five independent Owner-managed routes. Cloudflare AI Gateway REST is the optional prefilled provider, with editable account, gateway, endpoint and model."
+  "description": "Five independent Owner-managed routes support OpenAI Responses per-specialist models, Cloudflare AI Gateway REST, Anthropic Messages and compatible Chat Completions endpoints. OpenAI Responses routes may reuse the shared encrypted Owner OpenAI credential."
 }
