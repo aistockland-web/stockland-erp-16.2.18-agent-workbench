@@ -11,7 +11,7 @@ This Worker supplies a real OpenAI Chat Completions-compatible endpoint for the 
 - Runtime binding: Cloudflare Workers AI (`AI`)
 - Protocol: OpenAI Chat Completions with function/tool calling
 - Auth: a high-entropy bearer secret stored as a Cloudflare Worker secret named `STOCKLAND_ROUTER_API_KEY`; use at least 48 characters (64 hex characters from 32 random bytes is a suitable format). Enter the same secret in each of the five ERP route API-key fields. The ERP encrypts each route credential at rest.
-- **Current activation state:** the Worker script, AI binding and model variables are present in the connected account, but the `STOCKLAND_ROUTER_API_KEY` secret is not yet configured. The inference route therefore deliberately returns HTTP 401 until the Owner adds the secret. No route should be enabled before this is done and all five ERP probes pass.
+- **Live configuration checked 2026-12-14:** the deployed Worker has the AI binding, model variables and a `secret_text` binding named `STOCKLAND_ROUTER_API_KEY`. The secret value was not read. Binding presence does not prove the value is valid or that authenticated HTTP inference succeeds. Verify the endpoint and all five ERP routes from the Owner configuration screen before enabling them.
 
 ## Separation of responsibilities
 
@@ -38,4 +38,16 @@ Cloudflare Workers AI currently includes 10,000 Neurons per day on Workers Free;
 
 The `/health` endpoint is informational and does not prove inference authentication. The inference route is fail-closed: without the Worker secret or with an invalid bearer key, it returns HTTP 401. Do not enable the ERP routes until the secret is configured and the five provider probes pass.
 
-The JSON template in `config/cloudflare-workers-ai-five-agent-routes.template.json` deliberately leaves API keys blank. Never commit a live secret. The endpoint is optional: changing any agent's endpoint, protocol, model and key in the ERP route JSON can move that specialist to another compatible provider without changing ERP business logic.
+## Live verification record — 2026-12-14
+
+The connected Cloudflare account was inspected without reading or exporting the Worker secret:
+
+- The deployed Worker source was downloaded and matched byte-for-byte against `cloudflare/stockland-agent-router/worker.js` on the checked-out GitHub branch.
+- The deployed Worker settings expose the Workers AI binding, the configured `@cf/zai-org/glm-4.7-flash` model allowlist and a secret binding named `STOCKLAND_ROUTER_API_KEY`. The secret value was not read or disclosed.
+- A direct Workers AI text request returned the exact test response `STOCKLAND_ROUTER_TEST_OK`; the model returned a normal stop finish and no reasoning content.
+- A direct Workers AI tool-call request returned a standard OpenAI-compatible `tool_calls` item for a harmless test-only function and test SKU `STK-001`. It did not call the ERP or access business data.
+- The Cloudflare Observability query returned no agent traces, no recorded Worker event usage and no active Worker issues for the router in the checked seven-day window.
+
+These tests verify Cloudflare model availability and the model's function-call output format. They do **not** verify the Worker's authenticated public HTTP route, the saved ERP key, any of the five ERP provider probes, real ERP capability execution, or owner/operator browser acceptance. No production ERP data was read or changed. No new AI Gateway, Pages project, D1 database, Queue or R2 bucket was created. The existing Workers AI router remains optional; the ERP does not depend on Cloudflare hosting.
+
+The JSON template in `config/cloudflare-workers-ai-five-agent-routes.template.json deliberately leaves API keys blank. Never commit a live secret. The endpoint is optional: changing any agent's endpoint, protocol, model and key in the ERP route JSON can move that specialist to another compatible provider without changing ERP business logic.
