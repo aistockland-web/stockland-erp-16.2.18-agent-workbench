@@ -24,7 +24,7 @@ class AgentProviderProtocolTests(unittest.TestCase):
         for agent_id, definition in routes.items():
             protocol = definition["properties"]["protocol"]
             self.assertEqual(
-                {"openai_chat_completions", "anthropic_messages"},
+                {"openai_chat_completions", "openai_responses", "anthropic_messages"},
                 set(protocol["enum"]),
                 agent_id,
             )
