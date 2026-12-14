@@ -38,6 +38,7 @@ python3 scripts/qa/test-management-intelligence-presentation.py
 python3 scripts/qa/test-developer-agent-runner.py
 python3 scripts/qa/test-provider-connection-contract.py
 python3 scripts/qa/test-codespaces-contract.py
+python3 scripts/qa/test-codespaces-app-materialization.py
 python3 -m unittest discover -s tests -p 'test_*.py'
 php scripts/qa/test-server-automation-runtime.php
 php tests/test_agent_capability_guard_runtime.php

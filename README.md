@@ -23,9 +23,9 @@ The **Agent Configuration Room** is the Owner-facing place to configure operatio
 | `docs/acceptance/` | Developer-agent and business workflow acceptance requirements |
 | `scripts/build/` | Deterministic additive plugin-upgrade builder |
 | `scripts/qa/` | Static, contract, disposable WordPress and integration QA |
-| `.devcontainer/` | Optional Codespaces engineering workspace |
+| `app/` | Clean generated Stockland ERP plugin tree from the verified integrated build; Git-ignored and provenance-marked |\n| `.devcontainer/` | Optional Codespaces engineering workspace |
 | `.github/workflows/` | GitHub Actions build and verification workflows |
-
+\n## Codespaces application folder\n\nThe browser Codespaces bootstrap materializes a clean root-level `app/` from `build/integrated-output/stockland-erp-agent/` after validating the immutable main-branch ERP 16.2.18 installer, integrated ZIP checksum and build receipts. The folder contains only the generated plugin tree and a `.stockland-generated-app.json` provenance manifest. Any previous `app/` directory is preserved as a backup under the ignored `build/verification/app-folder-backups/` path before replacement; it is not mixed into the new app. Interactive Codespaces bootstrap requires the workbench branch `main`. See [the clean app-folder guide](docs/engineering/CODESPACES_CLEAN_APP_FOLDER.md).\n
 ## Product, source and package identities
 
 The Stockland application version remains **16.2.18**. A source package, a Codespaces preview installer and an integrated agent upgrade are different package identities; never copy one package hash onto another.
