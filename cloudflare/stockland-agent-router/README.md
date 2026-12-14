@@ -32,7 +32,7 @@ Cloudflare Workers AI currently includes 10,000 Neurons per day on Workers Free;
 ## Activate the hosted endpoint
 
 1. In Cloudflare Dashboard, open **Workers & Pages → stockland-agent-router → Settings → Variables and Secrets**.
-2. Add a **Secret** named exactly `STOCKLAND_ROUTER_API_KEY`. Use a password manager to generate a high-entropy value of at least 48 characters; do not put it in repository files, shell history, chat or logs.
+2. Confirm the **Secret** named exactly `STOCKLAND_ROUTER_API_KEY` exists. The connected account currently reports this secret binding. Only create or rotate it when it is missing or known to be invalid. Use a password manager to generate a high-entropy value of at least 48 characters; do not put it in repository files, shell history, chat or logs.
 3. In Stockland ERP, open **Agent Configuration Room → independent provider routes** and load the Cloudflare Workers AI route configuration. Paste the same secret into the `api_key` field of all five specialist routes. The ERP encrypts the five saved credentials independently.
 4. Keep `enabled: false` for all five routes while saving. Check the external provider data-handling acknowledgment and run **Test all five routes**. Enable a route only after its live function-calling test passes.
 
