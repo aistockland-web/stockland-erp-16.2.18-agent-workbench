@@ -164,8 +164,11 @@ def materialize(root: Path, require_main: bool = False) -> dict[str, object]:
     staged_app = stage_dir / "app"
     backup: Path | None = None
     try:
+        source_files = inventory(source)
         shutil.copytree(source, staged_app, symlinks=False)
         files = inventory(staged_app)
+        if files != source_files:
+            raise MaterializationError("The staged app file inventory differs from the verified builder source.")
         marker = {
             "schema_version": "1.0.0",
             "generated": True,
