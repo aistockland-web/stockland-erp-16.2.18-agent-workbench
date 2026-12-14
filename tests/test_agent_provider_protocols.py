@@ -99,6 +99,7 @@ class AgentProviderProtocolTests(unittest.TestCase):
         self.assertIn("https://stockland-agent-router.aistockland.workers.dev/v1/chat/completions", ADMIN_JS)
         self.assertEqual("stockland-agent-router", wrangler["name"])
         self.assertEqual("AI", wrangler["ai"]["binding"])
+        self.assertEqual({}, wrangler["previews"])
         self.assertIn("env.AI.run(model, input)", worker)
         self.assertIn("STOCKLAND_ROUTER_API_KEY", worker)
         self.assertIn("expectedKey.length < 48", worker)
