@@ -1,6 +1,11 @@
 name: Stockland Agent Workbench Codespaces configuration
 
 on:
+  push:
+    branches: [main]
+    paths:
+      - "dist/**"
+      - ".github/workflows/codespaces-config.yml"
   pull_request:
     branches: [main]
     paths:
