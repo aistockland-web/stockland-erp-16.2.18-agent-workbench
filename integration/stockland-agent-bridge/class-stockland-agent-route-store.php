@@ -142,18 +142,27 @@ final class Stockland_Agent_Route_Store {
 			if ( '' === $provider || strlen( $provider ) > 48 || strlen( $label ) > 100 ) {
 				return new WP_Error( 'stockland_route_identity_invalid', 'A route provider ID or label is invalid.', array( 'status' => 400 ) );
 			}
-			if ( ! self::valid_endpoint( $endpoint ) ) {
-				return new WP_Error( 'stockland_route_endpoint_invalid', 'Every route needs an HTTPS endpoint without credentials, query parameters, fragments, nonstandard ports or local/private addresses.', array( 'status' => 400 ) );
+			$secret = $route['api_key'] ?? '';
+			$unconfigured = ! $enabled && '' === $endpoint && '' === $model && '' === $secret;
+			if ( ! $unconfigured && ! self::valid_endpoint( $endpoint ) ) {
+				return new WP_Error( 'stockland_route_endpoint_invalid', 'A configured route needs an HTTPS endpoint without credentials, query parameters, fragments, nonstandard ports or local/private addresses.', array( 'status' => 400 ) );
 			}
-			if ( ! self::valid_model( $model ) ) {
-				return new WP_Error( 'stockland_route_model_invalid', 'Each specialist model ID must be 1–160 characters using letters, numbers, @, dot, slash, underscore, colon or hyphen.', array( 'status' => 400 ) );
+			if ( ! $unconfigured && ! self::valid_model( $model ) ) {
+				return new WP_Error( 'stockland_route_model_invalid', 'Each configured specialist model ID must be 1–160 characters using letters, numbers, @, dot, slash, underscore, colon or hyphen.', array( 'status' => 400 ) );
 			}
 			if ( $enabled && ! $function_calling ) {
 				return new WP_Error( 'stockland_route_tools_required', 'All five operational agents require a model that supports function/tool calling. Do not enable a text-only route.', array( 'status' => 400 ) );
 			}
 			$previous = is_array( $old_routes[ $agent_id ] ?? null ) ? $old_routes[ $agent_id ] : array();
 			$encrypted = (string) ( $previous['api_key_encrypted'] ?? '' );
-			$secret = $route['api_key'] ?? '';
+			$previous_identity_matches = (string) ( $previous['provider'] ?? '' ) === $provider
+				&& (string) ( $previous['protocol'] ?? '' ) === $protocol
+				&& (string) ( $previous['auth_mode'] ?? '' ) === $auth_mode
+				&& (string) ( $previous['gateway_id'] ?? '' ) === $gateway_id
+				&& (string) ( $previous['endpoint'] ?? '' ) === $endpoint;
+			if ( ! $previous_identity_matches ) {
+				$encrypted = '';
+			}
 			if ( '' !== $secret ) {
 				if ( ! self::valid_secret( $secret ) ) {
 					return new WP_Error( 'stockland_route_secret_invalid', 'A provider API token must be a single non-whitespace string between 16 and 4096 characters.', array( 'status' => 400 ) );
@@ -191,6 +200,98 @@ final class Stockland_Agent_Route_Store {
 			return new WP_Error( 'stockland_routes_save_failed', 'Provider routes could not be verified after saving.', array( 'status' => 500 ) );
 		}
 		return self::public_config();
+	}
+
+	/**
+	 * Build the complete persistence payload from the current server-side map.
+	 * API keys are deliberately omitted; save() preserves a key only when that
+	 * same specialist's provider/protocol/auth/gateway/endpoint identity matches.
+	 */
+	private static function current_save_payload() {
+		$stored = self::stored();
+		$old_routes = is_array( $stored['routes'] ?? null ) ? $stored['routes'] : array();
+		$routes = array();
+		foreach ( self::agent_ids() as $agent_id ) {
+			$current = is_array( $old_routes[ $agent_id ] ?? null ) ? $old_routes[ $agent_id ] : array();
+			$routes[ $agent_id ] = array(
+				'enabled' => ! empty( $current['enabled'] ),
+				'provider' => (string) ( $current['provider'] ?? 'openai_compatible' ),
+				'protocol' => (string) ( $current['protocol'] ?? 'openai_chat_completions' ),
+				'auth_mode' => (string) ( $current['auth_mode'] ?? 'bearer' ),
+				'gateway_id' => (string) ( $current['gateway_id'] ?? '' ),
+				'label' => (string) ( $current['label'] ?? 'Not configured' ),
+				'endpoint' => (string) ( $current['endpoint'] ?? '' ),
+				'model' => (string) ( $current['model'] ?? '' ),
+				'api_key' => '',
+				'function_calling' => array_key_exists( 'function_calling', $current ) ? ! empty( $current['function_calling'] ) : true,
+			);
+		}
+		return array(
+			'schema_version' => '1.0.0',
+			'data_handling_acknowledged' => ! empty( $stored['data_handling_acknowledged'] ),
+			'routes' => $routes,
+		);
+	}
+
+	/** Save one Owner-managed route draft without accepting or returning secrets. */
+	public static function save_agent_draft( $agent_id, $route, $user_id ) {
+		$agent_id = sanitize_key( (string) $agent_id );
+		if ( ! in_array( $agent_id, self::agent_ids(), true ) || ! is_array( $route ) ) {
+			return new WP_Error( 'stockland_route_agent_invalid', 'Choose one of the five installed Stockland specialists.', array( 'status' => 400 ) );
+		}
+		$allowed = array( 'provider', 'protocol', 'auth_mode', 'gateway_id', 'label', 'endpoint', 'model', 'function_calling' );
+		if ( array_diff( array_keys( $route ), $allowed ) || array_diff( $allowed, array_keys( $route ) ) ) {
+			return new WP_Error( 'stockland_route_draft_fields_invalid', 'Supply only provider, protocol, authentication, gateway, label, HTTPS endpoint, model and function-calling fields. API keys are never accepted by MCP.', array( 'status' => 400 ) );
+		}
+		$payload = self::current_save_payload();
+		if ( empty( $payload['data_handling_acknowledged'] ) ) {
+			return new WP_Error( 'stockland_routes_data_ack_required', 'Open the Owner Agent Configuration Room and approve external provider data handling before configuring an external route.', array( 'status' => 403 ) );
+		}
+		$payload['routes'][ $agent_id ] = array_merge(
+			$payload['routes'][ $agent_id ],
+			array_map(
+				static function ( $value ) { return is_string( $value ) ? trim( $value ) : $value; },
+				$route
+			),
+			array( 'enabled' => false, 'api_key' => '' )
+		);
+		return self::save( $payload, $user_id );
+	}
+
+	/** Test the route first, then enable only that specialist after the harmless probe succeeds. */
+	public static function activate_agent_route( $agent_id, $user_id ) {
+		$agent_id = sanitize_key( (string) $agent_id );
+		if ( ! in_array( $agent_id, self::agent_ids(), true ) ) {
+			return new WP_Error( 'stockland_route_agent_invalid', 'Choose one of the five installed Stockland specialists.', array( 'status' => 400 ) );
+		}
+		$payload = self::current_save_payload();
+		if ( empty( $payload['data_handling_acknowledged'] ) ) {
+			return new WP_Error( 'stockland_routes_data_ack_required', 'The Owner must approve external provider data handling in the Agent Configuration Room before activation.', array( 'status' => 403 ) );
+		}
+		$test = self::test_connection( $agent_id );
+		if ( is_wp_error( $test ) || empty( $test['passed'] ) ) {
+			return is_wp_error( $test ) ? $test : new WP_Error( 'stockland_route_test_failed', 'The specialist route did not pass its provider test and remains disabled.', array( 'status' => 502 ) );
+		}
+		$payload['routes'][ $agent_id ]['enabled'] = true;
+		$saved = self::save( $payload, $user_id );
+		if ( is_wp_error( $saved ) ) {
+			return $saved;
+		}
+		return array( 'test' => $test, 'configuration' => $saved );
+	}
+
+	/** Disable exactly one specialist without changing the other four routes. */
+	public static function disable_agent_route( $agent_id, $user_id ) {
+		$agent_id = sanitize_key( (string) $agent_id );
+		if ( ! in_array( $agent_id, self::agent_ids(), true ) ) {
+			return new WP_Error( 'stockland_route_agent_invalid', 'Choose one of the five installed Stockland specialists.', array( 'status' => 400 ) );
+		}
+		$payload = self::current_save_payload();
+		if ( empty( $payload['data_handling_acknowledged'] ) ) {
+			return new WP_Error( 'stockland_routes_data_ack_required', 'Approve the provider settings notice before changing route status.', array( 'status' => 403 ) );
+		}
+		$payload['routes'][ $agent_id ]['enabled'] = false;
+		return self::save( $payload, $user_id );
 	}
 
 	public static function route_for_agent( $agent_id, $require_enabled = true ) {
