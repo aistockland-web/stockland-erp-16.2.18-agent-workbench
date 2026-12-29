@@ -47,7 +47,7 @@ class StocklandOneMCPContracts(unittest.TestCase):
         draft = ABILITIES.split("'stockland-erp/save-agent-router-draft'", 1)[1].split("'stockland-erp/test-agent-router'", 1)[0]
         self.assertNotIn("'api_key' =>", draft)
         self.assertNotIn("'token' =>", draft)
-        self.assertIn("API keys are never accepted by MCP", ABILITIES)
+        self.assertIn("API keys are never accepted by MCP", ROUTES)
         self.assertIn("Stockland_Agent_Route_Store::test_connection", ABILITIES)
 
     def test_route_credentials_are_bound_to_one_agents_route_identity(self):
