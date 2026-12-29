@@ -93,7 +93,7 @@ final class Stockland_Agent_OneMCP_Abilities {
 			),
 			'stockland-erp/get-pos-import-job' => array(
 				'label' => 'Get Daily POS Import Job',
-				'description' => 'Read one daily POS import job, preview rows, errors and reconciliation status in the current user's scope. Read-only.',
+				'description' => 'Read one daily POS import job, preview rows, errors and reconciliation status in the current user\'s scope. Read-only.',
 				'tool' => 'stockland_pos_get_import_job',
 				'agents' => array( 'retail-pos' ),
 				'input_schema' => array(
@@ -119,7 +119,7 @@ final class Stockland_Agent_OneMCP_Abilities {
 			),
 			'stockland-erp/list-purchase-orders' => array(
 				'label' => 'List Authorized Purchase Orders',
-				'description' => 'List external-supply purchase orders in the current user's authorized scope. Read-only.',
+				'description' => 'List external-supply purchase orders in the current user\'s authorized scope. Read-only.',
 				'tool' => 'stockland_purchase_orders_list',
 				'agents' => array( 'procurement-receiving' ),
 				'input_schema' => array(
