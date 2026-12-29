@@ -2937,6 +2937,7 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     bridge = ROOT / "integration/stockland-agent-bridge"
     overlay = {
         "class-stockland-agent-gateway.php": plugin_out / "includes/class-stockland-agent-gateway.php",
+        "class-stockland-agent-onemcp-abilities.php": plugin_out / "includes/class-stockland-agent-onemcp-abilities.php",
         "class-stockland-brand.php": plugin_out / "includes/class-stockland-brand.php",
         "class-rest-sop-library.php": plugin_out / "includes/rest/class-rest-sop-library.php",
         "class-stockland-agent-provider-interface.php": plugin_out / "includes/class-stockland-agent-provider-interface.php",
@@ -3000,6 +3001,10 @@ const customerOptions=customers.map(x=>'<option value="'+esc(x.id)+'">'+esc(x.cu
     copy_required(
         ROOT / "docs/operations/agent-runtime-security-and-operations.md",
         plugin_out / "docs/agent-runtime-security-and-operations.md",
+    )
+    copy_required(
+        ROOT / "docs/operations/onemcp-stockland-erp-integration.md",
+        plugin_out / "docs/onemcp-stockland-erp-integration.md",
     )
     copy_required(
         ROOT / "config/providers.json",
@@ -3761,6 +3766,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
         required = {
             archive_path(EXPECTED_PLUGIN),
             archive_path("includes/class-stockland-agent-gateway.php"),
+            archive_path("includes/class-stockland-agent-onemcp-abilities.php"),
             archive_path("includes/class-stockland-agent-provider-interface.php"),
             archive_path("includes/class-stockland-agent-provider-config.php"),
             archive_path("includes/class-stockland-agent-attachment-intake.php"),
@@ -3786,6 +3792,7 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             archive_path("includes/operational-agent-defaults.json"),
             archive_path("includes/operational-agent-registry.v2.schema.json"),
             archive_path("docs/agent-runtime-security-and-operations.md"),
+            archive_path("docs/onemcp-stockland-erp-integration.md"),
             archive_path(MANIFEST_NAME),
             archive_path(README_NAME),
             archive_path(SBOM_NAME),
@@ -3933,6 +3940,12 @@ Review the exact integrated upgrade SHA-256, embedded manifest, SBOM, Owner conf
             if marker not in packaged_document_library:
                 raise BuildError("Packaged private document intelligence service is missing: " + marker)
         packaged_gateway = built.read(archive_path("includes/class-stockland-agent-gateway.php")).decode("utf-8", errors="replace")
+        if "class-stockland-agent-onemcp-abilities.php" not in packaged_gateway:
+            raise BuildError("Packaged Agent gateway does not load the Stockland OneMCP abilities bridge.")
+        packaged_onemcp = built.read(archive_path("includes/class-stockland-agent-onemcp-abilities.php")).decode("utf-8", errors="replace")
+        for marker in ("class Stockland_Agent_OneMCP_Abilities", "wp_register_ability", "wp_abilities_api_init", "stockland-erp/search-products", "stockland-erp/get-agent-router-status", "stockland-erp/save-agent-router-draft"):
+            if marker not in packaged_onemcp:
+                raise BuildError("Packaged Stockland OneMCP bridge is missing: " + marker)
         mcp_protocol_validation = validate_mcp_protocol_2026_07_28(packaged_gateway)
         print(
             "[MCP protocol] PASS — 2026-07-28 discovery/result contract validated in final ZIP: "

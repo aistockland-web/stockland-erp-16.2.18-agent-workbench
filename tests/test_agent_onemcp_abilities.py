@@ -8,6 +8,7 @@ ABILITIES = (BRIDGE / "class-stockland-agent-onemcp-abilities.php").read_text(en
 GATEWAY = (BRIDGE / "class-stockland-agent-gateway.php").read_text(encoding="utf-8")
 ROUTES = (BRIDGE / "class-stockland-agent-route-store.php").read_text(encoding="utf-8")
 BUILDER = (ROOT / "scripts/build/apply-agent-bridge.php").read_text(encoding="utf-8")
+INTEGRATED_BUILDER = (ROOT / "scripts/build/build-integrated-agent-upgrade.py").read_text(encoding="utf-8")
 DOCS = (ROOT / "docs/operations/onemcp-stockland-erp-integration.md").read_text(encoding="utf-8")
 
 
@@ -64,6 +65,10 @@ class StocklandOneMCPContracts(unittest.TestCase):
         self.assertIn("class-stockland-agent-onemcp-abilities.php", BUILDER)
         self.assertIn("class-stockland-agent-route-store.php", BUILDER)
         self.assertIn("onemcp-stockland-erp-integration.md", BUILDER)
+        self.assertIn('"class-stockland-agent-onemcp-abilities.php": plugin_out / "includes/class-stockland-agent-onemcp-abilities.php"', INTEGRATED_BUILDER)
+        self.assertIn('archive_path("includes/class-stockland-agent-onemcp-abilities.php")', INTEGRATED_BUILDER)
+        self.assertIn("docs/onemcp-stockland-erp-integration.md", INTEGRATED_BUILDER)
+        self.assertIn("Packaged Stockland OneMCP bridge is missing", INTEGRATED_BUILDER)
 
     def test_docs_are_explicit_about_basic_auth_and_chatgpt_oauth_limit(self):
         self.assertIn("Application Password", DOCS)
