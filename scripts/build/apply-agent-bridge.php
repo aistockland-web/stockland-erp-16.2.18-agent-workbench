@@ -43,6 +43,8 @@ $provider_files = array(
 	'class-stockland-agent-builtin-provider.php',
 	'class-stockland-agent-memory-store.php',
 	'class-stockland-agent-observability.php',
+	'class-stockland-agent-onemcp-abilities.php',
+	'class-stockland-agent-route-store.php',
 	'class-stockland-agent-capability-rate-limiter.php',
 	'class-stockland-agent-registry-store.php',
 );
@@ -67,6 +69,8 @@ copy( $root . '/config/operational-agent-registry.v2.schema.json', $plugin_out .
 $runtime_docs = $root . '/docs/operations/agent-runtime-security-and-operations.md';
 if ( ! is_dir( $plugin_out . '/docs' ) ) { mkdir( $plugin_out . '/docs', 0775, true ); }
 if ( ! copy( $runtime_docs, $plugin_out . '/docs/agent-runtime-security-and-operations.md' ) ) { fwrite( STDERR, "Agent runtime operations guide copy failed.\n" ); exit( 4 ); }
+$onemcp_docs = $root . '/docs/operations/onemcp-stockland-erp-integration.md';
+if ( is_file( $onemcp_docs ) && ! copy( $onemcp_docs, $plugin_out . '/docs/onemcp-stockland-erp-integration.md' ) ) { fwrite( STDERR, "OneMCP integration guide copy failed.\n" ); exit( 4 ); }
 $device_bundle = $root . '/build/stockland-device-kit.min.js';
 if ( ! is_file( $device_bundle ) ) { fwrite( STDERR, "Bundled camera/barcode/QR assets are missing. Run npm run build:devices first.\n" ); exit( 4 ); }
 copy( $device_bundle, $plugin_out . '/assets/stockland-device-kit.min.js' );

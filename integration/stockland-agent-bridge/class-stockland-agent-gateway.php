@@ -26,6 +26,7 @@ require_once __DIR__ . '/class-stockland-agent-conversation-store.php';
 require_once __DIR__ . '/class-stockland-agent-memory-store.php';
 require_once __DIR__ . '/class-stockland-agent-document-library.php';
 require_once __DIR__ . '/class-stockland-agent-observability.php';
+require_once __DIR__ . '/class-stockland-agent-onemcp-abilities.php';
 
 add_filter( 'stockland_agent_provider_endpoint_allowed', array( 'Stockland_Agent_Route_Store', 'endpoint_allowed' ), 10, 3 );
 require_once __DIR__ . '/class-stockland-agent-capability-rate-limiter.php';
@@ -36,6 +37,9 @@ add_action(
 		if ( class_exists( 'Stockland_Authority' ) ) {
 			$gateway = new Stockland_Agent_Gateway();
 			$gateway->boot();
+			if ( class_exists( 'Stockland_Agent_OneMCP_Abilities' ) ) {
+				Stockland_Agent_OneMCP_Abilities::boot();
+			}
 		}
 	},
 	20
@@ -1967,6 +1971,83 @@ class Stockland_Agent_Gateway {
 				return Stockland_Authority::can_receive_external_purchase_order();
 			default:
 				return false;
+		}
+	}
+
+	/**
+	 * Check whether an authenticated Stockland user may invoke a fixed external
+	 * MCP ability through one of the named specialist profiles. Only A0 tools
+	 * are exposed; the model/client cannot choose a role, user or location.
+	 *
+	 * @param string[] $agent_ids Candidate installed specialist IDs.
+	 * @param string   $name      Existing immutable ERP capability name.
+	 * @return true|WP_Error
+	 */
+	public function can_invoke_external_ability( $agent_ids, $name ) {
+		$profile = $this->permission();
+		if ( is_wp_error( $profile ) ) {
+			return $profile;
+		}
+		$name = sanitize_key( (string) $name );
+		$tool = false;
+		foreach ( $this->tool_definitions() as $candidate ) {
+			if ( $name === (string) ( $candidate['name'] ?? '' ) ) {
+				$tool = $candidate;
+				break;
+			}
+		}
+		if ( ! is_array( $tool ) || 'A0' !== ( $tool['risk'] ?? '' ) ) {
+			return new WP_Error( 'stockland_onemcp_tool_not_exposed', 'Only installed A0 read-only Stockland capabilities are exposed through OneMCP.', array( 'status' => 403 ) );
+		}
+		foreach ( array_values( array_unique( array_map( 'sanitize_key', (array) $agent_ids ) ) ) as $agent_id ) {
+			$agent = $this->resolve_agent_for_user( $agent_id );
+			if ( is_array( $agent )
+				&& in_array( $name, (array) ( $agent['capabilities'] ?? array() ), true )
+				&& $this->capability_tier_allows_agent( $name, $agent['action_tier'] ?? '' )
+				&& $this->tool_allowed( $name ) ) {
+				return true;
+			}
+		}
+		return new WP_Error( 'stockland_onemcp_capability_forbidden', 'The current Stockland role is not assigned this specialist capability or does not have its native ERP permission.', array( 'status' => 403 ) );
+	}
+
+	/**
+	 * Execute an external ability through the same validated gateway, rate
+	 * limiter and metadata-only audit path used by the ERP Agent Workbench.
+	 *
+	 * @param string[] $agent_ids Candidate specialist IDs.
+	 * @param string   $name      Existing immutable ERP capability name.
+	 * @param array    $arguments Validated ability arguments.
+	 * @return mixed|WP_Error
+	 */
+	public function invoke_external_ability( $agent_ids, $name, $arguments ) {
+		if ( ! is_array( $arguments ) ) {
+			return new WP_Error( 'stockland_onemcp_arguments_invalid', 'Tool arguments must be a JSON object.', array( 'status' => 400 ) );
+		}
+		$allowed = $this->can_invoke_external_ability( $agent_ids, $name );
+		if ( is_wp_error( $allowed ) ) {
+			return $allowed;
+		}
+		$agent = false;
+		foreach ( array_values( array_unique( array_map( 'sanitize_key', (array) $agent_ids ) ) ) as $agent_id ) {
+			$candidate = $this->resolve_agent_for_user( $agent_id );
+			if ( is_array( $candidate )
+				&& in_array( (string) $name, (array) ( $candidate['capabilities'] ?? array() ), true )
+				&& $this->capability_tier_allows_agent( (string) $name, $candidate['action_tier'] ?? '' ) ) {
+				$agent = $candidate;
+				break;
+			}
+		}
+		if ( ! is_array( $agent ) ) {
+			return new WP_Error( 'stockland_onemcp_agent_unavailable', 'No eligible Stockland specialist is available to execute this ability.', array( 'status' => 403 ) );
+		}
+		$this->active_agent = $agent;
+		$this->active_request_id = wp_generate_uuid4();
+		try {
+			return $this->invoke_capability( (string) $name, $arguments );
+		} finally {
+			$this->active_agent = null;
+			$this->active_request_id = '';
 		}
 	}
 
