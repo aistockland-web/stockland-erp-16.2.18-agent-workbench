@@ -6,6 +6,9 @@
  *
  * @package Stockland_ERP_QA
  */
+$GLOBALS['wpdb'] = $GLOBALS['wpdb'] ?? null;
+global $wpdb;
+
 if ( ! defined( 'ABSPATH' ) || ! class_exists( 'Stockland_Agent_OneMCP_Abilities' ) || ! class_exists( 'Stockland_Agent_Gateway' ) ) {
 	fwrite( STDERR, "FAIL: Stockland OneMCP abilities and Agent Gateway must be loaded.\n" );
 	exit( 1 );
